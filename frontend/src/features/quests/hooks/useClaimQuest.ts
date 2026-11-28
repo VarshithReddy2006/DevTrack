@@ -7,7 +7,8 @@ export function useClaimQuest() {
 
   return useMutation({
     mutationFn: (questId: string) => questsService.claim(questId),
-    // Claim rejections are 404/409/429 — replaying them only delays the error banner.
+    // A rejected claim is terminal for this click (404/409/429/5xx): replaying it would only
+    // delay the banner, and the card stays enabled so the user can retry deliberately.
     retry: false,
     onSuccess: async () => {
       await Promise.all([
