@@ -26,11 +26,20 @@ export function getCatalogForDomain(domain: ConceptDomain): ConceptDefinition[] 
   return domain === 'system-design' ? SYSTEM_DESIGN_CATALOG : CS_CONCEPTS_CATALOG;
 }
 
+export function isCoreCsConcept(concept: ConceptDefinition): boolean {
+  return !concept.isOptional && !concept.isBehavioral && concept.subTrack !== 'behavioral';
+}
+
+export function isBehavioralConcept(concept: ConceptDefinition): boolean {
+  return Boolean(concept.isBehavioral || concept.subTrack === 'behavioral');
+}
+
 export function buildConceptSummary(
   concepts: ConceptWithProgress[]
 ): ConceptWorkspaceSummary {
-  const coreConcepts = concepts.filter((c) => !c.isOptional);
+  const coreConcepts = concepts.filter(isCoreCsConcept);
   const optionalConcepts = concepts.filter((c) => c.isOptional);
+  const behavioralConcepts = concepts.filter(isBehavioralConcept);
 
   const totalConcepts = concepts.length;
   const completedConcepts = concepts.filter((c) => c.completed).length;
@@ -38,6 +47,8 @@ export function buildConceptSummary(
   const coreCompleted = coreConcepts.filter((c) => c.completed).length;
   const optionalTotal = optionalConcepts.length;
   const optionalCompleted = optionalConcepts.filter((c) => c.completed).length;
+  const behavioralTotal = behavioralConcepts.length;
+  const behavioralCompleted = behavioralConcepts.filter((c) => c.completed).length;
 
   let latestMs = 0;
   for (const item of concepts) {
@@ -61,6 +72,10 @@ export function buildConceptSummary(
     optionalCompleted,
     optionalProgressPercent:
       optionalTotal > 0 ? Math.round((optionalCompleted / optionalTotal) * 100) : 0,
+    behavioralTotal,
+    behavioralCompleted,
+    behavioralProgressPercent:
+      behavioralTotal > 0 ? Math.round((behavioralCompleted / behavioralTotal) * 100) : 0,
     gotItCount: concepts.filter((c) => c.confidence === 'got_it').length,
     reviseAgainCount: concepts.filter((c) => c.confidence === 'revise_again').length,
     lastUpdatedAt: latestMs > 0 ? new Date(latestMs).toISOString() : null,
@@ -145,6 +160,12 @@ export interface RadarConceptSignals {
     optionalTotal: number;
     lastUpdatedAt: Date | null;
   };
+  behavioralConcept: {
+    mastered: number;
+    total: number;
+    masteredTitles: string[];
+    lastUpdatedAt: Date | null;
+  };
 }
 
 export async function getRadarConceptSignals(userId: string): Promise<RadarConceptSignals> {
@@ -155,7 +176,12 @@ export async function getRadarConceptSignals(userId: string): Promise<RadarConce
   const sdCompletedIds = new Set<string>();
   const csCompletedIds = new Set<string>();
   let sdLatest: Date | null = null;
-  let csLatest: Date | null = null;
+  let csCoreLatest: Date | null = null;
+  let csBehavioralLatest: Date | null = null;
+
+  const behavioralIdSet = new Set(
+    CS_CONCEPTS_CATALOG.filter(isBehavioralConcept).map((c) => c.id)
+  );
 
   for (const row of rows) {
     const dt = row.updatedAt ? new Date(row.updatedAt) : null;
@@ -164,17 +190,25 @@ export async function getRadarConceptSignals(userId: string): Promise<RadarConce
       if (dt && (!sdLatest || dt > sdLatest)) sdLatest = dt;
     } else if (row.domain === 'cs-concepts') {
       csCompletedIds.add(row.conceptId);
-      if (dt && (!csLatest || dt > csLatest)) csLatest = dt;
+      if (behavioralIdSet.has(row.conceptId)) {
+        if (dt && (!csBehavioralLatest || dt > csBehavioralLatest)) csBehavioralLatest = dt;
+      } else if (dt && (!csCoreLatest || dt > csCoreLatest)) {
+        csCoreLatest = dt;
+      }
     }
   }
 
   const sdMasteredItems = SYSTEM_DESIGN_CATALOG.filter((c) => sdCompletedIds.has(c.id));
 
-  // Strictly score Core CS Fundamentals only; Distributed Systems stays optional bonus
-  const coreCsCatalog = CS_CONCEPTS_CATALOG.filter((c) => !c.isOptional);
-  const optionalDsCatalog = CS_CONCEPTS_CATALOG.filter((c) => c.isOptional);
+  // Strictly score Core CS Fundamentals only (oops, os, dbms, networks);
+  // Distributed Systems remains optional bonus and Behavioral scores its dedicated Radar axis.
+  const coreCsCatalog = CS_CONCEPTS_CATALOG.filter(isCoreCsConcept);
+  const optionalDsCatalog = CS_CONCEPTS_CATALOG.filter((c) => c.isOptional && !isBehavioralConcept(c));
+  const behavioralCatalog = CS_CONCEPTS_CATALOG.filter(isBehavioralConcept);
+
   const coreMasteredItems = coreCsCatalog.filter((c) => csCompletedIds.has(c.id));
   const optionalMasteredItems = optionalDsCatalog.filter((c) => csCompletedIds.has(c.id));
+  const behavioralMasteredItems = behavioralCatalog.filter((c) => csCompletedIds.has(c.id));
 
   return {
     systemDesignConcept: {
@@ -189,7 +223,13 @@ export async function getRadarConceptSignals(userId: string): Promise<RadarConce
       masteredTitles: coreMasteredItems.map((c) => c.title),
       optionalMastered: optionalMasteredItems.length,
       optionalTotal: optionalDsCatalog.length,
-      lastUpdatedAt: csLatest,
+      lastUpdatedAt: csCoreLatest,
+    },
+    behavioralConcept: {
+      mastered: behavioralMasteredItems.length,
+      total: behavioralCatalog.length,
+      masteredTitles: behavioralMasteredItems.map((c) => c.title),
+      lastUpdatedAt: csBehavioralLatest,
     },
   };
 }

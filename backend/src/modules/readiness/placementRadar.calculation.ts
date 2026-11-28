@@ -27,11 +27,19 @@ export interface CoreCsConceptInput {
   lastUpdatedAt?: Date | null;
 }
 
+export interface BehavioralConceptInput {
+  mastered: number;
+  total: number;
+  masteredTitles?: string[];
+  lastUpdatedAt?: Date | null;
+}
+
 export interface RadarInput {
   topics: TopicEvidence[];
   architecture: { score: number; observedAt: Date; coverage: number } | null;
   systemDesignConcept?: SystemDesignConceptInput | null;
   coreCsConcept?: CoreCsConceptInput | null;
+  behavioralConcept?: BehavioralConceptInput | null;
   contestRatings: number[];
   contestPlatforms?: Array<{ platform: string; rating: number }>;
   revision: { reviews: number; lapses: number };
@@ -193,10 +201,31 @@ export function calculatePlacementRadar(input: RadarInput, now: Date) {
       }
     }
 
+    if (key === "behavioral" && input.behavioralConcept) {
+      const behav = input.behavioralConcept;
+      const behavTimeOk =
+        !behav.lastUpdatedAt ||
+        (behav.lastUpdatedAt instanceof Date &&
+          Number.isFinite(behav.lastUpdatedAt.getTime()) &&
+          behav.lastUpdatedAt <= now);
+      if (behav.total > 0 && behav.mastered > 0 && behavTimeOk) {
+        score = Math.round((behav.mastered / behav.total) * 100);
+        const topTitles = (behav.masteredTitles ?? []).slice(0, 3);
+        evidence = [
+          `Behavioral & STAR: ${behav.mastered}/${behav.total} modules mastered`,
+          ...topTitles,
+        ];
+      }
+    }
+
     // Current interview reports grade coding/communication, not behavioral STAR answers.
     const gap =
       key === "behavioral"
-        ? "No behavioral rubric source is available; coding interview grades are not substituted."
+        ? score === null
+          ? "No behavioral rubric source is available; coding interview grades are not substituted."
+          : input.behavioralConcept && input.behavioralConcept.mastered < input.behavioralConcept.total
+            ? `${input.behavioralConcept.total - input.behavioralConcept.mastered} Behavioral STAR topics remaining in /readiness/cs-distributed.`
+            : "Practice timed STAR responses aloud with concrete impact metrics."
         : score === null
           ? "No fresh mapped evidence in the last seven days."
           : topics[0]

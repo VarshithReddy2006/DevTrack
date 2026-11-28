@@ -134,7 +134,13 @@ export type EngineeringIntelligence = DomainIntelligenceBase & {
 export type ConceptDomain = 'system-design' | 'cs-concepts';
 export type ConceptConfidence = 'got_it' | 'revise_again';
 export type ConceptLevel = 'beginner' | 'intermediate' | 'advanced' | 'case-study';
-export type CsSubTrack = 'os' | 'dbms' | 'networks' | 'distributed-systems';
+export type CsSubTrack =
+  | 'oops'
+  | 'os'
+  | 'dbms'
+  | 'networks'
+  | 'distributed-systems'
+  | 'behavioral';
 
 export interface ConceptQA {
   id: string;
@@ -171,6 +177,7 @@ export interface ConceptItem {
   track: 'system-design' | 'core-cs' | 'distributed-systems';
   subTrack?: CsSubTrack;
   isOptional: boolean;
+  isBehavioral?: boolean;
   estimatedMinutes: number;
   moduleId?: string;
   moduleTitle?: string;
@@ -200,6 +207,9 @@ export interface ConceptWorkspaceSummary {
   optionalTotal: number;
   optionalCompleted: number;
   optionalProgressPercent: number;
+  behavioralTotal?: number;
+  behavioralCompleted?: number;
+  behavioralProgressPercent?: number;
   gotItCount: number;
   reviseAgainCount: number;
   lastUpdatedAt: string | null;
@@ -653,17 +663,33 @@ export const readinessService = {
     return res.data.data;
   },
 
-  async downloadSystemDesignPdf(conceptId: string): Promise<{ blob: Blob; filename: string }> {
+  async downloadConceptPdf(
+    domain: ConceptDomain,
+    conceptId: string
+  ): Promise<{ blob: Blob; filename: string }> {
+    const prefix = domain === 'cs-concepts' ? 'devtrack-cs' : 'devtrack-sd';
     return fetchPdfAttachment(
-      `/readiness/concepts/system-design/${encodeURIComponent(conceptId)}/pdf`,
-      `devtrack-sd-${conceptId}.pdf`
+      `/readiness/concepts/${encodeURIComponent(domain)}/${encodeURIComponent(conceptId)}/pdf`,
+      `${prefix}-${conceptId}.pdf`
     );
   },
 
-  async downloadSystemDesignModulePdf(moduleId: string): Promise<{ blob: Blob; filename: string }> {
+  async downloadConceptModulePdf(
+    domain: ConceptDomain,
+    moduleId: string
+  ): Promise<{ blob: Blob; filename: string }> {
+    const prefix = domain === 'cs-concepts' ? 'devtrack-cs' : 'devtrack-sd';
     return fetchPdfAttachment(
-      `/readiness/concepts/system-design/module/${encodeURIComponent(moduleId)}/pdf`,
-      `devtrack-sd-${moduleId}.pdf`
+      `/readiness/concepts/${encodeURIComponent(domain)}/module/${encodeURIComponent(moduleId)}/pdf`,
+      `${prefix}-${moduleId}.pdf`
     );
+  },
+
+  async downloadSystemDesignPdf(conceptId: string): Promise<{ blob: Blob; filename: string }> {
+    return readinessService.downloadConceptPdf('system-design', conceptId);
+  },
+
+  async downloadSystemDesignModulePdf(moduleId: string): Promise<{ blob: Blob; filename: string }> {
+    return readinessService.downloadConceptModulePdf('system-design', moduleId);
   },
 };

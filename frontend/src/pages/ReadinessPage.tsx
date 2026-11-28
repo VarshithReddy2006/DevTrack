@@ -107,24 +107,24 @@ const ReadinessPage: React.FC = () => {
     {
       id: 'system-design',
       title: 'System Design Concepts',
-      description: 'Beginner to Case Studies architecture',
+      description: '7-module architecture & case studies hub',
       route: '/readiness/system-design',
       icon: <Layers size={18} />,
       accentColor: '#4F46E5',
       gradientFrom: '#EEF2FF',
       gradientTo: '#E0E7FF',
-      summary: 'Protocols, caching, sharding, queues & 5 real-world blueprints',
+      summary: '26 illustrated modules from estimation & caching to case studies + PDF notes',
     },
     {
       id: 'cs-distributed',
       title: 'CS Concepts',
-      description: 'OS, DBMS, Networks + optional Distributed',
+      description: 'OOPs & LLD, OS, DBMS/SQL, Networks + Optional DS & Behavioral',
       route: '/readiness/cs-distributed',
       icon: <Cpu size={18} />,
       accentColor: '#0F766E',
       gradientFrom: '#F0FDFA',
       gradientTo: '#CCFBF1',
-      summary: 'Core fundamentals scored directly + optional Distributed Systems track',
+      summary: 'Core CS scored on radar + Behavioral & optional Distributed Systems PDFs',
     },
   ];
 

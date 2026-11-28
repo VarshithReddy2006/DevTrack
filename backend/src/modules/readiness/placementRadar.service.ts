@@ -27,6 +27,7 @@ export async function getPlacementRadar(userId: string, now = new Date()) {
         : null,
       systemDesignConcept: conceptSignals.systemDesignConcept,
       coreCsConcept: conceptSignals.coreCsConcept,
+      behavioralConcept: conceptSignals.behavioralConcept,
       contestRatings: inputs.contests.map((c) => c.rating),
       contestPlatforms: inputs.contests
         .filter((c) => typeof c.platform === "string" && c.platform.length > 0)

@@ -102,16 +102,27 @@ describe('System Design & CS Concepts Workspaces API + Placement Radar Link', ()
     const csRes = await request('/cs-concepts');
     expect(csRes.status).toBe(200);
     const csBody = await csRes.json();
-    const expectedCoreCount = CS_CONCEPTS_CATALOG.filter((c) => !c.isOptional).length;
+    const expectedCoreCount = CS_CONCEPTS_CATALOG.filter(
+      (c) => !c.isOptional && !c.isBehavioral && c.subTrack !== 'behavioral'
+    ).length;
     const expectedOptionalCount = CS_CONCEPTS_CATALOG.filter((c) => c.isOptional).length;
+    const expectedBehavioralCount = CS_CONCEPTS_CATALOG.filter(
+      (c) => Boolean(c.isBehavioral || c.subTrack === 'behavioral')
+    ).length;
     expect(csBody.data.domain).toBe('cs-concepts');
+    expect(csBody.data.concepts).toHaveLength(32);
     expect(csBody.data.summary.coreTotal).toBe(expectedCoreCount);
     expect(csBody.data.summary.optionalTotal).toBe(expectedOptionalCount);
-    expect(expectedOptionalCount).toBeGreaterThanOrEqual(6);
+    expect(csBody.data.summary.behavioralTotal).toBe(expectedBehavioralCount);
+    expect(expectedCoreCount).toBe(23);
+    expect(expectedOptionalCount).toBe(6);
+    expect(expectedBehavioralCount).toBe(3);
   });
 
   it('persists concept progress per owner and excludes optional Distributed Systems from Core CS score', async () => {
-    const coreTopics = CS_CONCEPTS_CATALOG.filter((c) => !c.isOptional);
+    const coreTopics = CS_CONCEPTS_CATALOG.filter(
+      (c) => !c.isOptional && !c.isBehavioral && c.subTrack !== 'behavioral'
+    );
     const optionalTopics = CS_CONCEPTS_CATALOG.filter((c) => c.isOptional);
 
     // Completing an optional Distributed Systems concept does NOT penalize or inflate Core CS score
@@ -158,7 +169,9 @@ describe('System Design & CS Concepts Workspaces API + Placement Radar Link', ()
     }
 
     // Complete ALL Core CS concepts -> 100/100 Core CS axis even with 0 Distributed Systems completed
-    const coreTopics = CS_CONCEPTS_CATALOG.filter((c) => !c.isOptional);
+    const coreTopics = CS_CONCEPTS_CATALOG.filter(
+      (c) => !c.isOptional && !c.isBehavioral && c.subTrack !== 'behavioral'
+    );
     for (const item of coreTopics) {
       await request(`/cs-concepts/${item.id}`, 'PATCH', {
         completed: true,

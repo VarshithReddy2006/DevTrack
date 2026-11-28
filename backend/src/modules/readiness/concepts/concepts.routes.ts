@@ -11,9 +11,9 @@ import {
   updateConceptProgress,
 } from './concepts.service.js';
 import {
-  generateSystemDesignConceptPdf,
-  generateSystemDesignModulePdf,
-} from './systemDesignPdf.service.js';
+  generateConceptModulePdf,
+  generateConceptPdf,
+} from './conceptPdf.service.js';
 
 const domainSchema = z.enum(['system-design', 'cs-concepts']);
 const SAFE_SLUG_REGEX = /^[a-z0-9-]+$/i;
@@ -54,8 +54,13 @@ async function resolveAuthenticatedEmail(
 const router = Router();
 
 router.get(
-  '/system-design/module/:moduleId/pdf',
-  withAuth('[concepts]', 'download system design module pdf', async (userId, req, res) => {
+  '/:domain/module/:moduleId/pdf',
+  withAuth('[concepts]', 'download concept module pdf', async (userId, req, res) => {
+    const parsedDomain = domainSchema.safeParse(req.params.domain);
+    if (!parsedDomain.success) {
+      ApiResponse.badRequest(res, 'Invalid concept domain. Expected "system-design" or "cs-concepts"');
+      return;
+    }
     const moduleId = typeof req.params.moduleId === 'string' ? req.params.moduleId.trim() : '';
     if (!moduleId || moduleId.length > 80 || !SAFE_SLUG_REGEX.test(moduleId)) {
       ApiResponse.badRequest(res, 'Invalid moduleId');
@@ -63,7 +68,10 @@ router.get(
     }
     await respond(res, async () => {
       const email = await resolveAuthenticatedEmail(req, userId);
-      const { filename, pdf } = await generateSystemDesignModulePdf(moduleId, { userId, email });
+      const { filename, pdf } = await generateConceptModulePdf(parsedDomain.data, moduleId, {
+        userId,
+        email,
+      });
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.setHeader('Cache-Control', 'private, no-store');
@@ -74,8 +82,13 @@ router.get(
 );
 
 router.get(
-  '/system-design/:conceptId/pdf',
-  withAuth('[concepts]', 'download system design concept pdf', async (userId, req, res) => {
+  '/:domain/:conceptId/pdf',
+  withAuth('[concepts]', 'download concept pdf', async (userId, req, res) => {
+    const parsedDomain = domainSchema.safeParse(req.params.domain);
+    if (!parsedDomain.success) {
+      ApiResponse.badRequest(res, 'Invalid concept domain. Expected "system-design" or "cs-concepts"');
+      return;
+    }
     const conceptId = typeof req.params.conceptId === 'string' ? req.params.conceptId.trim() : '';
     if (!conceptId || conceptId.length > 80 || !SAFE_SLUG_REGEX.test(conceptId)) {
       ApiResponse.badRequest(res, 'Invalid conceptId');
@@ -83,7 +96,10 @@ router.get(
     }
     await respond(res, async () => {
       const email = await resolveAuthenticatedEmail(req, userId);
-      const { filename, pdf } = await generateSystemDesignConceptPdf(conceptId, { userId, email });
+      const { filename, pdf } = await generateConceptPdf(parsedDomain.data, conceptId, {
+        userId,
+        email,
+      });
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.setHeader('Cache-Control', 'private, no-store');

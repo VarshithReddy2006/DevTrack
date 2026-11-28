@@ -21,11 +21,14 @@ vi.hoisted(() => {
       dispatchEvent: () => true,
     }),
   });
+  window.scrollTo = vi.fn();
 });
 
 const mocks = vi.hoisted(() => ({
   getConceptWorkspace: vi.fn(),
   updateConceptProgress: vi.fn(),
+  downloadConceptPdf: vi.fn(),
+  downloadConceptModulePdf: vi.fn(),
 }));
 
 vi.mock('../../services/readinessService', async (importOriginal) => {
@@ -36,6 +39,8 @@ vi.mock('../../services/readinessService', async (importOriginal) => {
       ...actual.readinessService,
       getConceptWorkspace: mocks.getConceptWorkspace,
       updateConceptProgress: mocks.updateConceptProgress,
+      downloadConceptPdf: mocks.downloadConceptPdf,
+      downloadConceptModulePdf: mocks.downloadConceptModulePdf,
     },
   };
 });
@@ -44,71 +49,132 @@ vi.mock('../../features/flags/hooks/useFeatureFlags', () => ({
   useFeatureFlags: () => ({ isEnabled: () => true }),
 }));
 
-const sampleCsWorkspace: ConceptWorkspaceResponse = {
+const sampleWorkspace: ConceptWorkspaceResponse = {
   domain: 'cs-concepts',
   summary: {
-    totalConcepts: 3,
+    totalConcepts: 5,
     completedConcepts: 1,
-    progressPercent: 33,
-    coreTotal: 2,
+    progressPercent: 20,
+    coreTotal: 3,
     coreCompleted: 1,
-    coreProgressPercent: 50,
+    coreProgressPercent: 33,
     optionalTotal: 1,
     optionalCompleted: 0,
     optionalProgressPercent: 0,
+    behavioralTotal: 1,
+    behavioralCompleted: 0,
+    behavioralProgressPercent: 0,
     gotItCount: 1,
     reviseAgainCount: 0,
-    lastUpdatedAt: null,
+    lastUpdatedAt: '2026-11-28T10:00:00.000Z',
   },
   concepts: [
     {
+      id: 'cs-oops-solid-composition',
+      domain: 'cs-concepts',
+      title: 'SOLID Principles & Composition',
+      subtitle: 'Decoupled interfaces & SRP/OCP/LSP/ISP/DIP',
+      level: 'intermediate',
+      track: 'core-cs',
+      subTrack: 'oops',
+      isOptional: false,
+      estimatedMinutes: 18,
+      moduleId: 'cs-mod-1',
+      moduleTitle: 'Module 1: OOPs & Low-Level Design (LLD)',
+      moduleOrder: 1,
+      subtopicOrder: 3,
+      summary: 'Favor composition over deep inheritance.',
+      studyNotes: {
+        coreDeepDive: ['Dependency Inversion decouples policy from concrete DB drivers.'],
+        capacityAndScale: ['Interfaces isolate mocks to run unit suites in <1ms.'],
+        failureModes: ['Subclasses throwing UnsupportedOperation break LSP contracts.'],
+      },
+      diagramSvg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><rect width="200" height="60"/><text x="10" y="30">SOLID</text></svg>',
+      architectureFlow: ['Define interface contract', 'Inject implementation via constructor'],
+      tradeOffs: [],
+      scaleBenchmarks: [{ label: 'Test Run Time', value: '<1 ms' }],
+      youtubeLinks: [
+        {
+          title: 'SOLID Principles with Easy Examples',
+          channel: 'Concept & Coding',
+          url: 'https://www.youtube.com/watch?v=XI7zep97c-Y',
+        },
+      ],
+      rapidQA: [
+        {
+          id: 'qa-solid-1',
+          question: 'How does DIP differ from DI?',
+          answer: 'DIP is the abstraction principle; DI is constructor wiring.',
+        },
+      ],
+      practicePrompt: 'Refactor switch checkout into Strategy interfaces.',
+      completed: false,
+      confidence: null,
+      updatedAt: null,
+    },
+    {
       id: 'cs-os-processes-threads',
       domain: 'cs-concepts',
-      title: 'Processes vs Threads',
-      subtitle: 'Virtual address space isolation',
+      title: 'Processes vs Threads & Context Switching',
+      subtitle: 'Virtual address isolation and mode switch cost',
       level: 'beginner',
       track: 'core-cs',
       subTrack: 'os',
       isOptional: false,
-      estimatedMinutes: 14,
-      summary: 'Processes own isolated virtual memory.',
-      architectureFlow: ['Fork clones page table'],
+      estimatedMinutes: 15,
+      moduleId: 'cs-mod-2',
+      moduleTitle: 'Module 2: Operating Systems (OS)',
+      moduleOrder: 2,
+      subtopicOrder: 1,
+      summary: 'Threads share heap and descriptors while processes isolate virtual memory.',
+      diagramSvg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><rect width="200" height="60"/><text x="10" y="30">OS</text></svg>',
+      architectureFlow: ['Allocate PCB', 'Swap registers'],
       tradeOffs: [],
-      scaleBenchmarks: [],
+      scaleBenchmarks: [{ label: 'Switch Time', value: '1-3 us' }],
+      youtubeLinks: [],
       rapidQA: [
         {
-          id: 'cs-q1',
-          question: 'What is shared across threads?',
-          answer: 'Heap, code, and open file descriptors.',
+          id: 'qa-os-1',
+          question: 'What triggers a TLB flush?',
+          answer: 'Switching processes swaps page directory CR3.',
         },
       ],
       practicePrompt: 'Contrast event loop vs goroutines.',
       completed: true,
       confidence: 'got_it',
-      updatedAt: null,
+      updatedAt: '2026-11-28T10:00:00.000Z',
     },
     {
-      id: 'cs-dbms-acid-isolation',
+      id: 'cs-dbms-sql-window-cte',
       domain: 'cs-concepts',
-      title: 'ACID & Isolation Levels',
-      subtitle: 'MVCC snapshots & Write Skew',
-      level: 'beginner',
+      title: 'CTEs & Window Functions',
+      subtitle: 'ROW_NUMBER, RANK, DENSE_RANK & LAG',
+      level: 'advanced',
       track: 'core-cs',
       subTrack: 'dbms',
       isOptional: false,
-      estimatedMinutes: 18,
-      summary: 'MVCC prevents readers blocking writers.',
-      architectureFlow: ['Obtain monotonic xmin'],
+      estimatedMinutes: 20,
+      moduleId: 'cs-mod-3',
+      moduleTitle: 'Module 3: DBMS & Practical SQL',
+      moduleOrder: 3,
+      subtopicOrder: 6,
+      summary: 'Keep granular rows while ranking partitions cleanly.',
+      diagramSvg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><rect width="200" height="60"/><text x="10" y="30">SQL</text></svg>',
+      architectureFlow: ['WITH ranked AS (...)', 'Filter outer WHERE rnk <= 3'],
       tradeOffs: [],
-      scaleBenchmarks: [],
+      scaleBenchmarks: [{ label: 'Window Pass', value: 'O(N log N)' }],
+      youtubeLinks: [],
       rapidQA: [
         {
-          id: 'cs-q2',
-          question: 'What is Write Skew?',
-          answer: 'Disjoint updates violating shared invariant.',
+          id: 'qa-sql-1',
+          question: 'Why DENSE_RANK for Nth highest salary?',
+          answer: 'DENSE_RANK leaves zero gaps after tied salaries.',
         },
       ],
-      practicePrompt: 'Prevent double-spending cleanly.',
+      practicePrompt: 'Write Top-3 Earners per Department query.',
       completed: false,
       confidence: null,
       updatedAt: null,
@@ -116,25 +182,72 @@ const sampleCsWorkspace: ConceptWorkspaceResponse = {
     {
       id: 'cs-ds-raft-consensus',
       domain: 'cs-concepts',
-      title: 'Raft Consensus Intuition',
-      subtitle: 'Leader election & majority commits',
+      title: 'Raft Consensus & Quorum Elections',
+      subtitle: 'Leader election, log replication & split-brain defense',
       level: 'advanced',
       track: 'distributed-systems',
       subTrack: 'distributed-systems',
       isOptional: true,
-      estimatedMinutes: 18,
-      summary: 'Split Raft into leader election and log replication.',
-      architectureFlow: ['Randomized election timeouts prevent split votes'],
+      estimatedMinutes: 20,
+      moduleId: 'cs-mod-5',
+      moduleTitle: 'Module 5: Distributed Systems (Optional · Bonus Track)',
+      moduleOrder: 5,
+      subtopicOrder: 5,
+      summary: 'Deterministic replicated state machine across majority quorums.',
+      diagramSvg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><rect width="200" height="60"/><text x="10" y="30">Raft</text></svg>',
+      architectureFlow: ['Randomized timeout election', 'Majority AppendEntries'],
       tradeOffs: [],
-      scaleBenchmarks: [],
-      rapidQA: [
+      scaleBenchmarks: [{ label: 'Quorum Size', value: 'N/2 + 1' }],
+      youtubeLinks: [
         {
-          id: 'ds-q1',
-          question: 'Why odd voting nodes?',
-          answer: 'Even nodes give same fault tolerance at higher quorum cost.',
+          title: 'Two Generals & Consensus',
+          channel: 'Martin Kleppmann',
+          url: 'https://www.youtube.com/watch?v=MDuWnzVnfpI',
         },
       ],
-      practicePrompt: 'Explain ReadIndex leader leases.',
+      rapidQA: [
+        {
+          id: 'qa-raft-1',
+          question: 'Why randomized election timeouts?',
+          answer: 'Breaks symmetric split-vote ties fast.',
+        },
+      ],
+      practicePrompt: 'Trace a [2,3] partition.',
+      completed: false,
+      confidence: null,
+      updatedAt: null,
+    },
+    {
+      id: 'cs-beh-star-conflict-ownership',
+      domain: 'cs-concepts',
+      title: 'STAR Storytelling, Ownership & Conflict',
+      subtitle: 'Signal-rich 3-minute engineering narratives',
+      level: 'beginner',
+      track: 'core-cs',
+      subTrack: 'behavioral',
+      isOptional: false,
+      isBehavioral: true,
+      estimatedMinutes: 15,
+      moduleId: 'cs-mod-6',
+      moduleTitle: 'Module 6: Behavioral & Engineering Leadership',
+      moduleOrder: 6,
+      subtopicOrder: 1,
+      summary: 'Spend 70% of STAR responses on personal Action decisions and quantified results.',
+      diagramSvg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><rect width="200" height="60"/><text x="10" y="30">STAR</text></svg>',
+      architectureFlow: ['Headline -> Situation/Task (30s)', 'Personal Action + Metrics'],
+      tradeOffs: [],
+      scaleBenchmarks: [{ label: 'Story Length', value: '2.5-3.5m' }],
+      youtubeLinks: [],
+      rapidQA: [
+        {
+          id: 'qa-beh-1',
+          question: 'Why replace We with I?',
+          answer: 'Demonstrates direct ownership and engineering agency.',
+        },
+      ],
+      practicePrompt: 'Draft a 3-minute STAR outline from a production project.',
       completed: false,
       confidence: null,
       updatedAt: null,
@@ -151,10 +264,28 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('CSConceptsPage', () => {
-  it('separates optional Distributed Systems from Core CS scoring and requires explicit opt-in or tab selection', async () => {
-    mocks.getConceptWorkspace.mockResolvedValue(sampleCsWorkspace);
-    mocks.updateConceptProgress.mockResolvedValue(sampleCsWorkspace);
+describe('CSConceptsPage Zero-Sidebar 2-View Hub', () => {
+  it('renders Core CS modules by default, supports OOPs/DBMS/Behavioral tabs, toggles optional Distributed Systems, downloads watermarked PDFs, and navigates Topic Reader cleanly', async () => {
+    mocks.getConceptWorkspace.mockResolvedValue(sampleWorkspace);
+    mocks.downloadConceptModulePdf.mockResolvedValue({
+      blob: new Blob(['%PDF-1.7'], { type: 'application/pdf' }),
+      filename: 'devtrack-cs-cs-mod-1.pdf',
+    });
+    mocks.downloadConceptPdf.mockResolvedValue({
+      blob: new Blob(['%PDF-1.7'], { type: 'application/pdf' }),
+      filename: 'devtrack-cs-cs-ds-raft-consensus.pdf',
+    });
+    mocks.updateConceptProgress.mockResolvedValue({
+      ...sampleWorkspace,
+      concepts: sampleWorkspace.concepts.map((c) =>
+        c.id === 'cs-ds-raft-consensus' ? { ...c, confidence: 'revise_again' } : c
+      ),
+    });
+
+    const createObjectUrlSpy = vi.fn(() => 'blob:mock-cs-pdf');
+    const revokeObjectUrlSpy = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectUrlSpy });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectUrlSpy });
 
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -165,28 +296,62 @@ describe('CSConceptsPage', () => {
       </QueryClientProvider>
     );
 
-    // Core CS Readiness reflects strictly Core CS (1 / 2 = 50%), with Rapid Revision toggle removed
-    expect(await screen.findByText('1 / 2 (50%)')).toBeInTheDocument();
-    expect(screen.queryByText(/Rapid Revision/i)).toBeNull();
-    expect(screen.queryByText('Blitz')).toBeNull();
-    expect(screen.getByText(/optional for Core CS readiness/i)).toBeInTheDocument();
+    // Zero sidebar + strict Core CS metrics + Behavioral & Distributed cards
+    expect(await screen.findByText('1 / 3 (33%)')).toBeInTheDocument();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(screen.queryByText(/Crash Course Filter/i)).toBeNull();
+    expect(screen.getByText('0 / 1 prepped')).toBeInTheDocument();
 
-    // Distributed Systems topic stays hidden until opted in
-    expect(screen.queryByText(/Raft Consensus Intuition/i)).toBeNull();
+    // Default 'All Core CS' shows Core modules (OOPs, OS, DBMS) while hiding optional DS & Behavioral
+    expect(screen.getByText('SOLID Principles & Composition')).toBeInTheDocument();
+    expect(screen.getByText('Processes vs Threads & Context Switching')).toBeInTheDocument();
+    expect(screen.getByText('CTEs & Window Functions')).toBeInTheDocument();
+    expect(screen.queryByText('Raft Consensus & Quorum Elections')).not.toBeInTheDocument();
+    expect(screen.queryByText('STAR Storytelling, Ownership & Conflict')).not.toBeInTheDocument();
 
-    // Toggle opt-in switch and switch to Distributed Systems tab
-    fireEvent.click(
-      screen.getByRole('switch', { name: /Include Distributed Systems/i })
-    );
-    fireEvent.click(screen.getByRole('tab', { name: /Distributed Systems \(Optional\)/i }));
+    // Module PDF download works directly on Overview card
+    const modPdfBtns = screen.getAllByRole('button', { name: /Module PDF/i });
+    fireEvent.click(modPdfBtns[0]);
+    await waitFor(() => {
+      expect(mocks.downloadConceptModulePdf).toHaveBeenCalledWith('cs-concepts', 'cs-mod-1');
+      expect(createObjectUrlSpy).toHaveBeenCalled();
+    });
 
-    expect(await screen.findByRole('heading', { name: 'Raft Consensus Intuition' })).toBeInTheDocument();
-    expect(screen.getByText('Optional · If Interested')).toBeInTheDocument();
+    // Behavioral tab reveals Module 6 cleanly
+    fireEvent.click(screen.getByRole('tab', { name: 'Behavioral' }));
+    expect(screen.getByText('STAR Storytelling, Ownership & Conflict')).toBeInTheDocument();
+    expect(screen.queryByText('CTEs & Window Functions')).not.toBeInTheDocument();
 
-    // Reveal Q&A and mark Revise Again
-    fireEvent.click(screen.getByRole('button', { name: /Reveal Answer/i }));
-    expect(screen.getByText(/same fault tolerance/i)).toBeInTheDocument();
+    // Return to All Core CS and enable Optional Distributed Systems toggle
+    fireEvent.click(screen.getByRole('tab', { name: 'All Core CS' }));
+    const optSwitch = screen.getByRole('switch', {
+      name: /Include Distributed Systems \(Optional/i,
+    });
+    expect(optSwitch).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(optSwitch);
+    expect(optSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(await screen.findByText('Raft Consensus & Quorum Elections')).toBeInTheDocument();
 
+    // Open Raft topic -> View 2 Full-Width Topic Reader
+    fireEvent.click(screen.getByRole('button', { name: /5\.5.*Raft Consensus & Quorum Elections/i }));
+    expect(
+      await screen.findByRole('heading', { name: /5\.5 · Raft Consensus & Quorum Elections/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Optional Bonus · Non-Penalizing')).toBeInTheDocument();
+    expect(screen.getByTestId('concept-diagram-container').querySelector('svg')).toBeInTheDocument();
+
+    // Download individual topic PDF notes
+    fireEvent.click(screen.getByRole('button', { name: /Download PDF Notes/i }));
+    await waitFor(() => {
+      expect(mocks.downloadConceptPdf).toHaveBeenCalledWith(
+        'cs-concepts',
+        'cs-ds-raft-consensus'
+      );
+    });
+
+    // Reveal answer + Revise Again persistence
+    fireEvent.click(screen.getByRole('button', { name: /Reveal All Answers/i }));
+    expect(screen.getByText(/Breaks symmetric split-vote ties fast\./i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Revise Again/i }));
     await waitFor(() => {
       expect(mocks.updateConceptProgress).toHaveBeenCalledWith(
@@ -195,10 +360,5 @@ describe('CSConceptsPage', () => {
         { confidence: 'revise_again' }
       );
     });
-
-    expect(screen.getByRole('link', { name: /Start 20m Focus/i })).toHaveAttribute(
-      'href',
-      expect.stringContaining('/focus?')
-    );
   });
 });

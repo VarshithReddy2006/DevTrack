@@ -1,7 +1,13 @@
 import type { ConceptConfidence, ConceptDomain } from '../../../db/models/userConceptProgress.model.js';
 
 export type ConceptLevel = 'beginner' | 'intermediate' | 'advanced' | 'case-study';
-export type CsSubTrack = 'os' | 'dbms' | 'networks' | 'distributed-systems';
+export type CsSubTrack =
+  | 'oops'
+  | 'os'
+  | 'dbms'
+  | 'networks'
+  | 'distributed-systems'
+  | 'behavioral';
 
 export interface ConceptQA {
   id: string;
@@ -44,6 +50,7 @@ export interface ConceptDefinition {
   track: 'system-design' | 'core-cs' | 'distributed-systems';
   subTrack?: CsSubTrack;
   isOptional: boolean;
+  isBehavioral?: boolean;
   estimatedMinutes: number;
   moduleId?: string;
   moduleTitle?: string;
@@ -88,6 +95,9 @@ export interface ConceptWorkspaceSummary {
   optionalTotal: number;
   optionalCompleted: number;
   optionalProgressPercent: number;
+  behavioralTotal?: number;
+  behavioralCompleted?: number;
+  behavioralProgressPercent?: number;
   gotItCount: number;
   reviseAgainCount: number;
   lastUpdatedAt: string | null;
