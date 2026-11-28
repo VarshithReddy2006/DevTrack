@@ -32,16 +32,20 @@ export function TieredQuestsDrawer({ open, onClose }: { open: boolean; onClose: 
   const [celebratingId, setCelebratingId] = useState<string | null>(null);
   const [claimedIds, setClaimedIds] = useState<Set<string>>(() => new Set());
   const celebrationTimer = useRef<number | null>(null);
+  const resetClaim = claimQuest.reset;
+  const resetClaimRef = useRef(resetClaim);
+  resetClaimRef.current = resetClaim;
   const serverTime = data?.serverTime;
   const serverOffset = useMemo(() => serverTime ? Date.parse(serverTime) - Date.now() : 0, [serverTime]);
   const quests = useMemo(() => data?.quests.filter((quest) => quest.cadence === cadence) ?? [], [data?.quests, cadence]);
   const resetAt = quests[0]?.expiresAt;
   const failedClaim = claimQuest.isError && claimQuest.variables
-    ? { questId: claimQuest.variables, title: data?.quests.find((quest) => quest.questId === claimQuest.variables)?.title, message: claimFailureMessage(claimQuest.error) }
+    ? { title: data?.quests.find((quest) => quest.questId === claimQuest.variables)?.title, message: claimFailureMessage(claimQuest.error) }
     : null;
 
   useEffect(() => {
     if (!open) return;
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, [open]);
@@ -50,20 +54,33 @@ export function TieredQuestsDrawer({ open, onClose }: { open: boolean; onClose: 
     if (celebrationTimer.current !== null) window.clearTimeout(celebrationTimer.current);
   }, []);
 
-  // Keeps the optimistic overlay from outliving the snapshot it was built from.
+  // The drawer body unmounts on close while this component stays mounted, so a finished claim
+  // error or an in-flight celebration has to be dropped when `open` flips rather than on unmount.
+  useEffect(() => {
+    if (open) return;
+    if (celebrationTimer.current !== null) {
+      window.clearTimeout(celebrationTimer.current);
+      celebrationTimer.current = null;
+    }
+    setCelebratingId(null);
+    resetClaimRef.current();
+  }, [open]);
+
+  // An optimistic marker only covers the gap before the snapshot agrees with it: once a quest is
+  // reported claimed elsewhere, or belongs to a previous period, the marker must not outlive it.
   useEffect(() => {
     if (!data) return;
-    const visibleIds = new Set(data.quests.map((quest) => quest.questId));
+    const unclaimed = new Set(data.quests.filter((quest) => !quest.claimed).map((quest) => quest.questId));
     setClaimedIds((current) => {
-      const next = new Set([...current].filter((id) => visibleIds.has(id)));
+      const next = new Set([...current].filter((id) => unclaimed.has(id)));
       return next.size === current.size ? current : next;
     });
   }, [data]);
 
   const handleClaim = (questId: string) => {
-    if (celebrationTimer.current !== null) window.clearTimeout(celebrationTimer.current);
     claimQuest.mutate(questId, {
       onSuccess: () => {
+        if (celebrationTimer.current !== null) window.clearTimeout(celebrationTimer.current);
         setClaimedIds((current) => new Set(current).add(questId));
         setCelebratingId(questId);
         celebrationTimer.current = window.setTimeout(() => {
@@ -74,15 +91,8 @@ export function TieredQuestsDrawer({ open, onClose }: { open: boolean; onClose: 
     });
   };
 
-  const handleClose = () => {
-    // The drawer body unmounts on close but this component stays mounted, so a finished
-    // claim error would otherwise resurface on reopen next to unrelated quests.
-    claimQuest.reset();
-    onClose();
-  };
-
   return (
-    <Drawer open={open} onClose={handleClose} title="Tiered Quests" className="bg-slate-50 text-slate-900">
+    <Drawer open={open} onClose={onClose} title="Tiered Quests" className="bg-slate-50 text-slate-900">
       <div className="p-5">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
