@@ -1,10 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Drawer } from '../../../components/ui/Drawer';
 import { useClaimQuest } from '../hooks/useClaimQuest';
 import { useQuests } from '../hooks/useQuests';
 import { QuestItemCard } from './QuestItemCard';
 
 type Cadence = 'daily' | 'weekly';
+
+// The last confetti particle starts at 180ms and runs for 700ms, so celebration must outlive 880ms.
+const CELEBRATION_MS = 900;
+
+// axiosClient rejects with a normalised ApiError object, not an Error instance.
+function claimFailureMessage(error: unknown) {
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === 'string' && message.trim() ? message : 'Could not claim that quest. Please try again.';
+}
 
 function formatRemaining(expiresAt: string, serverOffset: number, now: number) {
   const seconds = Math.max(0, Math.floor((Date.parse(expiresAt) - (now + serverOffset)) / 1000));
@@ -22,10 +31,14 @@ export function TieredQuestsDrawer({ open, onClose }: { open: boolean; onClose: 
   const [now, setNow] = useState(() => Date.now());
   const [celebratingId, setCelebratingId] = useState<string | null>(null);
   const [claimedIds, setClaimedIds] = useState<Set<string>>(() => new Set());
+  const celebrationTimer = useRef<number | null>(null);
   const serverTime = data?.serverTime;
   const serverOffset = useMemo(() => serverTime ? Date.parse(serverTime) - Date.now() : 0, [serverTime]);
   const quests = useMemo(() => data?.quests.filter((quest) => quest.cadence === cadence) ?? [], [data?.quests, cadence]);
   const resetAt = quests[0]?.expiresAt;
+  const failedClaim = claimQuest.isError && claimQuest.variables
+    ? { questId: claimQuest.variables, title: data?.quests.find((quest) => quest.questId === claimQuest.variables)?.title, message: claimFailureMessage(claimQuest.error) }
+    : null;
 
   useEffect(() => {
     if (!open) return;
@@ -33,18 +46,43 @@ export function TieredQuestsDrawer({ open, onClose }: { open: boolean; onClose: 
     return () => window.clearInterval(timer);
   }, [open]);
 
+  useEffect(() => () => {
+    if (celebrationTimer.current !== null) window.clearTimeout(celebrationTimer.current);
+  }, []);
+
+  // Keeps the optimistic overlay from outliving the snapshot it was built from.
+  useEffect(() => {
+    if (!data) return;
+    const visibleIds = new Set(data.quests.map((quest) => quest.questId));
+    setClaimedIds((current) => {
+      const next = new Set([...current].filter((id) => visibleIds.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [data]);
+
   const handleClaim = (questId: string) => {
+    if (celebrationTimer.current !== null) window.clearTimeout(celebrationTimer.current);
     claimQuest.mutate(questId, {
       onSuccess: () => {
         setClaimedIds((current) => new Set(current).add(questId));
         setCelebratingId(questId);
-        window.setTimeout(() => setCelebratingId(null), 800);
+        celebrationTimer.current = window.setTimeout(() => {
+          celebrationTimer.current = null;
+          setCelebratingId(null);
+        }, CELEBRATION_MS);
       },
     });
   };
 
+  const handleClose = () => {
+    // The drawer body unmounts on close but this component stays mounted, so a finished
+    // claim error would otherwise resurface on reopen next to unrelated quests.
+    claimQuest.reset();
+    onClose();
+  };
+
   return (
-    <Drawer open={open} onClose={onClose} title="Tiered Quests" className="bg-slate-50 text-slate-900">
+    <Drawer open={open} onClose={handleClose} title="Tiered Quests" className="bg-slate-50 text-slate-900">
       <div className="p-5">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
@@ -60,6 +98,12 @@ export function TieredQuestsDrawer({ open, onClose }: { open: boolean; onClose: 
             </button>
           ))}
         </div>
+        {failedClaim && (
+          <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3">
+            <p className="text-xs font-semibold text-red-800">{failedClaim.title ? `${failedClaim.title}: ` : ''}{failedClaim.message}</p>
+            <button type="button" onClick={() => claimQuest.reset()} className="mt-1 text-xs font-bold text-red-700 underline">Dismiss</button>
+          </div>
+        )}
         {isLoading && <p className="py-8 text-center text-sm text-slate-500">Loading quests…</p>}
         {isError && <p className="py-8 text-center text-sm text-red-500">Unable to load quests. Please try again.</p>}
         {!isLoading && !isError && quests.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No quests available.</p>}
