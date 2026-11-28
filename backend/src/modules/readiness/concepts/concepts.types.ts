@@ -22,6 +22,19 @@ export interface ScaleBenchmark {
   note?: string;
 }
 
+export interface ConceptYouTubeLink {
+  title: string;
+  channel: string;
+  url: string;
+  focus?: string;
+}
+
+export interface ConceptStudyNotes {
+  coreDeepDive: string[];
+  capacityAndScale: string[];
+  failureModes: string[];
+}
+
 export interface ConceptDefinition {
   id: string;
   domain: ConceptDomain;
@@ -32,12 +45,31 @@ export interface ConceptDefinition {
   subTrack?: CsSubTrack;
   isOptional: boolean;
   estimatedMinutes: number;
+  moduleId?: string;
+  moduleTitle?: string;
+  moduleOrder?: number;
+  subtopicOrder?: number;
   summary: string;
+  studyNotes?: ConceptStudyNotes;
+  diagramSvg?: string;
   architectureFlow: string[];
   tradeOffs: TradeOffComparison[];
   scaleBenchmarks: ScaleBenchmark[];
+  youtubeLinks?: ConceptYouTubeLink[];
   rapidQA: ConceptQA[];
   practicePrompt: string;
+}
+
+export interface SystemDesignConceptDefinition extends ConceptDefinition {
+  domain: 'system-design';
+  track: 'system-design';
+  moduleId: string;
+  moduleTitle: string;
+  moduleOrder: number;
+  subtopicOrder: number;
+  studyNotes: ConceptStudyNotes;
+  diagramSvg: string;
+  youtubeLinks: ConceptYouTubeLink[];
 }
 
 export interface ConceptWithProgress extends ConceptDefinition {

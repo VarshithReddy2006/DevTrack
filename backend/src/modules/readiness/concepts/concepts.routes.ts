@@ -7,8 +7,13 @@ import {
   getConceptWorkspace,
   updateConceptProgress,
 } from './concepts.service.js';
+import {
+  generateSystemDesignConceptPdf,
+  generateSystemDesignModulePdf,
+} from './systemDesignPdf.service.js';
 
 const domainSchema = z.enum(['system-design', 'cs-concepts']);
+const SAFE_SLUG_REGEX = /^[a-z0-9-]+$/i;
 
 const updateBodySchema = z
   .object({
@@ -29,6 +34,42 @@ async function respond(res: Response, work: () => Promise<void>): Promise<void> 
 }
 
 const router = Router();
+
+router.get(
+  '/system-design/module/:moduleId/pdf',
+  withAuth('[concepts]', 'download system design module pdf', async (_userId, req, res) => {
+    const moduleId = typeof req.params.moduleId === 'string' ? req.params.moduleId.trim() : '';
+    if (!moduleId || moduleId.length > 80 || !SAFE_SLUG_REGEX.test(moduleId)) {
+      ApiResponse.badRequest(res, 'Invalid moduleId');
+      return;
+    }
+    await respond(res, async () => {
+      const { filename, pdf } = await generateSystemDesignModulePdf(moduleId);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.status(200).send(pdf);
+    });
+  })
+);
+
+router.get(
+  '/system-design/:conceptId/pdf',
+  withAuth('[concepts]', 'download system design concept pdf', async (_userId, req, res) => {
+    const conceptId = typeof req.params.conceptId === 'string' ? req.params.conceptId.trim() : '';
+    if (!conceptId || conceptId.length > 80 || !SAFE_SLUG_REGEX.test(conceptId)) {
+      ApiResponse.badRequest(res, 'Invalid conceptId');
+      return;
+    }
+    await respond(res, async () => {
+      const { filename, pdf } = await generateSystemDesignConceptPdf(conceptId);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.status(200).send(pdf);
+    });
+  })
+);
 
 router.get(
   '/:domain',

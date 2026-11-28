@@ -149,6 +149,19 @@ export interface TradeOffComparison {
   alternative?: string;
 }
 
+export interface ConceptYouTubeLink {
+  title: string;
+  channel: string;
+  url: string;
+  focus?: string;
+}
+
+export interface ConceptStudyNotes {
+  coreDeepDive: string[];
+  capacityAndScale: string[];
+  failureModes: string[];
+}
+
 export interface ConceptItem {
   id: string;
   domain: ConceptDomain;
@@ -159,10 +172,17 @@ export interface ConceptItem {
   subTrack?: CsSubTrack;
   isOptional: boolean;
   estimatedMinutes: number;
+  moduleId?: string;
+  moduleTitle?: string;
+  moduleOrder?: number;
+  subtopicOrder?: number;
   summary: string;
+  studyNotes?: ConceptStudyNotes;
+  diagramSvg?: string;
   architectureFlow: string[];
   tradeOffs: TradeOffComparison[];
   scaleBenchmarks: Array<{ label: string; value: string; note?: string }>;
+  youtubeLinks?: ConceptYouTubeLink[];
   rapidQA: ConceptQA[];
   practicePrompt: string;
   completed: boolean;
@@ -568,5 +588,39 @@ export const readinessService = {
       patch
     );
     return res.data.data;
-  }
+  },
+
+  async downloadSystemDesignPdf(conceptId: string): Promise<{ blob: Blob; filename: string }> {
+    const res = await axiosClient.get(
+      `/readiness/concepts/system-design/${encodeURIComponent(conceptId)}/pdf`,
+      { responseType: 'blob' }
+    );
+    const contentType = String(res.headers?.['content-type'] || '').toLowerCase();
+    if (!(res.data instanceof Blob) || !res.data.size || !contentType.includes('application/pdf')) {
+      throw new Error('Invalid PDF response');
+    }
+    const disposition = String(res.headers?.['content-disposition'] || '');
+    const match = /filename="([^"]+)"/i.exec(disposition);
+    return {
+      blob: res.data,
+      filename: match?.[1] || `devtrack-sd-${conceptId}.pdf`,
+    };
+  },
+
+  async downloadSystemDesignModulePdf(moduleId: string): Promise<{ blob: Blob; filename: string }> {
+    const res = await axiosClient.get(
+      `/readiness/concepts/system-design/module/${encodeURIComponent(moduleId)}/pdf`,
+      { responseType: 'blob' }
+    );
+    const contentType = String(res.headers?.['content-type'] || '').toLowerCase();
+    if (!(res.data instanceof Blob) || !res.data.size || !contentType.includes('application/pdf')) {
+      throw new Error('Invalid PDF response');
+    }
+    const disposition = String(res.headers?.['content-disposition'] || '');
+    const match = /filename="([^"]+)"/i.exec(disposition);
+    return {
+      blob: res.data,
+      filename: match?.[1] || `devtrack-sd-${moduleId}.pdf`,
+    };
+  },
 };

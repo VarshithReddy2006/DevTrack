@@ -1,16 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import {
+  AlertTriangle,
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
+  ExternalLink,
   Eye,
   EyeOff,
   Gauge,
   GitBranch,
+  Layers,
   MessageSquare,
+  PlayCircle,
   RotateCcw,
   Search,
   Sparkles,
+  TrendingUp,
 } from 'lucide-react';
 import type {
   ConceptConfidence,
@@ -34,6 +42,29 @@ const LEVEL_BADGE_CLASSES: Record<ConceptLevel, string> = {
   'case-study': 'border-amber-200 bg-amber-50 text-amber-800',
 };
 
+function sanitizeSvgMarkup(rawSvg: string): string {
+  const trimmed = rawSvg.trim();
+  if (!trimmed.startsWith('<svg')) return '';
+  return trimmed
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, '')
+    .replace(/javascript:/gi, '');
+}
+
+function safeYouTubeHref(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return 'https://www.youtube.com';
+}
+
+interface ModuleGroup {
+  moduleId: string;
+  moduleTitle: string;
+  moduleOrder: number;
+  items: ConceptItem[];
+}
+
 export interface ConceptWorkspaceShellProps {
   concepts: ConceptItem[];
   filteredConcepts: ConceptItem[];
@@ -52,6 +83,8 @@ export interface ConceptWorkspaceShellProps {
   ) => void;
   isUpdating?: boolean;
   filterControls?: React.ReactNode;
+  groupByModule?: boolean;
+  headerActions?: (concept: ConceptItem) => React.ReactNode;
 }
 
 export const ConceptWorkspaceShell: React.FC<ConceptWorkspaceShellProps> = ({
@@ -69,11 +102,14 @@ export const ConceptWorkspaceShell: React.FC<ConceptWorkspaceShellProps> = ({
   onUpdateConcept,
   isUpdating = false,
   filterControls,
+  groupByModule = false,
+  headerActions,
 }) => {
   const inRouter = useInRouterContext();
   const { isEnabled } = useFeatureFlags();
   const [selectedId, setSelectedId] = useState<string>('');
   const [revealedAnswers, setRevealedAnswers] = useState<Record<string, boolean>>({});
+  const [collapsedModules, setCollapsedModules] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (filteredConcepts.length === 0) {
@@ -91,6 +127,113 @@ export const ConceptWorkspaceShell: React.FC<ConceptWorkspaceShellProps> = ({
     filteredConcepts[0] ??
     concepts[0] ??
     null;
+
+  const moduleGroups = useMemo<ModuleGroup[]>(() => {
+    if (!groupByModule) return [];
+    const byModule = new Map<string, ModuleGroup>();
+    for (const item of filteredConcepts) {
+      const mId = item.moduleId || 'general';
+      const existing = byModule.get(mId);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        byModule.set(mId, {
+          moduleId: mId,
+          moduleTitle: item.moduleTitle || 'Core Curriculum',
+          moduleOrder: item.moduleOrder ?? 99,
+          items: [item],
+        });
+      }
+    }
+    return Array.from(byModule.values())
+      .map((group) => ({
+        ...group,
+        items: [...group.items].sort(
+          (a, b) => (a.subtopicOrder ?? 0) - (b.subtopicOrder ?? 0)
+        ),
+      }))
+      .sort((a, b) => a.moduleOrder - b.moduleOrder);
+  }, [filteredConcepts, groupByModule]);
+
+  const activeModuleId = activeConcept?.moduleId || 'general';
+
+  useEffect(() => {
+    if (!groupByModule || !activeModuleId) return;
+    setCollapsedModules((prev) => {
+      if (!prev[activeModuleId]) return prev;
+      return { ...prev, [activeModuleId]: false };
+    });
+  }, [groupByModule, activeModuleId]);
+
+  const sanitizedDiagram = useMemo(
+    () => (activeConcept?.diagramSvg ? sanitizeSvgMarkup(activeConcept.diagramSvg) : ''),
+    [activeConcept?.diagramSvg]
+  );
+
+  const allQaRevealed = Boolean(
+    activeConcept &&
+      activeConcept.rapidQA.length > 0 &&
+      activeConcept.rapidQA.every((qa) => revealedAnswers[qa.id])
+  );
+
+  const toggleRevealAllQa = () => {
+    if (!activeConcept) return;
+    const nextValue = !allQaRevealed;
+    setRevealedAnswers((prev) => {
+      const copy = { ...prev };
+      for (const qa of activeConcept.rapidQA) {
+        copy[qa.id] = nextValue;
+      }
+      return copy;
+    });
+  };
+
+  const renderTopicButton = (item: ConceptItem, displayIndexLabel: string) => {
+    const isSelected = activeConcept?.id === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => setSelectedId(item.id)}
+        className={`w-full text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+          isSelected
+            ? 'border-indigo-400 bg-indigo-50/75 ring-2 ring-indigo-100 shadow-xs'
+            : 'border-slate-200/80 bg-white hover:border-indigo-200 hover:bg-slate-50/60'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${LEVEL_BADGE_CLASSES[item.level]}`}
+            >
+              {LEVEL_LABELS[item.level]}
+            </span>
+            {item.isOptional && (
+              <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800">
+                Optional · If Interested
+              </span>
+            )}
+          </div>
+          {item.completed && (
+            <CheckCircle2
+              size={15}
+              className="text-emerald-600 shrink-0"
+              aria-label="Mastered"
+            />
+          )}
+        </div>
+        <div className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
+          {displayIndexLabel} {item.title}
+        </div>
+        <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span className="truncate">{item.subtitle}</span>
+          <span className="shrink-0 tabular-nums font-semibold">
+            {item.estimatedMinutes}m
+          </span>
+        </div>
+      </button>
+    );
+  };
 
   const renderActionLink = (to: string, className: string, children: React.ReactNode) =>
     inRouter ? (
@@ -140,62 +283,74 @@ export const ConceptWorkspaceShell: React.FC<ConceptWorkspaceShellProps> = ({
           {/* Left Rail */}
           <aside
             aria-label="Concept topics"
-            className="lg:col-span-4 space-y-2.5 lg:max-h-[780px] lg:overflow-y-auto lg:pr-1 min-w-0"
+            className="lg:col-span-4 space-y-3 lg:max-h-[820px] lg:overflow-y-auto lg:pr-1 min-w-0"
           >
-            {filteredConcepts.map((item, idx) => {
-              const isSelected = item.id === activeConcept.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSelectedId(item.id)}
-                  className={`w-full text-left rounded-2xl border p-4 transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-indigo-400 bg-indigo-50/70 ring-2 ring-indigo-100 shadow-xs'
-                      : 'border-slate-200/80 bg-white hover:border-indigo-200 hover:bg-slate-50/50'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${LEVEL_BADGE_CLASSES[item.level]}`}
+            {groupByModule && moduleGroups.length > 0
+              ? moduleGroups.map((group) => {
+                  const completedInModule = group.items.filter((i) => i.completed).length;
+                  const isExpanded = searchQuery.trim()
+                    ? true
+                    : !collapsedModules[group.moduleId];
+                  return (
+                    <div
+                      key={group.moduleId}
+                      className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-xs"
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() =>
+                          setCollapsedModules((prev) => ({
+                            ...prev,
+                            [group.moduleId]: !prev[group.moduleId],
+                          }))
+                        }
+                        className="w-full flex items-center justify-between gap-2 px-3.5 py-3 bg-slate-50/90 hover:bg-slate-100/80 transition-colors text-left cursor-pointer"
                       >
-                        {LEVEL_LABELS[item.level]}
-                      </span>
-                      {item.isOptional && (
-                        <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800">
-                          Optional · If Interested
+                        <div className="flex items-center gap-2 min-w-0">
+                          {isExpanded ? (
+                            <ChevronDown size={15} className="text-indigo-600 shrink-0" />
+                          ) : (
+                            <ChevronRight size={15} className="text-slate-400 shrink-0" />
+                          )}
+                          <span className="text-xs font-extrabold text-slate-800 truncate">
+                            {group.moduleTitle}
+                          </span>
+                        </div>
+                        <span className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 tabular-nums">
+                          {completedInModule}/{group.items.length}
                         </span>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="p-2.5 space-y-2 border-t border-slate-100 bg-slate-50/30">
+                          {group.items.map((item, subIdx) =>
+                            renderTopicButton(
+                              item,
+                              item.moduleOrder && item.subtopicOrder
+                                ? `${item.moduleOrder}.${item.subtopicOrder}`
+                                : `${group.moduleOrder}.${subIdx + 1}`
+                            )
+                          )}
+                        </div>
                       )}
                     </div>
-                    {item.completed && (
-                      <CheckCircle2
-                        size={16}
-                        className="text-emerald-600 shrink-0"
-                        aria-label="Mastered"
-                      />
-                    )}
-                  </div>
-                  <div className="text-sm font-bold text-slate-900 leading-snug">
-                    {idx + 1}. {item.title}
-                  </div>
-                  <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span className="truncate">{item.subtitle}</span>
-                    <span className="shrink-0 tabular-nums font-semibold">
-                      {item.estimatedMinutes}m
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+                  );
+                })
+              : filteredConcepts.map((item, idx) => renderTopicButton(item, `${idx + 1}.`))}
           </aside>
 
           {/* Right Detail Canvas */}
           <main className="lg:col-span-8 rounded-2xl border border-slate-200/80 bg-white p-6 md:p-7 shadow-xs space-y-6 min-w-0">
-            {/* Title + Mastery Toggle */}
+            {/* Title + Action Buttons */}
             <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-100">
               <div className="space-y-2 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  {activeConcept.moduleTitle && (
+                    <span className="rounded-md border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-slate-700">
+                      {activeConcept.moduleTitle}
+                    </span>
+                  )}
                   <span
                     className={`rounded-md border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${LEVEL_BADGE_CLASSES[activeConcept.level]}`}
                   >
@@ -220,24 +375,92 @@ export const ConceptWorkspaceShell: React.FC<ConceptWorkspaceShellProps> = ({
                 </p>
               </div>
 
-              <button
-                type="button"
-                disabled={isUpdating}
-                onClick={() =>
-                  onUpdateConcept(activeConcept.id, {
-                    completed: !activeConcept.completed,
-                  })
-                }
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
-                  activeConcept.completed
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                    : 'border-indigo-200 bg-indigo-600 text-white hover:bg-indigo-700'
-                }`}
-              >
-                <CheckCircle2 size={14} />
-                {activeConcept.completed ? 'Mastered' : 'Mark Complete'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {headerActions?.(activeConcept)}
+                <button
+                  type="button"
+                  disabled={isUpdating}
+                  onClick={() =>
+                    onUpdateConcept(activeConcept.id, {
+                      completed: !activeConcept.completed,
+                    })
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+                    activeConcept.completed
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-indigo-200 bg-indigo-600 text-white hover:bg-indigo-700'
+                  }`}
+                >
+                  <CheckCircle2 size={14} />
+                  {activeConcept.completed ? 'Mastered' : 'Mark Complete'}
+                </button>
+              </div>
             </div>
+
+            {/* Visual Architecture Diagram */}
+            {sanitizedDiagram && (
+              <section className="space-y-2.5" aria-label="Architecture diagram">
+                <div className="flex items-center gap-2">
+                  <Layers size={15} className="text-indigo-600 shrink-0" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Visual Architecture Diagram
+                  </h3>
+                </div>
+                <div
+                  data-testid="concept-diagram-container"
+                  className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3 overflow-x-auto"
+                  dangerouslySetInnerHTML={{ __html: sanitizedDiagram }}
+                />
+              </section>
+            )}
+
+            {/* Complete Study Notes */}
+            {activeConcept.studyNotes && (
+              <section className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <BookOpen size={15} className="text-indigo-600 shrink-0" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Complete Study Notes
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 gap-3">
+                  <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-4 space-y-2">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-800">
+                      Core Deep Dive
+                    </div>
+                    <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed list-disc pl-4">
+                      {activeConcept.studyNotes.coreDeepDive.map((note, idx) => (
+                        <li key={idx}>{note}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 p-4 space-y-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-teal-800">
+                        <TrendingUp size={13} /> Capacity &amp; Scale Estimation
+                      </div>
+                      <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed list-disc pl-4">
+                        {activeConcept.studyNotes.capacityAndScale.map((note, idx) => (
+                          <li key={idx}>{note}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-4 space-y-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-800">
+                        <AlertTriangle size={13} /> Failure Modes &amp; Mitigations
+                      </div>
+                      <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed list-disc pl-4">
+                        {activeConcept.studyNotes.failureModes.map((note, idx) => (
+                          <li key={idx}>{note}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
 
             {/* Architecture Flow / Concept Breakdown */}
             <section className="space-y-3">
@@ -310,7 +533,7 @@ export const ConceptWorkspaceShell: React.FC<ConceptWorkspaceShellProps> = ({
                     {benchmarkHeading}
                   </h3>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {activeConcept.scaleBenchmarks.map((b) => (
                     <div
                       key={b.label}
@@ -333,16 +556,70 @@ export const ConceptWorkspaceShell: React.FC<ConceptWorkspaceShellProps> = ({
               </section>
             )}
 
+            {/* YouTube Channels & Deep-Dive Videos */}
+            {activeConcept.youtubeLinks && activeConcept.youtubeLinks.length > 0 && (
+              <section className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <PlayCircle size={15} className="text-rose-600 shrink-0" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    YouTube Channels &amp; Deep-Dive Talks
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {activeConcept.youtubeLinks.map((yt) => (
+                    <a
+                      key={`${yt.channel}-${yt.title}`}
+                      href={safeYouTubeHref(yt.url)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group flex flex-col justify-between gap-2 rounded-xl border border-rose-200/70 bg-rose-50/30 p-3.5 hover:border-rose-300 hover:bg-rose-50/70 transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                          {yt.channel}
+                        </span>
+                        <ExternalLink
+                          size={13}
+                          className="text-slate-400 group-hover:text-rose-600 shrink-0"
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-slate-900 group-hover:text-indigo-700 leading-snug">
+                          {yt.title}
+                        </div>
+                        {yt.focus && (
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {yt.focus}
+                          </div>
+                        )}
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* Active-Recall Interview Q&A */}
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Sparkles size={15} className="text-indigo-600" />
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Active-Recall Interview Q&amp;A
+                    Interview Questions &amp; Model Answers ({activeConcept.rapidQA.length})
                   </h3>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeConcept.rapidQA.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={toggleRevealAllQa}
+                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
+                    >
+                      {allQaRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
+                      {allQaRevealed ? 'Hide All Answers' : 'Reveal All Answers'}
+                    </button>
+                  )}
                   <span className="text-[11px] font-medium text-slate-500">
                     Topic Recall:
                   </span>

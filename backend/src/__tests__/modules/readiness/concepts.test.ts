@@ -73,6 +73,30 @@ describe('System Design & CS Concepts Workspaces API + Placement Radar Link', ()
     expect(sdBody.data.concepts).toHaveLength(SYSTEM_DESIGN_CATALOG.length);
     expect(sdBody.data.summary.completedConcepts).toBe(0);
 
+    // Every System Design subtopic belongs to an ordered module with diagram, notes, YouTube links & 5+ Q&As
+    expect(SYSTEM_DESIGN_CATALOG).toHaveLength(26);
+    const moduleOrders = new Set<number>();
+    for (const item of SYSTEM_DESIGN_CATALOG) {
+      expect(item.moduleId).toMatch(/^sd-mod-[1-7]$/);
+      expect(item.moduleTitle.length).toBeGreaterThan(5);
+      expect(item.moduleOrder).toBeGreaterThanOrEqual(1);
+      expect(item.moduleOrder).toBeLessThanOrEqual(7);
+      expect(item.subtopicOrder).toBeGreaterThanOrEqual(1);
+      moduleOrders.add(item.moduleOrder);
+
+      expect(item.diagramSvg.trim().startsWith('<svg')).toBe(true);
+      expect(item.diagramSvg.toLowerCase()).not.toContain('<script');
+      expect(item.studyNotes.coreDeepDive.length).toBeGreaterThanOrEqual(2);
+      expect(item.studyNotes.capacityAndScale.length).toBeGreaterThanOrEqual(2);
+      expect(item.studyNotes.failureModes.length).toBeGreaterThanOrEqual(2);
+      expect(item.youtubeLinks.length).toBeGreaterThanOrEqual(2);
+      for (const yt of item.youtubeLinks) {
+        expect(yt.url).toMatch(/^https:\/\/www\.youtube\.com\//);
+      }
+      expect(item.rapidQA.length).toBeGreaterThanOrEqual(5);
+    }
+    expect(Array.from(moduleOrders).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+
     const csRes = await request('/cs-concepts');
     expect(csRes.status).toBe(200);
     const csBody = await csRes.json();
@@ -123,8 +147,8 @@ describe('System Design & CS Concepts Workspaces API + Placement Radar Link', ()
   });
 
   it('feeds mastered System Design and Core CS concepts dynamically into Placement Radar without Distributed Systems penalty', async () => {
-    // Complete 9 of 18 System Design concepts -> 50/100 architecture axis
-    for (const item of SYSTEM_DESIGN_CATALOG.slice(0, 9)) {
+    const halfCount = Math.floor(SYSTEM_DESIGN_CATALOG.length / 2);
+    for (const item of SYSTEM_DESIGN_CATALOG.slice(0, halfCount)) {
       await request(`/system-design/${item.id}`, 'PATCH', {
         completed: true,
         confidence: 'got_it',
@@ -144,8 +168,8 @@ describe('System Design & CS Concepts Workspaces API + Placement Radar Link', ()
     const archAxis = radar.axes.find((a) => a.key === 'architecture');
     const csAxis = radar.axes.find((a) => a.key === 'coreCs');
 
-    expect(archAxis?.score).toBe(Math.round((9 / SYSTEM_DESIGN_CATALOG.length) * 100));
-    expect(archAxis?.evidence[0]).toContain(`System Design: 9/${SYSTEM_DESIGN_CATALOG.length} concepts mastered`);
+    expect(archAxis?.score).toBe(Math.round((halfCount / SYSTEM_DESIGN_CATALOG.length) * 100));
+    expect(archAxis?.evidence[0]).toContain(`System Design: ${halfCount}/${SYSTEM_DESIGN_CATALOG.length} concepts mastered`);
 
     expect(csAxis?.score).toBe(100);
     expect(csAxis?.evidence[0]).toContain(`Core CS: ${coreTopics.length}/${coreTopics.length} fundamentals mastered`);

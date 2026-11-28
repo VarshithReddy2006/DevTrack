@@ -26,6 +26,8 @@ vi.hoisted(() => {
 const mocks = vi.hoisted(() => ({
   getConceptWorkspace: vi.fn(),
   updateConceptProgress: vi.fn(),
+  downloadSystemDesignPdf: vi.fn(),
+  downloadSystemDesignModulePdf: vi.fn(),
 }));
 
 vi.mock('../../services/readinessService', async (importOriginal) => {
@@ -36,6 +38,8 @@ vi.mock('../../services/readinessService', async (importOriginal) => {
       ...actual.readinessService,
       getConceptWorkspace: mocks.getConceptWorkspace,
       updateConceptProgress: mocks.updateConceptProgress,
+      downloadSystemDesignPdf: mocks.downloadSystemDesignPdf,
+      downloadSystemDesignModulePdf: mocks.downloadSystemDesignModulePdf,
     },
   };
 });
@@ -70,7 +74,18 @@ const sampleWorkspace: ConceptWorkspaceResponse = {
       track: 'system-design',
       isOptional: false,
       estimatedMinutes: 18,
+      moduleId: 'sd-mod-4',
+      moduleTitle: 'Module 4: Caching & Performance Optimization',
+      moduleOrder: 4,
+      subtopicOrder: 2,
       summary: 'Keep read-heavy workloads sub-millisecond.',
+      studyNotes: {
+        coreDeepDive: ['Cache-Aside loads lazily on miss and invalidates after DB commits.'],
+        capacityAndScale: ['Redis Cluster delivers 100k+ ops/sec per core at <1ms P99.'],
+        failureModes: ['Missing singleflight lock triggers thundering herd storms on hotkey expiry.'],
+      },
+      diagramSvg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><rect width="200" height="60"/><text x="10" y="30">Cache Diagram</text></svg>',
       architectureFlow: ['Check Redis', 'Acquire singleflight lock on miss'],
       tradeOffs: [
         {
@@ -81,11 +96,39 @@ const sampleWorkspace: ConceptWorkspaceResponse = {
         },
       ],
       scaleBenchmarks: [{ label: 'Redis Ops/s', value: '100k ops/s' }],
+      youtubeLinks: [
+        {
+          title: 'Caching Strategies & Stampedes',
+          channel: 'ByteByteGo',
+          url: 'https://www.youtube.com/@ByteByteGo/search?query=caching',
+          focus: 'Thundering herd protection',
+        },
+      ],
       rapidQA: [
         {
           id: 'q1',
           question: 'How do you stop a cache stampede?',
           answer: 'Use singleflight coalescing and jittered TTLs.',
+        },
+        {
+          id: 'q2',
+          question: 'When should you pick LFU over LRU?',
+          answer: 'When sequential batch scans would flush hot keys from LRU.',
+        },
+        {
+          id: 'q3',
+          question: 'How do negative sentinels prevent cache penetration?',
+          answer: 'Short-TTL null values stop repeated DB queries for nonexistent keys.',
+        },
+        {
+          id: 'q4',
+          question: 'Why invalidate cache keys AFTER committing DB writes?',
+          answer: 'To prevent racing readers from restoring stale values into Redis.',
+        },
+        {
+          id: 'q5',
+          question: 'What is Write-Behind caching risked for?',
+          answer: 'Async RAM buffers risk losing mutations if nodes crash pre-flush.',
         },
       ],
       practicePrompt: 'Protect a product catalog at 50k QPS.',
@@ -102,13 +145,32 @@ const sampleWorkspace: ConceptWorkspaceResponse = {
       track: 'system-design',
       isOptional: false,
       estimatedMinutes: 20,
+      moduleId: 'sd-mod-7',
+      moduleTitle: 'Module 7: Real-World Case Studies',
+      moduleOrder: 7,
+      subtopicOrder: 1,
       summary: 'Serve 100:1 redirects with zero collisions.',
+      studyNotes: {
+        coreDeepDive: ['Encode 64-bit counter values in Base62.'],
+        capacityAndScale: ['62^7 yields 3.5 trillion unique short keys.'],
+        failureModes: ['Open redirects require URL scheme validation.'],
+      },
+      diagramSvg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><rect width="200" height="60"/><text x="10" y="30">URL Shortener</text></svg>',
       architectureFlow: ['Claim counter range', 'Encode Base62'],
       tradeOffs: [],
       scaleBenchmarks: [],
+      youtubeLinks: [
+        {
+          title: 'Design TinyURL',
+          channel: 'Hello Interview',
+          url: 'https://www.youtube.com/@hello_interview/search?query=tinyURL',
+          focus: 'Base62 & 302 redirects',
+        },
+      ],
       rapidQA: [
         {
-          id: 'q2',
+          id: 'q-url-1',
           question: 'Why HTTP 302 over 301?',
           answer: 'Allows origin analytics capture.',
         },
@@ -124,11 +186,20 @@ const sampleWorkspace: ConceptWorkspaceResponse = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe('SystemDesignPage', () => {
-  it('filters by level without Crash Course filters, reveals active-recall answers, and persists mastery', async () => {
+  it('groups concepts into modules, renders diagrams/YouTube/5 Q&As, downloads PDF notes, and persists mastery', async () => {
     mocks.getConceptWorkspace.mockResolvedValue(sampleWorkspace);
+    mocks.downloadSystemDesignPdf.mockResolvedValue({
+      blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      filename: 'devtrack-sd-sd-caching-patterns.pdf',
+    });
+    mocks.downloadSystemDesignModulePdf.mockResolvedValue({
+      blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      filename: 'devtrack-sd-sd-mod-4.pdf',
+    });
     mocks.updateConceptProgress.mockResolvedValue({
       ...sampleWorkspace,
       summary: {
@@ -146,6 +217,11 @@ describe('SystemDesignPage', () => {
       ),
     });
 
+    const createObjectUrlSpy = vi.fn(() => 'blob:mock-pdf');
+    const revokeObjectUrlSpy = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectUrlSpy });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectUrlSpy });
+
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
@@ -158,13 +234,40 @@ describe('SystemDesignPage', () => {
     expect(await screen.findByText('0 / 2 concepts mastered (0%)')).toBeInTheDocument();
     expect(screen.queryByText(/Crash Course Filter/i)).toBeNull();
     expect(screen.queryByText('Blitz')).toBeNull();
-    expect(screen.getByText('Architecture Flow Mental Model')).toBeInTheDocument();
-    expect(screen.getByText('Trade-Off Matrix')).toBeInTheDocument();
 
-    // Reveal Q&A answer and rate Got It
-    fireEvent.click(screen.getByRole('button', { name: /Reveal Answer/i }));
-    expect(screen.getByText(/singleflight coalescing/i)).toBeInTheDocument();
+    // Module tree grouping & SVG diagram & study notes & YouTube links
+    expect(
+      screen.getByRole('button', { name: /Module 4: Caching & Performance Optimization/i })
+    ).toHaveAttribute('aria-expanded', 'true');
+    const diagramBox = screen.getByTestId('concept-diagram-container');
+    expect(diagramBox.querySelector('svg')).toBeInTheDocument();
+    expect(screen.getByText('Core Deep Dive')).toBeInTheDocument();
+    const ytLink = screen.getByRole('link', { name: /Caching Strategies & Stampedes/i });
+    expect(ytLink).toHaveAttribute('target', '_blank');
+    expect(ytLink).toHaveAttribute('rel', 'noopener noreferrer');
 
+    // All 5 Q&As shown + Reveal All toggle works cleanly
+    expect(screen.getByText(/Interview Questions & Model Answers \(5\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Reveal All Answers/i }));
+    expect(screen.getByText(/Use singleflight coalescing and jittered TTLs\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Async RAM buffers risk losing mutations/i)).toBeInTheDocument();
+
+    // Instant PDF download for active concept
+    fireEvent.click(screen.getByRole('button', { name: /Download PDF Notes/i }));
+    await waitFor(() => {
+      expect(mocks.downloadSystemDesignPdf).toHaveBeenCalledWith('sd-caching-patterns');
+      expect(createObjectUrlSpy).toHaveBeenCalled();
+    });
+
+    // Select Module 4 filter tab -> Download Module PDF appears and works
+    fireEvent.click(screen.getByRole('tab', { name: /^M4 \(1\)$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Download Module PDF/i }));
+    await waitFor(() => {
+      expect(mocks.downloadSystemDesignModulePdf).toHaveBeenCalledWith('sd-mod-4');
+    });
+    fireEvent.click(screen.getByRole('tab', { name: /^All Modules/i }));
+
+    // Persist mastery via Got It
     fireEvent.click(screen.getByRole('button', { name: /Got It/i }));
     await waitFor(() => {
       expect(mocks.updateConceptProgress).toHaveBeenCalledWith(
