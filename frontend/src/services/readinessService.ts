@@ -469,6 +469,69 @@ export type DomainIntelligence =
   | EngineeringIntelligence
   | CopilotIntelligence;
 
+async function extractBlobErrorMessage(err: any): Promise<string> {
+  const raw = err?.rawData ?? err?.response?.data;
+  if (raw instanceof Blob) {
+    try {
+      const text = await raw.text();
+      if (text) {
+        const parsed = JSON.parse(text);
+        const msg = parsed?.message || parsed?.error?.message || parsed?.error;
+        if (typeof msg === 'string' && msg.trim()) {
+          return msg.trim();
+        }
+      }
+    } catch {
+      // Ignore parse failure on binary / HTML blobs
+    }
+  }
+  return typeof err?.message === 'string' && err.message.trim()
+    ? err.message
+    : 'Failed to generate PDF notes.';
+}
+
+async function fetchPdfAttachment(
+  endpointPath: string,
+  defaultFilename: string
+): Promise<{ blob: Blob; filename: string }> {
+  try {
+    const res = await axiosClient.get(endpointPath, {
+      responseType: 'blob',
+      timeout: 60_000,
+      headers: { Accept: 'application/pdf, */*' },
+    });
+    const contentType = String(res.headers?.['content-type'] || '').toLowerCase();
+    if (!(res.data instanceof Blob) || !res.data.size || !contentType.includes('application/pdf')) {
+      if (res.data instanceof Blob) {
+        try {
+          const text = await res.data.text();
+          const parsed = JSON.parse(text);
+          const msg = parsed?.message || parsed?.error?.message || parsed?.error;
+          if (typeof msg === 'string' && msg.trim()) {
+            throw new Error(msg.trim());
+          }
+        } catch (inner) {
+          if (inner instanceof Error && inner.message && !inner.message.includes('JSON')) {
+            throw inner;
+          }
+        }
+      }
+      throw new Error('Server did not return a valid PDF document.');
+    }
+    const disposition = String(res.headers?.['content-disposition'] || '');
+    const match = /filename="([^"]+)"/i.exec(disposition);
+    return {
+      blob: res.data,
+      filename: match?.[1] || defaultFilename,
+    };
+  } catch (err: any) {
+    if (err instanceof Error && !(err as any).rawData && !(err as any).statusCode) {
+      throw err;
+    }
+    throw new Error(await extractBlobErrorMessage(err));
+  }
+}
+
 export const readinessService = {
   async getSnapshot(options?: { signal?: AbortSignal }): Promise<{ success: boolean; data: ReadinessSnapshot }> {
     const res = await axiosClient.get('/readiness/snapshot', { signal: options?.signal });
@@ -591,36 +654,16 @@ export const readinessService = {
   },
 
   async downloadSystemDesignPdf(conceptId: string): Promise<{ blob: Blob; filename: string }> {
-    const res = await axiosClient.get(
+    return fetchPdfAttachment(
       `/readiness/concepts/system-design/${encodeURIComponent(conceptId)}/pdf`,
-      { responseType: 'blob' }
+      `devtrack-sd-${conceptId}.pdf`
     );
-    const contentType = String(res.headers?.['content-type'] || '').toLowerCase();
-    if (!(res.data instanceof Blob) || !res.data.size || !contentType.includes('application/pdf')) {
-      throw new Error('Invalid PDF response');
-    }
-    const disposition = String(res.headers?.['content-disposition'] || '');
-    const match = /filename="([^"]+)"/i.exec(disposition);
-    return {
-      blob: res.data,
-      filename: match?.[1] || `devtrack-sd-${conceptId}.pdf`,
-    };
   },
 
   async downloadSystemDesignModulePdf(moduleId: string): Promise<{ blob: Blob; filename: string }> {
-    const res = await axiosClient.get(
+    return fetchPdfAttachment(
       `/readiness/concepts/system-design/module/${encodeURIComponent(moduleId)}/pdf`,
-      { responseType: 'blob' }
+      `devtrack-sd-${moduleId}.pdf`
     );
-    const contentType = String(res.headers?.['content-type'] || '').toLowerCase();
-    if (!(res.data instanceof Blob) || !res.data.size || !contentType.includes('application/pdf')) {
-      throw new Error('Invalid PDF response');
-    }
-    const disposition = String(res.headers?.['content-disposition'] || '');
-    const match = /filename="([^"]+)"/i.exec(disposition);
-    return {
-      blob: res.data,
-      filename: match?.[1] || `devtrack-sd-${moduleId}.pdf`,
-    };
   },
 };

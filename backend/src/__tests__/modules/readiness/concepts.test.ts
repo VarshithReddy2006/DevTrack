@@ -91,7 +91,9 @@ describe('System Design & CS Concepts Workspaces API + Placement Radar Link', ()
       expect(item.studyNotes.failureModes.length).toBeGreaterThanOrEqual(2);
       expect(item.youtubeLinks.length).toBeGreaterThanOrEqual(2);
       for (const yt of item.youtubeLinks) {
-        expect(yt.url).toMatch(/^https:\/\/www\.youtube\.com\//);
+        expect(yt.url).toMatch(
+          /^https:\/\/www\.youtube\.com\/(watch\?v=[A-Za-z0-9_-]{11}|playlist\?list=PL[A-Za-z0-9_-]+)$/
+        );
       }
       expect(item.rapidQA.length).toBeGreaterThanOrEqual(5);
     }

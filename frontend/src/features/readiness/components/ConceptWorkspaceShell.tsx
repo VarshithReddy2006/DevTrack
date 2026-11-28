@@ -35,14 +35,14 @@ export const LEVEL_LABELS: Record<ConceptLevel, string> = {
   'case-study': 'Case Studies',
 };
 
-const LEVEL_BADGE_CLASSES: Record<ConceptLevel, string> = {
+export const LEVEL_BADGE_CLASSES: Record<ConceptLevel, string> = {
   beginner: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   intermediate: 'border-indigo-200 bg-indigo-50 text-indigo-700',
   advanced: 'border-purple-200 bg-purple-50 text-purple-700',
   'case-study': 'border-amber-200 bg-amber-50 text-amber-800',
 };
 
-function sanitizeSvgMarkup(rawSvg: string): string {
+export function sanitizeSvgMarkup(rawSvg: string): string {
   const trimmed = rawSvg.trim();
   if (!trimmed.startsWith('<svg')) return '';
   return trimmed
@@ -52,7 +52,7 @@ function sanitizeSvgMarkup(rawSvg: string): string {
     .replace(/javascript:/gi, '');
 }
 
-function safeYouTubeHref(rawUrl: string): string {
+export function safeYouTubeHref(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return 'https://www.youtube.com';

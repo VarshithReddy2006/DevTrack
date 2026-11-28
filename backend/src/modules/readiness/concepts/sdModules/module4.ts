@@ -63,16 +63,16 @@ export const SD_MODULE_4: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Caching Across Every Layer of Modern Architecture',
+        title: 'Cache Systems Every Developer Should Know',
         channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=caching%20layers%20CDN%20Redis',
+        url: 'https://www.youtube.com/watch?v=dGAgxozNWFE',
         focus: 'Browser, CDN, Redis & DB buffer pool hierarchy',
       },
       {
-        title: 'HTTP Caching & Proxy Tiers Deep Dive',
+        title: 'How Reddit Delivers Content Through Varnish Reverse Proxy',
         channel: 'Hussein Nasser',
-        url: 'https://www.youtube.com/@hnasr/search?query=caching%20HTTP%20Redis',
-        focus: 'ETag, Cache-Control & L1/L2 memory mechanics',
+        url: 'https://www.youtube.com/watch?v=eCenv_MkYOU',
+        focus: 'Edge reverse proxy & HTTP cache control headers',
       },
     ],
     rapidQA: [
@@ -166,16 +166,22 @@ export const SD_MODULE_4: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Caching Strategies, Thundering Herd & Invalidations',
+        title: 'Caching in System Design Interviews',
         channel: 'Hello Interview',
-        url: 'https://www.youtube.com/@hello_interview/search?query=caching%20patterns%20stampede',
+        url: 'https://www.youtube.com/watch?v=1NngTUYPdpI',
         focus: 'Write-through, write-behind & stampede locks',
       },
       {
-        title: 'Cache Penetrations, Stampedes & Eviction Policies',
+        title: 'How PayPal Beat the Thundering Herd Problem',
+        channel: 'Arpit Bhayani',
+        url: 'https://www.youtube.com/watch?v=pFBCgFzS2W8',
+        focus: 'Request coalescing, leases & eviction resilience',
+      },
+      {
+        title: 'What Is Redis Really About? Why Is It So Popular?',
         channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=cache%20stampede%20eviction',
-        focus: 'LRU/LFU, Bloom filters & jittered TTLs',
+        url: 'https://www.youtube.com/watch?v=z_NbVtbgBJw',
+        focus: 'In-memory data structures & high throughput',
       },
     ],
     rapidQA: [

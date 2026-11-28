@@ -63,16 +63,22 @@ export const SD_MODULE_3: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'B-Tree vs LSM-Tree Database Internals',
+        title: 'B-Tree vs B+Tree in Production Database Systems',
         channel: 'Hussein Nasser',
-        url: 'https://www.youtube.com/@hnasr/search?query=B-tree%20LSM%20indexing',
-        focus: 'Page layouts, WAL, compaction & Bloom filters',
+        url: 'https://www.youtube.com/watch?v=a1Z40OC553Y',
+        focus: 'Page layouts & B-Tree range scan efficiency',
       },
       {
-        title: 'SQL vs NoSQL & When to Denormalize',
-        channel: 'Hello Interview',
-        url: 'https://www.youtube.com/@hello_interview/search?query=SQL%20vs%20NoSQL',
-        focus: 'Practical data model selection',
+        title: 'The Secret Sauce Behind NoSQL: LSM Tree',
+        channel: 'ByteByteGo',
+        url: 'https://www.youtube.com/watch?v=I6jB0nM9SKU',
+        focus: 'MemTable, WAL, SSTables & compaction',
+      },
+      {
+        title: 'LSM Tree + SSTable Database Indexes',
+        channel: 'Jordan has no life',
+        url: 'https://www.youtube.com/watch?v=ciGAVER_erw',
+        focus: 'Write amplification vs Bloom filters',
       },
     ],
     rapidQA: [
@@ -166,16 +172,16 @@ export const SD_MODULE_3: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Database Replication Strategies & Quorums',
-        channel: 'Jordan has no life',
-        url: 'https://www.youtube.com/@jordanhasnolife5163/search?query=replication%20quorum',
-        focus: 'DDIA replication internals & conflict resolution',
+        title: 'Database Replication Crash Course (with Postgres)',
+        channel: 'Hussein Nasser',
+        url: 'https://www.youtube.com/watch?v=9aFu7APZQmY',
+        focus: 'WAL streaming, sync vs async replication',
       },
       {
-        title: 'Leader-Follower vs Leaderless (Dynamo)',
-        channel: 'Arpit Bhayani',
-        url: 'https://www.youtube.com/@AsliEngineering/search?query=replication%20quorum',
-        focus: 'Quorum tuning & hinted handoff',
+        title: 'Amazon DynamoDB Architecture & Quorum Consistency',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=cU01EnyBwQI',
+        focus: 'Leaderless replication, quorums & conflict handling',
       },
     ],
     rapidQA: [
@@ -269,16 +275,22 @@ export const SD_MODULE_3: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Consistent Hashing & Virtual Nodes Visualized',
-        channel: 'Gaurav Sen',
-        url: 'https://www.youtube.com/@gkcs/search?query=consistent%20hashing',
+        title: 'Consistent Hashing | Algorithms You Should Know #1',
+        channel: 'ByteByteGo',
+        url: 'https://www.youtube.com/watch?v=UF9Iqmg94tk',
         focus: 'Hash ring mechanics & virtual nodes',
       },
       {
-        title: 'Database Sharding Strategies & Hotspots',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=database%20sharding',
-        focus: 'Shard key choice & resharding pitfalls',
+        title: 'Sharding in System Design Interviews',
+        channel: 'Hello Interview',
+        url: 'https://www.youtube.com/watch?v=L521gizea4s',
+        focus: 'Shard key choice & hot-spot defense',
+      },
+      {
+        title: 'How GitHub Sharded Their Databases Without Downtime',
+        channel: 'Arpit Bhayani',
+        url: 'https://www.youtube.com/watch?v=Tq1fif3rcnQ',
+        focus: 'Zero-downtime resharding in production',
       },
     ],
     rapidQA: [
@@ -372,16 +384,22 @@ export const SD_MODULE_3: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'SQL & All 4 NoSQL Families + Object Storage',
+        title: 'How To Choose The Right Database?',
         channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=NoSQL%20database%20types',
+        url: 'https://www.youtube.com/watch?v=kkeFE6iRfMM',
         focus: 'When to choose KV, Document, Wide-Column, Graph',
       },
       {
-        title: 'Design S3 / Cloud Object Storage Internals',
+        title: 'Object Storage in System Design Interviews',
+        channel: 'Hello Interview',
+        url: 'https://www.youtube.com/watch?v=RvaMHMxHjp4',
+        focus: 'Presigned uploads & blob metadata separation',
+      },
+      {
+        title: 'Amazon S3 (Object Stores) - In Practice',
         channel: 'Jordan has no life',
-        url: 'https://www.youtube.com/@jordanhasnolife5163/search?query=object%20storage%20S3',
-        focus: 'Metadata separation & erasure coding',
+        url: 'https://www.youtube.com/watch?v=zplIwqWBhwg',
+        focus: 'Durability, partitioning & S3 storage internals',
       },
     ],
     rapidQA: [

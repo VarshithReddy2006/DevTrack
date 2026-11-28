@@ -21,6 +21,7 @@ vi.hoisted(() => {
       dispatchEvent: () => true,
     }),
   });
+  window.scrollTo = vi.fn();
 });
 
 const mocks = vi.hoisted(() => ({
@@ -98,9 +99,9 @@ const sampleWorkspace: ConceptWorkspaceResponse = {
       scaleBenchmarks: [{ label: 'Redis Ops/s', value: '100k ops/s' }],
       youtubeLinks: [
         {
-          title: 'Caching Strategies & Stampedes',
-          channel: 'ByteByteGo',
-          url: 'https://www.youtube.com/@ByteByteGo/search?query=caching',
+          title: 'Caching in System Design Interviews',
+          channel: 'Hello Interview',
+          url: 'https://www.youtube.com/watch?v=1NngTUYPdpI',
           focus: 'Thundering herd protection',
         },
       ],
@@ -162,9 +163,9 @@ const sampleWorkspace: ConceptWorkspaceResponse = {
       scaleBenchmarks: [],
       youtubeLinks: [
         {
-          title: 'Design TinyURL',
-          channel: 'Hello Interview',
-          url: 'https://www.youtube.com/@hello_interview/search?query=tinyURL',
+          title: 'How Does a URL Shortener Work?',
+          channel: 'ByteByteGo',
+          url: 'https://www.youtube.com/watch?v=HHUi8F_qAXM',
           focus: 'Base62 & 302 redirects',
         },
       ],
@@ -189,15 +190,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('SystemDesignPage', () => {
-  it('groups concepts into modules, renders diagrams/YouTube/5 Q&As, downloads PDF notes, and persists mastery', async () => {
+describe('SystemDesignPage 2-View Learning Hub', () => {
+  it('renders full-width Module Overview without sidebars, navigates to full-width Topic Reader, opens YouTube videos, reveals Q&As, and downloads PDFs', async () => {
     mocks.getConceptWorkspace.mockResolvedValue(sampleWorkspace);
     mocks.downloadSystemDesignPdf.mockResolvedValue({
-      blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      blob: new Blob(['%PDF-1.7'], { type: 'application/pdf' }),
       filename: 'devtrack-sd-sd-caching-patterns.pdf',
     });
     mocks.downloadSystemDesignModulePdf.mockResolvedValue({
-      blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      blob: new Blob(['%PDF-1.7'], { type: 'application/pdf' }),
       filename: 'devtrack-sd-sd-mod-4.pdf',
     });
     mocks.updateConceptProgress.mockResolvedValue({
@@ -231,43 +232,65 @@ describe('SystemDesignPage', () => {
       </QueryClientProvider>
     );
 
-    expect(await screen.findByText('0 / 2 concepts mastered (0%)')).toBeInTheDocument();
+    // View 1: Overview Hub (zero sidebar)
+    expect(await screen.findByText('0 / 2 mastered')).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Concept topics' })).toBeNull();
     expect(screen.queryByText(/Crash Course Filter/i)).toBeNull();
     expect(screen.queryByText('Blitz')).toBeNull();
 
-    // Module tree grouping & SVG diagram & study notes & YouTube links
     expect(
-      screen.getByRole('button', { name: /Module 4: Caching & Performance Optimization/i })
-    ).toHaveAttribute('aria-expanded', 'true');
+      screen.getByRole('heading', { name: 'Module 4: Caching & Performance Optimization' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Module 7: Real-World Case Studies' })
+    ).toBeInTheDocument();
+
+    // Module PDF button triggers module pack download
+    const modulePdfButtons = screen.getAllByRole('button', { name: /Module PDF/i });
+    expect(modulePdfButtons).toHaveLength(2);
+    fireEvent.click(modulePdfButtons[0]);
+    await waitFor(() => {
+      expect(mocks.downloadSystemDesignModulePdf).toHaveBeenCalledWith('sd-mod-4');
+      expect(createObjectUrlSpy).toHaveBeenCalled();
+    });
+
+    // Empty search reset CTA
+    const searchInput = screen.getByRole('searchbox');
+    fireEvent.change(searchInput, { target: { value: 'zzzz-no-match' } });
+    expect(screen.getByText('No matching System Design topics found.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Filters' }));
+    expect(screen.getByText('Caching Patterns')).toBeInTheDocument();
+
+    // Click Caching Patterns card -> View 2 Full-Width Topic Reader
+    fireEvent.click(screen.getByRole('button', { name: /4\.2.*Caching Patterns/i }));
+
+    expect(await screen.findByRole('button', { name: /All Modules/i })).toBeInTheDocument();
+    expect(screen.getByText(/Module 4 · 4\.2/)).toBeInTheDocument();
+
+    // Diagram SVG, 3-column Study Notes, YouTube Watch Video link
     const diagramBox = screen.getByTestId('concept-diagram-container');
     expect(diagramBox.querySelector('svg')).toBeInTheDocument();
     expect(screen.getByText('Core Deep Dive')).toBeInTheDocument();
-    const ytLink = screen.getByRole('link', { name: /Caching Strategies & Stampedes/i });
-    expect(ytLink).toHaveAttribute('target', '_blank');
-    expect(ytLink).toHaveAttribute('rel', 'noopener noreferrer');
+    const watchLink = screen.getByRole('link', {
+      name: /Watch Video: Caching in System Design Interviews/i,
+    });
+    expect(watchLink).toHaveAttribute('href', 'https://www.youtube.com/watch?v=1NngTUYPdpI');
+    expect(watchLink).toHaveAttribute('target', '_blank');
+    expect(watchLink).toHaveAttribute('rel', 'noopener noreferrer');
 
-    // All 5 Q&As shown + Reveal All toggle works cleanly
+    // All 5 Q&As + Reveal All Answers toggle
     expect(screen.getByText(/Interview Questions & Model Answers \(5\)/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Reveal All Answers/i }));
     expect(screen.getByText(/Use singleflight coalescing and jittered TTLs\./i)).toBeInTheDocument();
     expect(screen.getByText(/Async RAM buffers risk losing mutations/i)).toBeInTheDocument();
 
-    // Instant PDF download for active concept
+    // Download topic PDF notes
     fireEvent.click(screen.getByRole('button', { name: /Download PDF Notes/i }));
     await waitFor(() => {
       expect(mocks.downloadSystemDesignPdf).toHaveBeenCalledWith('sd-caching-patterns');
-      expect(createObjectUrlSpy).toHaveBeenCalled();
     });
 
-    // Select Module 4 filter tab -> Download Module PDF appears and works
-    fireEvent.click(screen.getByRole('tab', { name: /^M4 \(1\)$/i }));
-    fireEvent.click(await screen.findByRole('button', { name: /Download Module PDF/i }));
-    await waitFor(() => {
-      expect(mocks.downloadSystemDesignModulePdf).toHaveBeenCalledWith('sd-mod-4');
-    });
-    fireEvent.click(screen.getByRole('tab', { name: /^All Modules/i }));
-
-    // Persist mastery via Got It
+    // Mark mastered via Got It
     fireEvent.click(screen.getByRole('button', { name: /Got It/i }));
     await waitFor(() => {
       expect(mocks.updateConceptProgress).toHaveBeenCalledWith(
@@ -276,13 +299,14 @@ describe('SystemDesignPage', () => {
         { confidence: 'got_it', completed: true }
       );
     });
-    expect(await screen.findByText('1 / 2 concepts mastered (50%)')).toBeInTheDocument();
 
-    // Filter to Case Studies
-    fireEvent.click(screen.getByRole('tab', { name: 'Case Studies' }));
-    expect(await screen.findByRole('heading', { name: 'Case Study: URL Shortener' })).toBeInTheDocument();
+    // Navigate via Next -> to URL Shortener case study
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    expect(
+      await screen.findByRole('heading', { name: /7\.1 · Case Study: URL Shortener/i })
+    ).toBeInTheDocument();
 
-    // Action bridges
+    // Action bridges present
     expect(screen.getByRole('link', { name: /Start 25m Focus/i })).toHaveAttribute(
       'href',
       expect.stringContaining('/focus?')
@@ -291,5 +315,14 @@ describe('SystemDesignPage', () => {
       'href',
       '/interview'
     );
+
+    // Error alert when PDF fails
+    mocks.downloadSystemDesignPdf.mockRejectedValueOnce(new Error('Typst watermark failure'));
+    fireEvent.click(screen.getByRole('button', { name: /Download PDF Notes/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Typst watermark failure');
+
+    // Return to Overview hub
+    fireEvent.click(screen.getByRole('button', { name: /All Modules/i }));
+    expect(await screen.findByText('1 / 2 mastered')).toBeInTheDocument();
   });
 });

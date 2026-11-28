@@ -63,16 +63,22 @@ export const SD_MODULE_5: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Message Queues vs Kafka Event Streams Explained',
+        title: 'System Design: Why is Kafka Popular?',
         channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=Kafka%20RabbitMQ%20message%20queue',
-        focus: 'Pull vs push, partitions & DLQs',
+        url: 'https://www.youtube.com/watch?v=7_wkWQ9rB5I',
+        focus: 'Zero-copy sequential event streams',
       },
       {
-        title: 'Kafka Architecture, Backpressure & Rebalancing',
-        channel: 'Jordan has no life',
-        url: 'https://www.youtube.com/@jordanhasnolife5163/search?query=Kafka%20architecture',
-        focus: 'Consumer groups, offsets & idempotent producers',
+        title: 'Kafka vs RabbitMQ',
+        channel: 'Hello Interview',
+        url: 'https://www.youtube.com/watch?v=1HOVtQ-_fcE',
+        focus: 'When to use task queues vs log streams',
+      },
+      {
+        title: 'How Kafka Actually Achieves Exactly-Once Semantics',
+        channel: 'Arpit Bhayani',
+        url: 'https://www.youtube.com/watch?v=iRhDCIzhm4A',
+        focus: 'Idempotent producers & transactional offsets',
       },
     ],
     rapidQA: [
@@ -166,16 +172,16 @@ export const SD_MODULE_5: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Design a Unique ID Generator in Distributed Systems (Snowflake)',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=unique%20ID%20generator%20Snowflake',
-        focus: 'Bit allocation, NTP clock skew & Ticket servers',
+        title: 'Snowflake ID Generation by Twitter',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=2O1wur4m8DE',
+        focus: '64-bit time-sorted keys & clock skew',
       },
       {
-        title: 'UUIDv4 vs UUIDv7 vs Snowflake Database Indexes',
-        channel: 'Arpit Bhayani',
-        url: 'https://www.youtube.com/@AsliEngineering/search?query=Snowflake%20UUID%20ID%20generator',
-        focus: 'B-Tree page fragmentation costs',
+        title: 'Data Modeling in System Design Interviews',
+        channel: 'Hello Interview',
+        url: 'https://www.youtube.com/watch?v=TUcPS6dsWx4',
+        focus: 'Primary keys, sorting & shard-friendly IDs',
       },
     ],
     rapidQA: [
@@ -269,16 +275,16 @@ export const SD_MODULE_5: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Saga Pattern & Transactional Outbox Explained',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=Saga%20pattern%20transactional%20outbox',
-        focus: 'Dual-write bug & orchestration vs choreography',
+        title: 'The Transactional Outbox Pattern in System Design Interviews',
+        channel: 'Hello Interview',
+        url: 'https://www.youtube.com/watch?v=rizhPxLuIlM',
+        focus: 'Atomic DB writes + CDC event emission',
       },
       {
-        title: 'Distributed Transactions Without 2PC (Temporal / Outbox)',
+        title: 'Durable Execution (Temporal / Workflow Orchestration)',
         channel: 'Jordan has no life',
-        url: 'https://www.youtube.com/@jordanhasnolife5163/search?query=distributed%20transactions%20saga%20outbox',
-        focus: 'Failure modes & compensation invariants',
+        url: 'https://www.youtube.com/watch?v=GT9k8OSjzX8',
+        focus: 'Orchestrated Sagas & fault recovery',
       },
     ],
     rapidQA: [

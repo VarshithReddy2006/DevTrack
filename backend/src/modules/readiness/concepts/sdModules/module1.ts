@@ -64,16 +64,22 @@ export const SD_MODULE_1: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Back of the Envelope Estimation Framework',
+        title: 'Back-Of-The-Envelope Estimation / Capacity Planning',
         channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=back%20of%20the%20envelope%20estimation',
-        focus: 'Latency numbers & quick QPS math',
+        url: 'https://www.youtube.com/watch?v=UC5xf8FbdJc',
+        focus: 'QPS, bandwidth & storage estimation',
       },
       {
-        title: 'How to Approach System Design Interviews',
+        title: 'Latency Numbers Programmer Should Know',
+        channel: 'ByteByteGo',
+        url: 'https://www.youtube.com/watch?v=FqR5vESuKe0',
+        focus: 'RAM vs SSD vs cross-DC constants',
+      },
+      {
+        title: 'How to Answer Any System Design Interview (Delivery Framework)',
         channel: 'Hello Interview',
-        url: 'https://www.youtube.com/@hello_interview/search?query=system%20design%20framework',
-        focus: 'Structured delivery framework',
+        url: 'https://www.youtube.com/watch?v=FkLAEAcQXcc',
+        focus: 'Structured 45-minute execution',
       },
     ],
     rapidQA: [
@@ -167,16 +173,16 @@ export const SD_MODULE_1: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Horizontal vs Vertical Scaling & Stateless Services',
+        title: 'System Design BASICS: Horizontal vs. Vertical Scaling',
         channel: 'Gaurav Sen',
-        url: 'https://www.youtube.com/@gkcs/search?query=horizontal%20vertical%20scaling',
-        focus: 'Stateless architecture fundamentals',
+        url: 'https://www.youtube.com/watch?v=xpDnVSmNFX0',
+        focus: 'Stateless horizontal architecture fundamentals',
       },
       {
-        title: 'Latency vs Throughput & Tail Latency',
-        channel: 'Jordan has no life',
-        url: 'https://www.youtube.com/@jordanhasnolife5163/search?query=latency%20throughput',
-        focus: 'Systems engineering bottlenecks',
+        title: 'The Core of Backend System Design',
+        channel: 'Hussein Nasser',
+        url: 'https://www.youtube.com/watch?v=1nUnRgawAC8',
+        focus: 'Latency, connections & backend concurrency',
       },
     ],
     rapidQA: [
@@ -270,16 +276,16 @@ export const SD_MODULE_1: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'CAP Theorem & Consistency Models Explained',
-        channel: 'Hussein Nasser',
-        url: 'https://www.youtube.com/@hnasr/search?query=CAP%20theorem%20consistency',
-        focus: 'Database consistency guarantees',
+        title: 'CAP Theorem Simplified',
+        channel: 'ByteByteGo',
+        url: 'https://www.youtube.com/watch?v=BHqjEjzAicA',
+        focus: 'Partition vs consistency vs availability',
       },
       {
-        title: 'PACELC & Distributed Trade-Offs',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=CAP%20theorem%20PACELC',
-        focus: 'Visualizing partition vs latency trade-offs',
+        title: 'Can You Get Eventual Consistency in Relational Databases?',
+        channel: 'Hussein Nasser',
+        url: 'https://www.youtube.com/watch?v=ryD9IA9i-c8',
+        focus: 'Consistency models & replication lag',
       },
     ],
     rapidQA: [
@@ -374,16 +380,16 @@ export const SD_MODULE_1: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Active-Active vs Active-Passive Multi-Region Architecture',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=active%20active%20multi%20region',
-        focus: 'GeoDNS, failover & RPO/RTO trade-offs',
+        title: 'How to Avoid a Single Point of Failure in Distributed Systems',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=-BOysyYErLY',
+        focus: 'Redundancy, active-passive & failover',
       },
       {
-        title: 'Designing High Availability & Failover',
-        channel: 'System Design Fight Club',
-        url: 'https://www.youtube.com/@SystemDesignFightClub/search?query=multi%20region%20availability',
-        focus: 'Regional disaster recovery',
+        title: 'Zero-Downtime Restarts and Failover Engineering',
+        channel: 'Hussein Nasser',
+        url: 'https://www.youtube.com/watch?v=iQU39VQfy3s',
+        focus: 'High availability & connection draining',
       },
     ],
     rapidQA: [

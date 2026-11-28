@@ -63,16 +63,22 @@ export const SD_MODULE_6: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Circuit Breaker, Bulkhead & Retry Storms Explained',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=circuit%20breaker%20retry%20jitter',
-        focus: 'Resiliency state machine & cascading failure prevention',
+        title: 'Scaling Writes 3: Queues & Load Shedding',
+        channel: 'Hello Interview',
+        url: 'https://www.youtube.com/watch?v=K5AdUe5Eu-Y',
+        focus: 'Protecting bottlenecks with backpressure & shedding',
       },
       {
-        title: 'Building Fault-Tolerant Microservices & Deadlines',
-        channel: 'Jordan has no life',
-        url: 'https://www.youtube.com/@jordanhasnolife5163/search?query=circuit%20breaker%20resiliency',
-        focus: 'Retry amplification, deadlines & adaptive throttling',
+        title: 'Cloudflare Outage Incident Analysis',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=uEcZiaQqaBs',
+        focus: 'Cascading failure blast-radius engineering',
+      },
+      {
+        title: 'HTTP Graceful Shutdown',
+        channel: 'Hussein Nasser',
+        url: 'https://www.youtube.com/watch?v=abUaM6iuElU',
+        focus: 'Connection draining & zero-drop deploys',
       },
     ],
     rapidQA: [
@@ -166,16 +172,22 @@ export const SD_MODULE_6: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Monolith vs Microservices & Strangler Fig Pattern',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=microservices%20monolith%20strangler',
-        focus: 'When to extract services safely',
+        title: 'What is a MICROSERVICE ARCHITECTURE?',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=qYhRvH9tJKw',
+        focus: 'Service boundaries vs monolith trade-offs',
       },
       {
-        title: 'CQRS, Sidecar Proxies & Leader Election Fencing',
-        channel: 'System Design Fight Club',
-        url: 'https://www.youtube.com/@SystemDesignFightClub/search?query=CQRS%20sidecar%20microservices',
-        focus: 'Command/query separation & split-brain prevention',
+        title: 'How Atlassian Reduced Latency by 70% Using Sidecar Pattern',
+        channel: 'Arpit Bhayani',
+        url: 'https://www.youtube.com/watch?v=IsM4bnJ-8Gw',
+        focus: 'Service mesh sidecar proxies in production',
+      },
+      {
+        title: 'Top 5 Most Used Architecture Patterns',
+        channel: 'ByteByteGo',
+        url: 'https://www.youtube.com/watch?v=f6zXyq4VPP8',
+        focus: 'Event-driven, CQRS & microservices patterns',
       },
     ],
     rapidQA: [
@@ -269,16 +281,22 @@ export const SD_MODULE_6: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'OAuth 2.0, OIDC, JWT & API Security Patterns',
+        title: 'What Is Single Sign-on (SSO)? How It Works',
         channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=OAuth2%20JWT%20API%20security',
-        focus: 'Federated auth, PKCE & token lifecycle',
+        url: 'https://www.youtube.com/watch?v=O1cRJWYF-g4',
+        focus: 'OAuth 2.0, OIDC & federated identity tokens',
       },
       {
-        title: 'Cloud Security Patterns: Gatekeeper & Valet Key',
-        channel: 'Jordan has no life',
-        url: 'https://www.youtube.com/@jordanhasnolife5163/search?query=Valet%20key%20OAuth2%20security',
-        focus: 'Zero-trust defense & direct S3 uploads',
+        title: 'SSL, TLS, HTTPS Explained',
+        channel: 'ByteByteGo',
+        url: 'https://www.youtube.com/watch?v=j9QmMEWmcfo',
+        focus: 'Transport encryption & public key handshake',
+      },
+      {
+        title: 'Zanzibar: Google’s Consistent Global Authorization System',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=9gvJHf9FqmM',
+        focus: 'Distributed fine-grained ACL enforcement',
       },
     ],
     rapidQA: [

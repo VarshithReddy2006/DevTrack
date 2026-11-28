@@ -63,16 +63,16 @@ export const SD_MODULE_7: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Design a URL Shortener (TinyURL) Step-by-Step',
-        channel: 'Hello Interview',
-        url: 'https://www.youtube.com/@hello_interview/search?query=URL%20shortener%20TinyURL',
-        focus: 'Estimation, Base62 keys & read-heavy optimization',
+        title: 'How Does a URL Shortener Work?',
+        channel: 'ByteByteGo',
+        url: 'https://www.youtube.com/watch?v=HHUi8F_qAXM',
+        focus: 'Base62 encoding & read-heavy architecture',
       },
       {
-        title: 'System Design: TinyURL Architecture',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=URL%20shortener',
-        focus: '301 vs 302, KGS & Redis hotspots',
+        title: 'Design a URL Shortener (TinyURL) | Systems Design 3.0',
+        channel: 'Jordan has no life',
+        url: 'https://www.youtube.com/watch?v=xFeWVugaouk',
+        focus: 'Estimation, KGS & Redis hotspots',
       },
     ],
     rapidQA: [
@@ -166,16 +166,16 @@ export const SD_MODULE_7: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Design a Scalable Notification System',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=notification%20system%20design',
-        focus: 'Queues, templates, opt-out & rate limiting',
+        title: 'Design a Notification Service (OneSignal) | Systems Design 3.0',
+        channel: 'Jordan has no life',
+        url: 'https://www.youtube.com/watch?v=IScGMqojqKE',
+        focus: 'Priority queues, rate limiting & DLQs',
       },
       {
-        title: 'Notification Service Architecture Deep Dive',
-        channel: 'System Design Fight Club',
-        url: 'https://www.youtube.com/@SystemDesignFightClub/search?query=notification%20system',
-        focus: 'Priority isolation, vendor failover & DLQs',
+        title: 'What’s an Event Driven System?',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=rJHTK2TfZ1I',
+        focus: 'Async event pipelines & fanout triggers',
       },
     ],
     rapidQA: [
@@ -269,16 +269,16 @@ export const SD_MODULE_7: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Design a Chat System (WhatsApp / Slack / Discord)',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=design%20chat%20system%20WhatsApp',
-        focus: 'WebSocket gateways, KV store & presence',
+        title: 'Design Facebook Messenger / WhatsApp | Systems Design 3.0',
+        channel: 'Jordan has no life',
+        url: 'https://www.youtube.com/watch?v=IbwgUJcGMnA',
+        focus: 'WebSocket gateways, presence & multi-device sync',
       },
       {
-        title: 'Real-Time Messaging & Presence Architecture',
-        channel: 'Hello Interview',
-        url: 'https://www.youtube.com/@hello_interview/search?query=WhatsApp%20chat%20system%20design',
-        focus: 'Ordering, multi-device sync & offline queue',
+        title: 'WhatsApp’s 100M International Calling Architecture',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=ZcX9RhY3EXg',
+        focus: 'Low-latency persistent socket routing',
       },
     ],
     rapidQA: [
@@ -372,16 +372,16 @@ export const SD_MODULE_7: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Design Twitter / Instagram News Feed (Hybrid Fan-out)',
-        channel: 'Hello Interview',
-        url: 'https://www.youtube.com/@hello_interview/search?query=news%20feed%20Twitter%20fanout',
-        focus: 'Push vs pull threshold, ranking & hydration',
+        title: 'Design the Facebook / Twitter News Feed | Systems Design 3.0',
+        channel: 'Jordan has no life',
+        url: 'https://www.youtube.com/watch?v=qogwP78LzAk',
+        focus: 'Hybrid fan-out on write vs read',
       },
       {
-        title: 'News Feed Architecture & Celebrity Hotspot',
-        channel: 'Gaurav Sen',
-        url: 'https://www.youtube.com/@gkcs/search?query=news%20feed%20system%20design',
-        focus: 'Social graph lookups & inactive pruning',
+        title: 'News Feed Deep Dives | Systems Design 3.0',
+        channel: 'Jordan has no life',
+        url: 'https://www.youtube.com/watch?v=mT3y0k_0ZBQ',
+        focus: 'Celebrity hotspot handling & hydration caches',
       },
     ],
     rapidQA: [
@@ -475,16 +475,16 @@ export const SD_MODULE_7: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Design YouTube / Video Streaming System',
+        title: 'Ex-YouTube Engineer Rebuilds YouTube in 45 Mins',
         channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=design%20YouTube%20video%20streaming',
-        focus: 'GOP splitting, DAG transcoding & ABR CDNs',
+        url: 'https://www.youtube.com/watch?v=E5Ef_Kne17U',
+        focus: 'GOP transcoding, HLS/DASH & CDN playback',
       },
       {
-        title: 'Design Dropbox / Google Drive Sync Architecture',
-        channel: 'Hello Interview',
-        url: 'https://www.youtube.com/@hello_interview/search?query=Dropbox%20Google%20Drive%20system%20design',
-        focus: 'Chunked uploads, block dedupe & metadata notifications',
+        title: 'Design Dropbox / Google Drive | Systems Design 3.0',
+        channel: 'Jordan has no life',
+        url: 'https://www.youtube.com/watch?v=Qi3Kzq_rlKQ',
+        focus: 'Chunked uploads, block dedupe & sync metadata',
       },
     ],
     rapidQA: [
@@ -578,16 +578,22 @@ export const SD_MODULE_7: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Design a Payment System & Double-Entry Ledger',
+        title: 'Payment Systems Architecture Series',
         channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=payment%20system%20ledger%20idempotency',
-        focus: 'Pay-in, pay-out, PSP retries & T+1 reconciliation',
+        url: 'https://www.youtube.com/playlist?list=PLCRMIe5FDPsfzc47gXWQT1Yl2r_Zwu46F',
+        focus: 'PSP gateways, pay-in/pay-out & settlement',
       },
       {
-        title: 'Building Financial Ledgers & Idempotent APIs',
+        title: 'The Conditional Write is Already Safe',
         channel: 'Hello Interview',
-        url: 'https://www.youtube.com/@hello_interview/search?query=payment%20system%20design',
-        focus: 'Double-entry math & concurrency control',
+        url: 'https://www.youtube.com/watch?v=DUcxGJ4k7AU',
+        focus: 'Atomic idempotency & balance invariants',
+      },
+      {
+        title: 'How Stripe Migrates Millions of Ledger Records Zero-Downtime',
+        channel: 'Arpit Bhayani',
+        url: 'https://www.youtube.com/watch?v=FtJPvgMsn-Q',
+        focus: 'Financial ledger dual-writes & reconciliation',
       },
     ],
     rapidQA: [

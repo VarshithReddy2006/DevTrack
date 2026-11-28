@@ -1,5 +1,8 @@
 import { Router, type Response } from 'express';
+import { Types } from 'mongoose';
 import { z } from 'zod';
+import { User } from '../../../db/models/index.js';
+import type { AuthenticatedRequest } from '../../../middleware/auth.js';
 import { withAuth } from '../../../shared/controllerUtils.js';
 import { ApiResponse, errorResponse } from '../../../shared/response.js';
 import {
@@ -33,20 +36,37 @@ async function respond(res: Response, work: () => Promise<void>): Promise<void> 
   }
 }
 
+async function resolveAuthenticatedEmail(
+  req: AuthenticatedRequest,
+  userId: string
+): Promise<string> {
+  const requestEmail = typeof req.user?.email === 'string' ? req.user.email.trim() : '';
+  if (requestEmail) return requestEmail;
+  if (Types.ObjectId.isValid(userId)) {
+    const userDoc = await User.findById(userId).select('email').lean();
+    if (typeof userDoc?.email === 'string' && userDoc.email.trim()) {
+      return userDoc.email.trim();
+    }
+  }
+  return `user-${userId}@devtrack.local`;
+}
+
 const router = Router();
 
 router.get(
   '/system-design/module/:moduleId/pdf',
-  withAuth('[concepts]', 'download system design module pdf', async (_userId, req, res) => {
+  withAuth('[concepts]', 'download system design module pdf', async (userId, req, res) => {
     const moduleId = typeof req.params.moduleId === 'string' ? req.params.moduleId.trim() : '';
     if (!moduleId || moduleId.length > 80 || !SAFE_SLUG_REGEX.test(moduleId)) {
       ApiResponse.badRequest(res, 'Invalid moduleId');
       return;
     }
     await respond(res, async () => {
-      const { filename, pdf } = await generateSystemDesignModulePdf(moduleId);
+      const email = await resolveAuthenticatedEmail(req, userId);
+      const { filename, pdf } = await generateSystemDesignModulePdf(moduleId, { userId, email });
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.status(200).send(pdf);
     });
@@ -55,16 +75,18 @@ router.get(
 
 router.get(
   '/system-design/:conceptId/pdf',
-  withAuth('[concepts]', 'download system design concept pdf', async (_userId, req, res) => {
+  withAuth('[concepts]', 'download system design concept pdf', async (userId, req, res) => {
     const conceptId = typeof req.params.conceptId === 'string' ? req.params.conceptId.trim() : '';
     if (!conceptId || conceptId.length > 80 || !SAFE_SLUG_REGEX.test(conceptId)) {
       ApiResponse.badRequest(res, 'Invalid conceptId');
       return;
     }
     await respond(res, async () => {
-      const { filename, pdf } = await generateSystemDesignConceptPdf(conceptId);
+      const email = await resolveAuthenticatedEmail(req, userId);
+      const { filename, pdf } = await generateSystemDesignConceptPdf(conceptId, { userId, email });
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.status(200).send(pdf);
     });

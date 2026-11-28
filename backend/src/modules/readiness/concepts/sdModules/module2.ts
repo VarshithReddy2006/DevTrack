@@ -63,16 +63,22 @@ export const SD_MODULE_2: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'How DNS and CDNs Work at Scale',
+        title: 'Everything You Need to Know About DNS',
         channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=CDN%20DNS%20anycast',
-        focus: 'Resolution, Anycast BGP, edge PoPs',
+        url: 'https://www.youtube.com/watch?v=27r4Bzuj5NQ',
+        focus: 'Recursive DNS, GeoDNS & resolution path',
       },
       {
-        title: 'CDN Architecture & Caching Deep Dive',
-        channel: 'Hussein Nasser',
-        url: 'https://www.youtube.com/@hnasr/search?query=CDN%20networking',
-        focus: 'TLS edge termination & origin shielding',
+        title: 'What Is A CDN? How Does It Work?',
+        channel: 'ByteByteGo',
+        url: 'https://www.youtube.com/watch?v=RI9np1LWzqw',
+        focus: 'Edge PoPs, Anycast & origin shielding',
+      },
+      {
+        title: 'What is a CDN (Content Delivery Network)?',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=b4_6thkYZXs',
+        focus: 'Push vs pull distribution trade-offs',
       },
     ],
     rapidQA: [
@@ -166,16 +172,22 @@ export const SD_MODULE_2: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'L4 vs L7 Load Balancing Deep Dive',
-        channel: 'Hussein Nasser',
-        url: 'https://www.youtube.com/@hnasr/search?query=L4%20vs%20L7%20load%20balancer',
-        focus: 'TCP NAT, DSR & TLS termination mechanics',
+        title: 'What is LOAD BALANCING?',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=K0Ta65OqQkY',
+        focus: 'Request distribution & server pools',
       },
       {
-        title: 'Load Balancing Algorithms Explained',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=load%20balancing',
-        focus: 'Algorithms & active/passive failover',
+        title: 'Load Balancers: Algorithms and Design',
+        channel: 'Gaurav Sen',
+        url: 'https://www.youtube.com/watch?v=YM_dEeXmnuY',
+        focus: 'Round-robin, least-connections & health checks',
+      },
+      {
+        title: 'Google TCP Protective Load Balancing in Linux',
+        channel: 'Hussein Nasser',
+        url: 'https://www.youtube.com/watch?v=75XEK-P-yGI',
+        focus: 'L4/L7 transport & kernel load balancing',
       },
     ],
     rapidQA: [
@@ -275,16 +287,16 @@ export const SD_MODULE_2: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'REST vs GraphQL vs gRPC Architecture',
+        title: 'What Is REST API? Examples And How To Use It',
         channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=REST%20GraphQL%20gRPC',
-        focus: 'Protocol strengths & API Gateway patterns',
+        url: 'https://www.youtube.com/watch?v=-mN3VyJuCjM',
+        focus: 'REST contracts & HTTP status semantics',
       },
       {
-        title: 'Backend for Frontend & Gateway Pattern',
-        channel: 'Jordan has no life',
-        url: 'https://www.youtube.com/@jordanhasnolife5163/search?query=API%20Gateway',
-        focus: 'BFF boundaries & microservice RPC',
+        title: 'API Design in System Design Interviews',
+        channel: 'Hello Interview',
+        url: 'https://www.youtube.com/watch?v=DQ57zYedMdQ',
+        focus: 'REST vs GraphQL vs gRPC & pagination',
       },
     ],
     rapidQA: [
@@ -378,16 +390,16 @@ export const SD_MODULE_2: SystemDesignConceptDefinition[] = [
     ],
     youtubeLinks: [
       {
-        title: 'Rate Limiter System Design (All 5 Algorithms + Redis)',
-        channel: 'Hello Interview',
-        url: 'https://www.youtube.com/@hello_interview/search?query=rate%20limiter',
-        focus: 'Distributed Token Bucket & Redis race conditions',
+        title: 'Design a Rate Limiter | Systems Design Interview',
+        channel: 'Jordan has no life',
+        url: 'https://www.youtube.com/watch?v=VzW41m4USGs',
+        focus: 'Token Bucket, Sliding Window & Redis race conditions',
       },
       {
-        title: 'Design a Distributed Rate Limiter',
-        channel: 'ByteByteGo',
-        url: 'https://www.youtube.com/@ByteByteGo/search?query=rate%20limiter',
-        focus: 'Gateway headers & sliding window math',
+        title: 'Inside Stripe’s Rate Limiter Architecture',
+        channel: 'Arpit Bhayani',
+        url: 'https://www.youtube.com/watch?v=Oxy-6MAiYPw',
+        focus: 'Production API gateway quotas & load shedding',
       },
     ],
     rapidQA: [
