@@ -80,11 +80,12 @@ describe('ReadinessPage', () => {
     expect(screen.getByTestId('readiness-hero')).toBeInTheDocument();
     expect(screen.getByTestId('placement-radar')).toBeInTheDocument();
 
-    // New and core workspaces present
+    // New and core workspaces present (and Evidence Ledger removed)
     expect(screen.getByText('DSA Intelligence')).toBeInTheDocument();
     expect(screen.getByText('Roadmap Intelligence')).toBeInTheDocument();
     expect(screen.getByText('System Design Concepts')).toBeInTheDocument();
     expect(screen.getByText('CS Concepts')).toBeInTheDocument();
+    expect(screen.queryByText('Evidence Ledger')).toBeNull();
 
     // Removed cluttered panels absent
     expect(screen.queryByText(/System Design Telemetry/i)).toBeNull();

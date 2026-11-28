@@ -1,11 +1,8 @@
 // ============================================================================
-// evidenceService.ts - Evidence Ledger API Service
+// evidenceService.ts - Evidence & Verification Types
 // ============================================================================
-// HTTP-only. Lists the signed-in user's evidence claims.
+// Shared verification claim types used by Resume, Job Targets, and Badges.
 // ============================================================================
-
-import axiosClient from '../utils/axiosClient';
-import type { ApiResponse } from '../types/api.types';
 
 // Mirrors backend/src/db/models/resumeEvidenceClaim.model.ts
 export const EVIDENCE_SUBJECT_TYPES = ['resume_claim', 'repo', 'dsa_rating', 'focus_consistency', 'certification'] as const;
@@ -44,23 +41,4 @@ export interface EvidenceClaim {
   };
   createdAt: string;
   updatedAt: string;
-}
-
-export interface EvidenceClaimFilters {
-  subjectType?: EvidenceSubjectType;
-  verificationStatus?: VerificationStatus;
-}
-
-export async function fetchEvidenceClaims(
-  filters: EvidenceClaimFilters = {},
-  options?: { signal?: AbortSignal },
-): Promise<EvidenceClaim[]> {
-  const params: EvidenceClaimFilters = {};
-  if (filters.subjectType) params.subjectType = filters.subjectType;
-  if (filters.verificationStatus) params.verificationStatus = filters.verificationStatus;
-  const { data } = await axiosClient.get<ApiResponse<EvidenceClaim[]>>('/evidence/claims', {
-    params,
-    signal: options?.signal,
-  });
-  return data.data;
 }

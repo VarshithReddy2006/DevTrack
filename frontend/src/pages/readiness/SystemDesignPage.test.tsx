@@ -69,7 +69,6 @@ const sampleWorkspace: ConceptWorkspaceResponse = {
       level: 'intermediate',
       track: 'system-design',
       isOptional: false,
-      isHighFrequencyCrashCourse: true,
       estimatedMinutes: 18,
       summary: 'Keep read-heavy workloads sub-millisecond.',
       architectureFlow: ['Check Redis', 'Acquire singleflight lock on miss'],
@@ -102,7 +101,6 @@ const sampleWorkspace: ConceptWorkspaceResponse = {
       level: 'case-study',
       track: 'system-design',
       isOptional: false,
-      isHighFrequencyCrashCourse: false,
       estimatedMinutes: 20,
       summary: 'Serve 100:1 redirects with zero collisions.',
       architectureFlow: ['Claim counter range', 'Encode Base62'],
@@ -129,7 +127,7 @@ afterEach(() => {
 });
 
 describe('SystemDesignPage', () => {
-  it('filters by level and crash course toggle, reveals active-recall answers, and persists mastery', async () => {
+  it('filters by level without Crash Course filters, reveals active-recall answers, and persists mastery', async () => {
     mocks.getConceptWorkspace.mockResolvedValue(sampleWorkspace);
     mocks.updateConceptProgress.mockResolvedValue({
       ...sampleWorkspace,
@@ -158,6 +156,8 @@ describe('SystemDesignPage', () => {
     );
 
     expect(await screen.findByText('0 / 2 concepts mastered (0%)')).toBeInTheDocument();
+    expect(screen.queryByText(/Crash Course Filter/i)).toBeNull();
+    expect(screen.queryByText('Blitz')).toBeNull();
     expect(screen.getByText('Architecture Flow Mental Model')).toBeInTheDocument();
     expect(screen.getByText('Trade-Off Matrix')).toBeInTheDocument();
 

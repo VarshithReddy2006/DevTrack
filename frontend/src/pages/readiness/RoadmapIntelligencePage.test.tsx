@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
   toggleMilestoneTask: vi.fn(),
   getSkillResource: vi.fn(),
   toggleSkillProgress: vi.fn(),
-  getCrashCoursePlan: vi.fn(),
+  getRoadmapCatalog: vi.fn(),
   setIntent: vi.fn(),
 }));
 
@@ -45,7 +45,7 @@ vi.mock('../../services/readinessService', async (importOriginal) => {
       toggleMilestoneTask: mocks.toggleMilestoneTask,
       getSkillResource: mocks.getSkillResource,
       toggleSkillProgress: mocks.toggleSkillProgress,
-      getCrashCoursePlan: mocks.getCrashCoursePlan,
+      getRoadmapCatalog: mocks.getRoadmapCatalog,
       setIntent: mocks.setIntent,
     },
   };
@@ -298,38 +298,47 @@ describe('RoadmapIntelligencePage', () => {
     expect(screen.getByText('+9% readiness gain')).toBeInTheDocument();
   });
 
-  it('switches to Crash Course Blitz mode, loads Pareto crash plan, and shows sync banner when completed skills overlap active milestones', async () => {
+  it('displays ordered roadmap.sh stages, omits Crash Course mode, shows sync banner, and supports backend Career Discovery catalog with Mobile sub-tracks', async () => {
     mocks.getDomainIntelligence.mockResolvedValue({
       success: true,
       data: {
         domain: 'roadmap',
         noRoleSelected: false,
         targetRole: 'Backend Developer',
+        preferredDomain: '',
         goal: 'First Job',
         experienceLevel: 'Intermediate',
         weeklyHours: 10,
         targetDeadlineWeeks: 12,
         currentStage: 'Intermediate',
         roadmapProgress: 45,
-        verifiedSkills: ['Docker'],
-        verifiedSkillSources: [{ skill: 'Docker', source: 'resume' }],
+        rolePhases: [
+          { phase: 1, title: 'Internet, Language & VCS', skills: ['Internet & HTTP', 'Node.js'] },
+          { phase: 2, title: 'Databases & Persistence', skills: ['SQL', 'NoSQL (MongoDB)'] },
+          { phase: 3, title: 'Caching & Reliability', skills: ['Redis'] },
+        ],
+        verifiedSkills: ['Node.js', 'SQL'],
+        verifiedSkillSources: [
+          { skill: 'Node.js', source: 'resume' },
+          { skill: 'SQL', source: 'project' },
+        ],
         completedRoadmapSkills: [],
-        missingSkills: ['Redis', 'SQL'],
-        prioritySkills: ['Redis', 'SQL'],
-        nextSkill: 'Redis',
-        nextThreeSkills: ['Redis', 'SQL'],
-        highestImpactSkill: 'Redis',
+        missingSkills: ['Internet & HTTP', 'NoSQL (MongoDB)', 'Redis'],
+        prioritySkills: ['Internet & HTTP', 'NoSQL (MongoDB)', 'Redis'],
+        nextSkill: 'Internet & HTTP',
+        nextThreeSkills: ['Internet & HTTP', 'NoSQL (MongoDB)', 'Redis'],
+        highestImpactSkill: 'Internet & HTTP',
         readinessGain: 10,
-        skillGains: { Redis: 11, SQL: 7 },
+        skillGains: { 'Internet & HTTP': 11, Redis: 7 },
         estimatedWeeksToNextMilestone: 4,
-        confidence: 25,
+        confidence: 75,
         lastSyncedAt: new Date().toISOString(),
         verificationCoverage: 50,
         nextSkillResource: {
-          skill: 'Redis',
-          whyLearn: 'Fast caching.',
+          skill: 'Internet & HTTP',
+          whyLearn: 'HTTP foundations.',
           estimatedTime: '1 Week',
-          practiceProject: { title: 'Cache Layer', description: 'Cache queries.' },
+          practiceProject: { title: 'HTTP Inspector', description: 'Inspect headers.' },
           resources: [],
         },
       },
@@ -342,7 +351,7 @@ describe('RoadmapIntelligencePage', () => {
       targetSource: 'role_catalog',
       targetDeadlineWeeks: 12,
       baselineReadinessScore: 55,
-      missingSkills: ['Docker', 'Redis'],
+      missingSkills: ['Node.js', 'Redis'],
       deferredSkills: [],
       source: 'template',
       degradedReason: null,
@@ -354,17 +363,17 @@ describe('RoadmapIntelligencePage', () => {
           sequence: 1,
           startWeek: 1,
           endWeek: 2,
-          skills: ['Docker'],
-          objective: 'Containerize services',
+          skills: ['Node.js'],
+          objective: 'Build Node.js API',
           projectArchitecture: 'API service',
-          keyConcepts: ['Dockerfile'],
-          dsaPatterns: ['Trees'],
+          keyConcepts: ['Event loop'],
+          dsaPatterns: ['Queues'],
           verificationCriteria: ['Builds cleanly'],
           tasks: [
             {
               taskId: 't1',
-              kind: 'build',
-              title: 'Write Dockerfile',
+              kind: 'verify',
+              title: 'Verify: Submit project',
               completed: false,
               completedAt: null,
             },
@@ -376,56 +385,64 @@ describe('RoadmapIntelligencePage', () => {
       ],
     });
 
-    mocks.getCrashCoursePlan.mockResolvedValue({
-      window: '7d',
-      targetRole: 'Backend Developer',
-      paretoSkillCount: 1,
-      totalMinutes: 840,
-      totalHoursLabel: '14 hrs',
-      blocks: [
-        {
-          blockId: 'cc-redis',
-          day: 1,
-          dayLabel: 'Days 1-2',
-          skill: 'Redis',
-          title: 'Redis Blitz',
-          paretoPriority: 10,
-          revisionMinutes: 30,
-          practiceMinutes: 45,
-          whySelected: 'High-impact Backend skill.',
-          practiceProject: { title: 'Cache Layer', description: 'Cache queries.' },
-          crashCourse: {
-            revisionMinutes: 30,
-            paretoPriority: 10,
-            coreConcepts: ['Cache-aside pattern keeps DB source of truth.'],
-            gotchas: ['Missing TTL can fill memory.'],
-            rapidQA: [
-              {
-                question: 'What eviction policy suits LRU caches?',
-                answer: 'allkeys-lru evicts least recently used keys under memory pressure.',
-              },
-            ],
+    mocks.getRoadmapCatalog.mockResolvedValue([
+      {
+        role: 'Backend Developer',
+        slug: 'backend-developer',
+        roadmapUrl: 'https://roadmap.sh/backend',
+        phases: [{ phase: 1, title: 'Internet, Language & VCS', skills: ['Internet & HTTP', 'Node.js'] }],
+        skills: ['Internet & HTTP', 'Node.js'],
+      },
+      {
+        role: 'Mobile Developer',
+        slug: 'mobile-developer',
+        roadmapUrl: 'https://roadmap.sh/react-native',
+        phases: [{ phase: 1, title: 'Mobile Basics & Language', skills: ['Mobile UI & Design Basics', 'JavaScript / TypeScript'] }],
+        skills: ['Mobile UI & Design Basics', 'JavaScript / TypeScript'],
+        subTracks: [
+          {
+            id: 'cross-platform',
+            label: 'Cross-Platform: React Native / Flutter',
+            roadmapUrl: 'https://roadmap.sh/react-native',
+            phases: [{ phase: 1, title: 'Mobile Basics', skills: ['Mobile UI & Design Basics', 'JavaScript / TypeScript'] }],
           },
-        },
-      ],
-    });
+          {
+            id: 'android',
+            label: 'Android: Kotlin',
+            roadmapUrl: 'https://roadmap.sh/android',
+            phases: [{ phase: 1, title: 'Mobile Basics & Kotlin', skills: ['Mobile UI & Design Basics', 'Kotlin'] }],
+          },
+        ],
+      },
+    ]);
 
     renderPage();
 
-    // Desync banner renders when completed skill ("Docker") overlaps incomplete milestone
+    // Desync banner renders when completed skill ("Node.js") overlaps incomplete milestone
     expect(
       await screen.findByText(/Skills updated — Regenerate Sprint Plan/i)
     ).toBeInTheDocument();
 
-    // Legacy Trust & Confidence strip is omitted
+    // Ordered prerequisite stages render on Skill Mastery Board & Crash Course Blitz is absent
+    expect(screen.getByText('Stage 1: Internet, Language & VCS')).toBeInTheDocument();
+    expect(screen.getByText('Stage 2: Databases & Persistence')).toBeInTheDocument();
+    expect(screen.queryByText(/Crash Course Blitz/i)).toBeNull();
     expect(screen.queryByText('Trust & Confidence')).toBeNull();
 
-    // Switch to Crash Course Blitz
-    fireEvent.click(screen.getByRole('button', { name: /Crash Course Blitz/i }));
+    // Verify task links to /projects instead of /readiness/evidence
+    expect(screen.getByRole('link', { name: /Open practice: Verify: Submit project/i })).toHaveAttribute(
+      'href',
+      '/projects'
+    );
+
+    // Open Career Discovery and select Mobile Developer + Android Kotlin sub-track
+    fireEvent.click(screen.getByRole('button', { name: /Reset & Learn Something Else/i }));
     await waitFor(() => {
-      expect(mocks.getCrashCoursePlan).toHaveBeenCalledWith('7d', expect.anything());
+      expect(mocks.getRoadmapCatalog).toHaveBeenCalled();
     });
-    expect(await screen.findByText('Backend Developer Crash Course')).toBeInTheDocument();
-    expect(screen.getByText('Redis Rapid Cheat Sheet')).toBeInTheDocument();
+    const roleSelect = screen.getAllByRole('combobox')[0];
+    fireEvent.change(roleSelect, { target: { value: 'Mobile Developer' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Android: Kotlin' }));
+    expect(await screen.findByRole('button', { name: /2\.\s*Kotlin/i })).toBeInTheDocument();
   });
 });

@@ -20,8 +20,8 @@ import { AIQuotaExceededError } from '../ai/quota.service.js';
 import { boundedText, parseModelOutput } from '../job-targets/prompts/modelOutput.js';
 import { ANTI_HIJACK_RULES, wrapUntrusted } from '../job-targets/prompts/untrustedText.js';
 import { logger } from '../../shared/logger.js';
-import { getResourceForSkill, type CrashCourseContent } from './resources/learningResources.js';
-import { getRequiredSkills, ROLE_SKILL_MATRIX, normalizeSkill } from './role/roleSkills.js';
+import { getResourceForSkill } from './resources/learningResources.js';
+import { getRequiredSkills, ROLE_CURRICULUMS, normalizeSkill } from './role/roleSkills.js';
 
 export const ROADMAP_BLOCK_WEEKS = 2;
 export const ROADMAP_MIN_WEEKS = 2;
@@ -62,7 +62,10 @@ interface ResolvedTarget {
  * the role catalogue (by slug or name). Only the latest parse keeps its required skills.
  */
 async function resolveTarget(userId: string, targetRoleId: string): Promise<ResolvedTarget> {
-  const input = await ReadinessInput.findOne({ userId: new Types.ObjectId(userId) }, { 'jobTargets.latest': 1 }).lean();
+  const [input, intent] = await Promise.all([
+    ReadinessInput.findOne({ userId: new Types.ObjectId(userId) }, { 'jobTargets.latest': 1 }).lean(),
+    CareerIntent.findOne({ userId: String(userId) }).select('preferredDomain').lean(),
+  ]);
   const latest = input?.jobTargets?.latest;
   if (latest && latest.jobTargetId === targetRoleId && latest.requiredSkills.length > 0) {
     return {
@@ -70,8 +73,17 @@ async function resolveTarget(userId: string, targetRoleId: string): Promise<Reso
     };
   }
   const slug = roleSlug(targetRoleId);
-  const role = slug ? Object.keys(ROLE_SKILL_MATRIX).find(name => roleSlug(name) === slug) : undefined;
-  if (role) return { targetRoleId: slug, targetRole: role, targetSource: 'role_catalog', requiredSkills: ROLE_SKILL_MATRIX[role] };
+  const curriculum = slug
+    ? Object.values(ROLE_CURRICULUMS).find((entry) => entry.slug === slug || roleSlug(entry.role) === slug)
+    : undefined;
+  if (curriculum) {
+    return {
+      targetRoleId: slug,
+      targetRole: curriculum.role,
+      targetSource: 'role_catalog',
+      requiredSkills: getRequiredSkills(curriculum.role, intent?.preferredDomain),
+    };
+  }
   throw new RoadmapError('Target role not found', 'TARGET_ROLE_NOT_FOUND', 404);
 }
 
@@ -225,6 +237,300 @@ const SKILL_TEMPLATES: Record<string, SkillTemplate> = {
     concepts: ['Generics and narrowing', 'Discriminated unions', 'Strict compiler settings'],
     dsa: ['Trees (type recursion)'],
     verification: 'Compile with strict mode and no any in the shared package',
+  },
+  'internet & http': {
+    architecture: 'HTTP diagnostic proxy logging headers, status codes, CORS preflights, and cache-control validation',
+    concepts: ['DNS and TLS handshake lifecycle', 'HTTP methods, idempotency & status semantics', 'CORS and HTTP cache headers'],
+    dsa: ['Hash maps', 'Strings'],
+    verification: 'Verify ETag revalidation returns HTTP 304 and CORS preflight passes cleanly',
+  },
+  html: {
+    architecture: 'Multi-section semantic web layout using accessible landmarks, native validation controls, and clean heading hierarchy',
+    concepts: ['Semantic landmarks (main, nav, article)', 'Accessible form labeling', 'Document outline and metadata'],
+    dsa: ['Trees (DOM hierarchy)'],
+    verification: 'Pass HTML validator and keyboard tab-order walkthrough with zero warnings',
+  },
+  css: {
+    architecture: 'Responsive multi-breakpoint interface built with CSS Grid, Flexbox, and fluid custom property tokens',
+    concepts: ['Box model & specificity', 'Flexbox vs Grid layout composition', 'Responsive media queries & fluid typography'],
+    dsa: ['Trees (CSSOM matching)'],
+    verification: 'Render cleanly without horizontal overflow from 375px mobile up to 1440px desktop',
+  },
+  javascript: {
+    architecture: 'Interactive client state tracker handling async fetch flows, debounced search filtering, and event delegation',
+    concepts: ['Closures, scope & prototypes', 'Event loop, promises & async/await', 'DOM manipulation and delegation'],
+    dsa: ['Arrays and hashing', 'Queues (event loop)'],
+    verification: 'Handle aborted fetches and asynchronous error retries without memory leaks or stale state',
+  },
+  'git & github': {
+    architecture: 'Clean multi-branch collaborative repository workflow using feature branches, rebase hygiene, and CI status checks',
+    concepts: ['Branching, interactive rebase & merge conflict resolution', 'Commit hygiene and PR review flow', 'Git bisect & history recovery'],
+    dsa: ['Graphs (DAG commit history)'],
+    verification: 'Merge two parallel feature branches after resolving a conflict cleanly with passing CI',
+  },
+  'package managers': {
+    architecture: 'Workspace monorepo sharing a compiled contracts package cleanly via deterministic lockfiles',
+    concepts: ['Semantic versioning (SemVer)', 'Lockfile integrity (npm ci / pnpm)', 'Monorepo workspaces & scripts'],
+    dsa: ['Graphs (dependency resolution)'],
+    verification: 'Install reproducibly from lockfile on a clean environment and build linked workspace packages',
+  },
+  'tailwind css': {
+    architecture: 'Reusable accessible UI component library styled strictly via utility design tokens and dark/light themes',
+    concepts: ['Design token scales (spacing, typography, contrast)', 'Responsive prefixes & state variants', 'Purge / content scanning'],
+    dsa: [],
+    verification: 'Verify small purged CSS bundle size and consistent responsive grid spacing',
+  },
+  'state management': {
+    architecture: 'React client separating server query caching from local optimistic store mutations and URL state',
+    concepts: ['Server cache vs client state separation', 'Optimistic updates and rollbacks', 'Derived selectors & re-render control'],
+    dsa: ['Hash maps', 'Trees'],
+    verification: 'Recover cleanly from failed mutations with automatic rollback and zero duplicate requests',
+  },
+  'build tools (vite)': {
+    architecture: 'Code-split React build configuration enforcing lazy-loaded feature chunks and bundle budgets',
+    concepts: ['ESM dev server vs Rollup bundling', 'Tree shaking & dynamic imports', 'Content-hashed cache busting'],
+    dsa: ['Graphs (module dependency bundling)'],
+    verification: 'Keep entry chunk lean while lazy-loading heavy secondary routes into separate chunks',
+  },
+  'next.js / ssr': {
+    architecture: 'Full-stack SSR/SSG content application with dynamic SEO metadata, API routes, and streaming Suspense boundaries',
+    concepts: ['Server Components vs Client Components', 'SSR, SSG, ISR caching semantics', 'Streaming Suspense & route handlers'],
+    dsa: ['Trees'],
+    verification: 'Verify hydrated server-rendered HTML with dynamic meta tags and fast TTFB',
+  },
+  'web security & performance': {
+    architecture: 'Hardened web frontend enforcing Content Security Policy headers, safe sanitization, and tuned Core Web Vitals',
+    concepts: ['XSS & CSRF mitigation', 'CSP headers & SameSite cookies', 'Core Web Vitals (LCP, CLS, INP)'],
+    dsa: ['Sliding window (rate/perf buckets)'],
+    verification: 'Achieve Lighthouse Performance >= 90 and confirm CSP blocks inline script injection',
+  },
+  accessibility: {
+    architecture: 'Keyboard-first application featuring trapped-focus dialogs, ARIA live announcements, and WCAG AA contrast',
+    concepts: ['WAI-ARIA roles & states', 'Focus management & Escape restore', 'Screen-reader live regions'],
+    dsa: ['Trees (focus order)'],
+    verification: 'Complete core workflows using keyboard only and score >= 95 in Lighthouse Accessibility',
+  },
+  'message brokers': {
+    architecture: 'Producer API enqueueing asynchronous webhook and email tasks into partitioned queues with retries and a Dead-Letter Queue',
+    concepts: ['At-least-once delivery & idempotency keys', 'Exponential backoff retries & DLQ', 'Backpressure & consumer concurrency'],
+    dsa: ['Queues', 'Heaps / priority queue'],
+    verification: 'Simulate a crashing downstream dependency and confirm retries move poison jobs to DLQ without losing valid work',
+  },
+  linux: {
+    architecture: 'Hardened Linux service VM running containerized workloads under systemd with resource limits and log rotation',
+    concepts: ['Process management, signals & systemd', 'File permissions, ownership & SSH keys', 'ss/lsof/df/free troubleshooting'],
+    dsa: ['Trees (file system)'],
+    verification: 'Inspect live open ports, confirm service auto-restarts on failure, and verify log disk bounds',
+  },
+  'networking & protocols': {
+    architecture: 'Dual-subnet cloud network routing external HTTPS through an edge firewall to private backend services',
+    concepts: ['CIDR blocks & subnetting', 'DNS record types & TLS handshake', 'TCP vs UDP, NAT & VPC security groups'],
+    dsa: ['Graphs (routing paths)', 'Tries (CIDR matching)'],
+    verification: 'Confirm database ports reject public WAN access while internal VPC health probes succeed',
+  },
+  'scripting (python/bash)': {
+    architecture: 'Automated operational script performing rotated log archival, DB backup checks, and endpoint smoke alerts',
+    concepts: ['Exit codes & strict bash error handling', 'Text stream parsing (grep/awk/jq)', 'Idempotent cron/CLI flags'],
+    dsa: ['Strings', 'Hash maps'],
+    verification: 'Run the script twice consecutively with safe zero-error idempotent exit',
+  },
+  nginx: {
+    architecture: 'Nginx reverse proxy terminating TLS, gating abusive bursts, and balancing requests across upstream app servers',
+    concepts: ['Upstream server pools & health checks', 'TLS termination & HTTP/2 proxying', 'Compression & header forwarding'],
+    dsa: [],
+    verification: 'Reload config with nginx -t and zero dropped requests while simulating an upstream restart',
+  },
+  'aws / gcp': {
+    architecture: 'Multi-tier cloud deployment combining managed database, object storage, VPC isolation, and least-privilege IAM roles',
+    concepts: ['IAM roles & least privilege', 'Compute, storage & managed DB primitives', 'Secrets manager & KMS encryption'],
+    dsa: [],
+    verification: 'Verify compute runtime accesses storage with scoped IAM role and zero static long-lived keys',
+  },
+  terraform: {
+    architecture: 'Modular Infrastructure-as-Code stack provisioning networking, compute, and managed state with remote locking',
+    concepts: ['Declarative state & drift detection', 'Modules, variables & state locking', 'Plan -> review -> apply workflow'],
+    dsa: ['Graphs (resource dependency DAG)'],
+    verification: 'Run terraform plan returning zero drift after provisioning and verify clean destroy',
+  },
+  ansible: {
+    architecture: 'Idempotent Ansible playbook hardening SSH access, installing Docker, and applying OS security updates',
+    concepts: ['Inventories & agentless SSH execution', 'Idempotent modules & handlers', 'Vault secrets encryption'],
+    dsa: [],
+    verification: 'Execute playbook twice across hosts confirming zero changed tasks on the second run',
+  },
+  'prometheus & grafana': {
+    architecture: 'Observability stack scraping service Prometheus /metrics and alerting via Grafana SLO dashboards',
+    concepts: ['Counters, gauges & histograms (P95/P99)', 'PromQL rate & error-budget queries', 'Alert fatigue prevention'],
+    dsa: ['Sliding window'],
+    verification: 'Trigger synthetic HTTP 5xx latency spike and verify alert fires cleanly within threshold',
+  },
+  python: {
+    architecture: 'Typed async Python service and data utility using Pydantic validation, httpx clients, and pytest suites',
+    concepts: ['Type hints & dataclasses/Pydantic', 'Asyncio vs multiprocessing & GIL', 'Generators & virtual environments'],
+    dsa: ['Hash maps', 'Arrays'],
+    verification: 'Run pytest + mypy/ruff with clean type checks and async integration mocks',
+  },
+  'ai & llm fundamentals': {
+    architecture: 'Model evaluation bench comparing tokenization cost, context utilization, latency, and temperature variance',
+    concepts: ['Tokens, context window & attention cost', 'Sampling parameters (temperature, top-p)', 'Grounding vs parametric hallucinations'],
+    dsa: ['Arrays', 'Dynamic programming (beam/decoding intuition)'],
+    verification: 'Benchmark prompt token cost and P95 latency across short vs grounded prompts',
+  },
+  'prompt engineering': {
+    architecture: 'Structured prompting pipeline enforcing JSON schema responses, system instructions, and few-shot grounding',
+    concepts: ['System vs user instruction boundaries', 'Structured JSON schema extraction', 'Injection defense & output validation'],
+    dsa: ['Strings'],
+    verification: 'Validate 100% schema conformance across 20 adversarial test inputs with graceful fallback',
+  },
+  'llm apis & sdks': {
+    architecture: 'Production AI proxy handling streaming SSE chunks, timeouts, exponential retries, and per-user token budgets',
+    concepts: ['Streaming SSE/chunks handling', 'Structured outputs & schema parsing', 'Quota accounting, timeouts & fallbacks'],
+    dsa: ['Queues', 'Sliding window (rate/quota)'],
+    verification: 'Simulate provider 429/timeout and verify clean fallback or retry without orphaned client streams',
+  },
+  'embeddings & semantic search': {
+    architecture: 'Document search engine combining normalized dense vector similarity with lexical BM25 keyword matching',
+    concepts: ['Text chunking strategies & overlap', 'Cosine similarity & dot product', 'Hybrid dense + lexical ranking'],
+    dsa: ['Binary search / vector math', 'Heaps (top-K retrieval)'],
+    verification: 'Measure Recall@5 improvement after switching from pure keyword match to hybrid retrieval',
+  },
+  'vector databases': {
+    architecture: 'Scoped vector retrieval store indexing chunk embeddings with HNSW ANN indexes and tenant metadata filters',
+    concepts: ['HNSW vs IVF approximate nearest neighbors', 'Metadata pre-filtering vs post-filtering', 'Chunk upsert & deletion sync'],
+    dsa: ['Graphs (HNSW hierarchical layers)', 'Heaps (beam search)'],
+    verification: 'Confirm sub-30ms Top-K search with strict tenant isolation filter on 50k vectors',
+  },
+  'rag pipelines': {
+    architecture: 'End-to-end Retrieval-Augmented Generation copilot citing source chunk IDs and refusing unsupported questions',
+    concepts: ['Document ingestion & semantic chunking', 'Hybrid retrieval + cross-encoder reranking', 'Citation grounding & refusal handling'],
+    dsa: ['Hash maps', 'Heaps'],
+    verification: 'Evaluate grounded faithfulness on a 25-question golden dataset with zero uncited claims',
+  },
+  'machine learning': {
+    architecture: 'Scikit-learn classification & regression training pipeline with strict train/test split and cross-validation',
+    concepts: ['Bias-variance tradeoff & regularization', 'Feature encoding & leakage prevention', 'Precision, recall, ROC-AUC metrics'],
+    dsa: ['Trees (decision trees / ensembles)'],
+    verification: 'Report stratified K-fold validation metrics and compare baseline vs gradient boosting',
+  },
+  'pytorch / tensorflow': {
+    architecture: 'PyTorch training and inference module with batched DataLoaders, optimizer scheduling, and saved ONNX/weights',
+    concepts: ['Autograd computational graphs', 'DataLoader batching & GPU transfer', 'Validation loss & early stopping'],
+    dsa: ['Graphs (DAG backprop)', 'Dynamic programming'],
+    verification: 'Run deterministic evaluation pass verifying saved model checkpoint reproduces target accuracy',
+  },
+  'ai agents & tool calling': {
+    architecture: 'Bounded autonomous agent executing validated read/write tool calls with iteration caps and audit tracing',
+    concepts: ['Tool schemas & argument validation', 'ReAct / planning loops with max steps', 'Error recovery & safety approvals'],
+    dsa: ['Graphs (state transitions)', 'Recursion'],
+    verification: 'Confirm invalid tool arguments trigger clean recovery and agent terminates cleanly within step limits',
+  },
+  'ai safety & evaluation': {
+    architecture: 'Automated LLM eval runner gating prompt and model deployments against accuracy, groundedness, and injection checks',
+    concepts: ['Golden eval datasets & LLM-as-judge', 'Prompt injection & PII leak defenses', 'Regression tracking across releases'],
+    dsa: [],
+    verification: 'Block a deliberately weakened prompt variant automatically inside the CI eval gate',
+  },
+  'excel & spreadsheets': {
+    architecture: 'Multi-tab cohort financial and operational workbook driven by PivotTables, XLOOKUP, and data validation rules',
+    concepts: ['PivotTables & structured aggregations', 'XLOOKUP / INDEX-MATCH modeling', 'Auditability & clean raw/summary separation'],
+    dsa: [],
+    verification: 'Reconcile summary totals against raw CSV rows with zero #N/A or broken formula links',
+  },
+  'data cleaning': {
+    architecture: 'Deterministic Python ETL scrubber standardizing dates, deduplicating keys, and logging anomaly counts',
+    concepts: ['Missing value imputation strategies', 'Duplicate detection & key canonicalization', 'Timezone normalization & schema assertions'],
+    dsa: ['Hash maps (deduplication)', 'Sorting'],
+    verification: 'Process a malformed dataset producing zero null PKs and a clean validation audit summary',
+  },
+  'pandas & numpy': {
+    architecture: 'Vectorized Pandas & NumPy cohort analysis notebook computing retention, LTV, and funnel conversion',
+    concepts: ['Vectorized broadcasting vs Python loops', 'GroupBy, window rolling & multi-table merges', 'Memory optimization (categoricals/dtypes)'],
+    dsa: ['Arrays', 'Hash maps'],
+    verification: 'Execute cohort transformations in < 2s across 1M sample rows with verified assertions',
+  },
+  'statistics & probability': {
+    architecture: 'A/B experiment evaluation toolkit calculating sample power, confidence intervals, and p-value significance',
+    concepts: ['Mean vs median, variance & distributions', 'Hypothesis testing, Type I/II errors & p-values', 'Correlation vs causation'],
+    dsa: [],
+    verification: 'Demonstrate sample-size estimation and interpret interval bounds on synthetic conversion data',
+  },
+  'data visualization': {
+    architecture: 'Interactive Tableau/Power BI or Python dashboard featuring drill-down filters and clear metric comparisons',
+    concepts: ['Choosing chart encodings honestly', 'Visual hierarchy & zero-baseline rules', 'Interactive slicing & annotations'],
+    dsa: [],
+    verification: 'Deliver dashboard answering 3 core business questions clearly with documented caveats',
+  },
+  'reporting & bi projects': {
+    architecture: 'End-to-end SQL + BI executive briefing pairing warehouse queries with clear product recommendations',
+    concepts: ['KPI metric definitions & semantic consistency', 'Executive storytelling & caveat framing', 'Automated scheduled refresh'],
+    dsa: [],
+    verification: 'Trace every headline dashboard KPI cleanly back to a reproducible SQL query',
+  },
+  'mobile ui & design basics': {
+    architecture: 'Accessible mobile screen system using adaptive flex constraints, safe-area insets, and 44pt+ tap targets',
+    concepts: ['Safe areas, notches & keyboard avoidance', 'Responsive spacing & platform conventions', 'Dark mode & dynamic font scaling'],
+    dsa: [],
+    verification: 'Inspect screens across compact and tablet viewports cleanly with zero clipped labels',
+  },
+  'javascript / typescript': {
+    architecture: 'Shared mobile async API client with strict TypeScript DTO validation and offline retry backoff',
+    concepts: ['Async/await cancellation & retries', 'Discriminated UI loading states', 'Type-safe storage adapters'],
+    dsa: ['Arrays and hashing'],
+    verification: 'Pass strict TypeScript compilation and unit tests covering flaky network state transitions',
+  },
+  kotlin: {
+    architecture: 'Asynchronous Kotlin repository powered by Coroutines, StateFlow, and sealed result classes',
+    concepts: ['Null safety & sealed hierarchies', 'Coroutines, structured concurrency & Flow', 'Extension functions & immutability'],
+    dsa: ['Arrays and hashing'],
+    verification: 'Run coroutine tests covering cancellation and state emission ordering',
+  },
+  swift: {
+    architecture: 'Actor-isolated Swift service managing decoded Codable entities safely under Swift Concurrency',
+    concepts: ['Value semantics & Optionals', 'Protocols & Codable models', 'async/await & Actors'],
+    dsa: ['Arrays and hashing'],
+    verification: 'Verify thread-safe concurrent cache reads/writes cleanly without data races',
+  },
+  'react native / flutter': {
+    architecture: 'Smooth multi-screen mobile app featuring virtualized lists, gesture transitions, and native bridges',
+    concepts: ['Virtualized FlatList / ListView performance', 'UI vs JS/Dart thread framing at 60fps', 'Native module & permission handling'],
+    dsa: ['Trees (widget/component trees)'],
+    verification: 'Profile scrolling over 1,000 list items maintaining steady frame pacing',
+  },
+  'android core ui': {
+    architecture: 'Jetpack Compose Android application pairing unidirectional ViewModel state hoisting with Material 3 themes',
+    concepts: ['Composable lifecycle & recomposition', 'ViewModel + StateFlow hoisting', 'LazyColumn & config change safety'],
+    dsa: ['Trees'],
+    verification: 'Survive screen rotation and process death cleanly preserving user input state',
+  },
+  'ios core ui': {
+    architecture: 'SwiftUI native iOS application using @Observable state, NavigationStack, and Dynamic Type ergonomics',
+    concepts: ['Declarative view identity & diffing', '@State / @Observable data flow', 'NavigationStack & Adaptivity'],
+    dsa: ['Trees'],
+    verification: 'Verify largest Accessibility Dynamic Type sizes reflow cleanly without text truncation',
+  },
+  'navigation & state': {
+    architecture: 'Deep-linked tab + stack router coordinating protected auth flows and persistent screen state',
+    concepts: ['Stack, tab & modal presentation lifecycles', 'Deep linking & universal links', 'Unidirectional state normalization'],
+    dsa: ['Stacks (navigation history)'],
+    verification: 'Open a cold-start deep link directly to a nested item and press Back cleanly to home',
+  },
+  'local storage': {
+    architecture: 'Offline-first local persistence store combining SQLite tables with encrypted token keychain storage',
+    concepts: ['SQLite / Room / CoreData migrations', 'Keychain / EncryptedSharedPreferences for secrets', 'Offline queue & conflict resolution'],
+    dsa: ['Queues (sync outbox)'],
+    verification: 'Create items offline, kill app, relaunch, and sync changes reliably on reconnect',
+  },
+  'api integration': {
+    architecture: 'Authenticated mobile network layer supporting pagination, pull-to-refresh, and silent JWT refresh rotation',
+    concepts: ['Interceptor token refresh queues', 'Cursor pagination & stale-while-revalidate', 'Graceful offline banners & retries'],
+    dsa: ['Queues'],
+    verification: 'Handle 401 refresh cleanly across parallel requests with a single refresh call',
+  },
+  'app store deployment': {
+    architecture: 'Automated release pipeline handling code signing certificates, build versioning, crash telemetry, and beta tracks',
+    concepts: ['Provisioning profiles, keystores & CI signing', 'TestFlight & Play Closed Testing rollouts', 'Crashlytics/Sentry source map symbolication'],
+    dsa: [],
+    verification: 'Produce a signed release artifact with symbolicated stack traces and passing smoke checks',
   },
 };
 
@@ -534,88 +840,4 @@ export async function setTaskCompletion(userId: string, milestoneId: string, tas
   }).lean();
   if (!current) throw new RoadmapError('Roadmap task not found', 'ROADMAP_TASK_NOT_FOUND', 404);
   return toRoadmapView(current, await resolveWeeklyHours(userId));
-}
-
-export type CrashCourseWindow = '48h' | '7d' | '14d';
-
-export interface CrashCourseBlock {
-  blockId: string;
-  day: number;
-  dayLabel: string;
-  skill: string;
-  title: string;
-  whySelected: string;
-  revisionMinutes: number;
-  practiceMinutes: number;
-  paretoPriority: number;
-  crashCourse: CrashCourseContent;
-  practiceProject: { title: string; description: string };
-}
-
-export interface CrashCoursePlan {
-  window: CrashCourseWindow;
-  targetRole: string;
-  paretoSkillCount: number;
-  totalMinutes: number;
-  totalHoursLabel: string;
-  blocks: CrashCourseBlock[];
-}
-
-const CRASH_COURSE_LIMITS: Record<CrashCourseWindow, { skills: number; practiceMinutes: number; days: number }> = {
-  '48h': { skills: 3, practiceMinutes: 120, days: 2 },
-  '7d': { skills: 5, practiceMinutes: 145, days: 7 },
-  '14d': { skills: 7, practiceMinutes: 170, days: 14 },
-};
-
-export async function getCrashCoursePlan(userId: string, window: CrashCourseWindow = '7d'): Promise<CrashCoursePlan> {
-  const intent = await CareerIntent.findOne({ userId: String(userId) }).select('dreamRole').lean();
-  const targetRole = intent?.dreamRole || 'Backend Developer';
-  const requiredSkills = getRequiredSkills(targetRole);
-  const missing = await findMissingSkills(userId, requiredSkills);
-  const pool = missing.length > 0 ? missing : requiredSkills;
-
-  const cfg = CRASH_COURSE_LIMITS[window];
-  const ranked = pool
-    .map((skill, index) => {
-      const resource = getResourceForSkill(skill);
-      return {
-        skill,
-        index,
-        resource,
-        paretoPriority: resource.crashCourse.paretoPriority,
-      };
-    })
-    .sort((a, b) => b.paretoPriority - a.paretoPriority || a.index - b.index)
-    .slice(0, cfg.skills);
-
-  const blocks: CrashCourseBlock[] = ranked.map((entry, idx) => {
-    const day = Math.min(cfg.days, Math.floor((idx * cfg.days) / ranked.length) + 1);
-    return {
-      blockId: `cc-${window}-${idx + 1}`,
-      day,
-      dayLabel: window === '48h' ? (day === 1 ? 'Day 1 (Hours 1–24)' : 'Day 2 (Hours 25–48)') : `Day ${day}`,
-      skill: entry.skill,
-      title: `${entry.skill} Rapid Blitz`,
-      whySelected: `High-frequency interview topic (Pareto ${entry.paretoPriority}/10) for ${targetRole}`,
-      revisionMinutes: entry.resource.crashCourse.revisionMinutes,
-      practiceMinutes: cfg.practiceMinutes,
-      paretoPriority: entry.paretoPriority,
-      crashCourse: entry.resource.crashCourse,
-      practiceProject: entry.resource.practiceProject,
-    };
-  });
-
-  const totalMinutes = blocks.reduce((sum, b) => sum + b.revisionMinutes + b.practiceMinutes, 0);
-  const hrs = Math.floor(totalMinutes / 60);
-  const mins = totalMinutes % 60;
-  const totalHoursLabel = mins > 0 ? `~${hrs}h ${mins}m` : `~${hrs}h`;
-
-  return {
-    window,
-    targetRole,
-    paretoSkillCount: blocks.length,
-    totalMinutes,
-    totalHoursLabel,
-    blocks,
-  };
 }

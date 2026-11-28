@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Cpu, Info, Zap } from 'lucide-react';
+import { Cpu, Info } from 'lucide-react';
 import { WorkspaceHeader } from '../../features/readiness/components/WorkspaceHeader';
 import { ConceptWorkspaceShell } from '../../features/readiness/components/ConceptWorkspaceShell';
 import { NetworkErrorPanel } from '../../components/shared/NetworkErrorPanel';
@@ -29,7 +29,6 @@ const CSConceptsPage: React.FC = () => {
   const [includeDistributed, setIncludeDistributed] = useState<boolean>(readInitialOptIn);
   const [subTrackFilter, setSubTrackFilter] = useState<SubTrackFilter>('core-all');
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
-  const [rapidOnly, setRapidOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const { data, isLoading, error, refetch } = useQuery<ConceptWorkspaceResponse>({
@@ -91,7 +90,6 @@ const CSConceptsPage: React.FC = () => {
         return false;
       }
       if (tierFilter !== 'all' && item.level !== tierFilter) return false;
-      if (rapidOnly && !item.isHighFrequencyCrashCourse) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
         return (
@@ -102,7 +100,7 @@ const CSConceptsPage: React.FC = () => {
       }
       return true;
     });
-  }, [data?.concepts, includeDistributed, subTrackFilter, tierFilter, rapidOnly, searchQuery]);
+  }, [data?.concepts, includeDistributed, subTrackFilter, tierFilter, searchQuery]);
 
   if (isLoading) {
     return (
@@ -247,20 +245,6 @@ const CSConceptsPage: React.FC = () => {
                     </button>
                   ))}
                 </div>
-
-                <button
-                  type="button"
-                  aria-pressed={rapidOnly}
-                  onClick={() => setRapidOnly((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                    rapidOnly
-                      ? 'border-amber-300 bg-amber-500 text-white shadow-xs'
-                      : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                  }`}
-                >
-                  <Zap size={13} />
-                  Rapid Revision
-                </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">

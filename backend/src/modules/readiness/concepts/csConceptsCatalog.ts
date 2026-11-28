@@ -16,7 +16,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'os',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 14,
     summary:
       'Processes own isolated virtual memory and kernel descriptors; threads share heap/code/open files within a process while keeping independent registers and call stacks.',
@@ -69,7 +68,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'os',
     isOptional: false,
-    isHighFrequencyCrashCourse: false,
     estimatedMinutes: 12,
     summary:
       'OS schedulers arbitrate CPU bursts across runnable queues: SJF optimizes average wait, Round Robin ensures fair interactivity, and Multi-Level Feedback Queues adapt dynamically.',
@@ -122,7 +120,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'os',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 14,
     summary:
       'Deadlock occurs when threads wait cyclically for locks held by one another; breaking any of the 4 Coffman conditions — most practically Circular Wait via global lock ordering — guarantees progress.',
@@ -175,7 +172,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'os',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 16,
     summary:
       'MMU hardware maps isolated process virtual pages onto physical RAM frames via multi-level Page Tables accelerated by an ultra-fast on-chip TLB cache.',
@@ -228,7 +224,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'os',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 16,
     summary:
       'Mutexes enforce strict single-owner mutual exclusion; semaphores signal N-slot capacity across threads; monitors pair a mutex with condition variables to sleep cleanly without busy-wait spinning.',
@@ -283,7 +278,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'dbms',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 18,
     summary:
       'ACID balances reliability via WAL Durability and Isolation; MVCC keeps old row snapshots so readers never block writers while preventing dirty, non-repeatable, or phantom anomalies.',
@@ -336,7 +330,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'dbms',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 16,
     summary:
       'B+ Trees update 4–16KB sorted pages in place for ultra-fast predictable point & range reads; LSM Trees absorb massive writes into an in-memory MemTable + WAL and compact sorted SSTables asynchronously.',
@@ -389,7 +382,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'dbms',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 15,
     summary:
       'Composite indexes obey the Leftmost Prefix rule and equality-before-range sorting; Covering Indexes (INCLUDE) answer queries directly from index pages without touching the main heap table.',
@@ -444,7 +436,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'networks',
     isOptional: false,
-    isHighFrequencyCrashCourse: false,
     estimatedMinutes: 12,
     summary:
       'Every network hop encapsulates payloads down from L7 Application -> L4 TCP Segment -> L3 IP Packet -> L2 Ethernet Frame, rewriting only MAC headers at switches while keeping end-to-end IP.',
@@ -491,7 +482,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'networks',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 16,
     summary:
       'TCP ensures reliable ordered delivery via sequence numbers, receiver-bounded rwnd flow control, and network-probing cwnd congestion control (Slow Start + AIMD), closing into TIME_WAIT cleanly.',
@@ -538,7 +528,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'networks',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 10,
     summary:
       'TCP guarantees in-order reliable delivery at the cost of head-of-line blocking and handshake RTT; UDP sends raw unacknowledged datagrams ideal for VoIP, gaming, DNS, and QUIC.',
@@ -591,7 +580,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'networks',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 15,
     summary:
       'HTTP/1.1 opens 6 parallel TCP sockets due to sequential blocking; HTTP/2 multiplexes concurrent binary streams + HPACK headers over one TCP socket; HTTP/3 moves to UDP-based QUIC eliminating TCP HOL blocking.',
@@ -644,7 +632,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'core-cs',
     subTrack: 'networks',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 16,
     summary:
       'Recursive resolvers traverse Root -> TLD -> Authoritative nameservers before browsers negotiate ephemeral ECDHE symmetric encryption keys and verify X.509 certificate chains in one round-trip with TLS 1.3.',
@@ -702,7 +689,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'distributed-systems',
     subTrack: 'distributed-systems',
     isOptional: true,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 16,
     summary:
       'Network partitions (P) are inevitable in real clusters, forcing systems to choose between Availability (AP) or Linearizable Consistency (CP); PACELC adds that even without partitions, systems trade Latency (EL) for Consistency (EC).',
@@ -754,7 +740,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'distributed-systems',
     subTrack: 'distributed-systems',
     isOptional: true,
-    isHighFrequencyCrashCourse: false,
     estimatedMinutes: 16,
     summary:
       'NTP wall clocks drift and jump backwards; Lamport clocks give total causal partial order, while Vector Clocks detect true concurrent conflicts (siblings) in leaderless systems.',
@@ -807,7 +792,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'distributed-systems',
     subTrack: 'distributed-systems',
     isOptional: true,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 16,
     summary:
       'Leaderless stores write to W of N replicas and read from R of N replicas; guaranteeing W + R > N ensures read sets overlap the newest write quorum, patched dynamically by Read Repair.',
@@ -859,7 +843,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'distributed-systems',
     subTrack: 'distributed-systems',
     isOptional: true,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 14,
     summary:
       'Hash nodes and keys onto a [0, 2^32 - 1] ring so adding or removing a server only redistributes 1/N keys; virtual nodes smooth out hotspots and heterogeneous hardware weights.',
@@ -906,7 +889,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'distributed-systems',
     subTrack: 'distributed-systems',
     isOptional: true,
-    isHighFrequencyCrashCourse: false,
     estimatedMinutes: 18,
     summary:
       'Raft breaks distributed consensus into understandable phases: randomized election timeouts prevent split votes, a single Leader orders log entries, and majority commit (N/2 + 1) makes committed data permanent.',
@@ -953,7 +935,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'distributed-systems',
     subTrack: 'distributed-systems',
     isOptional: true,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 16,
     summary:
       '2PC uses Prepare + Commit phases to achieve atomic cross-partition commit at the cost of holding locks if the Coordinator crashes; Sagas break transactions into local ACID steps + compensating rollbacks for high availability.',
@@ -1005,7 +986,6 @@ export const CS_CONCEPTS_CATALOG: ConceptDefinition[] = [
     track: 'distributed-systems',
     subTrack: 'distributed-systems',
     isOptional: true,
-    isHighFrequencyCrashCourse: false,
     estimatedMinutes: 15,
     summary:
       'Nodes avoid central registry bottlenecks by exchanging cluster state with K random peers every second (infecting N nodes in O(log N) rounds) and comparing key ranges swiftly via Merkle hash trees.',

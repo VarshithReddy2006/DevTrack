@@ -7,6 +7,7 @@ import { roadmapTaskKey, type RoadmapMilestone, type RoadmapTaskState, type Road
 
 interface Props {
   milestone: RoadmapMilestone;
+  stepNumber?: number;
   taskStates: Readonly<Record<string, RoadmapTaskState>>;
   onToggleTask: (change: RoadmapTaskToggle) => Promise<void>;
 }
@@ -27,7 +28,7 @@ const TASK_KIND_META: Record<'learn' | 'build' | 'practice' | 'verify', { label:
   verify: { label: 'Verify', className: 'border-amber-200 bg-amber-50 text-amber-800' },
 };
 
-export function MilestoneNode({ milestone, taskStates, onToggleTask }: Props) {
+export function MilestoneNode({ milestone, stepNumber, taskStates, onToggleTask }: Props) {
   const [expanded, setExpanded] = useState(milestone.status === 'active');
   const panelId = useId();
   const headingId = useId();
@@ -64,6 +65,11 @@ export function MilestoneNode({ milestone, taskStates, onToggleTask }: Props) {
             className="flex w-full min-w-0 items-start gap-3 rounded-2xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:p-5">
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">
+                {stepNumber !== undefined && (
+                  <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 tabular-nums">
+                    Stage {stepNumber}
+                  </span>
+                )}
                 <span className="text-slate-500">
                   {weeks}{milestone.dateRangeLabel ? ` · ${milestone.dateRangeLabel}` : ''}
                 </span>

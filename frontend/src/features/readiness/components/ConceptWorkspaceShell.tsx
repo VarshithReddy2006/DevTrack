@@ -11,7 +11,6 @@ import {
   RotateCcw,
   Search,
   Sparkles,
-  Zap,
 } from 'lucide-react';
 import type {
   ConceptConfidence,
@@ -166,14 +165,6 @@ export const ConceptWorkspaceShell: React.FC<ConceptWorkspaceShellProps> = ({
                       {item.isOptional && (
                         <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800">
                           Optional · If Interested
-                        </span>
-                      )}
-                      {item.isHighFrequencyCrashCourse && (
-                        <span
-                          title="High-frequency interview screening topic"
-                          className="inline-flex items-center gap-0.5 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800"
-                        >
-                          <Zap size={10} /> Blitz
                         </span>
                       )}
                     </div>

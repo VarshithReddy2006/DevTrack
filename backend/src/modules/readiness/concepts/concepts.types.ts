@@ -31,7 +31,6 @@ export interface ConceptDefinition {
   track: 'system-design' | 'core-cs' | 'distributed-systems';
   subTrack?: CsSubTrack;
   isOptional: boolean;
-  isHighFrequencyCrashCourse: boolean;
   estimatedMinutes: number;
   summary: string;
   architectureFlow: string[];

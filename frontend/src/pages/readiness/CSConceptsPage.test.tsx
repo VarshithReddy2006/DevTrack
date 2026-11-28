@@ -70,7 +70,6 @@ const sampleCsWorkspace: ConceptWorkspaceResponse = {
       track: 'core-cs',
       subTrack: 'os',
       isOptional: false,
-      isHighFrequencyCrashCourse: true,
       estimatedMinutes: 14,
       summary: 'Processes own isolated virtual memory.',
       architectureFlow: ['Fork clones page table'],
@@ -97,7 +96,6 @@ const sampleCsWorkspace: ConceptWorkspaceResponse = {
       track: 'core-cs',
       subTrack: 'dbms',
       isOptional: false,
-      isHighFrequencyCrashCourse: true,
       estimatedMinutes: 18,
       summary: 'MVCC prevents readers blocking writers.',
       architectureFlow: ['Obtain monotonic xmin'],
@@ -124,7 +122,6 @@ const sampleCsWorkspace: ConceptWorkspaceResponse = {
       track: 'distributed-systems',
       subTrack: 'distributed-systems',
       isOptional: true,
-      isHighFrequencyCrashCourse: false,
       estimatedMinutes: 18,
       summary: 'Split Raft into leader election and log replication.',
       architectureFlow: ['Randomized election timeouts prevent split votes'],
@@ -168,8 +165,10 @@ describe('CSConceptsPage', () => {
       </QueryClientProvider>
     );
 
-    // Core CS Readiness reflects strictly Core CS (1 / 2 = 50%)
+    // Core CS Readiness reflects strictly Core CS (1 / 2 = 50%), with Rapid Revision toggle removed
     expect(await screen.findByText('1 / 2 (50%)')).toBeInTheDocument();
+    expect(screen.queryByText(/Rapid Revision/i)).toBeNull();
+    expect(screen.queryByText('Blitz')).toBeNull();
     expect(screen.getByText(/optional for Core CS readiness/i)).toBeInTheDocument();
 
     // Distributed Systems topic stays hidden until opted in

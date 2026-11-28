@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Layers, Zap } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import { WorkspaceHeader } from '../../features/readiness/components/WorkspaceHeader';
 import { ConceptWorkspaceShell } from '../../features/readiness/components/ConceptWorkspaceShell';
 import { NetworkErrorPanel } from '../../components/shared/NetworkErrorPanel';
@@ -24,7 +24,6 @@ const LEVEL_TABS: Array<{ id: LevelFilter; label: string }> = [
 const SystemDesignPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('all');
-  const [crashCourseOnly, setCrashCourseOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const { data, isLoading, error, refetch } = useQuery<ConceptWorkspaceResponse>({
@@ -51,7 +50,6 @@ const SystemDesignPage: React.FC = () => {
     const concepts = data?.concepts ?? [];
     return concepts.filter((item) => {
       if (levelFilter !== 'all' && item.level !== levelFilter) return false;
-      if (crashCourseOnly && !item.isHighFrequencyCrashCourse) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
         return (
@@ -62,7 +60,7 @@ const SystemDesignPage: React.FC = () => {
       }
       return true;
     });
-  }, [data?.concepts, levelFilter, crashCourseOnly, searchQuery]);
+  }, [data?.concepts, levelFilter, searchQuery]);
 
   if (isLoading) {
     return (
@@ -145,20 +143,6 @@ const SystemDesignPage: React.FC = () => {
                   </button>
                 ))}
               </div>
-
-              <button
-                type="button"
-                aria-pressed={crashCourseOnly}
-                onClick={() => setCrashCourseOnly((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  crashCourseOnly
-                    ? 'border-amber-300 bg-amber-500 text-white shadow-xs'
-                    : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                }`}
-              >
-                <Zap size={13} />
-                Crash Course Filter
-              </button>
             </div>
           }
         />

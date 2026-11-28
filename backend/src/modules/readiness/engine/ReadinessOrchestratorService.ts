@@ -13,7 +13,7 @@ import { Project } from '../../../db/models/project.model.js';
 import { ResumeProfile } from '../../../db/models/resumeProfile.model.js';
 import { UserSkillProgress } from '../../../db/models/userSkillProgress.model.js';
 import { VerifiedProject } from '../../../db/models/verifiedProject.model.js';
-import { getRequiredSkills, normalizeSkill } from '../role/roleSkills.js';
+import { getRequiredSkills, getRolePhases, normalizeSkill, resolveRoleName } from '../role/roleSkills.js';
 import { getResourceForSkill } from '../resources/learningResources.js';
 
 import { NextBestActionEngine } from './NextBestActionEngine.js';
@@ -324,8 +324,12 @@ async function buildRoadmapIntelligence(
       shared,
       intelligence: {
         noRoleSelected: true,
+        targetRole: '',
         currentStage: 'Unknown',
         roadmapProgress: 0,
+        rolePhases: [],
+        roleSkillOrder: [],
+        preferredDomain: '',
         verifiedSkills: [],
         verifiedSkillSources: [],
         completedRoadmapSkills: [],
@@ -344,8 +348,10 @@ async function buildRoadmapIntelligence(
     };
   }
 
-  const targetRole = careerIntent.dreamRole;
-  const requiredSkills = getRequiredSkills(targetRole);
+  const targetRole = resolveRoleName(careerIntent.dreamRole);
+  const preferredDomain = careerIntent.preferredDomain || '';
+  const rolePhases = getRolePhases(targetRole, preferredDomain);
+  const requiredSkills = getRequiredSkills(targetRole, preferredDomain);
 
   // Build authoritative verified-skill source map (GitHub > Project > Resume > Self)
   const sourceMap = new Map<string, SkillSource>();
@@ -475,12 +481,15 @@ async function buildRoadmapIntelligence(
   const intelligence = {
     noRoleSelected: false,
     targetRole,
+    preferredDomain,
     goal: careerIntent.goal || '',
     experienceLevel: careerIntent.experienceLevel || '',
     weeklyHours: hours,
     targetDeadlineWeeks: careerIntent.targetDeadlineWeeks || 0,
     currentStage,
     roadmapProgress,
+    rolePhases,
+    roleSkillOrder: requiredSkills,
     verifiedSkills,
     verifiedSkillSources,
     completedRoadmapSkills,
@@ -553,9 +562,10 @@ async function buildEvolutionIntelligence(userId: string, roadmap: any, core: an
   growthTimeline.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
   // Biggest Blocker
+  const roleLabel = roadmapIntel.targetRole || 'Developer';
   const biggestBlocker = roadmapIntel.prioritySkills.length > 0 ? {
     skill: roadmapIntel.prioritySkills[0],
-    reason: `Required for ${roadmapIntel.currentStage === 'Foundation' ? 'Intermediate' : 'Advanced'} Backend Stage`
+    reason: `Required for ${roadmapIntel.currentStage === 'Foundation' ? 'Intermediate' : 'Advanced'} ${roleLabel} Stage`
   } : null;
 
   // Next Milestone
@@ -563,7 +573,7 @@ async function buildEvolutionIntelligence(userId: string, roadmap: any, core: an
     : roadmapIntel.currentStage === 'Intermediate' ? 'Advanced'
       : 'Mastery';
   const nextMilestone = roadmapIntel.missingSkills.length > 0 ? {
-    title: `Reach ${targetStage} Backend Developer`,
+    title: `Reach ${targetStage} ${roleLabel}`,
     remainingSkills: roadmapIntel.missingSkills.length,
     estimatedWeeks: roadmapIntel.estimatedWeeksToNextMilestone
   } : null;

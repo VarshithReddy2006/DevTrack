@@ -46,6 +46,7 @@ export type ReadinessSnapshot = {
 export type CareerIntentInput = {
   dreamRole?: string;
   targetRole?: string;
+  preferredDomain?: string;
   goal?: string;
   experienceLevel?: string;
   weeklyHours?: number;
@@ -130,45 +131,6 @@ export type EngineeringIntelligence = DomainIntelligenceBase & {
   };
 };
 
-export interface CrashCourseQA {
-  question: string;
-  answer: string;
-}
-
-export interface CrashCourseContent {
-  revisionMinutes: number;
-  paretoPriority: number;
-  coreConcepts: string[];
-  gotchas: string[];
-  rapidQA: CrashCourseQA[];
-  mustSolveTopics?: string[];
-}
-
-export type CrashCourseWindow = '48h' | '7d' | '14d';
-
-export interface CrashCourseBlock {
-  blockId: string;
-  day: number;
-  dayLabel: string;
-  skill: string;
-  title: string;
-  whySelected: string;
-  revisionMinutes: number;
-  practiceMinutes: number;
-  paretoPriority: number;
-  crashCourse: CrashCourseContent;
-  practiceProject: { title: string; description: string };
-}
-
-export interface CrashCoursePlan {
-  window: CrashCourseWindow;
-  targetRole: string;
-  paretoSkillCount: number;
-  totalMinutes: number;
-  totalHoursLabel: string;
-  blocks: CrashCourseBlock[];
-}
-
 export type ConceptDomain = 'system-design' | 'cs-concepts';
 export type ConceptConfidence = 'got_it' | 'revise_again';
 export type ConceptLevel = 'beginner' | 'intermediate' | 'advanced' | 'case-study';
@@ -196,7 +158,6 @@ export interface ConceptItem {
   track: 'system-design' | 'core-cs' | 'distributed-systems';
   subTrack?: CsSubTrack;
   isOptional: boolean;
-  isHighFrequencyCrashCourse: boolean;
   estimatedMinutes: number;
   summary: string;
   architectureFlow: string[];
@@ -244,8 +205,29 @@ export interface LearningResource {
     url: string;
     provider: string;
   }>;
-  crashCourse?: CrashCourseContent;
   isFallback?: boolean;
+}
+
+export interface RolePhase {
+  phase: number;
+  title: string;
+  skills: string[];
+}
+
+export interface RoleSubTrack {
+  id: string;
+  label: string;
+  roadmapUrl: string;
+  phases: RolePhase[];
+}
+
+export interface RoleCatalogEntry {
+  role: string;
+  slug: string;
+  roadmapUrl: string;
+  phases: RolePhase[];
+  skills: string[];
+  subTracks?: RoleSubTrack[];
 }
 
 export type VerifiedSkillSource = {
@@ -257,12 +239,15 @@ export type RoadmapDomainNormalized = {
   domain: string;
   noRoleSelected?: boolean;
   targetRole?: string;
+  preferredDomain?: string;
   goal?: string;
   experienceLevel?: string;
   weeklyHours?: number;
   targetDeadlineWeeks?: number;
   currentStage: string;
   roadmapProgress: number; // 0-100
+  rolePhases?: RolePhase[];
+  roleSkillOrder?: string[];
   verifiedSkills: string[];
   verifiedSkillSources?: VerifiedSkillSource[];
   completedRoadmapSkills: string[];
@@ -359,8 +344,8 @@ function taskShortcut(
       };
     case 'verify':
       return {
-        href: '/readiness/evidence',
-        actionLabel: 'Attach Evidence',
+        href: '/projects',
+        actionLabel: 'Submit Project',
       };
     default:
       return {};
@@ -554,9 +539,9 @@ export const readinessService = {
     return res.data.data;
   },
 
-  async getCrashCoursePlan(window: CrashCourseWindow = '7d', options?: { signal?: AbortSignal }): Promise<CrashCoursePlan> {
-    const res = await axiosClient.get<{ success: boolean; data: CrashCoursePlan }>(
-      `/readiness/roadmap/crash-course?duration=${encodeURIComponent(window)}`,
+  async getRoadmapCatalog(options?: { signal?: AbortSignal }): Promise<RoleCatalogEntry[]> {
+    const res = await axiosClient.get<{ success: boolean; data: RoleCatalogEntry[] }>(
+      '/readiness/roadmap/catalog',
       { signal: options?.signal }
     );
     return res.data.data;

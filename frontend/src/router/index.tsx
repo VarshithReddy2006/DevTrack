@@ -41,7 +41,6 @@ const DSAIntelligencePage = lazy(() => import('../pages/readiness/DSAIntelligenc
 const RoadmapIntelligencePage = lazy(() => import('../pages/readiness/RoadmapIntelligencePage'));
 const EvolutionIntelligencePage = lazy(() => import('../pages/readiness/EvolutionIntelligencePage'));
 const AIGuidancePage = lazy(() => import('../pages/readiness/AIGuidancePage'));
-const EvidenceLedgerPage = lazy(() => import('../pages/readiness/EvidenceLedgerPage'));
 const SystemDesignPage = lazy(() => import('../pages/readiness/SystemDesignPage'));
 const CSConceptsPage = lazy(() => import('../pages/readiness/CSConceptsPage'));
 const BetaDashboardPage = lazy(() => import('../pages/admin/BetaDashboardPage'));
@@ -350,16 +349,6 @@ export const AppRouter: React.FC = () => {
             <ErrorBoundary pageName="AI Guidance">
               <Suspense fallback={<PageFallback />}>
                 <AIGuidancePage />
-              </Suspense>
-            </ErrorBoundary>
-          }
-        />
-        <Route
-          path="/readiness/evidence"
-          element={
-            <ErrorBoundary pageName="Evidence Ledger">
-              <Suspense fallback={<PageFallback />}>
-                <EvidenceLedgerPage />
               </Suspense>
             </ErrorBoundary>
           }

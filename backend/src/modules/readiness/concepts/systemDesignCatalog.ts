@@ -10,7 +10,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'beginner',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 15,
     summary:
       'REST optimizes public cacheability with resource URIs, GraphQL eliminates client over-fetching across nested graphs, and gRPC drives low-latency strongly typed internal RPC over HTTP/2.',
@@ -68,7 +67,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'beginner',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 15,
     summary:
       'Recursive DNS resolves domains using GeoDNS or Anycast IPs to point clients to the nearest CDN Point of Presence (PoP), cutting origin bandwidth and RTT.',
@@ -120,7 +118,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'beginner',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 12,
     summary:
       'Vertical scaling hits hardware cost and SPOF walls; horizontal scaling distributes load across commodity instances by keeping application nodes stateless and externalizing state.',
@@ -172,7 +169,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'beginner',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 15,
     summary:
       'L4 balancers forward raw TCP packets at line rate while L7 reverse proxies inspect HTTP paths/headers for smart routing, TLS termination, and graceful health-checked failover.',
@@ -224,7 +220,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'beginner',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 18,
     summary:
       'Relational databases enforce ACID joins and strict constraints via B+ Tree indexes; NoSQL stores trade arbitrary joins for predictable partition-key throughput and flexible schemas.',
@@ -278,7 +273,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'intermediate',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 18,
     summary:
       'Distributed in-memory caches absorb read spikes via Cache-Aside, enforce freshness with TTL + explicit invalidation, and survive cold misses using singleflight coalescing.',
@@ -330,7 +324,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'intermediate',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 20,
     summary:
       'Replication duplicates data onto followers for reads and HA failover; sharding horizontally splits datasets across independent primaries using high-cardinality shard keys.',
@@ -382,7 +375,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'intermediate',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 18,
     summary:
       'Message queues buffer sudden bursts so downstream slow services stay resilient; idempotent consumers and Dead-Letter Queues (DLQs) guarantee at-least-once delivery without data loss.',
@@ -434,7 +426,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'intermediate',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 16,
     summary:
       'Distributed rate limiters in Redis Lua scripts cap abuse at the API gateway while Circuit Breakers trip quickly when downstream dependencies degrade.',
@@ -486,7 +477,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'intermediate',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: false,
     estimatedMinutes: 15,
     summary:
       'Choose SSE for unidirectional server push over standard HTTP, WebSockets for low-latency bidirectional frames, and short/long polling when proxy environments block upgrades.',
@@ -540,7 +530,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'advanced',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: false,
     estimatedMinutes: 16,
     summary:
       'Start with a well-bounded Modular Monolith to avoid network serialization, distributed tracing, and partial failure overhead; extract microservices only along clear scaling or team boundaries.',
@@ -592,7 +581,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'advanced',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 20,
     summary:
       'Because a DB commit and Kafka publish cannot share an atomic transaction cleanly, write events to an Outbox table in the same local ACID transaction and coordinate multi-step workflows with compensating Sagas.',
@@ -644,7 +632,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'advanced',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: false,
     estimatedMinutes: 20,
     summary:
       'Active-Passive standby cuts complexity using periodic WAL shipping, while Active-Active routes users to nearest regional stacks and resolves concurrent cross-region writes via Raft/Paxos or CRDTs.',
@@ -698,7 +685,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'case-study',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 20,
     summary:
       'Generate collision-free 7-character Base62 codes via pre-allocated KGS counter ranges, serve HTTP 301/302 redirects from Redis caches, and batch click analytics asynchronously.',
@@ -750,7 +736,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'case-study',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: false,
     estimatedMinutes: 20,
     summary:
       'Separate urgent OTPs from bulk promos using priority Kafka topics/queues, respect per-user opt-outs and vendor rate limits, and guarantee no duplicate billing/SMS via idempotency keys.',
@@ -802,7 +787,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'case-study',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 22,
     summary:
       'Maintain persistent WebSockets on Chat Servers mapped via Redis Presence/Routing, persist messages partitioned by conversationId with Snowflake sequence IDs, and push offline alerts via APNs/FCM.',
@@ -854,7 +838,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'case-study',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: true,
     estimatedMinutes: 20,
     summary:
       'Push normal users’ posts into followers’ precomputed Redis timeline lists at write time (O(1) read), while skipping push for celebrities (> 100k followers) and merging their posts at read time.',
@@ -906,7 +889,6 @@ export const SYSTEM_DESIGN_CATALOG: ConceptDefinition[] = [
     level: 'case-study',
     track: 'system-design',
     isOptional: false,
-    isHighFrequencyCrashCourse: false,
     estimatedMinutes: 22,
     summary:
       'Partition the world into spatial cells (Google S2 / Uber H3 hexagons or Quadtrees) in distributed in-memory Location Stores so rider queries inspect only nearby cells without scanning global DBs.',

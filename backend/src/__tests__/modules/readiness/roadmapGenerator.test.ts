@@ -131,14 +131,18 @@ describe('POST /api/v2/readiness/roadmap/generate', () => {
     expect(roadmap).toMatchObject({
       targetRoleId: 'backend-developer', targetRole: 'Backend Developer', targetSource: 'role_catalog',
       targetDeadlineWeeks: 6, baselineReadinessScore: 55, source: 'template', degradedReason: 'ai_unconfigured',
-      missingSkills: ['Docker', 'Redis', 'Testing', 'CI/CD', 'System Design', 'Authentication', 'Caching'],
-      deferredSkills: [], progress: 0,
+      missingSkills: [
+        'Internet & HTTP', 'Git & GitHub', 'Authentication',
+        'Redis', 'Caching', 'Testing',
+        'Message Brokers', 'Docker', 'CI/CD', 'System Design',
+      ],
+      deferredSkills: ['System Design'], progress: 0,
     });
     expect(roadmap.milestones.map((m: { sequence: number; startWeek: number; endWeek: number; skills: string[] }) =>
       [m.sequence, m.startWeek, m.endWeek, m.skills])).toEqual([
-      [1, 1, 2, ['Docker', 'Redis', 'Testing']],
-      [2, 3, 4, ['CI/CD', 'System Design']],
-      [3, 5, 6, ['Authentication', 'Caching']],
+      [1, 1, 2, ['Internet & HTTP', 'Git & GitHub', 'Authentication']],
+      [2, 3, 4, ['Redis', 'Caching', 'Testing']],
+      [3, 5, 6, ['Message Brokers', 'Docker', 'CI/CD']],
     ]);
     for (const milestone of roadmap.milestones) {
       expect(milestone.objective).toContain('Backend Developer');
@@ -149,7 +153,7 @@ describe('POST /api/v2/readiness/roadmap/generate', () => {
       expect(new Set(milestone.tasks.map((t: { kind: string }) => t.kind))).toEqual(new Set(['learn', 'build', 'practice', 'verify']));
       expect(milestone.tasks.every((t: { completed: boolean }) => !t.completed)).toBe(true);
     }
-    expect(roadmap.milestones[0].verificationCriteria.join(' ')).toMatch(/replication.*failover/i);
+    expect(roadmap.milestones[1].verificationCriteria.join(' ')).toMatch(/replication.*failover/i);
     expect(mocks.complete).not.toHaveBeenCalled();
     expect(mocks.aiLimited).toBe(1);
 
@@ -206,7 +210,7 @@ describe('POST /api/v2/readiness/roadmap/generate', () => {
     expect(status).toBe(201);
     expect(body.data).toMatchObject({ targetRoleId: 'backend-developer', source: 'template', degradedReason: reason });
     expect(body.data.milestones).toHaveLength(2);
-    expect(body.data.milestones[0].objective).toContain('Docker');
+    expect(body.data.milestones[0].objective).toContain('Internet & HTTP');
     expect(mocks.complete).toHaveBeenCalledTimes(1);
   });
 
@@ -264,7 +268,9 @@ describe('GET /api/v2/readiness/roadmap', () => {
     const { data } = await res.json();
     expect(data.targetDeadlineWeeks).toBe(2);
     expect(data.milestones).toHaveLength(1);
-    expect(data.deferredSkills).toEqual(['CI/CD', 'System Design', 'Authentication', 'Caching']);
+    expect(data.deferredSkills).toEqual([
+      'Redis', 'Caching', 'Testing', 'Message Brokers', 'Docker', 'CI/CD', 'System Design',
+    ]);
     expect(await CareerRoadmap.countDocuments({ userId: user })).toBe(1);
   });
 });
@@ -357,23 +363,42 @@ describe('PATCH /api/v2/readiness/roadmap/milestones/:milestoneId/tasks/:taskId'
     await CareerIntent.deleteOne({ userId: user });
   });
 
-  it('returns Pareto-filtered Crash Course blitz schedules for 48h, 7d, and 14d windows', async () => {
-    const r48 = await request('/crash-course?duration=48h', 'GET');
-    expect(r48.status).toBe(200);
-    const b48 = (await r48.json()).data;
-    expect(b48.window).toBe('48h');
-    expect(b48.blocks.length).toBe(3);
-    expect(b48.blocks[0].crashCourse.rapidQA.length).toBeGreaterThan(0);
+  it('serves ordered roadmap.sh role catalog with sub-tracks and honors mobile specialization order', async () => {
+    const catRes = await request('/catalog', 'GET');
+    expect(catRes.status).toBe(200);
+    const catalog = (await catRes.json()).data as Array<{
+      role: string;
+      skills: string[];
+      phases: Array<{ phase: number; title: string; skills: string[] }>;
+      subTracks?: Array<{ id: string; phases: Array<{ phase: number; skills: string[] }> }>;
+    }>;
 
-    const r7 = await request('/crash-course?duration=7d', 'GET');
-    expect(r7.status).toBe(200);
-    expect((await r7.json()).data.blocks.length).toBe(5);
+    const frontend = catalog.find((c) => c.role === 'Frontend Developer');
+    expect(frontend?.skills.slice(0, 4)).toEqual(['Internet & HTTP', 'HTML', 'CSS', 'JavaScript']);
+    expect(frontend?.skills.indexOf('HTML')).toBeLessThan(frontend!.skills.indexOf('React'));
 
-    const r14 = await request('/crash-course?duration=14d', 'GET');
-    expect(r14.status).toBe(200);
-    expect((await r14.json()).data.blocks.length).toBe(7);
+    const devops = catalog.find((c) => c.role === 'DevOps Engineer');
+    expect(devops?.skills.indexOf('Linux')).toBeLessThan(devops!.skills.indexOf('Docker'));
+    expect(devops?.skills.indexOf('Docker')).toBeLessThan(devops!.skills.indexOf('Kubernetes'));
 
-    const bad = await request('/crash-course?duration=99d', 'GET');
-    expect(bad.status).toBe(400);
+    const mobile = catalog.find((c) => c.role === 'Mobile Developer');
+    expect(mobile?.subTracks?.map((s) => s.id)).toEqual(['cross-platform', 'android', 'ios']);
+
+    // Generating Mobile Developer with preferredDomain="android" keeps strict Android prerequisite order
+    const { CareerIntent } = await import('../../../db/models/careerIntent.model.js');
+    await CareerIntent.findOneAndUpdate(
+      { userId: user },
+      { userId: user, dreamRole: 'Mobile Developer', preferredDomain: 'android', weeklyHours: 10 },
+      { upsert: true, new: true }
+    );
+    const mobileGen = await generate({ targetRoleId: 'mobile-developer', targetDeadlineWeeks: 4 });
+    expect(mobileGen.status).toBe(201);
+    expect(mobileGen.body.data.missingSkills.slice(0, 3)).toEqual([
+      'Mobile UI & Design Basics', 'Kotlin', 'Android Core UI',
+    ]);
+    await CareerIntent.deleteOne({ userId: user });
+
+    // Crash course route must be completely removed
+    expect((await request('/crash-course?duration=7d', 'GET')).status).toBe(404);
   });
 });
