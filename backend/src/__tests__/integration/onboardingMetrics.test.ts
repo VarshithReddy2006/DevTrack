@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OnboardingAnalytics } from '../../db/models/onboardingAnalytics.model.js';
 import { onboardingActivationRefinement } from '../../modules/onboarding/onboardingActivationRefinement.service.js';
 import { setupConfusionDetection } from '../../modules/onboarding/setupConfusionDetection.service.js';
@@ -105,6 +105,21 @@ describe('onboarding metrics aggregation', () => {
       helpRequestsPerSession: 1,
       activationQuality: 'medium',
     });
+  });
+
+  it('returns zero confusion-point percentages when there are no users', async () => {
+    const aggregate = vi.spyOn(OnboardingAnalytics, 'aggregate').mockReturnValue(
+      Promise.resolve([{ totals: [], dropOffs: [{ _id: 'auth', count: 1 }] }]) as never,
+    );
+
+    try {
+      const result = await setupConfusionDetection.detectSetupConfusion(dateRange);
+
+      expect(result.commonConfusionPoints).toEqual([{ point: 'auth', count: 1, percentage: 0 }]);
+      expect(result.commonConfusionPoints.every(({ percentage }) => Number.isFinite(percentage))).toBe(true);
+    } finally {
+      aggregate.mockRestore();
+    }
   });
 
   it('returns zero metrics for an empty range', async () => {
