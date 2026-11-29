@@ -51,7 +51,8 @@ export function startNotificationWorker(): Worker<NotificationJobData> {
         switch (type) {
           case 'streak_at_risk': {
             const currentStreak = (data.currentStreak as number) ?? 0;
-            await notificationService.triggerStreakReminder(userId, currentStreak);
+            const hoursRemaining = typeof data.hoursRemaining === 'number' ? data.hoursRemaining : undefined;
+            await notificationService.triggerStreakReminder(userId, currentStreak, hoursRemaining);
             break;
           }
           case 'streak_milestone': {

@@ -296,19 +296,9 @@ export async function recalculateStreak(
     }
   }
 
-  // ── Step 7: Emit streak-at-risk if applicable ──────────────────────────
-  if (currentStreak > 0 && !isActiveToday && !status.streakFreezeUntil && !options?.skipCacheInvalidation) {
-    const now = new Date();
-    const localHourFormatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone, hour: 'numeric', hour12: false,
-    });
-    const localHour = parseInt(localHourFormatter.format(now), 10);
-    const hoursRemaining = Math.max(0, 24 - localHour);
-
-    eventBus.emitStreakAtRisk(userId, currentStreak, hoursRemaining);
-  }
-
-  // ── Step 9: Runtime state sync ──────────────────────────────────────────
+  // ── Step 7: Runtime state sync ──────────────────────────────────────────
+  // Note: streak_at_risk notifications are scheduled by maintenanceWorker (once per local day
+  // within the evening window) rather than emitted here on read/recalculation paths.
   if (!options?.skipCacheInvalidation) {
     try {
       await unifiedRuntimeStateService.updateFromEvent({
