@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ReadinessSpiderChart,
   DEFAULT_DIMENSIONS,
@@ -77,5 +77,29 @@ describe('ReadinessSpiderChart', () => {
   it('falls back to a message with fewer than three dimensions', () => {
     render(<ReadinessSpiderChart dimensions={dims.slice(0, 2)} />);
     expect(screen.getByText(/at least three/i)).toBeInTheDocument();
+  });
+
+  it('triggers controlled onSelectAxis when clicking a vertex or label', () => {
+    const onSelectAxis = vi.fn();
+    const { rerender } = render(
+      <ReadinessSpiderChart
+        dimensions={dims}
+        selectedAxisKey={null}
+        onSelectAxis={onSelectAxis}
+      />
+    );
+    const points = screen.getAllByTestId('spider-point');
+    fireEvent.click(points[1]!);
+    expect(onSelectAxis).toHaveBeenCalledWith(dims[1]!.key);
+
+    rerender(
+      <ReadinessSpiderChart
+        dimensions={dims}
+        selectedAxisKey={dims[1]!.key}
+        onSelectAxis={onSelectAxis}
+      />
+    );
+    fireEvent.click(screen.getByTestId(`spider-label-${dims[1]!.key}`));
+    expect(onSelectAxis).toHaveBeenCalledWith(null);
   });
 });

@@ -1,19 +1,27 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useAuth } from "@clerk/clerk-react";
 import { useQuery } from "@tanstack/react-query";
+import { Link, useInRouterContext } from "react-router-dom";
 import {
+  ArrowRight,
   ChevronDown,
   ChevronUp,
   Compass,
   Download,
+  HelpCircle,
   Printer,
   RefreshCw,
 } from "lucide-react";
 import axiosClient from "../../../utils/axiosClient";
+import { shouldRetryQuery } from "../../../lib/queryClient";
+import { useFeatureFlags } from "../../flags/hooks/useFeatureFlags";
+import { INTERVIEW_STUDIO_FLAG, INTERVIEW_STUDIO_PATH } from "../../interview/interview";
 import { ReadinessSpiderChart } from "./ReadinessSpiderChart";
 import {
+  PRACTICE_GOAL_LABELS,
   PRACTICE_GOALS,
   radarReportText,
+  type AxisKey,
   type PlacementRadarReport,
 } from "../placementRadar";
 
@@ -26,10 +34,29 @@ function formatPlatformName(platform: string): string {
   return platform.charAt(0).toUpperCase() + platform.slice(1);
 }
 
+function parseDsaEvidenceChip(raw: string): { slug: string; score: number } | null {
+  const match = /^([^:]+):\s*(\d+)\s*\/\s*100$/i.exec(raw.trim());
+  if (!match) return null;
+  const slug = match[1]!
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return {
+    slug,
+    score: Number(match[2]),
+  };
+}
+
 export function PlacementRadarPanel() {
   const { userId, isSignedIn, isLoaded } = useAuth();
+  const inRouter = useInRouterContext();
+  const { isEnabled } = useFeatureFlags();
   const [tier, setTier] = useState<keyof typeof PRACTICE_GOALS>("intermediate");
+  const [selectedAxisKey, setSelectedAxisKey] = useState<string | null>(null);
   const [expandedAxes, setExpandedAxes] = useState<Record<string, boolean>>({});
+  const [caveatOpen, setCaveatOpen] = useState(false);
+
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["placementRadar", userId],
     enabled: isLoaded && isSignedIn,
@@ -42,9 +69,12 @@ export function PlacementRadarPanel() {
       return response.data.data;
     },
     staleTime: 60000,
-    retry: 1,
+    refetchOnWindowFocus: false,
+    retry: (failureCount, error) => shouldRetryQuery(failureCount, error, 1),
   });
+
   const [exportError, setExportError] = useState("");
+
   function download() {
     if (!data) return;
     let url: string | undefined;
@@ -66,6 +96,61 @@ export function PlacementRadarPanel() {
     }
   }
 
+  const handleSelectAxis = (nextKey: string | null) => {
+    setSelectedAxisKey(nextKey);
+    if (nextKey) {
+      setExpandedAxes((prev) => ({ ...prev, [nextKey]: true }));
+    }
+  };
+
+  const renderNavLink = (
+    to: string,
+    className: string,
+    children: React.ReactNode,
+    title?: string,
+  ) =>
+    inRouter ? (
+      <Link to={to} className={className} title={title}>
+        {children}
+      </Link>
+    ) : (
+      <a href={to} className={className} title={title}>
+        {children}
+      </a>
+    );
+
+  const renderAxisAction = (axisKey: AxisKey) => {
+    if (axisKey === "architecture") {
+      return renderNavLink(
+        "/readiness/concepts/system-design",
+        "inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:underline mt-2",
+        <>
+          Start System Design <ArrowRight size={12} aria-hidden="true" />
+        </>,
+      );
+    }
+    if (axisKey === "coreCs") {
+      return renderNavLink(
+        "/readiness/concepts",
+        "inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:underline mt-2",
+        <>
+          Start Core CS <ArrowRight size={12} aria-hidden="true" />
+        </>,
+      );
+    }
+    if (axisKey === "behavioral" && isEnabled(INTERVIEW_STUDIO_FLAG)) {
+      return renderNavLink(
+        INTERVIEW_STUDIO_PATH,
+        "inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:underline mt-2",
+        <>
+          Practice Interview <ArrowRight size={12} aria-hidden="true" />
+        </>,
+      );
+    }
+    return null;
+  };
+
+  const goalTarget = PRACTICE_GOALS[tier];
   const contestLabel = data?.signals.contestPlatforms?.length
     ? data.signals.contestPlatforms
         .map((c) => `${formatPlatformName(c.platform)}: ${c.rating}`)
@@ -77,39 +162,75 @@ export function PlacementRadarPanel() {
       aria-labelledby="placement-title"
       className="rounded-2xl border border-slate-200/80 bg-white p-6 text-slate-800 shadow-xs overflow-hidden"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-100">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-slate-100">
         <div className="flex items-start gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
             <Compass size={17} className="text-indigo-600" aria-hidden="true" />
           </div>
-          <div className="min-w-0">
-            <h2 id="placement-title" className="text-lg font-bold text-slate-900">
-              Placement practice radar
-            </h2>
+          <div className="min-w-0 relative">
+            <div className="flex items-center gap-1.5">
+              <h2 id="placement-title" className="text-lg font-bold text-slate-900">
+                Placement practice radar
+              </h2>
+              {data && (
+                <button
+                  type="button"
+                  onClick={() => setCaveatOpen((prev) => !prev)}
+                  aria-expanded={caveatOpen}
+                  aria-label="About practice radar methodology"
+                  className="inline-flex items-center justify-center rounded-full p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  <HelpCircle size={15} aria-hidden="true" />
+                </button>
+              )}
+            </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Five evidence axes, practice diagnostics, and an exportable report.
+              Five evidence axes, practice diagnostics, and direct study actions.
             </p>
+
+            {data && caveatOpen && (
+              <div
+                role="note"
+                data-testid="radar-caveat-popover"
+                className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50/90 px-3.5 py-2.5 text-xs text-slate-700 shadow-sm max-w-xl"
+              >
+                <p className="font-medium text-slate-800">{data.caveat}</p>
+                <p className="text-[11px] text-slate-600 mt-1">
+                  Illustrative goals only. No company tier or hiring percentile is inferred.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
         {data && (
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-1.5 text-xs font-semibold text-slate-600">
-              <span>Practice goal</span>
-              <select
-                value={tier}
-                onChange={(e) =>
-                  setTier(e.target.value as keyof typeof PRACTICE_GOALS)
-                }
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-indigo-400 focus:outline-none cursor-pointer"
-              >
-                {Object.keys(PRACTICE_GOALS).map((key) => (
-                  <option key={key} value={key}>
-                    {key} ({PRACTICE_GOALS[key as keyof typeof PRACTICE_GOALS]}/100)
-                  </option>
-                ))}
-              </select>
-            </label>
+            {/* Segmented Pill Goal Switcher */}
+            <div
+              role="group"
+              aria-label="Practice goal tier"
+              className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-1"
+            >
+              {(Object.keys(PRACTICE_GOALS) as Array<keyof typeof PRACTICE_GOALS>).map((key) => {
+                const active = tier === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setTier(key)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      active
+                        ? "bg-white text-indigo-700 shadow-2xs border border-indigo-200/80"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {PRACTICE_GOAL_LABELS[key]} · {PRACTICE_GOALS[key]}
+                  </button>
+                );
+              })}
+            </div>
+
             <span className="inline-flex items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 tabular-nums">
               {data.coverage}/5 axes
             </span>
@@ -140,29 +261,24 @@ export function PlacementRadarPanel() {
       )}
 
       {data && (
-        <div className="mt-4 space-y-6">
-          <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-slate-600">{data.caveat}</p>
-            <p className="text-[11px] font-medium text-slate-500">
-              Illustrative goals only. No company tier or hiring percentile is inferred.
-            </p>
-          </div>
-
+        <div className="mt-5 space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 min-w-0 rounded-xl border border-slate-200/70 bg-slate-50/40 p-4">
               <ReadinessSpiderChart
-                targetLabel={`${tier} practice goal`}
+                targetLabel={`${PRACTICE_GOAL_LABELS[tier]} goal (${goalTarget})`}
+                selectedAxisKey={selectedAxisKey}
+                onSelectAxis={handleSelectAxis}
                 dimensions={data.axes.map((a) => ({
                   key: a.key,
                   label: a.label,
                   score: a.score ?? 0,
                   unavailable: a.score === null,
-                  target: PRACTICE_GOALS[tier],
+                  target: goalTarget,
                   gap: a.gap,
                 }))}
               />
               <p className="text-[11px] text-slate-500 text-center mt-2">
-                Unknown axes are drawn at the center for layout only; use the table for evidence status.
+                Click any vertex or axis label to focus its diagnosis.
               </p>
             </div>
 
@@ -174,17 +290,28 @@ export function PlacementRadarPanel() {
                 <thead className="bg-slate-50/50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
                   <tr>
                     <th scope="col" className="px-3 py-2.5">Axis</th>
-                    <th scope="col" className="px-3 py-2.5 whitespace-nowrap">Score</th>
-                    <th scope="col" className="px-3 py-2.5">Diagnosis</th>
+                    <th scope="col" className="px-3 py-2.5 whitespace-nowrap">Score &amp; Delta</th>
+                    <th scope="col" className="px-3 py-2.5">Diagnosis &amp; Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {data.axes.map((a) => {
-                    const isExpanded = Boolean(expandedAxes[a.key]);
+                    const isSelected = selectedAxisKey === a.key;
+                    const isExpanded = Boolean(expandedAxes[a.key]) || isSelected;
                     const visibleEvidence = isExpanded ? a.evidence : a.evidence.slice(0, 4);
                     const hasMore = a.evidence.length > 4;
+                    const delta = a.score !== null ? a.score - goalTarget : null;
+                    const isDsaAxis = a.key === "structures" || a.key === "algorithms";
+
                     return (
-                      <tr key={a.key} className="hover:bg-slate-50/50 transition-colors align-top">
+                      <tr
+                        key={a.key}
+                        data-testid={`radar-axis-row-${a.key}`}
+                        onClick={() => handleSelectAxis(isSelected ? null : a.key)}
+                        className={`transition-colors align-top cursor-pointer ${
+                          isSelected ? "bg-indigo-50/75" : "hover:bg-slate-50/60"
+                        }`}
+                      >
                         <th scope="row" className="px-3 py-3 font-semibold text-slate-800 whitespace-nowrap">
                           {a.label}
                         </th>
@@ -194,31 +321,68 @@ export function PlacementRadarPanel() {
                               Unknown
                             </span>
                           ) : (
-                            <span
-                              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-bold tabular-nums ${
-                                a.score >= PRACTICE_GOALS[tier]
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                  : a.score >= 45
-                                    ? "border-indigo-200 bg-indigo-50 text-indigo-700"
-                                    : "border-amber-200 bg-amber-50 text-amber-700"
-                              }`}
-                            >
-                              {a.score}/100
-                            </span>
+                            <div className="flex flex-col items-start gap-1">
+                              <span
+                                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-bold tabular-nums ${
+                                  a.score >= goalTarget
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                    : a.score >= 45
+                                      ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                                      : "border-amber-200 bg-amber-50 text-amber-700"
+                                }`}
+                              >
+                                {a.score}/100
+                              </span>
+                              {delta !== null && (
+                                <span
+                                  data-testid={`radar-delta-${a.key}`}
+                                  className={`text-[11px] font-bold tabular-nums ${
+                                    delta >= 0 ? "text-emerald-700" : "text-amber-700"
+                                  }`}
+                                >
+                                  {delta >= 0 ? `+${delta} vs goal` : `${delta} to goal`}
+                                </span>
+                              )}
+                            </div>
                           )}
                         </td>
                         <td className="px-3 py-3 text-slate-700">
                           <p className="text-xs font-medium text-slate-700 leading-relaxed">{a.gap}</p>
+
                           {a.evidence.length > 0 && (
-                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                              {visibleEvidence.map((e) => (
-                                <span
-                                  key={e}
-                                  className="inline-flex items-center rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums"
-                                >
-                                  {e}
-                                </span>
-                              ))}
+                            <div
+                              className="mt-2 flex flex-wrap items-center gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {visibleEvidence.map((eText) => {
+                                const parsed = isDsaAxis ? parseDsaEvidenceChip(eText) : null;
+                                if (parsed) {
+                                  const chipClass =
+                                    parsed.score < 40
+                                      ? "border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-300"
+                                      : parsed.score >= 70
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300"
+                                        : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300";
+                                  return (
+                                    <React.Fragment key={eText}>
+                                      {renderNavLink(
+                                        `/readiness/dsa?topic=${encodeURIComponent(parsed.slug)}`,
+                                        `inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums transition-colors ${chipClass}`,
+                                        eText,
+                                      )}
+                                    </React.Fragment>
+                                  );
+                                }
+                                return (
+                                  <span
+                                    key={eText}
+                                    className="inline-flex items-center rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums"
+                                  >
+                                    {eText}
+                                  </span>
+                                );
+                              })}
+
                               {hasMore && (
                                 <button
                                   type="button"
@@ -243,6 +407,8 @@ export function PlacementRadarPanel() {
                               )}
                             </div>
                           )}
+
+                          <div onClick={(e) => e.stopPropagation()}>{renderAxisAction(a.key)}</div>
                         </td>
                       </tr>
                     );
@@ -264,14 +430,23 @@ export function PlacementRadarPanel() {
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Review retention
               </p>
-              <p className="mt-1 text-sm font-bold text-slate-800 tabular-nums">
-                {data.signals.retentionPercent === null
-                  ? "Unknown"
-                  : `${data.signals.retentionPercent}%`}{" "}
-                <span className="text-xs font-medium text-slate-500">
-                  ({data.signals.reviews7d} reviews)
-                </span>
-              </p>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-bold text-slate-800 tabular-nums">
+                  {data.signals.retentionPercent === null
+                    ? "Unknown"
+                    : `${data.signals.retentionPercent}%`}{" "}
+                  <span className="text-xs font-medium text-slate-500">
+                    ({data.signals.reviews7d} reviews)
+                  </span>
+                </p>
+                {(data.signals.retentionPercent === null || data.signals.reviews7d === 0) &&
+                  renderNavLink(
+                    "/dsa/revision",
+                    "text-xs font-bold text-indigo-700 hover:underline whitespace-nowrap",
+                    "Start reviews →",
+                    "Review due cards to compute retention",
+                  )}
+              </div>
             </div>
             <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 px-4 py-3">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">

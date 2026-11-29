@@ -8,6 +8,7 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import axiosClient from '../utils/axiosClient';
+import { shouldRetryQuery } from '../lib/queryClient';
 import { useSse } from './useSse';
 
 // ---------------------------------------------------------------------------
@@ -75,8 +76,8 @@ export function useXp(): XpState & {
     gcTime: 300_000,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
-    retry: 2,
+    refetchOnWindowFocus: false,
+    retry: (failureCount, error) => shouldRetryQuery(failureCount, error, 2),
   });
 
   const invalidateXp = useCallback(() => {

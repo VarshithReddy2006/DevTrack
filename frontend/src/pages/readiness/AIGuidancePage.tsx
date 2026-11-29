@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useInRouterContext, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   MessageSquare,
@@ -23,7 +24,20 @@ type Message = {
   isError?: boolean;
 };
 
+const PromptQueryPrefill: React.FC<{ onPrefill: (prompt: string) => void }> = ({ onPrefill }) => {
+  const [searchParams] = useSearchParams();
+  const prompt = searchParams.get('prompt');
+  useEffect(() => {
+    if (prompt && prompt.trim()) {
+      onPrefill(prompt.trim());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prompt]);
+  return null;
+};
+
 const AIGuidancePage: React.FC = () => {
+  const inRouter = useInRouterContext();
   const { data: copilotData, loading: copilotLoading, error: copilotError } = useReadinessDomain('copilot');
   const { data: dsaData } = useReadinessDomain('dsa');
   const { data: roadmapData } = useReadinessDomain('roadmap');
@@ -187,6 +201,7 @@ const AIGuidancePage: React.FC = () => {
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-slate-50/50 relative flex flex-col">
+      {inRouter && <PromptQueryPrefill onPrefill={(q) => setInput((prev) => prev || q)} />}
       {/* Soft background glow */}
       <div className="absolute top-0 inset-x-0 h-[600px] bg-gradient-to-b from-indigo-50/80 via-white to-transparent pointer-events-none" />
       

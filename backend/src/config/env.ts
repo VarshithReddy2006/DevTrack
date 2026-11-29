@@ -135,12 +135,17 @@ export const env = {
   // Custom portfolio domains must be a CNAME for this edge hostname.
   CUSTOM_DOMAIN_CNAME_TARGET: getEnvVar('CUSTOM_DOMAIN_CNAME_TARGET', 'cname.devtrack.sh'),
 
-  // Reverse proxy hops (Render / nginx = 1). Unset = not behind a proxy.
-  TRUST_PROXY: parseTrustProxy(process.env.TRUST_PROXY),
+  // Reverse proxy hops (Render / nginx = 1). Automatically uses 1 on Render if TRUST_PROXY is unset.
+  TRUST_PROXY:
+    process.env.TRUST_PROXY !== undefined && process.env.TRUST_PROXY.trim() !== ''
+      ? parseTrustProxy(process.env.TRUST_PROXY)
+      : process.env.RENDER === 'true'
+        ? 1
+        : undefined,
 
   // Rate Limiting
   RATE_LIMIT_WINDOW_MS: getEnvVarNumber('RATE_LIMIT_WINDOW_MS', 900000), // 15 minutes
-  RATE_LIMIT_MAX_REQUESTS: getEnvVarNumber('RATE_LIMIT_MAX_REQUESTS', 100),
+  RATE_LIMIT_MAX_REQUESTS: getEnvVarNumber('RATE_LIMIT_MAX_REQUESTS', 1000),
 
   // Auth-specific rate limiting (stricter for auth endpoints)
   AUTH_RATE_LIMIT_WINDOW_MS: getEnvVarNumber('AUTH_RATE_LIMIT_WINDOW_MS', 900000), // 15 min

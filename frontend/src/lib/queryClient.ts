@@ -6,6 +6,31 @@
 
 import { QueryClient } from '@tanstack/react-query';
 
+export function getHttpErrorStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const candidate = error as { statusCode?: unknown; status?: unknown; response?: { status?: unknown } };
+  if (typeof candidate.statusCode === 'number') return candidate.statusCode;
+  if (typeof candidate.status === 'number') return candidate.status;
+  if (typeof candidate.response?.status === 'number') return candidate.response.status;
+  return undefined;
+}
+
+/**
+ * Avoid amplifying HTTP 429 rate limits or deterministic 4xx client errors via
+ * automatic TanStack Query retries. Only retry transient network / 5xx failures.
+ */
+export function shouldRetryQuery(
+  failureCount: number,
+  error: unknown,
+  maxRetries = 2
+): boolean {
+  const status = getHttpErrorStatus(error);
+  if (status !== undefined && status >= 400 && status < 500) {
+    return false;
+  }
+  return failureCount < maxRetries;
+}
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -13,17 +38,17 @@ export const queryClient = new QueryClient({
       staleTime: 60_000,
       // Keep unused data in cache for 5 minutes
       gcTime: 300_000,
-      // Retry failed requests 3 times with exponential backoff
-      retry: 3,
+      // Retry transient network / 5xx failures, never 429 or other 4xx errors
+      retry: (failureCount, error) => shouldRetryQuery(failureCount, error, 2),
       retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
-      // Refetch in background when window regains focus
-      refetchOnWindowFocus: true,
+      // Avoid burst refetches when switching between browser tabs / DevTools
+      refetchOnWindowFocus: false,
       // Refetch when component mounts (if data is stale)
       refetchOnMount: true,
     },
     mutations: {
-      // Retry mutations once
-      retry: 1,
+      // Never auto-retry mutations to prevent duplicate charges/rate limits
+      retry: false,
     },
   },
 });

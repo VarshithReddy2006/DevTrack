@@ -1,22 +1,74 @@
 import { PlacementRadarPanel } from '../features/readiness/components/PlacementRadarPanel';
 import React from 'react';
 import { motion } from 'framer-motion';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@clerk/clerk-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Code2, Layers, Map, TrendingUp, MessageSquare, Target, Flame, RefreshCw } from 'lucide-react';
+import { Code2, Layers, Map, MessageSquare, Target, Flame, RefreshCw } from 'lucide-react';
 import axiosClient from '../utils/axiosClient';
 import { NetworkErrorPanel } from '../components/shared/NetworkErrorPanel';
 import { useReadinessData } from '../features/readiness/hooks/useReadinessData';
 import { ReadinessHero } from '../features/readiness/components/ReadinessHero';
-import { DomainCard } from '../features/readiness/components/DomainCard';
+import { DomainCard, type DomainQuickLink } from '../features/readiness/components/DomainCard';
+import type { PlacementRadarReport } from '../features/readiness/placementRadar';
+import { shouldRetryQuery } from '../lib/queryClient';
 import { useFeatureFlags } from '../features/flags/hooks/useFeatureFlags';
 import { INTERVIEW_STUDIO_FLAG, INTERVIEW_STUDIO_PATH } from '../features/interview/interview';
 
+function parseWeakRadarLinks(radar?: PlacementRadarReport | null): {
+  links: DomainQuickLink[];
+  labels: string[];
+} {
+  if (!radar?.axes) return { links: [], labels: [] };
+  const dsaEvidence = radar.axes
+    .filter((a) => a.key === 'structures' || a.key === 'algorithms')
+    .flatMap((a) => a.evidence);
+
+  const parsed: Array<{ label: string; slug: string; score: number }> = [];
+  for (const item of dsaEvidence) {
+    const match = /^([^:]+):\s*(\d+)\s*\/\s*100$/i.exec(item.trim());
+    if (!match) continue;
+    const label = match[1]!.trim();
+    const score = Number(match[2]);
+    const slug = label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    parsed.push({ label, slug, score });
+  }
+
+  const weak = parsed.sort((a, b) => a.score - b.score).slice(0, 2);
+  return {
+    links: weak.map((w) => ({
+      label: `${w.label} (${w.score}%)`,
+      to: `/readiness/dsa?topic=${encodeURIComponent(w.slug)}`,
+    })),
+    labels: weak.map((w) => `${w.label} (${w.score}/100)`),
+  };
+}
+
 const ReadinessPage: React.FC = () => {
+  const { userId, isSignedIn, isLoaded } = useAuth();
   const { data, loading, error, refetch } = useReadinessData();
   const { isEnabled } = useFeatureFlags();
   const queryClient = useQueryClient();
   const handleRetry = React.useCallback(() => { void refetch(); }, [refetch]);
+
+  const radarQuery = useQuery({
+    queryKey: ['placementRadar', userId],
+    enabled: isLoaded && isSignedIn,
+    queryFn: async ({ signal }) => {
+      const response = await axiosClient.get<{ success: boolean; data: PlacementRadarReport }>(
+        '/readiness/placement-radar',
+        { signal }
+      );
+      if (!response.data.success) throw new Error('Radar unavailable');
+      return response.data.data;
+    },
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    retry: (failureCount, err) => shouldRetryQuery(failureCount, err, 1),
+  });
 
   const syncAllMutation = useMutation({
     mutationFn: async () => {
@@ -34,8 +86,8 @@ const ReadinessPage: React.FC = () => {
     return (
       <div className="flex flex-col gap-8 max-w-[1400px] mx-auto w-full pb-16 px-4 animate-pulse">
         <div className="h-32 w-full bg-slate-100 rounded-[20px] border border-slate-200" />
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {[...Array(5)].map((_, i) => (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {[...Array(4)].map((_, i) => (
             <div key={i} className="h-40 bg-slate-100 rounded-[20px] border border-slate-200" />
           ))}
         </div>
@@ -53,8 +105,19 @@ const ReadinessPage: React.FC = () => {
 
 
 
-  // Get first next-best-action per domain for domain cards
+  // Get first next-best-action per domain and unique metrics for domain cards
   const dsaAction = data.nextBestActions?.find((a: any) => a.category === 'dsa');
+  const dsaTotalSolved = data.rawMetrics?.dsa?.totalSolved ?? data.rawMetrics?.dsa?.totalSolves ?? 0;
+  const dsaConsistency =
+    data.rawMetrics?.dsa?.consistencyScore ?? data.rawMetrics?.dsa?.solveConsistency ?? 0;
+  const weakRadar = parseWeakRadarLinks(radarQuery.data);
+
+  const roadmapNodes = data.adaptiveRoadmap ?? [];
+  const roadmapCompleted = roadmapNodes.filter(
+    (n: any) => n?.status === 'completed' || n?.completed === true
+  ).length;
+  const roadmapProgress =
+    roadmapNodes.length > 0 ? Math.round((roadmapCompleted / roadmapNodes.length) * 100) : 0;
 
   const domainConfigs = [
     {
@@ -66,9 +129,16 @@ const ReadinessPage: React.FC = () => {
       accentColor: '#8B5CF6',
       gradientFrom: '#F5F3FF',
       gradientTo: '#EDE9FE',
-      summary: data.rawMetrics?.dsa
-        ? `${data.rawMetrics.dsa.totalSolved ?? data.rawMetrics.dsa.totalSolves ?? 0} problems solved, ${data.rawMetrics.dsa.consistencyScore ?? data.rawMetrics.dsa.solveConsistency ?? 0}% consistency`
-        : undefined,
+      badgeText: `${dsaTotalSolved} solved`,
+      progressPercent: dsaConsistency,
+      summary:
+        weakRadar.labels.length > 0
+          ? `${dsaTotalSolved} solved · ${dsaConsistency}% consistency · Focus: ${weakRadar.labels.join(', ')}`
+          : `${dsaTotalSolved} problems solved · ${dsaConsistency}% consistency`,
+      quickLinks: [
+        ...weakRadar.links,
+        { label: 'Revision Deck', to: '/dsa/revision' },
+      ],
       nextAction: dsaAction?.title,
     },
     {
@@ -80,18 +150,12 @@ const ReadinessPage: React.FC = () => {
       accentColor: '#10B981',
       gradientFrom: '#ECFDF5',
       gradientTo: '#D1FAE5',
-      summary: data.adaptiveRoadmap?.length ? `${data.adaptiveRoadmap.length} progression nodes tracked` : undefined,
-    },
-    {
-      id: 'evolution',
-      title: 'Evolution Intelligence',
-      description: 'Engineering trajectory analysis',
-      route: '/readiness/evolution',
-      icon: <TrendingUp size={18} />,
-      accentColor: '#F59E0B',
-      gradientFrom: '#FFFBEB',
-      gradientTo: '#FEF3C7',
-      summary: data.rawMetrics?.benchmarks?.cohortSegments?.[0] ? `Top ${100 - (data.rawMetrics.benchmarks.cohortSegments[0].percentileRanking || 0)}% in cohort` : undefined,
+      badgeText: roadmapNodes.length > 0 ? `${roadmapNodes.length} nodes` : 'Custom track',
+      progressPercent: roadmapNodes.length > 0 ? roadmapProgress : undefined,
+      summary: roadmapNodes.length
+        ? `${roadmapNodes.length} progression nodes tracked (${roadmapCompleted} completed)`
+        : 'Build a role-aligned preparation sequence from your evidence gaps',
+      quickLinks: [{ label: 'Open Roadmap', to: '/readiness/roadmap' }],
     },
     {
       id: 'copilot',
@@ -102,7 +166,18 @@ const ReadinessPage: React.FC = () => {
       accentColor: '#EC4899',
       gradientFrom: '#FDF2F8',
       gradientTo: '#FCE7F3',
-      summary: 'Ask why, get evidence-backed answers',
+      badgeText: 'Interactive',
+      summary: 'Ask why and generate evidence-backed study plans',
+      quickLinks: [
+        {
+          label: 'Diagnose my score',
+          to: `/readiness/copilot?prompt=${encodeURIComponent('Diagnose my score')}`,
+        },
+        {
+          label: 'Build 7-day plan',
+          to: `/readiness/copilot?prompt=${encodeURIComponent('Build 7-day plan')}`,
+        },
+      ],
     },
     {
       id: 'system-design-cs-core',
@@ -113,7 +188,16 @@ const ReadinessPage: React.FC = () => {
       accentColor: '#4F46E5',
       gradientFrom: '#EEF2FF',
       gradientTo: '#E0E7FF',
-      summary: '5 sequential subject tracks + personalized email-watermarked revision PDF handbooks',
+      badgeText: '5 Tracks · 5 PDFs',
+      summary: 'Sequential concept tracks + email-watermarked handbooks',
+      quickLinks: [
+        { label: 'System Design', to: '/readiness/concepts/system-design' },
+        { label: 'OOPs & LLD', to: '/readiness/concepts/oops-lld' },
+        { label: 'OS', to: '/readiness/concepts/operating-systems' },
+        { label: 'DBMS', to: '/readiness/concepts/dbms-sql' },
+        { label: 'CN', to: '/readiness/concepts/computer-networks' },
+        { label: 'Revision PDFs', to: '/readiness/concepts/revision-notes' },
+      ],
     },
   ];
 
@@ -164,7 +248,7 @@ const ReadinessPage: React.FC = () => {
         className="flex flex-col gap-8"
       >
         {/* 1. READINESS HERO */}
-        <ReadinessHero data={data} />
+        <ReadinessHero data={data} radar={radarQuery.data} />
         <PlacementRadarPanel />
 
         {/* 2. INTELLIGENCE WORKSPACES */}
@@ -173,13 +257,14 @@ const ReadinessPage: React.FC = () => {
             <Flame size={14} className="text-indigo-500" />
             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Intelligence Workspaces</span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div
+            data-testid="intelligence-workspaces-grid"
+            className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          >
             {domainConfigs.map((cfg, i) => (
               <DomainCard
                 key={cfg.id}
                 {...cfg}
-                momentum={data.dynamicState?.momentumTrend}
-                confidence={data.dynamicState?.confidence}
                 index={i}
               />
             ))}

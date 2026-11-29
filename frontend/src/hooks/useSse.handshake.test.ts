@@ -92,4 +92,28 @@ describe('global SSE handshake', () => {
     expect(setDegraded).toHaveBeenCalledWith(true);
     disconnectGlobalSse(vi.fn());
   });
+
+  it('backs off per retryAfter on HTTP 429 without tripping degraded mode or fast-retrying', async () => {
+    post.mockRejectedValueOnce({ statusCode: 429, retryAfter: 30, message: 'Too many requests' });
+    post.mockResolvedValue({ data: { data: { ticket: 'ticket-after-429' } } });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { connectGlobalSse, disconnectGlobalSse } = await loadHook();
+    const setStatus = vi.fn();
+    const setDegraded = vi.fn();
+
+    await connectGlobalSse(setStatus, setDegraded);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(setDegraded).not.toHaveBeenCalledWith(true);
+
+    // Must not hammer during the 3s normal delay window
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(post).toHaveBeenCalledTimes(1);
+
+    // Retries cleanly after 30s backoff and connects
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(setDegraded).not.toHaveBeenCalledWith(true);
+    disconnectGlobalSse(vi.fn());
+  });
 });
