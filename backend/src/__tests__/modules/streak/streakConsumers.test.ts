@@ -9,6 +9,7 @@ import {
   type RevisionReviewedPayload,
 } from '../../../shared/events/eventContract.js';
 import { runConsumer } from '../../../shared/events/runConsumer.js';
+import { eventBus } from '../../../shared/sse/index.js';
 import { processDomainReadinessJob } from '../../../modules/readiness/workers/domainReadiness.worker.js';
 import { getUnifiedStreak } from '../../../modules/streak/streak.service.js';
 import {
@@ -99,6 +100,21 @@ describe('Streak Event Consumers (dsa.problem.solved & revision.card_reviewed)',
     expect(inbox).not.toBeNull();
   });
 
+  it('emits the streak milestone only after the consumer transaction commits', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const base = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+    await UserStreakLog.insertMany([2, 1].map(ago => ({
+      userId, date: new Date(base.getTime() - ago * day), streakType: 'dsa',
+      activityCount: 1, sources: [`seed-${ago}`], timezone: 'UTC',
+    })));
+    const event = createDomainEvent<'dsa.problem.solved', DsaProblemSolvedPayload>(
+      'dsa.problem.solved',
+      { platform: 'leetcode', problemId: 'three-sum', title: 'Three Sum', difficulty: 'medium', solvedAt: new Date().toISOString() },
+      { userId }
+    );
+    await runConsumer(dsaProblemSolvedStreakConsumer, event);
+    expect(eventBus.emitStreakMilestone).toHaveBeenCalledExactlyOnceWith(userId, 3, 'dsa');
+  });
   it('records revision streak activity on revision.card_reviewed and contributes to unified streak', async () => {
     const cardId = new Types.ObjectId().toHexString();
     const reviewedAt = new Date().toISOString();

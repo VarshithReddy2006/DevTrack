@@ -48,7 +48,7 @@ export interface StreakDayItem {
 
 export async function recordActivity(
   payload: RecordActivityPayload,
-  options?: { trustedCompletion?: boolean; session?: ClientSession }
+  options?: Pick<StreakRecalcOptions, 'session' | 'deferEffects'> & { trustedCompletion?: boolean }
 ): Promise<void> {
   const { userId, streakType, source, activityDate = new Date(), metadata = {} } = payload;
   const session = options?.session;
@@ -130,7 +130,7 @@ export async function recordActivity(
   }
 
   // ── Step 4: Recalculate streak ────────────────────────────────────────────
-  await recalculateStreak(userId, streakType, { session });
+  await recalculateStreak(userId, streakType, { session, deferEffects: options?.deferEffects });
 }
 
 // ─── Activity logs ─────────────────────────────────────────────────────────
@@ -182,10 +182,20 @@ export async function readCurrentStreak(userId: string, timezone: string): Promi
 
 // ─── Recalculation ─────────────────────────────────────────────────────────
 
+/**
+ * deferEffects receives the milestone side effects (SSE event, XP jobs). Callers that run inside
+ * a transaction pass it and invoke the collected effects only after the transaction commits.
+ */
+export interface StreakRecalcOptions {
+  skipCacheInvalidation?: boolean;
+  session?: ClientSession;
+  deferEffects?: (effect: () => Promise<void>) => void;
+}
+
 export async function recalculateStreak(
   userId: string,
   streakType: StreakType,
-  options?: { skipCacheInvalidation?: boolean; session?: ClientSession }
+  options?: StreakRecalcOptions
 ): Promise<StreakStatus> {
   const userObjId = new Types.ObjectId(userId);
   const session = options?.session;
@@ -290,32 +300,41 @@ export async function recalculateStreak(
   // ── Step 6: Emit streak milestone events and trigger XP ───────────────
   const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 365];
   const previousStreak = analytics?.currentStreak ?? 0;
-  const hitMilestone = STREAK_MILESTONES.find(
+  const crossedMilestones = STREAK_MILESTONES.filter(
     (m) => currentStreak >= m && previousStreak < m
   );
 
-  if (hitMilestone && !options?.skipCacheInvalidation) {
-    eventBus.emitStreakMilestone(userId, currentStreak, streakType);
-
-    // Trigger streak bonus XP via queue. The ledger key is the milestone plus the
-    // day this streak started, so recalculating the same streak again (or from a
-    // different type) hits the XpTransaction unique index instead of paying twice.
-    try {
-      const queue = getXpProcessingQueue();
-      const streakStart = streakDays[streakDays.length - 1].toISOString().split('T')[0];
-      await queue.add('streak-milestone', {
-        userId,
-        sourceType: 'daily_streak',
-        sourceId: `streak_${hitMilestone}_${streakStart}`,
-        metadata: { streakDays: currentStreak, streakType },
-      });
-      logger.info('[streak] XP bonus queued for milestone', {
-        event: 'streak_xp_queued',
-        userId,
-        streakDays: currentStreak,
-      });
-    } catch (err) {
-      logger.warn('[streak] Failed to queue XP bonus', { error: err });
+  if (crossedMilestones.length > 0 && !options?.skipCacheInvalidation) {
+    const streakStart = streakDays[streakDays.length - 1].toISOString().split('T')[0];
+    const emitMilestoneEffects = async (): Promise<void> => {
+      eventBus.emitStreakMilestone(userId, currentStreak, streakType);
+      // Trigger streak bonus XP via queue, one job per crossed milestone. The ledger key is the
+      // milestone plus the day this streak started, so recalculating the same streak again (or
+      // from a different type) hits the XpTransaction unique index instead of paying twice.
+      try {
+        const queue = getXpProcessingQueue();
+        for (const milestone of crossedMilestones) {
+          await queue.add('streak-milestone', {
+            userId,
+            sourceType: 'daily_streak',
+            sourceId: `streak_${milestone}_${streakStart}`,
+            metadata: { streakDays: currentStreak, streakType },
+          });
+        }
+        logger.info('[streak] XP bonus queued for milestone', {
+          event: 'streak_xp_queued',
+          userId,
+          streakDays: currentStreak,
+          milestones: crossedMilestones,
+        });
+      } catch (err) {
+        logger.warn('[streak] Failed to queue XP bonus', { error: err });
+      }
+    };
+    if (session?.inTransaction() && options?.deferEffects) {
+      options.deferEffects(emitMilestoneEffects);
+    } else {
+      await emitMilestoneEffects();
     }
   }
 
