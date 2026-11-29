@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Cpu, Info } from 'lucide-react';
 import { WorkspaceHeader } from '../../features/readiness/components/WorkspaceHeader';
 import { ConceptWorkspaceShell } from '../../features/readiness/components/ConceptWorkspaceShell';
+import { RevisionHandbookBanner } from '../../features/readiness/components/RevisionHandbookBanner';
 import { NetworkErrorPanel } from '../../components/shared/NetworkErrorPanel';
 import {
   readinessService,
@@ -10,6 +11,8 @@ import {
   type ConceptLevel,
   type ConceptWorkspaceResponse,
   type CsSubTrack,
+  type RevisionSubjectEntry,
+  type RevisionSubjectSlug,
 } from '../../services/readinessService';
 
 type SubTrackFilter = 'core-all' | CsSubTrack;
@@ -55,6 +58,35 @@ const CSConceptsPage: React.FC = () => {
     queryFn: ({ signal }) => readinessService.getConceptWorkspace('cs-concepts', { signal }),
     staleTime: 60_000,
   });
+
+  const revisionQuery = useQuery<RevisionSubjectEntry[]>({
+    queryKey: ['revisionNotesCatalog'],
+    queryFn: ({ signal }) => readinessService.getRevisionNotesCatalog({ signal }),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const activeHandbooks = useMemo<RevisionSubjectEntry[]>(() => {
+    const all = revisionQuery.data ?? [];
+    if (all.length === 0) return [];
+    const trackToSlug: Partial<Record<CsSubTrack, RevisionSubjectSlug>> = {
+      oops: 'oops-lld',
+      os: 'operating-systems',
+      dbms: 'dbms-sql',
+      networks: 'computer-networks',
+    };
+    if (subTrackFilter === 'core-all') {
+      const coreSlugs = new Set<RevisionSubjectSlug>([
+        'oops-lld',
+        'operating-systems',
+        'dbms-sql',
+        'computer-networks',
+      ]);
+      return all.filter((s) => coreSlugs.has(s.slug));
+    }
+    const targetSlug = trackToSlug[subTrackFilter];
+    return targetSlug ? all.filter((s) => s.slug === targetSlug) : [];
+  }, [revisionQuery.data, subTrackFilter]);
 
   const updateMutation = useMutation({
     mutationFn: ({
@@ -263,14 +295,22 @@ const CSConceptsPage: React.FC = () => {
         </div>
       }
       bannerSlot={
-        <div className="rounded-2xl border border-teal-200/80 bg-teal-50/70 px-4 py-3 flex items-start sm:items-center gap-3 text-xs text-teal-950">
-          <Info size={16} className="text-teal-700 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
-          <p className="leading-relaxed">
-            <strong>Additional deep-dive track</strong> — explore Distributed Systems if interested
-            in backend infrastructure or senior systems roles; optional for Core CS readiness (never
-            penalizes your Core CS radar score). Behavioral mastery feeds Placement Radar&apos;s
-            dedicated Behavioral axis safely.
-          </p>
+        <div className="space-y-3">
+          <div className="rounded-2xl border border-teal-200/80 bg-teal-50/70 px-4 py-3 flex items-start sm:items-center gap-3 text-xs text-teal-950">
+            <Info size={16} className="text-teal-700 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+            <p className="leading-relaxed">
+              <strong>Additional deep-dive track</strong> — explore Distributed Systems if interested
+              in backend infrastructure or senior systems roles; optional for Core CS readiness (never
+              penalizes your Core CS radar score). Behavioral mastery feeds Placement Radar&apos;s
+              dedicated Behavioral axis safely.
+            </p>
+          </div>
+          {activeHandbooks.length > 0 && (
+            <RevisionHandbookBanner
+              subjects={activeHandbooks}
+              label="Core CS Revision Handbooks (Watermarked PDFs)"
+            />
+          )}
         </div>
       }
       filterControls={

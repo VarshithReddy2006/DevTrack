@@ -221,6 +221,56 @@ export interface ConceptWorkspaceResponse {
   concepts: ConceptItem[];
 }
 
+export type RevisionSubjectSlug =
+  | 'oops-lld'
+  | 'operating-systems'
+  | 'dbms-sql'
+  | 'computer-networks'
+  | 'system-design';
+
+export type RevisionLinkKind = 'verified' | 'search';
+
+export interface RevisionCuratedLink {
+  title: string;
+  channelOrSource: string;
+  url: string;
+  kind: RevisionLinkKind;
+  moduleFocus: string;
+  description: string;
+}
+
+export interface RevisionModuleNote {
+  moduleOrder: number;
+  title: string;
+  level: string;
+  estimatedMinutes: number;
+  keyConcepts: string[];
+  coreSummary: string;
+  formulasOrPatterns: string;
+  pitfallsAndTraps: string;
+  sampleQAs: string[];
+}
+
+export interface RevisionSubjectEntry {
+  slug: RevisionSubjectSlug;
+  title: string;
+  subtitle: string;
+  summary: string;
+  accentHex: string;
+  gradientFrom: string;
+  gradientTo: string;
+  level: string;
+  estimatedMinutes: number;
+  pageCount: number;
+  moduleCount: number;
+  diagramCount: number;
+  qaCount: number;
+  downloadFilename: string;
+  workspaceRoute: string;
+  modules: RevisionModuleNote[];
+  curatedLinks: RevisionCuratedLink[];
+}
+
 export interface LearningResource {
   skill: string;
   whyLearn: string;
@@ -691,5 +741,25 @@ export const readinessService = {
 
   async downloadSystemDesignModulePdf(moduleId: string): Promise<{ blob: Blob; filename: string }> {
     return readinessService.downloadConceptModulePdf('system-design', moduleId);
+  },
+
+  async getRevisionNotesCatalog(options?: {
+    signal?: AbortSignal;
+  }): Promise<RevisionSubjectEntry[]> {
+    const res = await axiosClient.get<{
+      success: boolean;
+      data: { subjects: RevisionSubjectEntry[] };
+    }>('/readiness/revision-notes', { signal: options?.signal });
+    return res.data?.data?.subjects ?? [];
+  },
+
+  async fetchRevisionNotePdf(
+    slug: RevisionSubjectSlug,
+    disposition: 'inline' | 'attachment' = 'attachment'
+  ): Promise<{ blob: Blob; filename: string }> {
+    return fetchPdfAttachment(
+      `/readiness/revision-notes/${encodeURIComponent(slug)}/pdf?disposition=${encodeURIComponent(disposition)}`,
+      `DevTrack-${slug}-Revision-Notes.pdf`
+    );
   },
 };

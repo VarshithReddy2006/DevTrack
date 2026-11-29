@@ -1,10 +1,8 @@
 import { Router, type Response } from 'express';
-import { Types } from 'mongoose';
 import { z } from 'zod';
-import { User } from '../../../db/models/index.js';
-import type { AuthenticatedRequest } from '../../../middleware/auth.js';
 import { withAuth } from '../../../shared/controllerUtils.js';
 import { ApiResponse, errorResponse } from '../../../shared/response.js';
+import { resolveAuthenticatedEmail } from '../shared/emailResolver.js';
 import {
   ConceptsError,
   getConceptWorkspace,
@@ -34,21 +32,6 @@ async function respond(res: Response, work: () => Promise<void>): Promise<void> 
     if (!(err instanceof ConceptsError)) throw err;
     errorResponse(res, err.message, err.code, err.status);
   }
-}
-
-async function resolveAuthenticatedEmail(
-  req: AuthenticatedRequest,
-  userId: string
-): Promise<string> {
-  const requestEmail = typeof req.user?.email === 'string' ? req.user.email.trim() : '';
-  if (requestEmail) return requestEmail;
-  if (Types.ObjectId.isValid(userId)) {
-    const userDoc = await User.findById(userId).select('email').lean();
-    if (typeof userDoc?.email === 'string' && userDoc.email.trim()) {
-      return userDoc.email.trim();
-    }
-  }
-  return `user-${userId}@devtrack.local`;
 }
 
 const router = Router();

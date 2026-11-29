@@ -3,12 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layers } from 'lucide-react';
 import { WorkspaceHeader } from '../../features/readiness/components/WorkspaceHeader';
 import { ConceptWorkspaceShell } from '../../features/readiness/components/ConceptWorkspaceShell';
+import { RevisionHandbookBanner } from '../../features/readiness/components/RevisionHandbookBanner';
 import { NetworkErrorPanel } from '../../components/shared/NetworkErrorPanel';
 import {
   readinessService,
   type ConceptConfidence,
   type ConceptLevel,
   type ConceptWorkspaceResponse,
+  type RevisionSubjectEntry,
 } from '../../services/readinessService';
 
 type LevelFilter = 'all' | ConceptLevel;
@@ -31,6 +33,18 @@ const SystemDesignPage: React.FC = () => {
     queryFn: ({ signal }) => readinessService.getConceptWorkspace('system-design', { signal }),
     staleTime: 60_000,
   });
+
+  const revisionQuery = useQuery<RevisionSubjectEntry[]>({
+    queryKey: ['revisionNotesCatalog'],
+    queryFn: ({ signal }) => readinessService.getRevisionNotesCatalog({ signal }),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const sdHandbook = useMemo(
+    () => (revisionQuery.data ?? []).filter((s) => s.slug === 'system-design'),
+    [revisionQuery.data]
+  );
 
   const updateMutation = useMutation({
     mutationFn: ({
@@ -113,6 +127,9 @@ const SystemDesignPage: React.FC = () => {
       onUpdateConcept={(conceptId, patch) => updateMutation.mutate({ conceptId, patch })}
       onDownloadTopicPdf={(conceptId) => readinessService.downloadSystemDesignPdf(conceptId)}
       onDownloadModulePdf={(moduleId) => readinessService.downloadSystemDesignModulePdf(moduleId)}
+      bannerSlot={
+        sdHandbook.length > 0 ? <RevisionHandbookBanner subjects={sdHandbook} /> : undefined
+      }
       heroSlot={
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <WorkspaceHeader
