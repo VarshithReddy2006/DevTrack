@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { shouldRetryQuery } from '../../../lib/queryClient';
 import { readinessService, type ReadinessSnapshot, type CareerIntentInput } from '../../../services/readinessService';
 
 function extractErrorMessage(err: unknown): string | null {
@@ -19,7 +20,8 @@ export function useReadinessData() {
     },
     staleTime: 5 * 60 * 1000,
     refetchInterval: 10 * 60 * 1000,
-    retry: 1,
+    refetchOnWindowFocus: false,
+    retry: (failureCount, error) => shouldRetryQuery(failureCount, error, 1),
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000),
   });
 

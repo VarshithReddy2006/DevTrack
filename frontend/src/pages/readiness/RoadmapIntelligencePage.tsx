@@ -23,7 +23,6 @@ import {
 } from 'lucide-react';
 import { useReadinessDomain } from '../../features/readiness/hooks/useReadinessData';
 import { WorkspaceHeader } from '../../features/readiness/components/WorkspaceHeader';
-import { TrustConfidenceLayer } from '../../features/readiness/components/TrustConfidenceLayer';
 import { RoadmapMilestoneTimeline } from '../../features/readiness/components/RoadmapMilestoneTimeline';
 import type { RoadmapTaskToggle } from '../../features/readiness/components/roadmapTimeline.types';
 import {
@@ -32,6 +31,8 @@ import {
   type LearningResource,
   type MilestoneRoadmapApiResponse,
   type ReadinessRoadmapDomainResponse,
+  type RoleCatalogEntry,
+  type RolePhase,
   type VerifiedSkillSource,
 } from '../../services/readinessService';
 import { listJobTargets } from '../../services/jobTargetsService';
@@ -41,15 +42,15 @@ import { INTERVIEW_STUDIO_FLAG, INTERVIEW_STUDIO_PATH } from '../../features/int
 import { EmptyState } from '../../components/shared/EmptyState';
 import { analyticsService } from '../../services/analyticsService';
 
-const ROLE_SKILLS_CATALOG: Record<string, string[]> = {
-  'Backend Developer': ['Node.js', 'Express', 'MongoDB', 'SQL', 'Docker', 'Redis', 'Testing', 'CI/CD', 'System Design', 'Authentication', 'Caching'],
-  'Frontend Developer': ['React', 'JavaScript', 'TypeScript', 'CSS', 'HTML', 'Tailwind CSS', 'Next.js', 'Redux', 'Webpack', 'Testing', 'Accessibility'],
-  'Full Stack Developer': ['React', 'Node.js', 'Express', 'MongoDB', 'SQL', 'TypeScript', 'Docker', 'Redis', 'Testing', 'CI/CD', 'HTML', 'CSS', 'Tailwind CSS'],
-  'DevOps Engineer': ['Docker', 'Kubernetes', 'CI/CD', 'Jenkins', 'GitHub Actions', 'AWS', 'GCP', 'Prometheus', 'Grafana', 'Terraform', 'Linux'],
-  'AI Engineer': ['Python', 'PyTorch', 'TensorFlow', 'Machine Learning', 'Deep Learning', 'NLP', 'LLMs', 'Vector Databases', 'OpenAI', 'Data Pipelines'],
-  'Data Analyst': ['SQL', 'Python', 'Pandas', 'NumPy', 'Tableau', 'Power BI', 'Excel', 'Data Visualization', 'Statistics', 'Data Cleaning'],
-  'Mobile Developer': ['React Native', 'Flutter', 'Swift', 'Kotlin', 'iOS', 'Android', 'Mobile Design', 'API Integration', 'Testing', 'App Store Deployment'],
-};
+const FALLBACK_ROLE_NAMES = [
+  'Frontend Developer',
+  'Backend Developer',
+  'Full Stack Developer',
+  'DevOps Engineer',
+  'AI Engineer',
+  'Data Analyst',
+  'Mobile Developer',
+] as const;
 
 const SOURCE_LABELS: Record<VerifiedSkillSource['source'], string> = {
   github: 'Verified · GitHub',
@@ -132,6 +133,7 @@ const ProgressRing: React.FC<{ percent: number; size?: number }> = ({ percent, s
 
 interface CareerDiscoveryInitialValues {
   targetRole?: string;
+  preferredDomain?: string;
   goal?: string;
   experienceLevel?: string;
   weeklyHours?: number;
@@ -146,6 +148,7 @@ const CareerDiscoveryForm: React.FC<{
 }> = ({ initialValues, onComplete, onCancel }) => {
   const [trackMode, setTrackMode] = useState<'role' | 'jobTarget'>('role');
   const [targetRole, setTargetRole] = useState(initialValues?.targetRole || 'Backend Developer');
+  const [preferredDomain, setPreferredDomain] = useState(initialValues?.preferredDomain || 'cross-platform');
   const [selectedJobTargetId, setSelectedJobTargetId] = useState('');
   const [goal, setGoal] = useState(initialValues?.goal || 'First Job');
   const [experienceLevel, setExperienceLevel] = useState(initialValues?.experienceLevel || 'Beginner');
@@ -154,6 +157,13 @@ const CareerDiscoveryForm: React.FC<{
   const [knownSkills, setKnownSkills] = useState<string[]>(initialValues?.knownSkills ?? []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const { data: roleCatalog = [], isLoading: catalogLoading } = useQuery<RoleCatalogEntry[]>({
+    queryKey: ['roadmapCatalog'],
+    queryFn: ({ signal }) => readinessService.getRoadmapCatalog({ signal }),
+    staleTime: 300_000,
+    retry: false,
+  });
 
   const { data: jobTargets = [] } = useQuery<JobTargetSummary[]>({
     queryKey: ['jobTargetsForRoadmap'],
@@ -168,7 +178,23 @@ const CareerDiscoveryForm: React.FC<{
     }
   }, [trackMode, jobTargets, selectedJobTargetId]);
 
-  const roleSkills = ROLE_SKILLS_CATALOG[targetRole] ?? ROLE_SKILLS_CATALOG['Backend Developer'];
+  const roleNames = roleCatalog.length > 0
+    ? roleCatalog.map((entry) => entry.role)
+    : [...FALLBACK_ROLE_NAMES];
+  const selectedRoleEntry = roleCatalog.find(
+    (entry) => entry.role.toLowerCase() === targetRole.toLowerCase()
+  );
+  const activeSubTracks = selectedRoleEntry?.subTracks ?? [];
+  const selectedSubTrack = activeSubTracks.find(
+    (st) => st.id.toLowerCase() === preferredDomain.replace(/^mobile:/i, '').toLowerCase()
+  ) ?? activeSubTracks[0];
+  const activePhases: RolePhase[] = selectedSubTrack?.phases ?? selectedRoleEntry?.phases ?? [];
+
+  useEffect(() => {
+    if (activeSubTracks.length > 0 && !activeSubTracks.some((st) => st.id === preferredDomain)) {
+      setPreferredDomain(activeSubTracks[0].id);
+    }
+  }, [activeSubTracks, preferredDomain]);
 
   const toggleKnownSkill = (skill: string) => {
     setKnownSkills((prev) =>
@@ -187,6 +213,7 @@ const CareerDiscoveryForm: React.FC<{
       const effectiveRole = selectedTarget?.role || targetRole;
       const res = await readinessService.setIntent({
         dreamRole: effectiveRole,
+        preferredDomain: activeSubTracks.length > 0 ? (selectedSubTrack?.id ?? preferredDomain) : '',
         goal,
         experienceLevel,
         weeklyHours,
@@ -274,7 +301,7 @@ const CareerDiscoveryForm: React.FC<{
                 onChange={(e) => setTargetRole(e.target.value)}
                 className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                {Object.keys(ROLE_SKILLS_CATALOG).map((role) => (
+                {roleNames.map((role) => (
                   <option key={role} value={role}>{role}</option>
                 ))}
               </select>
@@ -352,7 +379,7 @@ const CareerDiscoveryForm: React.FC<{
                 key={wks}
                 type="button"
                 onClick={() => setTargetDeadlineWeeks(wks)}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors tabular-nums whitespace-nowrap ${
+                className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors tabular-nums whitespace-nowrap cursor-pointer ${
                   targetDeadlineWeeks === wks
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -364,11 +391,36 @@ const CareerDiscoveryForm: React.FC<{
           </div>
         </div>
 
+        {trackMode === 'role' && activeSubTracks.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Mobile Track Specialization</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1">
+              {activeSubTracks.map((track) => {
+                const active = selectedSubTrack?.id === track.id;
+                return (
+                  <button
+                    key={track.id}
+                    type="button"
+                    onClick={() => setPreferredDomain(track.id)}
+                    className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {track.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {trackMode === 'role' && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Skills You Already Know <span className="font-medium normal-case text-slate-400">(optional)</span>
+                Skills You Already Know <span className="font-medium normal-case text-slate-400">(roadmap.sh sequence · optional)</span>
               </span>
               {knownSkills.length > 0 && (
                 <span className="text-xs font-semibold text-emerald-700 tabular-nums">
@@ -376,26 +428,46 @@ const CareerDiscoveryForm: React.FC<{
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3">
-              {roleSkills.map((skill) => {
-                const active = knownSkills.includes(skill);
-                return (
-                  <button
-                    key={skill}
-                    type="button"
-                    onClick={() => toggleKnownSkill(skill)}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-slate-900'
-                    }`}
-                  >
-                    {active && <CheckCircle size={12} className="shrink-0" />}
-                    {skill}
-                  </button>
-                );
-              })}
-            </div>
+            {catalogLoading ? (
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 text-xs text-slate-500">
+                Loading curriculum stages…
+              </div>
+            ) : activePhases.length > 0 ? (
+              <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                {(() => {
+                  let stepCounter = 0;
+                  return activePhases.map((phase) => (
+                    <div key={phase.phase} className="space-y-1.5">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Stage {phase.phase}: {phase.title}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {phase.skills.map((skill) => {
+                          stepCounter += 1;
+                          const active = knownSkills.includes(skill);
+                          return (
+                            <button
+                              key={skill}
+                              type="button"
+                              onClick={() => toggleKnownSkill(skill)}
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                active
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-slate-900'
+                              }`}
+                            >
+                              <span className="text-[10px] font-bold text-slate-400 tabular-nums">{stepCounter}.</span>
+                              {active && <CheckCircle size={12} className="shrink-0" />}
+                              {skill}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ));
+                })()}
+              </div>
+            ) : null}
           </div>
         )}
 
@@ -610,7 +682,10 @@ const RoadmapIntelligencePage: React.FC = () => {
           newProgress: roadmap?.roadmapProgress,
         });
       }
-      await refetch();
+      await Promise.all([
+        refetch(),
+        queryClient.invalidateQueries({ queryKey: ['milestoneRoadmap'] }),
+      ]);
     } finally {
       setTogglingSkills((prev) => ({ ...prev, [skill]: false }));
     }
@@ -641,6 +716,11 @@ const RoadmapIntelligencePage: React.FC = () => {
       change.completed
     );
     queryClient.setQueryData(['milestoneRoadmap'], updated);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['readinessDomain', 'roadmap'] }),
+      queryClient.invalidateQueries({ queryKey: ['readinessData'] }),
+      queryClient.invalidateQueries({ queryKey: ['placementRadar'] }),
+    ]);
   };
 
   const toggleResourceDone = (url: string) => {
@@ -707,6 +787,7 @@ const RoadmapIntelligencePage: React.FC = () => {
               !noRoleSelected
                 ? {
                     targetRole: roadmap.targetRole || undefined,
+                    preferredDomain: roadmap.preferredDomain || undefined,
                     goal: roadmap.goal || undefined,
                     experienceLevel: roadmap.experienceLevel || undefined,
                     weeklyHours: roadmap.weeklyHours || 10,
@@ -739,28 +820,112 @@ const RoadmapIntelligencePage: React.FC = () => {
 
   type BoardSkillItem = {
     skill: string;
+    stepNumber: number;
+    phaseNumber?: number;
+    phaseTitle?: string;
     status: 'verified' | 'self' | 'priority' | 'missing';
     sourceLabel?: string;
   };
 
-  const allBoardSkills: BoardSkillItem[] = [
-    ...roadmap.prioritySkills.map((skill) => ({ skill, status: 'priority' as const })),
-    ...missingList
-      .filter((skill) => !prioritySet.has(skill))
-      .map((skill) => ({ skill, status: 'missing' as const })),
-    ...verifiedSkillsList.map((skill) => ({
-      skill,
-      status: 'verified' as const,
+  const statusByLowerSkill = new Map<
+    string,
+    { status: 'verified' | 'self' | 'priority' | 'missing'; sourceLabel?: string; displaySkill: string }
+  >();
+  verifiedSkillsList.forEach((skill) => {
+    statusByLowerSkill.set(skill.toLowerCase(), {
+      status: 'verified',
       sourceLabel: SOURCE_LABELS[sourceBySkill.get(skill.toLowerCase()) ?? 'resume'],
-    })),
-    ...completedSelfList.map((skill) => ({
-      skill,
-      status: 'self' as const,
-      sourceLabel: 'Self-marked',
-    })),
-  ];
+      displaySkill: skill,
+    });
+  });
+  completedSelfList.forEach((skill) => {
+    const key = skill.toLowerCase();
+    if (!statusByLowerSkill.has(key)) {
+      statusByLowerSkill.set(key, {
+        status: 'self',
+        sourceLabel: 'Self-marked',
+        displaySkill: skill,
+      });
+    }
+  });
+  missingList.forEach((skill) => {
+    const key = skill.toLowerCase();
+    if (!statusByLowerSkill.has(key)) {
+      statusByLowerSkill.set(key, {
+        status: prioritySet.has(skill) ? 'priority' : 'missing',
+        displaySkill: skill,
+      });
+    }
+  });
+
+  const orderedPhases: RolePhase[] = roadmap.rolePhases ?? [];
+  const allBoardSkills: BoardSkillItem[] = [];
+
+  if (orderedPhases.length > 0) {
+    let seq = 0;
+    const seenKeys = new Set<string>();
+    for (const phase of orderedPhases) {
+      for (const skill of phase.skills) {
+        const key = skill.toLowerCase();
+        seenKeys.add(key);
+        seq += 1;
+        const meta = statusByLowerSkill.get(key);
+        allBoardSkills.push({
+          skill: meta?.displaySkill ?? skill,
+          stepNumber: seq,
+          phaseNumber: phase.phase,
+          phaseTitle: phase.title,
+          status: meta?.status ?? (prioritySet.has(skill) ? 'priority' : 'missing'),
+          sourceLabel: meta?.sourceLabel,
+        });
+      }
+    }
+    for (const [key, meta] of statusByLowerSkill.entries()) {
+      if (!seenKeys.has(key)) {
+        seq += 1;
+        allBoardSkills.push({
+          skill: meta.displaySkill,
+          stepNumber: seq,
+          status: meta.status,
+          sourceLabel: meta.sourceLabel,
+        });
+      }
+    }
+  } else {
+    const orderedNames = roadmap.roleSkillOrder?.length
+      ? roadmap.roleSkillOrder
+      : [
+          ...verifiedSkillsList,
+          ...completedSelfList,
+          ...roadmap.prioritySkills,
+          ...missingList.filter((skill) => !prioritySet.has(skill)),
+        ];
+    const seenKeys = new Set<string>();
+    orderedNames.forEach((skill) => {
+      const key = skill.toLowerCase();
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      const meta = statusByLowerSkill.get(key);
+      allBoardSkills.push({
+        skill: meta?.displaySkill ?? skill,
+        stepNumber: allBoardSkills.length + 1,
+        status: meta?.status ?? (prioritySet.has(skill) ? 'priority' : 'missing'),
+        sourceLabel: meta?.sourceLabel,
+      });
+    });
+  }
 
   const completedCount = verifiedSkillsList.length + completedSelfList.length;
+  const completedLowerSet = new Set(
+    [...verifiedSkillsList, ...completedSelfList].map((skill) => skill.toLowerCase())
+  );
+  const skillsOutOfSync = Boolean(
+    milestoneRoadmap?.milestones?.some(
+      (milestone) =>
+        !milestone.completed &&
+        milestone.skills.some((skill) => completedLowerSet.has(skill.toLowerCase()))
+    )
+  );
   const filteredBoardSkills = allBoardSkills.filter((item) => {
     if (skillFilter === 'priority' && item.status !== 'priority') return false;
     if (skillFilter === 'remaining' && item.status !== 'priority' && item.status !== 'missing') return false;
@@ -920,7 +1085,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                 <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Estimated Horizon</h3>
               </div>
               <div className="text-3xl font-black text-slate-900 tracking-tighter tabular-nums">
-                {roadmap.estimatedWeeksToNextMilestone}
+                {milestoneRoadmap?.targetDeadlineWeeks || roadmap.estimatedWeeksToNextMilestone}
                 <span className="text-lg font-bold text-slate-400 ml-1.5">wks</span>
               </div>
               <p className="text-xs text-slate-500 mt-2">At {roadmap.weeklyHours || 10} hrs/wk pace</p>
@@ -986,35 +1151,88 @@ const RoadmapIntelligencePage: React.FC = () => {
                 No skills match the current filter.
               </div>
             ) : (
-              <div className="mt-4 flex flex-wrap gap-2.5">
-                {filteredBoardSkills.map((item) => {
-                  const isSelected = activeSkill.toLowerCase() === item.skill.toLowerCase();
-                  if (item.status === 'verified') {
-                    return (
-                      <div
-                        key={item.skill}
-                        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                          isSelected
-                            ? 'border-emerald-400 bg-emerald-100/80 text-emerald-900 ring-2 ring-emerald-200'
-                            : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                        }`}
-                      >
-                        <CheckCircle size={13} className="text-emerald-600 shrink-0" />
-                        <button
-                          type="button"
-                          onClick={() => void handleSelectSkill(item.skill)}
-                          className="cursor-pointer hover:underline"
-                        >
-                          {item.skill}
-                        </button>
-                        <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200/80">
-                          {item.sourceLabel}
-                        </span>
-                      </div>
-                    );
+              <div className="mt-4 space-y-5">
+                {(() => {
+                  const groups = new Map<string, { label: string; items: BoardSkillItem[] }>();
+                  for (const item of filteredBoardSkills) {
+                    const groupKey = item.phaseNumber ? `stage-${item.phaseNumber}` : 'stage-general';
+                    const groupLabel = item.phaseNumber
+                      ? `Stage ${item.phaseNumber}: ${item.phaseTitle}`
+                      : '';
+                    if (!groups.has(groupKey)) {
+                      groups.set(groupKey, { label: groupLabel, items: [] });
+                    }
+                    groups.get(groupKey)!.items.push(item);
                   }
 
-                  if (item.status === 'self') {
+                  const renderPill = (item: BoardSkillItem) => {
+                    const isSelected = activeSkill.toLowerCase() === item.skill.toLowerCase();
+                    if (item.status === 'verified') {
+                      return (
+                        <div
+                          key={item.skill}
+                          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            isSelected
+                              ? 'border-emerald-400 bg-emerald-100/80 text-emerald-900 ring-2 ring-emerald-200'
+                              : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          }`}
+                        >
+                          <span className="text-[10px] font-bold text-emerald-600/80 tabular-nums">
+                            {item.stepNumber}.
+                          </span>
+                          <CheckCircle size={13} className="text-emerald-600 shrink-0" />
+                          <button
+                            type="button"
+                            onClick={() => void handleSelectSkill(item.skill)}
+                            className="cursor-pointer hover:underline"
+                          >
+                            {item.skill}
+                          </button>
+                          <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200/80">
+                            {item.sourceLabel}
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    if (item.status === 'self') {
+                      return (
+                        <div
+                          key={item.skill}
+                          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            togglingSkills[item.skill] ? 'opacity-50' : ''
+                          } ${
+                            isSelected
+                              ? 'border-emerald-400 bg-emerald-100/80 text-emerald-900 ring-2 ring-emerald-200'
+                              : 'border-emerald-200 bg-emerald-50/70 text-emerald-800'
+                          }`}
+                        >
+                          <span className="text-[10px] font-bold text-emerald-600/80 tabular-nums">
+                            {item.stepNumber}.
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={true}
+                            disabled={togglingSkills[item.skill]}
+                            onChange={() => void handleSkillToggle(item.skill, false)}
+                            aria-label={`Mark ${item.skill} incomplete`}
+                            className="accent-emerald-600 cursor-pointer w-3.5 h-3.5"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleSelectSkill(item.skill)}
+                            className="cursor-pointer hover:underline"
+                          >
+                            {item.skill}
+                          </button>
+                          <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200/80">
+                            Self-marked
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    const isPriority = item.status === 'priority';
                     return (
                       <div
                         key={item.skill}
@@ -1022,17 +1240,22 @@ const RoadmapIntelligencePage: React.FC = () => {
                           togglingSkills[item.skill] ? 'opacity-50' : ''
                         } ${
                           isSelected
-                            ? 'border-emerald-400 bg-emerald-100/80 text-emerald-900 ring-2 ring-emerald-200'
-                            : 'border-emerald-200 bg-emerald-50/70 text-emerald-800'
+                            ? 'border-indigo-400 bg-indigo-100/70 text-indigo-900 ring-2 ring-indigo-200'
+                            : isPriority
+                              ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/60'
+                              : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/60'
                         }`}
                       >
+                        <span className="text-[10px] font-bold opacity-70 tabular-nums">
+                          {item.stepNumber}.
+                        </span>
                         <input
                           type="checkbox"
-                          checked={true}
+                          checked={false}
                           disabled={togglingSkills[item.skill]}
-                          onChange={() => void handleSkillToggle(item.skill, false)}
-                          aria-label={`Mark ${item.skill} incomplete`}
-                          className="accent-emerald-600 cursor-pointer w-3.5 h-3.5"
+                          onChange={() => void handleSkillToggle(item.skill, true)}
+                          aria-label={`Mark ${item.skill} complete`}
+                          className={`${isPriority ? 'accent-indigo-600' : 'accent-amber-600'} cursor-pointer w-3.5 h-3.5`}
                         />
                         <button
                           type="button"
@@ -1041,50 +1264,28 @@ const RoadmapIntelligencePage: React.FC = () => {
                         >
                           {item.skill}
                         </button>
-                        <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200/80">
-                          Self-marked
-                        </span>
+                        {isPriority && (
+                          <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
+                            Priority
+                          </span>
+                        )}
                       </div>
                     );
-                  }
+                  };
 
-                  const isPriority = item.status === 'priority';
-                  return (
-                    <div
-                      key={item.skill}
-                      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        togglingSkills[item.skill] ? 'opacity-50' : ''
-                      } ${
-                        isSelected
-                          ? 'border-indigo-400 bg-indigo-100/70 text-indigo-900 ring-2 ring-indigo-200'
-                          : isPriority
-                            ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/60'
-                            : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/60'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={false}
-                        disabled={togglingSkills[item.skill]}
-                        onChange={() => void handleSkillToggle(item.skill, true)}
-                        aria-label={`Mark ${item.skill} complete`}
-                        className={`${isPriority ? 'accent-indigo-600' : 'accent-amber-600'} cursor-pointer w-3.5 h-3.5`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void handleSelectSkill(item.skill)}
-                        className="cursor-pointer hover:underline"
-                      >
-                        {item.skill}
-                      </button>
-                      {isPriority && (
-                        <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
-                          Priority
-                        </span>
+                  return Array.from(groups.entries()).map(([key, group]) => (
+                    <div key={key} className="space-y-2">
+                      {group.label && (
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          {group.label}
+                        </div>
                       )}
+                      <div className="flex flex-wrap gap-2.5">
+                        {group.items.map(renderPill)}
+                      </div>
                     </div>
-                  );
-                })}
+                  ));
+                })()}
               </div>
             )}
           </section>
@@ -1133,6 +1334,22 @@ const RoadmapIntelligencePage: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {skillsOutOfSync && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+                <span className="font-semibold">
+                  Skills updated — Regenerate Sprint Plan to align active milestones with your completed skills.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleGenerateMilestones()}
+                  disabled={generatingMilestones}
+                  className="rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700 disabled:opacity-60 cursor-pointer"
+                >
+                  {generatingMilestones ? 'Regenerating...' : 'Regenerate Sprint Plan'}
+                </button>
+              </div>
+            )}
 
             {milestoneError && (
               <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
@@ -1187,6 +1404,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                   roadmap.nextThreeSkills.slice(0, 3).map((s, idx) => {
                     const isActive = activeSkill.toLowerCase() === s.toLowerCase();
                     const stepStatus = idx === 0 ? 'Active Step' : idx === 1 ? 'Up Next' : 'Queued';
+                    const skillGain = roadmap.skillGains?.[s] ?? Math.max(4, roadmap.readinessGain - idx * 3);
                     return (
                       <button
                         key={`${s}_${idx}`}
@@ -1215,7 +1433,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                         <div className="min-w-0">
                           <div className="text-sm font-bold text-slate-900 truncate">{s}</div>
                           <div className="text-[11px] font-semibold text-emerald-700 mt-1 tabular-nums">
-                            +{roadmap.readinessGain}% readiness gain
+                            +{skillGain}% readiness gain
                           </div>
                         </div>
                       </button>
@@ -1411,19 +1629,6 @@ const RoadmapIntelligencePage: React.FC = () => {
               ) : null}
             </section>
           )}
-
-          {/* ─── Trust & Confidence Strip ─── */}
-          <TrustConfidenceLayer
-            confidence={roadmap.confidence ?? 0}
-            isDegraded={(roadmap.confidence ?? 0) < 40}
-            lastSyncedAt={roadmap.lastSyncedAt ?? null}
-            providerCount={
-              verifiedSkillSources.length > 0
-                ? new Set(verifiedSkillSources.map((s) => s.source)).size
-                : 0
-            }
-            verificationCoverage={roadmap.verificationCoverage ?? roadmap.roadmapProgress ?? 0}
-          />
 
           <FeedbackWidget />
         </div>

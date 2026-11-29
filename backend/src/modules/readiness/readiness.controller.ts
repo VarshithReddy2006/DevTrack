@@ -61,12 +61,15 @@ export const ReadinessController = {
         domain: 'roadmap',
         noRoleSelected: Boolean(roadmapIntelligence?.noRoleSelected),
         targetRole: roadmapIntelligence?.targetRole ?? '',
+        preferredDomain: roadmapIntelligence?.preferredDomain ?? '',
         goal: roadmapIntelligence?.goal ?? '',
         experienceLevel: roadmapIntelligence?.experienceLevel ?? '',
         weeklyHours: roadmapIntelligence?.weeklyHours ?? 10,
         targetDeadlineWeeks: roadmapIntelligence?.targetDeadlineWeeks ?? 0,
         currentStage: roadmapIntelligence?.currentStage ?? 'Unknown',
         roadmapProgress: roadmapIntelligence?.roadmapProgress ?? 0,
+        rolePhases: roadmapIntelligence?.rolePhases ?? [],
+        roleSkillOrder: roadmapIntelligence?.roleSkillOrder ?? [],
         verifiedSkills: roadmapIntelligence?.verifiedSkills ?? [],
         verifiedSkillSources: roadmapIntelligence?.verifiedSkillSources ?? [],
         completedRoadmapSkills: roadmapIntelligence?.completedRoadmapSkills ?? [],
@@ -76,6 +79,7 @@ export const ReadinessController = {
         nextThreeSkills: roadmapIntelligence?.nextThreeSkills ?? [],
         highestImpactSkill: roadmapIntelligence?.highestImpactSkill ?? '',
         readinessGain: roadmapIntelligence?.readinessGain ?? 0,
+        skillGains: roadmapIntelligence?.skillGains ?? {},
         estimatedWeeksToNextMilestone: roadmapIntelligence?.estimatedWeeksToNextMilestone ?? 0,
         nextSkillResource: roadmapIntelligence?.nextSkillResource ?? null,
         skillResources: roadmapIntelligence?.skillResources ?? {},
@@ -100,6 +104,7 @@ export const ReadinessController = {
     const SetCareerIntentSchema = z.object({
       dreamRole: z.string().optional(),
       targetRole: z.string().optional(),
+      preferredDomain: z.string().optional(),
       goal: z.string().optional(),
       experienceLevel: z.string().optional(),
       weeklyHours: z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).optional(),
@@ -119,7 +124,7 @@ export const ReadinessController = {
       return;
     }
 
-    const { dreamRole, targetRole, goal, experienceLevel, weeklyHours, targetPackage, targetCompanyTier, timelineGoals,
+    const { dreamRole, targetRole, preferredDomain, goal, experienceLevel, weeklyHours, targetPackage, targetCompanyTier, timelineGoals,
       currentStrongestSkills, desiredSkills, knownSkills, jobTargetId, targetDeadlineWeeks } = validationResult.data;
     const resolvedRole = dreamRole?.trim() || targetRole?.trim();
     if (!resolvedRole) {
@@ -135,6 +140,7 @@ export const ReadinessController = {
     const intent = await CareerIntentService.upsertCareerIntent({
       userId,
       dreamRole: resolvedRole,
+      preferredDomain: preferredDomain || '',
       targetPackage: targetPackage || '',
       targetCompanyTier: targetCompanyTier || '',
       timelineGoals: timelineGoals || '',

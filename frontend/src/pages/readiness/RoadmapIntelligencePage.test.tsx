@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   toggleMilestoneTask: vi.fn(),
   getSkillResource: vi.fn(),
   toggleSkillProgress: vi.fn(),
+  getRoadmapCatalog: vi.fn(),
   setIntent: vi.fn(),
 }));
 
@@ -44,6 +45,7 @@ vi.mock('../../services/readinessService', async (importOriginal) => {
       toggleMilestoneTask: mocks.toggleMilestoneTask,
       getSkillResource: mocks.getSkillResource,
       toggleSkillProgress: mocks.toggleSkillProgress,
+      getRoadmapCatalog: mocks.getRoadmapCatalog,
       setIntent: mocks.setIntent,
     },
   };
@@ -113,6 +115,11 @@ describe('RoadmapIntelligencePage', () => {
         nextThreeSkills: ['Docker', 'Redis', 'SQL'],
         highestImpactSkill: 'Docker',
         readinessGain: 8,
+        skillGains: {
+          Docker: 12,
+          Redis: 9,
+          SQL: 6,
+        },
         estimatedWeeksToNextMilestone: 5,
         confidence: 78,
         lastSyncedAt: new Date().toISOString(),
@@ -258,13 +265,11 @@ describe('RoadmapIntelligencePage', () => {
 
     renderPage();
 
-    // Verified skills and live trust telemetry render cleanly
+    // Verified skills render cleanly and legacy Trust & Confidence strip is omitted
     expect(await screen.findByText('Target: Full Stack Developer · 10 hrs/wk')).toBeInTheDocument();
     expect(screen.getByText('Verified · GitHub')).toBeInTheDocument();
     expect(screen.getByText('Verified · Resume')).toBeInTheDocument();
-    expect(screen.getByText('Moderate (78%)')).toBeInTheDocument();
-    expect(screen.getByText('64% covered')).toBeInTheDocument();
-    expect(screen.getByText('Just now')).toBeInTheDocument();
+    expect(screen.queryByText('Trust & Confidence')).toBeNull();
 
     // Milestone timeline rendered and checkbox persists via API
     expect(await screen.findByText('2-Week Sprint Roadmap')).toBeInTheDocument();
@@ -289,5 +294,155 @@ describe('RoadmapIntelligencePage', () => {
       'href',
       expect.stringContaining('/projects?create=1&title=API%20Request%20Caching')
     );
+    expect(screen.getByText('+12% readiness gain')).toBeInTheDocument();
+    expect(screen.getByText('+9% readiness gain')).toBeInTheDocument();
+  });
+
+  it('displays ordered roadmap.sh stages, omits Crash Course mode, shows sync banner, and supports backend Career Discovery catalog with Mobile sub-tracks', async () => {
+    mocks.getDomainIntelligence.mockResolvedValue({
+      success: true,
+      data: {
+        domain: 'roadmap',
+        noRoleSelected: false,
+        targetRole: 'Backend Developer',
+        preferredDomain: '',
+        goal: 'First Job',
+        experienceLevel: 'Intermediate',
+        weeklyHours: 10,
+        targetDeadlineWeeks: 12,
+        currentStage: 'Intermediate',
+        roadmapProgress: 45,
+        rolePhases: [
+          { phase: 1, title: 'Internet, Language & VCS', skills: ['Internet & HTTP', 'Node.js'] },
+          { phase: 2, title: 'Databases & Persistence', skills: ['SQL', 'NoSQL (MongoDB)'] },
+          { phase: 3, title: 'Caching & Reliability', skills: ['Redis'] },
+        ],
+        verifiedSkills: ['Node.js', 'SQL'],
+        verifiedSkillSources: [
+          { skill: 'Node.js', source: 'resume' },
+          { skill: 'SQL', source: 'project' },
+        ],
+        completedRoadmapSkills: [],
+        missingSkills: ['Internet & HTTP', 'NoSQL (MongoDB)', 'Redis'],
+        prioritySkills: ['Internet & HTTP', 'NoSQL (MongoDB)', 'Redis'],
+        nextSkill: 'Internet & HTTP',
+        nextThreeSkills: ['Internet & HTTP', 'NoSQL (MongoDB)', 'Redis'],
+        highestImpactSkill: 'Internet & HTTP',
+        readinessGain: 10,
+        skillGains: { 'Internet & HTTP': 11, Redis: 7 },
+        estimatedWeeksToNextMilestone: 4,
+        confidence: 75,
+        lastSyncedAt: new Date().toISOString(),
+        verificationCoverage: 50,
+        nextSkillResource: {
+          skill: 'Internet & HTTP',
+          whyLearn: 'HTTP foundations.',
+          estimatedTime: '1 Week',
+          practiceProject: { title: 'HTTP Inspector', description: 'Inspect headers.' },
+          resources: [],
+        },
+      },
+    });
+
+    mocks.getMilestoneRoadmap.mockResolvedValue({
+      id: 'rm-sync',
+      targetRoleId: 'backend-developer',
+      targetRole: 'Backend Developer',
+      targetSource: 'role_catalog',
+      targetDeadlineWeeks: 12,
+      baselineReadinessScore: 55,
+      missingSkills: ['Node.js', 'Redis'],
+      deferredSkills: [],
+      source: 'template',
+      degradedReason: null,
+      generatedAt: new Date().toISOString(),
+      progress: 0,
+      milestones: [
+        {
+          milestoneId: 'm1',
+          sequence: 1,
+          startWeek: 1,
+          endWeek: 2,
+          skills: ['Node.js'],
+          objective: 'Build Node.js API',
+          projectArchitecture: 'API service',
+          keyConcepts: ['Event loop'],
+          dsaPatterns: ['Queues'],
+          verificationCriteria: ['Builds cleanly'],
+          tasks: [
+            {
+              taskId: 't1',
+              kind: 'verify',
+              title: 'Verify: Submit project',
+              completed: false,
+              completedAt: null,
+            },
+          ],
+          completed: false,
+          completedAt: null,
+          progress: 0,
+        },
+      ],
+    });
+
+    mocks.getRoadmapCatalog.mockResolvedValue([
+      {
+        role: 'Backend Developer',
+        slug: 'backend-developer',
+        roadmapUrl: 'https://roadmap.sh/backend',
+        phases: [{ phase: 1, title: 'Internet, Language & VCS', skills: ['Internet & HTTP', 'Node.js'] }],
+        skills: ['Internet & HTTP', 'Node.js'],
+      },
+      {
+        role: 'Mobile Developer',
+        slug: 'mobile-developer',
+        roadmapUrl: 'https://roadmap.sh/react-native',
+        phases: [{ phase: 1, title: 'Mobile Basics & Language', skills: ['Mobile UI & Design Basics', 'JavaScript / TypeScript'] }],
+        skills: ['Mobile UI & Design Basics', 'JavaScript / TypeScript'],
+        subTracks: [
+          {
+            id: 'cross-platform',
+            label: 'Cross-Platform: React Native / Flutter',
+            roadmapUrl: 'https://roadmap.sh/react-native',
+            phases: [{ phase: 1, title: 'Mobile Basics', skills: ['Mobile UI & Design Basics', 'JavaScript / TypeScript'] }],
+          },
+          {
+            id: 'android',
+            label: 'Android: Kotlin',
+            roadmapUrl: 'https://roadmap.sh/android',
+            phases: [{ phase: 1, title: 'Mobile Basics & Kotlin', skills: ['Mobile UI & Design Basics', 'Kotlin'] }],
+          },
+        ],
+      },
+    ]);
+
+    renderPage();
+
+    // Desync banner renders when completed skill ("Node.js") overlaps incomplete milestone
+    expect(
+      await screen.findByText(/Skills updated — Regenerate Sprint Plan/i)
+    ).toBeInTheDocument();
+
+    // Ordered prerequisite stages render on Skill Mastery Board & Crash Course Blitz is absent
+    expect(screen.getByText('Stage 1: Internet, Language & VCS')).toBeInTheDocument();
+    expect(screen.getByText('Stage 2: Databases & Persistence')).toBeInTheDocument();
+    expect(screen.queryByText(/Crash Course Blitz/i)).toBeNull();
+    expect(screen.queryByText('Trust & Confidence')).toBeNull();
+
+    // Verify task links to /projects instead of /readiness/evidence
+    expect(screen.getByRole('link', { name: /Open practice: Verify: Submit project/i })).toHaveAttribute(
+      'href',
+      '/projects'
+    );
+
+    // Open Career Discovery and select Mobile Developer + Android Kotlin sub-track
+    fireEvent.click(screen.getByRole('button', { name: /Reset & Learn Something Else/i }));
+    await waitFor(() => {
+      expect(mocks.getRoadmapCatalog).toHaveBeenCalled();
+    });
+    const roleSelect = screen.getAllByRole('combobox')[0];
+    fireEvent.change(roleSelect, { target: { value: 'Mobile Developer' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Android: Kotlin' }));
+    expect(await screen.findByRole('button', { name: /2\.\s*Kotlin/i })).toBeInTheDocument();
   });
 });

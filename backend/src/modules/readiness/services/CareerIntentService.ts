@@ -1,6 +1,6 @@
 import { CareerIntent, ICareerIntent } from '../../../db/models/careerIntent.model.js';
 import { logger } from '../../../shared/logger.js';
-import { normalizeSkill, ROLE_SKILL_MATRIX } from '../role/roleSkills.js';
+import { getAllRoleKnownSkillKeys, normalizeSkill, resolveRoleName, ROLE_CURRICULUMS } from '../role/roleSkills.js';
 
 export interface CareerIntentInput {
   userId: string;
@@ -20,6 +20,13 @@ export interface CareerIntentInput {
 }
 
 const dayMs = 24 * 60 * 60 * 1000;
+const roleRequirements = new Map(
+  Object.keys(ROLE_CURRICULUMS).map((role) => [
+    role.toLowerCase(),
+    new Set(getAllRoleKnownSkillKeys(role).map(normalizeSkill)),
+  ] as const)
+);
+
 const roleAliases = new Map([
   ['backend engineer', 'backend developer'],
   ['frontend engineer', 'frontend developer'],
@@ -27,13 +34,10 @@ const roleAliases = new Map([
   ['ml engineer', 'ai engineer'],
   ['machine learning engineer', 'ai engineer'],
 ]);
-const roleRequirements = new Map(Object.entries(ROLE_SKILL_MATRIX).map(([role, skills]) =>
-  [role.toLowerCase(), new Set(skills.map(normalizeSkill))] as const,
-));
 
 function normalizeRole(role: string): string {
   const normalized = role.trim().toLowerCase().replace(/[-\s]+/g, ' ');
-  return roleAliases.get(normalized) ?? normalized;
+  return roleAliases.get(normalized) ?? (ROLE_CURRICULUMS[role.trim()] ? resolveRoleName(role).toLowerCase() : normalized);
 }
 
 function isDuplicateKeyError(err: unknown): boolean {

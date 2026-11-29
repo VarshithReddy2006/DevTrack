@@ -10,6 +10,7 @@ export function useFeatureFlags() {
     queryFn: ({ signal }) => getFlags(signal),
     enabled: canFetch,
     staleTime: 60_000,
+    refetchOnWindowFocus: false,
     retry: false,
   });
 

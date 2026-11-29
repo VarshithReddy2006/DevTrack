@@ -17,7 +17,6 @@ import { ATS_LIVE_EDITOR_FLAG } from '../services/resumeEditorService';
 import { EditorNavigationGuard } from '../features/resume-tracker/context/EditorNavigationGuard';
 
 const DashboardPage = lazy(() => import('../pages/DashboardPage'));
-const DsaPage = lazy(() => import('../pages/DsaPage'));
 const RevisionPage = lazy(() => import('../pages/RevisionPage'));
 const ContestsPage = lazy(() => import('../features/contests/ContestHubPage'));
 const LeaguesPage = lazy(() => import('../features/leagues/LeaguesPage'));
@@ -42,7 +41,9 @@ const DSAIntelligencePage = lazy(() => import('../pages/readiness/DSAIntelligenc
 const RoadmapIntelligencePage = lazy(() => import('../pages/readiness/RoadmapIntelligencePage'));
 const EvolutionIntelligencePage = lazy(() => import('../pages/readiness/EvolutionIntelligencePage'));
 const AIGuidancePage = lazy(() => import('../pages/readiness/AIGuidancePage'));
-const EvidenceLedgerPage = lazy(() => import('../pages/readiness/EvidenceLedgerPage'));
+const ConceptsHubPage = lazy(() => import('../pages/readiness/ConceptsHubPage'));
+const ConceptFlowPage = lazy(() => import('../pages/readiness/ConceptFlowPage'));
+const RevisionNotesVaultPage = lazy(() => import('../pages/readiness/RevisionNotesVaultPage'));
 const BetaDashboardPage = lazy(() => import('../pages/admin/BetaDashboardPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
 
@@ -154,16 +155,6 @@ export const AppRouter: React.FC = () => {
           element={
             <ErrorBoundary pageName="Focus">
               <FocusPage />
-            </ErrorBoundary>
-          }
-        />
-        <Route
-          path="/dsa"
-          element={
-            <ErrorBoundary pageName="DSA Workspace">
-              <Suspense fallback={<PageFallback />}>
-                <DsaPage />
-              </Suspense>
             </ErrorBoundary>
           }
         />
@@ -364,14 +355,42 @@ export const AppRouter: React.FC = () => {
           }
         />
         <Route
-          path="/readiness/evidence"
+          path="/readiness/concepts"
           element={
-            <ErrorBoundary pageName="Evidence Ledger">
+            <ErrorBoundary pageName="System Design & CS Core Concepts">
               <Suspense fallback={<PageFallback />}>
-                <EvidenceLedgerPage />
+                <ConceptsHubPage />
               </Suspense>
             </ErrorBoundary>
           }
+        />
+        <Route
+          path="/readiness/concepts/revision-notes"
+          element={
+            <ErrorBoundary pageName="Revision Notes & PDFs">
+              <Suspense fallback={<PageFallback />}>
+                <RevisionNotesVaultPage />
+              </Suspense>
+            </ErrorBoundary>
+          }
+        />
+        <Route
+          path="/readiness/concepts/:subjectSlug"
+          element={
+            <ErrorBoundary pageName="Concept Flow">
+              <Suspense fallback={<PageFallback />}>
+                <ConceptFlowPage />
+              </Suspense>
+            </ErrorBoundary>
+          }
+        />
+        <Route
+          path="/readiness/system-design"
+          element={<Navigate to="/readiness/concepts/system-design" replace />}
+        />
+        <Route
+          path="/readiness/cs-distributed"
+          element={<Navigate to="/readiness/concepts" replace />}
         />
 
         <Route
