@@ -41,8 +41,12 @@ const ALLOWED_SORT_FIELDS = ['title', 'difficulty', 'lastSubmittedAt', 'solvedAt
  * Parse a LeetCode submission calendar from PlatformStats.rawData.
  * Returns Record<YYYY-MM-DD, number>.
  */
-export function parseLeetCodeCalendar(rawData: Record<string, unknown>): Record<string, number> {
+export function parseLeetCodeCalendar(
+  rawData: Record<string, unknown>,
+  timeZone = 'UTC',
+): Record<string, number> {
   const calendar: Record<string, number> = {};
+  const tz = resolveTimezone(timeZone);
   try {
     const normalized = rawData?.submissionCalendar;
     if (normalized && typeof normalized === 'object' && !Array.isArray(normalized)) {
@@ -59,7 +63,7 @@ export function parseLeetCodeCalendar(rawData: Record<string, unknown>): Record<
         if (/^\d+$/.test(key)) {
           const d = new Date(parseInt(key, 10) * 1000);
           if (Number.isNaN(d.getTime())) continue;
-          const dateStr = d.toISOString().split('T')[0];
+          const dateStr = localDateString(d, tz);
           calendar[dateStr] = (calendar[dateStr] ?? 0) + value;
         }
       }
@@ -80,7 +84,7 @@ export function parseLeetCodeCalendar(rawData: Record<string, unknown>): Record<
         if (typeof count !== 'number' || count <= 0) continue;
         const d = new Date(parseInt(ts, 10) * 1000);
         if (Number.isNaN(d.getTime())) continue;
-        const dateStr = d.toISOString().split('T')[0];
+        const dateStr = localDateString(d, tz);
         calendar[dateStr] = (calendar[dateStr] ?? 0) + count;
       }
     }
@@ -144,7 +148,7 @@ export async function generateRollingHeatmap(
     .lean();
 
   const lcCalendar = leetcodeStats?.rawData
-    ? parseLeetCodeCalendar(leetcodeStats.rawData)
+    ? parseLeetCodeCalendar(leetcodeStats.rawData, tz)
     : {};
 
   // 3. Build rolling 365-day array
