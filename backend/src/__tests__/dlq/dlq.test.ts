@@ -4,9 +4,29 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { AddressInfo } from 'node:net';
 import type { Job, Worker } from 'bullmq';
 
-const state = vi.hoisted(() => ({ queues: new Map<string, any>(), failAdd: false, audit: vi.fn() }));
-vi.mock('../../shared/redis/client.js', () => ({ getRedisClient: () => ({}) }));
-vi.mock('../../shared/redis/index.js', () => ({ getRedisClient: () => ({}) }));
+const state = vi.hoisted(() => ({
+  queues: new Map<string, any>(),
+  failAdd: false,
+  audit: vi.fn(),
+  locks: new Map<string, string>(),
+}));
+const mockRedis = vi.hoisted(() => ({
+  set: vi.fn(async (k: string, v: string, _px?: string, _ttl?: number, _nx?: string) => {
+    if (state.locks.has(k)) return null;
+    state.locks.set(k, v);
+    return 'OK';
+  }),
+  eval: vi.fn(async (_lua: string, _num: number, k: string, token: string) => {
+    if (state.locks.get(k) === token) {
+      state.locks.delete(k);
+      return 1;
+    }
+    return 0;
+  }),
+  del: vi.fn(async (k: string) => (state.locks.delete(k) ? 1 : 0)),
+}));
+vi.mock('../../shared/redis/client.js', () => ({ getRedisClient: () => mockRedis }));
+vi.mock('../../shared/redis/index.js', () => ({ getRedisClient: () => mockRedis }));
 vi.mock('../../shared/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('../../middleware/auth.js', () => ({
   authMiddleware: (req: any, res: any, next: any) => req.headers.authorization ? next() : res.sendStatus(401),
@@ -174,5 +194,47 @@ describe('admin HTTP routes using captured dead letters', () => {
     const next = await capture({ ...job(), id: 'next' } as Job);
     expect((await fetch(`${base}/${next.id}?queue=${queue}`, { method: 'DELETE', headers })).status).toBe(200);
     expect(await dlqService.list(queue)).toEqual([]);
+  });
+});
+
+describe('DLQ resilience: bulkReplay pagination, prior replay cleanup, and token-verified locks', () => {
+  it('bulkReplay scans past leading non-recoverable entries to replay recoverable jobs', async () => {
+    await capture({ ...job(1, 3), id: 'bad-1' } as Job, new NonRetryableError('invalid schema'));
+    await capture({ ...job(1, 3), id: 'bad-2' } as Job, new NonRetryableError('invalid schema'));
+    await capture({ ...job(3, 3), id: 'good-1' } as Job, new Error('network failed'));
+
+    const res = await dlqService.bulkReplay(queue, 1);
+    expect(res).toEqual({ succeeded: 1, failed: 0 });
+    expect([...state.queues.get(queue).jobs.values()].map((j: any) => j.data.sourceId)).toEqual(['s1']);
+    expect(await dlqService.list(queue)).toHaveLength(2);
+  });
+
+  it('replayFromDlq removes a completed prior replay job before re-enqueueing', async () => {
+    const entry = await capture();
+    const { getOrCreateQueue } = await import('../../shared/jobs/queueFactory.js');
+    const parentQ = getOrCreateQueue(queue) as any;
+    const replayId = `dlq-replay-${entry.id}`;
+    const removeMock = vi.fn(async () => { parentQ.jobs.delete(replayId); });
+    parentQ.jobs.set(replayId, {
+      id: replayId,
+      isCompleted: async () => true,
+      isFailed: async () => false,
+      remove: removeMock,
+    });
+
+    await dlqService.replayFromDlq(queue, entry.id);
+    expect(removeMock).toHaveBeenCalledOnce();
+    expect(parentQ.jobs.has(replayId)).toBe(true);
+    expect(parentQ.jobs.get(replayId).name).toBe('award-xp');
+  });
+
+  it('acquireLock and releaseLock verify ownership token and never delete another holder lock', async () => {
+    state.locks.clear();
+    expect(await dlqService.acquireLock('dlq-op', 5000)).toBe(true);
+    // Simulate lock expiration and acquisition by another worker with a different token
+    state.locks.set('lock:dlq-op', 'other-worker-token');
+    expect(await dlqService.releaseLock('dlq-op')).toBe(false);
+    expect(state.locks.get('lock:dlq-op')).toBe('other-worker-token');
+    expect(mockRedis.del).not.toHaveBeenCalled();
   });
 });
