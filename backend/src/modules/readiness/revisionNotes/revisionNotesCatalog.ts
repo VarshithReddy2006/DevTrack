@@ -70,7 +70,7 @@ const REVISION_SUBJECTS_INTERNAL: RevisionSubjectInternal[] = [
     qaCount: 38,
     assetFilename: 'oops-lld.pdf',
     downloadFilename: 'DevTrack-OOPs-and-LLD-Revision-Notes.pdf',
-    workspaceRoute: '/readiness/cs-distributed',
+    workspaceRoute: '/readiness/concepts/oops-lld',
     modules: [
       {
         moduleOrder: 1,
@@ -301,7 +301,7 @@ const REVISION_SUBJECTS_INTERNAL: RevisionSubjectInternal[] = [
     qaCount: 36,
     assetFilename: 'operating-systems.pdf',
     downloadFilename: 'DevTrack-Operating-Systems-Revision-Notes.pdf',
-    workspaceRoute: '/readiness/cs-distributed',
+    workspaceRoute: '/readiness/concepts/operating-systems',
     modules: [
       {
         moduleOrder: 1,
@@ -467,7 +467,7 @@ const REVISION_SUBJECTS_INTERNAL: RevisionSubjectInternal[] = [
       },
       {
         title: 'Core Dumped — Visual OS, MMU & Concurrency Internals',
-        channelOrSource: 'Core Dumped (@CoreDumpped)',
+        channelOrSource: 'Core Dumped',
         url: 'https://www.youtube.com/@CoreDumpped',
         kind: 'verified',
         moduleFocus: 'Modules 1, 3, 5, 6: Stack/Heap, Mutexes, TLB & I/O',
@@ -508,7 +508,7 @@ const REVISION_SUBJECTS_INTERNAL: RevisionSubjectInternal[] = [
     qaCount: 36,
     assetFilename: 'dbms-sql.pdf',
     downloadFilename: 'DevTrack-DBMS-and-SQL-Revision-Notes.pdf',
-    workspaceRoute: '/readiness/cs-distributed',
+    workspaceRoute: '/readiness/concepts/dbms-sql',
     modules: [
       {
         moduleOrder: 1,
@@ -658,7 +658,7 @@ const REVISION_SUBJECTS_INTERNAL: RevisionSubjectInternal[] = [
     curatedLinks: [
       {
         title: 'Gate Smashers — Full DBMS Playlist (Keys, 3NF, ACID & B+Trees)',
-        channelOrSource: 'Gate Smashers',
+        channelOrSource: 'Gate Smashers · DBMS',
         url: 'https://www.youtube.com/playlist?list=PLxCzCOWd7aiFAN6I8CuViBuCdJgiOkT2Y',
         kind: 'verified',
         moduleFocus: 'Modules 1–4: Normalization, Schedules & Indexing',
@@ -666,7 +666,7 @@ const REVISION_SUBJECTS_INTERNAL: RevisionSubjectInternal[] = [
       },
       {
         title: 'Gate Smashers — SQL Queries, Joins & Subqueries Playlist',
-        channelOrSource: 'Gate Smashers',
+        channelOrSource: 'Gate Smashers · SQL',
         url: 'https://www.youtube.com/playlist?list=PLxCzCOWd7aiHqU4HKL7-SITyuSIcD93id',
         kind: 'verified',
         moduleFocus: 'Modules 5–6: Joins, HAVING, EXISTS & Analytical SQL',
@@ -723,7 +723,7 @@ const REVISION_SUBJECTS_INTERNAL: RevisionSubjectInternal[] = [
     qaCount: 36,
     assetFilename: 'computer-networks.pdf',
     downloadFilename: 'DevTrack-Computer-Networks-Revision-Notes.pdf',
-    workspaceRoute: '/readiness/cs-distributed',
+    workspaceRoute: '/readiness/concepts/computer-networks',
     modules: [
       {
         moduleOrder: 1,
@@ -938,7 +938,7 @@ const REVISION_SUBJECTS_INTERNAL: RevisionSubjectInternal[] = [
     qaCount: 36,
     assetFilename: 'system-design.pdf',
     downloadFilename: 'DevTrack-System-Design-Revision-Notes.pdf',
-    workspaceRoute: '/readiness/system-design',
+    workspaceRoute: '/readiness/concepts/system-design',
     modules: [
       {
         moduleOrder: 1,

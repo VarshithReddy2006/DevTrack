@@ -1,23 +1,14 @@
 import { PlacementRadarPanel } from '../features/readiness/components/PlacementRadarPanel';
-import React, { useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { BookOpen, Code2, Cpu, Layers, Map, TrendingUp, MessageSquare, Target, Flame, RefreshCw } from 'lucide-react';
+import { Code2, Layers, Map, TrendingUp, MessageSquare, Target, Flame, RefreshCw } from 'lucide-react';
 import axiosClient from '../utils/axiosClient';
 import { NetworkErrorPanel } from '../components/shared/NetworkErrorPanel';
 import { useReadinessData } from '../features/readiness/hooks/useReadinessData';
 import { ReadinessHero } from '../features/readiness/components/ReadinessHero';
 import { DomainCard } from '../features/readiness/components/DomainCard';
-import { RevisionSubjectCard } from '../features/readiness/components/RevisionSubjectCard';
-import {
-  RevisionNoteViewerModal,
-  type RevisionModalTab,
-} from '../features/readiness/components/RevisionNoteViewerModal';
-import {
-  readinessService,
-  type RevisionSubjectEntry,
-} from '../services/readinessService';
 import { useFeatureFlags } from '../features/flags/hooks/useFeatureFlags';
 import { INTERVIEW_STUDIO_FLAG, INTERVIEW_STUDIO_PATH } from '../features/interview/interview';
 
@@ -26,16 +17,6 @@ const ReadinessPage: React.FC = () => {
   const { isEnabled } = useFeatureFlags();
   const queryClient = useQueryClient();
   const handleRetry = React.useCallback(() => { void refetch(); }, [refetch]);
-
-  const [modalSubject, setModalSubject] = useState<RevisionSubjectEntry | null>(null);
-  const [modalTab, setModalTab] = useState<RevisionModalTab>('notes');
-
-  const revisionQuery = useQuery<RevisionSubjectEntry[]>({
-    queryKey: ['revisionNotesCatalog'],
-    queryFn: ({ signal }) => readinessService.getRevisionNotesCatalog({ signal }),
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
 
   const syncAllMutation = useMutation({
     mutationFn: async () => {
@@ -124,26 +105,15 @@ const ReadinessPage: React.FC = () => {
       summary: 'Ask why, get evidence-backed answers',
     },
     {
-      id: 'system-design',
-      title: 'System Design Concepts',
-      description: '7-module architecture & case studies hub',
-      route: '/readiness/system-design',
+      id: 'system-design-cs-core',
+      title: 'System Design & CS Core Concepts',
+      description: 'Architecture, OOPs/LLD, OS, DBMS, Networks & Revision PDFs',
+      route: '/readiness/concepts',
       icon: <Layers size={18} />,
       accentColor: '#4F46E5',
       gradientFrom: '#EEF2FF',
       gradientTo: '#E0E7FF',
-      summary: '26 illustrated modules from estimation & caching to case studies + PDF notes',
-    },
-    {
-      id: 'cs-distributed',
-      title: 'CS Concepts',
-      description: 'OOPs & LLD, OS, DBMS/SQL, Networks + Optional DS & Behavioral',
-      route: '/readiness/cs-distributed',
-      icon: <Cpu size={18} />,
-      accentColor: '#0F766E',
-      gradientFrom: '#F0FDFA',
-      gradientTo: '#CCFBF1',
-      summary: 'Core CS scored on radar + Behavioral & optional Distributed Systems track',
+      summary: '5 sequential subject tracks + personalized email-watermarked revision PDF handbooks',
     },
   ];
 
@@ -215,52 +185,7 @@ const ReadinessPage: React.FC = () => {
             ))}
           </div>
         </div>
-
-        {/* 3. SUBJECT REVISION NOTES & WATERMARKED PDFs */}
-        <section aria-label="Subject Revision Notes & PDFs" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <BookOpen size={15} className="text-indigo-600" aria-hidden="true" />
-              <span className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">
-                Subject Revision Notes &amp; PDFs
-              </span>
-            </div>
-            <span className="text-xs font-medium text-slate-500">
-              5 complete handbooks · personalized email watermark on preview &amp; download
-            </span>
-          </div>
-
-          {revisionQuery.isLoading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 animate-pulse">
-              {[...Array(5)].map((_, idx) => (
-                <div
-                  key={idx}
-                  className="h-72 rounded-2xl border border-slate-200 bg-slate-100"
-                />
-              ))}
-            </div>
-          ) : revisionQuery.data && revisionQuery.data.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {revisionQuery.data.map((subject) => (
-                <RevisionSubjectCard
-                  key={subject.slug}
-                  subject={subject}
-                  onOpenModal={(selected, tab = 'notes') => {
-                    setModalSubject(selected);
-                    setModalTab(tab);
-                  }}
-                />
-              ))}
-            </div>
-          ) : null}
-        </section>
       </motion.div>
-
-      <RevisionNoteViewerModal
-        subject={modalSubject}
-        initialTab={modalTab}
-        onClose={() => setModalSubject(null)}
-      />
     </div>
   );
 };

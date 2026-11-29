@@ -17,9 +17,13 @@ import {
   readinessService,
   type RevisionSubjectEntry,
 } from '../../../services/readinessService';
-import { safeYouTubeHref, triggerBlobDownload } from './ConceptWorkspaceShell';
+import {
+  deduplicateCuratedLinks,
+  safeYouTubeHref,
+  triggerBlobDownload,
+} from '../utils/conceptHelpers';
 
-export type RevisionModalTab = 'notes' | 'pdf';
+export type RevisionModalTab = 'pdf' | 'notes';
 
 export interface RevisionNoteViewerModalProps {
   subject: RevisionSubjectEntry | null;
@@ -29,7 +33,7 @@ export interface RevisionNoteViewerModalProps {
 
 export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = ({
   subject,
-  initialTab = 'notes',
+  initialTab = 'pdf',
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<RevisionModalTab>(initialTab);
@@ -198,20 +202,6 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === 'notes'}
-              onClick={() => setActiveTab('notes')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                activeTab === 'notes'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <BookOpen size={13} aria-hidden="true" />
-              Notes &amp; Links
-            </button>
-            <button
-              type="button"
-              role="tab"
               aria-selected={activeTab === 'pdf'}
               onClick={() => setActiveTab('pdf')}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
@@ -222,6 +212,20 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
             >
               <FileText size={13} aria-hidden="true" />
               PDF Preview ({subject.pageCount}p)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'notes'}
+              onClick={() => setActiveTab('notes')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === 'notes'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <BookOpen size={13} aria-hidden="true" />
+              Modules &amp; Links
             </button>
           </div>
 
@@ -343,12 +347,15 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
               </div>
 
               {/* Curated Clickable YouTube References */}
-              <div className="space-y-3">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                  Curated YouTube Deep-Dive References ({subject.curatedLinks.length})
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {subject.curatedLinks.map((link) => (
+              {(() => {
+                const links = deduplicateCuratedLinks(subject.curatedLinks);
+                return (
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                      Curated YouTube Deep-Dive References ({links.length})
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {links.map((link) => (
                     <a
                       key={`${link.url}-${link.title}`}
                       href={safeYouTubeHref(link.url)}
@@ -384,8 +391,10 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
                       </div>
                     </a>
                   ))}
-                </div>
-              </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </>
           ) : (
             <div className="space-y-3">

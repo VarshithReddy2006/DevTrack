@@ -41,8 +41,9 @@ const DSAIntelligencePage = lazy(() => import('../pages/readiness/DSAIntelligenc
 const RoadmapIntelligencePage = lazy(() => import('../pages/readiness/RoadmapIntelligencePage'));
 const EvolutionIntelligencePage = lazy(() => import('../pages/readiness/EvolutionIntelligencePage'));
 const AIGuidancePage = lazy(() => import('../pages/readiness/AIGuidancePage'));
-const SystemDesignPage = lazy(() => import('../pages/readiness/SystemDesignPage'));
-const CSConceptsPage = lazy(() => import('../pages/readiness/CSConceptsPage'));
+const ConceptsHubPage = lazy(() => import('../pages/readiness/ConceptsHubPage'));
+const ConceptFlowPage = lazy(() => import('../pages/readiness/ConceptFlowPage'));
+const RevisionNotesVaultPage = lazy(() => import('../pages/readiness/RevisionNotesVaultPage'));
 const BetaDashboardPage = lazy(() => import('../pages/admin/BetaDashboardPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
 
@@ -354,24 +355,42 @@ export const AppRouter: React.FC = () => {
           }
         />
         <Route
-          path="/readiness/system-design"
+          path="/readiness/concepts"
           element={
-            <ErrorBoundary pageName="System Design Concepts">
+            <ErrorBoundary pageName="System Design & CS Core Concepts">
               <Suspense fallback={<PageFallback />}>
-                <SystemDesignPage />
+                <ConceptsHubPage />
               </Suspense>
             </ErrorBoundary>
           }
         />
         <Route
-          path="/readiness/cs-distributed"
+          path="/readiness/concepts/revision-notes"
           element={
-            <ErrorBoundary pageName="CS Concepts">
+            <ErrorBoundary pageName="Revision Notes & PDFs">
               <Suspense fallback={<PageFallback />}>
-                <CSConceptsPage />
+                <RevisionNotesVaultPage />
               </Suspense>
             </ErrorBoundary>
           }
+        />
+        <Route
+          path="/readiness/concepts/:subjectSlug"
+          element={
+            <ErrorBoundary pageName="Concept Flow">
+              <Suspense fallback={<PageFallback />}>
+                <ConceptFlowPage />
+              </Suspense>
+            </ErrorBoundary>
+          }
+        />
+        <Route
+          path="/readiness/system-design"
+          element={<Navigate to="/readiness/concepts/system-design" replace />}
+        />
+        <Route
+          path="/readiness/cs-distributed"
+          element={<Navigate to="/readiness/concepts" replace />}
         />
 
         <Route

@@ -44,7 +44,14 @@ vi.mock('../features/readiness/hooks/useReadinessData', () => ({
       },
       adaptiveRoadmap: [{ id: 'n1', label: 'Redis', isPrioritizedBlocker: true }],
       nextBestActions: [{ category: 'dsa', title: 'Solve Heaps' }],
-      intelligenceFeed: [{ id: 'f1', type: 'achievement', message: '5-day streak', timestamp: new Date().toISOString() }],
+      intelligenceFeed: [
+        {
+          id: 'f1',
+          type: 'achievement',
+          message: '5-day streak',
+          timestamp: new Date().toISOString(),
+        },
+      ],
       rawMetrics: {
         dsa: { totalSolved: 120, consistencyScore: 70 },
         projects: { complexityMetrics: { architectureSophistication: 65 } },
@@ -54,7 +61,9 @@ vi.mock('../features/readiness/hooks/useReadinessData', () => ({
 }));
 
 vi.mock('../features/readiness/components/PlacementRadarPanel', () => ({
-  PlacementRadarPanel: () => <section data-testid="placement-radar">Placement practice radar</section>,
+  PlacementRadarPanel: () => (
+    <section data-testid="placement-radar">Placement practice radar</section>
+  ),
 }));
 
 vi.mock('../features/readiness/components/ReadinessHero', () => ({
@@ -67,7 +76,7 @@ afterEach(() => {
 });
 
 describe('ReadinessPage', () => {
-  it('renders clean workspace cards including System Design and CS Concepts, without cluttered legacy panels', () => {
+  it('renders a single unified System Design & CS Core Concepts card without bottom PDF clutter', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
@@ -80,19 +89,17 @@ describe('ReadinessPage', () => {
     expect(screen.getByTestId('readiness-hero')).toBeInTheDocument();
     expect(screen.getByTestId('placement-radar')).toBeInTheDocument();
 
-    // New and core workspaces present (and Evidence Ledger removed)
     expect(screen.getByText('DSA Intelligence')).toBeInTheDocument();
     expect(screen.getByText('Roadmap Intelligence')).toBeInTheDocument();
-    expect(screen.getByText('System Design Concepts')).toBeInTheDocument();
-    expect(screen.getByText('CS Concepts')).toBeInTheDocument();
-    expect(screen.queryByText('Evidence Ledger')).toBeNull();
+    expect(screen.getByText('System Design & CS Core Concepts')).toBeInTheDocument();
+    expect(
+      screen.getByText('Architecture, OOPs/LLD, OS, DBMS, Networks & Revision PDFs')
+    ).toBeInTheDocument();
 
-    // Removed cluttered panels absent
-    expect(screen.queryByText(/System Design Telemetry/i)).toBeNull();
-    expect(screen.queryByText(/Active Blockers/i)).toBeNull();
-    expect(screen.queryByText(/What should I do next\?/i)).toBeNull();
-    expect(screen.queryByText(/Engineering Evolution/i)).toBeNull();
-    expect(screen.queryByText(/Trust & Confidence/i)).toBeNull();
-    expect(screen.queryByText(/Seven-day practice plan/i)).toBeNull();
+    // Legacy split cards and bottom PDF wall removed
+    expect(screen.queryByText('System Design Concepts')).toBeNull();
+    expect(screen.queryByText('CS Concepts')).toBeNull();
+    expect(screen.queryByLabelText('Subject Revision Notes & PDFs')).toBeNull();
+    expect(screen.queryByText('Evidence Ledger')).toBeNull();
   });
 });
