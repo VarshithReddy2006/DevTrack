@@ -66,6 +66,7 @@ export interface AudioStreamingConfig {
   defaultChunkDurationMs: number; // default: 1500 (1.5s per slice)
   sessionTtlSeconds: number; // default: 900 (15 min auto-clean)
   maxChunkSizeBytes: number; // default: 2MB
+  maxChunkIndex: number; // default: 2000
 }
 
 export const DEFAULT_AUDIO_CONFIG: AudioStreamingConfig = {
@@ -74,7 +75,16 @@ export const DEFAULT_AUDIO_CONFIG: AudioStreamingConfig = {
   defaultChunkDurationMs: 1500,
   sessionTtlSeconds: 900,
   maxChunkSizeBytes: 2 * 1024 * 1024,
+  maxChunkIndex: 2000,
 };
+
+const INSERT_AUDIO_CHUNK_SCRIPT = `
+local inserted = redis.call('HSETNX', KEYS[1], ARGV[1], ARGV[2])
+if inserted == 1 then
+  redis.call('HSET', KEYS[1], ARGV[3], ARGV[4])
+end
+return inserted
+`;
 
 /**
  * Computes Root Mean Square (RMS) energy of an audio buffer.
@@ -104,10 +114,16 @@ export function calculateAudioEnergy(buffer: Buffer): number {
 /**
  * Identifies missing chunk sequence indices between 0 and maxIndex.
  */
-export function detectMissingChunks(receivedIndices: number[], maxIndex: number): number[] {
+export function detectMissingChunks(
+  receivedIndices: number[],
+  maxIndex: number,
+  maxAllowedIndex = DEFAULT_AUDIO_CONFIG.maxChunkIndex
+): number[] {
   const missing: number[] = [];
-  for (let i = 0; i <= maxIndex; i++) {
-    if (!receivedIndices.includes(i)) {
+  const received = new Set(receivedIndices);
+  const boundedMaxIndex = Math.min(Math.max(-1, Math.floor(maxIndex)), maxAllowedIndex);
+  for (let i = 0; i <= boundedMaxIndex; i++) {
+    if (!received.has(i)) {
       missing.push(i);
     }
   }
@@ -257,7 +273,8 @@ export class AudioStreamingService {
         this.redisClient &&
         typeof this.redisClient.hset === 'function' &&
         typeof this.redisClient.expire === 'function' &&
-        typeof this.redisClient.hexists === 'function'
+        typeof this.redisClient.hsetnx === 'function' &&
+        typeof this.redisClient.eval === 'function'
       ) {
         return this.redisClient;
       }
@@ -269,7 +286,8 @@ export class AudioStreamingService {
         client &&
         typeof client.hset === 'function' &&
         typeof client.expire === 'function' &&
-        typeof client.hexists === 'function' &&
+        typeof client.hsetnx === 'function' &&
+        typeof client.eval === 'function' &&
         typeof client.hget === 'function' &&
         typeof client.del === 'function'
       ) {
@@ -373,7 +391,12 @@ export class AudioStreamingService {
     }
 
     const chunkIndex = Number(metadata.chunkIndex);
-    if (isNaN(chunkIndex) || chunkIndex < 0 || !Number.isInteger(chunkIndex)) {
+    if (
+      isNaN(chunkIndex) ||
+      chunkIndex < 0 ||
+      !Number.isInteger(chunkIndex) ||
+      chunkIndex > this.config.maxChunkIndex
+    ) {
       throw new Error(`Invalid chunkIndex: ${metadata.chunkIndex}`);
     }
 
@@ -392,25 +415,7 @@ export class AudioStreamingService {
     const redis = this.getRedis();
     const redisKey = this.redisSessionKey(sessionId);
 
-    // Check for duplicate chunk index
-    if (redis) {
-      const exists = await redis.hexists(redisKey, `chunk:${chunkIndex}`);
-      if (exists) {
-        logger.info('[audio-streaming] Duplicate chunk ignored', { sessionId, chunkIndex });
-        const meta = await this.getSessionMeta(sessionId);
-        return {
-          sessionId,
-          chunkIndex,
-          status: 'duplicate_ignored',
-          isSilent,
-          energy,
-          speechStarted: meta.speechStarted,
-          consecutiveSilenceMs: meta.consecutiveSilenceMs,
-          assembled: false,
-          transcriptionEnqueued: false,
-        };
-      }
-    } else {
+    if (!redis) {
       const session = this.inMemorySessions.get(sessionId);
       if (session && session.chunks.has(chunkIndex)) {
         logger.info('[audio-streaming] Duplicate chunk ignored (in-memory)', { sessionId, chunkIndex });
@@ -465,18 +470,41 @@ export class AudioStreamingService {
       receivedAt: Date.now(),
     };
 
-    // Store chunk in Redis or Memory
+    // Store chunk in Redis or Memory. The Lua script makes the payload and metadata
+    // visible together while preserving HSETNX duplicate semantics.
     if (redis) {
-      await redis.hset(redisKey, {
-        [`chunk:${chunkIndex}`]: buffer.toString('base64'),
-        [`chunkMeta:${chunkIndex}`]: JSON.stringify({
+      const chunkField = `chunk:${chunkIndex}`;
+      const chunkMetaField = `chunkMeta:${chunkIndex}`;
+      const inserted = await redis.eval(
+        INSERT_AUDIO_CHUNK_SCRIPT,
+        1,
+        redisKey,
+        chunkField,
+        buffer.toString('base64'),
+        chunkMetaField,
+        JSON.stringify({
           chunkIndex,
           energy,
           isSilent,
           durationMs,
           receivedAt: storedChunk.receivedAt,
-        }),
-      });
+        })
+      );
+      if (Number(inserted) !== 1) {
+        logger.info('[audio-streaming] Duplicate chunk ignored', { sessionId, chunkIndex });
+        const currentMeta = await this.getSessionMeta(sessionId);
+        return {
+          sessionId,
+          chunkIndex,
+          status: 'duplicate_ignored',
+          isSilent,
+          energy,
+          speechStarted: currentMeta.speechStarted,
+          consecutiveSilenceMs: currentMeta.consecutiveSilenceMs,
+          assembled: false,
+          transcriptionEnqueued: false,
+        };
+      }
 
       // Query actual stored chunk keys to guarantee complete index set despite any concurrent writes
       if (typeof redis.hkeys === 'function') {
@@ -538,7 +566,7 @@ export class AudioStreamingService {
       ? meta.lastChunkIndex + 1
       : meta.highestIndex + 1;
 
-    const missingChunks = detectMissingChunks(meta.receivedIndices, expectedCount - 1);
+    const missingChunks = detectMissingChunks(meta.receivedIndices, expectedCount - 1, this.config.maxChunkIndex);
     if (missingChunks.length > 0) {
       logger.warn('[audio-streaming] Cannot assemble yet: missing chunks in sequence', {
         sessionId,
@@ -728,7 +756,7 @@ export class AudioStreamingService {
   }> {
     const meta = await this.getSessionMeta(sessionId);
     const expected = meta.highestIndex >= 0 ? meta.highestIndex + 1 : 0;
-    const missingChunks = detectMissingChunks(meta.receivedIndices, expected - 1);
+    const missingChunks = detectMissingChunks(meta.receivedIndices, expected - 1, this.config.maxChunkIndex);
 
     return {
       sessionId,

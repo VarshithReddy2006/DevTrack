@@ -70,6 +70,12 @@ describe('AudioStreamingService - Core Utility Functions', () => {
       const received = [1, 2];
       expect(detectMissingChunks(received, 2)).toEqual([0]);
     });
+
+    it('uses a set lookup and caps absurd scan ranges', () => {
+      const missing = detectMissingChunks([0, 2000], Number.MAX_SAFE_INTEGER);
+      expect(missing).toHaveLength(1999);
+      expect(missing.at(-1)).toBe(1999);
+    });
   });
 
   describe('trimAndAssembleChunks', () => {
@@ -309,6 +315,9 @@ describe('AudioStreamingService - Ingestion and Lifecycle', () => {
     // Negative index
     await expect(service.ingestChunk(sessionId, { chunkIndex: -1, isLast: false }, chunk)).rejects.toThrow('Invalid chunkIndex');
 
+    // Index above the configured bound
+    await expect(service.ingestChunk(sessionId, { chunkIndex: 2001, isLast: false }, chunk)).rejects.toThrow('Invalid chunkIndex');
+
     // Empty buffer
     await expect(service.ingestChunk(sessionId, { chunkIndex: 0, isLast: false }, Buffer.alloc(0))).rejects.toThrow('payload cannot be empty');
 
@@ -320,23 +329,22 @@ describe('AudioStreamingService - Ingestion and Lifecycle', () => {
 describe('AudioStreamingService - Redis Storage & TTL Verification', () => {
   it('stores chunk data in Redis hash and sets session TTL expiration', async () => {
     const hsetMock = vi.fn().mockResolvedValue(1);
-    const hexistsMock = vi.fn().mockResolvedValue(0);
+    const hsetnxMock = vi.fn().mockResolvedValue(1);
     const expireMock = vi.fn().mockResolvedValue(1);
     const delMock = vi.fn().mockResolvedValue(1);
     const hgetallMock = vi.fn().mockResolvedValue({});
     const hgetMock = vi.fn().mockResolvedValue(null);
     const hkeysMock = vi.fn().mockResolvedValue(['chunk:0']);
-    const hsetnxMock = vi.fn().mockResolvedValue(1);
 
     const mockRedis = {
       hset: hsetMock,
-      hexists: hexistsMock,
+      hsetnx: hsetnxMock,
+      eval: vi.fn().mockResolvedValue(1),
       expire: expireMock,
       del: delMock,
       hget: hgetMock,
       hgetall: hgetallMock,
       hkeys: hkeysMock,
-      hsetnx: hsetnxMock,
     } as any;
 
     const service = new AudioStreamingService(
@@ -350,13 +358,19 @@ describe('AudioStreamingService - Redis Storage & TTL Verification', () => {
 
     await service.ingestChunk(sessionId, { chunkIndex: 0, isLast: false }, chunk);
 
-    // Verify Redis calls
-    expect(hexistsMock).toHaveBeenCalledWith(`audio:session:${sessionId}`, 'chunk:0');
+    // Verify the payload and metadata are inserted through one atomic script.
+    expect(mockRedis.eval).toHaveBeenCalledWith(
+      expect.stringContaining('HSETNX'),
+      1,
+      `audio:session:${sessionId}`,
+      'chunk:0',
+      chunk.toString('base64'),
+      'chunkMeta:0',
+      expect.any(String)
+    );
     expect(hsetMock).toHaveBeenCalledWith(
       `audio:session:${sessionId}`,
-      expect.objectContaining({
-        'chunk:0': chunk.toString('base64'),
-      })
+      expect.objectContaining({ meta: expect.any(String) })
     );
     expect(expireMock).toHaveBeenCalledWith(`audio:session:${sessionId}`, 900);
 
@@ -379,6 +393,13 @@ describe('AudioStreamingService - Concurrency & Atomic Lock Verification', () =>
       hget: vi.fn(async (key: string, field: string) => memoryStore[key]?.[field] ?? null),
       hkeys: vi.fn(async (key: string) => Object.keys(memoryStore[key] ?? {})),
       hgetall: vi.fn(async (key: string) => memoryStore[key] ?? {}),
+      eval: vi.fn(async (_script: string, _keys: number, key: string, field: string, value: string, metaField: string, metaValue: string) => {
+        if (!memoryStore[key]) memoryStore[key] = {};
+        if (memoryStore[key][field] !== undefined) return 0;
+        memoryStore[key][field] = value;
+        memoryStore[key][metaField] = metaValue;
+        return 1;
+      }),
       hsetnx: vi.fn(async (key: string, field: string, val: string) => {
         if (!memoryStore[key]) memoryStore[key] = {};
         if (memoryStore[key][field] !== undefined) return 0;
@@ -408,6 +429,52 @@ describe('AudioStreamingService - Concurrency & Atomic Lock Verification', () =>
     expect(mockEnqueue).toHaveBeenCalledTimes(1);
   });
 
+  it('processes concurrent duplicate chunk uploads only once', async () => {
+    const memoryStore: Record<string, Record<string, string>> = {};
+    const mockRedis = {
+      eval: vi.fn(async (_script: string, _keys: number, key: string, field: string, value: string, metaField: string, metaValue: string) => {
+        if (!memoryStore[key]) memoryStore[key] = {};
+        if (memoryStore[key][field] !== undefined) return 0;
+        memoryStore[key][field] = value;
+        memoryStore[key][metaField] = metaValue;
+        return 1;
+      }),
+      hsetnx: vi.fn(async (key: string, field: string, value: string) => {
+        if (!memoryStore[key]) memoryStore[key] = {};
+        if (memoryStore[key][field] !== undefined) return 0;
+        memoryStore[key][field] = value;
+        return 1;
+      }),
+      hset: vi.fn(async (key: string, fields: Record<string, string>) => {
+        if (!memoryStore[key]) memoryStore[key] = {};
+        Object.assign(memoryStore[key], fields);
+        return Object.keys(fields).length;
+      }),
+      hget: vi.fn(async (key: string, field: string) => memoryStore[key]?.[field] ?? null),
+      hkeys: vi.fn(async (key: string) => Object.keys(memoryStore[key] ?? {})),
+      hgetall: vi.fn(async (key: string) => memoryStore[key] ?? {}),
+      expire: vi.fn().mockResolvedValue(1),
+      del: vi.fn().mockResolvedValue(1),
+    } as any;
+    const service = new AudioStreamingService({}, mockRedis, vi.fn().mockResolvedValue(undefined));
+    const chunk = createMockAudioChunk('speech', 512);
+
+    const results = await Promise.all([
+      service.ingestChunk('session-duplicate-race', { chunkIndex: 0, isLast: false }, chunk),
+      service.ingestChunk('session-duplicate-race', { chunkIndex: 0, isLast: false }, chunk),
+    ]);
+
+    expect(results.filter((result) => result.status === 'speech_ongoing')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'duplicate_ignored')).toHaveLength(1);
+    expect(mockRedis.eval).toHaveBeenCalledTimes(2);
+    expect(mockRedis.eval.mock.calls[0][0]).toContain('HSETNX');
+    expect(mockRedis.eval.mock.calls[0][0]).toContain('HSET');
+    expect(mockRedis.hset).toHaveBeenCalledTimes(1);
+    const stored = memoryStore['audio:session:session-duplicate-race'];
+    expect(stored['chunk:0']).toBeDefined();
+    expect(stored['chunkMeta:0']).toBeDefined();
+  });
+
   it('guarantees only one transcription job is enqueued under concurrent assembly triggers', async () => {
     let assemblingFlag = 0;
     const mockRedis = {
@@ -415,13 +482,15 @@ describe('AudioStreamingService - Concurrency & Atomic Lock Verification', () =>
       hset: vi.fn().mockResolvedValue(1),
       hget: vi.fn().mockResolvedValue(null),
       hkeys: vi.fn().mockResolvedValue(['chunk:0', 'chunk:1']),
+      eval: vi.fn().mockResolvedValue(1),
       hgetall: vi.fn().mockResolvedValue({
         'chunk:0': createMockAudioChunk('speech', 512).toString('base64'),
         'chunkMeta:0': JSON.stringify({ chunkIndex: 0, energy: 0.1, isSilent: false, durationMs: 1500, receivedAt: 100 }),
         'chunk:1': createMockAudioChunk('speech', 512).toString('base64'),
         'chunkMeta:1': JSON.stringify({ chunkIndex: 1, energy: 0.1, isSilent: false, durationMs: 1500, receivedAt: 200 }),
       }),
-      hsetnx: vi.fn(async (_key: string, _field: string, _val: string) => {
+      hsetnx: vi.fn(async (_key: string, field: string, _val: string) => {
+        if (field.startsWith('chunk:')) return 1;
         if (assemblingFlag === 1) return 0;
         assemblingFlag = 1;
         return 1;
