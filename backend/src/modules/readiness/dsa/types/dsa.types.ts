@@ -79,6 +79,12 @@ export interface ConsistencyScoreInput {
   longestStreak: number;
   lastSolvedDate: Date | null;
   totalSolved: number;
+  /** Accepted solves inside the recent observation window, when available. */
+  recentSolved?: number;
+  /** Length of the recent observation window in days. Defaults to 30. */
+  recentWindowDays?: number;
+  /** First recorded solve, used as a cadence fallback when no recent window is supplied. */
+  firstSolvedDate?: Date | null;
 }
 
 export interface HardProgressInput {
