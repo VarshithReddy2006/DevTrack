@@ -234,27 +234,39 @@ export async function checkDomainRecords(domain: string, token: string, options:
  */
 export async function registerCustomDomain(userId: string, input: string): Promise<CustomDomainView> {
   const domain = parseDomain(input);
-  const taken = await CustomDomain.exists({ domain, status: 'active', userId: { $ne: userId } });
+  const taken = await CustomDomain.exists({
+    domain,
+    status: { $in: ['active', 'pending'] },
+    userId: { $ne: userId },
+  });
   if (taken) throw new CustomDomainError('DOMAIN_TAKEN', `${domain} is already connected to another DevTrack profile`);
 
   const existing = await CustomDomain.findOne({ userId }).lean();
   if (existing?.domain === domain) return toCustomDomainView(existing);
 
-  const doc = await CustomDomain.findOneAndUpdate(
-    { userId },
-    {
-      $set: {
-        domain,
-        verificationToken: generateVerificationToken(),
-        status: 'pending',
-        verifiedAt: null,
-        lastCheckedAt: null,
-        suspendedAt: null,
-        lastError: null,
+  let doc: ICustomDomain | null;
+  try {
+    doc = await CustomDomain.findOneAndUpdate(
+      { userId },
+      {
+        $set: {
+          domain,
+          verificationToken: generateVerificationToken(),
+          status: 'pending',
+          verifiedAt: null,
+          lastCheckedAt: null,
+          suspendedAt: null,
+          lastError: null,
+        },
       },
-    },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
-  ).lean();
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    ).lean();
+  } catch (err: any) {
+    if (err?.code === 11000) {
+      throw new CustomDomainError('DOMAIN_TAKEN', `${domain} is already connected to another DevTrack profile`);
+    }
+    throw err;
+  }
   return toCustomDomainView(doc!);
 }
 

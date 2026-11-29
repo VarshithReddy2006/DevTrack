@@ -397,4 +397,27 @@ describe('custom domain routes', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ portfolio: 'custom-domain' });
   });
+
+  it('rejects pending domain claims by another user and translates E11000 races to 409 DOMAIN_TAKEN', async () => {
+    const userA = new Types.ObjectId().toString();
+    const userB = new Types.ObjectId().toString();
+
+    const first = await call('/custom-domain', { method: 'POST', user: userA, body: { domain: DOMAIN } });
+    expect(first.status).toBe(201);
+
+    const pendingConflict = await call('/custom-domain', { method: 'POST', user: userB, body: { domain: DOMAIN } });
+    expect(pendingConflict.status).toBe(409);
+    expect((await pendingConflict.json()).code).toBe('DOMAIN_TAKEN');
+
+    // Simulate concurrent E11000 race on a different domain bypassing CustomDomain.exists
+    const raceSpy = vi.spyOn(CustomDomain, 'findOneAndUpdate').mockReturnValueOnce({
+      lean: async () => {
+        throw Object.assign(new Error('E11000 duplicate key error'), { code: 11000 });
+      },
+    } as any);
+    const raceRes = await call('/custom-domain', { method: 'POST', user: userB, body: { domain: 'race.example.com' } });
+    raceSpy.mockRestore();
+    expect(raceRes.status).toBe(409);
+    expect((await raceRes.json()).code).toBe('DOMAIN_TAKEN');
+  });
 });
