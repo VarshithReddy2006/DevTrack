@@ -10,6 +10,12 @@ import { CS_CONCEPTS_CATALOG } from './csConceptsCatalog.js';
 import { SYSTEM_DESIGN_CATALOG } from './systemDesignCatalog.js';
 
 const require = createRequire(import.meta.url);
+const MAX_CACHED_SVG_PNGS = 64;
+const MAX_CACHED_SVG_PNG_BYTES = 32 * 1024 * 1024;
+const svgPngCache = new Map<string, Buffer>();
+let cachedSvgPngBytes = 0;
+const MAX_CONCURRENT_CONCEPT_PDF_GENERATIONS = 2;
+let activeConceptPdfGenerations = 0;
 
 export interface PdfWatermarkContext {
   watermarkEmail: string;
@@ -111,11 +117,49 @@ export async function renderSvgToPngBuffer(svgMarkup?: string): Promise<Buffer |
   if (!svgMarkup) return null;
   const safeSvg = sanitizeInlineSvg(svgMarkup);
   if (!safeSvg) return null;
+
+  const cached = svgPngCache.get(safeSvg);
+  if (cached) {
+    svgPngCache.delete(safeSvg);
+    svgPngCache.set(safeSvg, cached);
+    return Buffer.from(cached);
+  }
+
   const { Resvg } = require('@resvg/resvg-js');
   const rendered = new Resvg(safeSvg, {
     fitTo: { mode: 'width', value: 1400 },
   }).render();
-  return Buffer.from(rendered.asPng());
+  const pngBuffer = Buffer.from(rendered.asPng());
+  if (pngBuffer.byteLength <= MAX_CACHED_SVG_PNG_BYTES) {
+    while (
+      svgPngCache.size >= MAX_CACHED_SVG_PNGS ||
+      cachedSvgPngBytes + pngBuffer.byteLength > MAX_CACHED_SVG_PNG_BYTES
+    ) {
+      const oldest = svgPngCache.entries().next().value as [string, Buffer] | undefined;
+      if (!oldest) break;
+      svgPngCache.delete(oldest[0]);
+      cachedSvgPngBytes -= oldest[1].byteLength;
+    }
+    svgPngCache.set(safeSvg, pngBuffer);
+    cachedSvgPngBytes += pngBuffer.byteLength;
+  }
+  return Buffer.from(pngBuffer);
+}
+
+async function withConceptPdfGenerationSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (activeConceptPdfGenerations >= MAX_CONCURRENT_CONCEPT_PDF_GENERATIONS) {
+    throw new ConceptsError(
+      'Too many concept PDF generations are in progress. Please retry shortly.',
+      503,
+      'PDF_GENERATION_BUSY'
+    );
+  }
+  activeConceptPdfGenerations += 1;
+  try {
+    return await work();
+  } finally {
+    activeConceptPdfGenerations -= 1;
+  }
 }
 
 export const defaultTypstRenderer: TypstPdfRenderer = async (typstSource, assets) => {
@@ -586,17 +630,19 @@ export async function generateConceptPdf(
   user: { userId: string; email: string },
   renderer: TypstPdfRenderer = defaultTypstRenderer
 ): Promise<{ filename: string; pdf: Buffer; watermark: PdfWatermarkContext; typstSource: string }> {
-  const concept = findConceptByDomain(domain, conceptId);
-  const watermark = buildWatermarkContext({
-    userId: user.userId,
-    email: user.email,
-    resourceId: concept.id,
+  return withConceptPdfGenerationSlot(async () => {
+    const concept = findConceptByDomain(domain, conceptId);
+    const watermark = buildWatermarkContext({
+      userId: user.userId,
+      email: user.email,
+      resourceId: concept.id,
+    });
+    const { typstSource, assets } = await renderConceptTopicTypst(concept, watermark);
+    const pdf = await renderer(typstSource, assets);
+    const safeSlug = concept.id.replace(/[^a-z0-9-]/gi, '-').toLowerCase();
+    const prefix = domain === 'cs-concepts' ? 'devtrack-cs' : 'devtrack-sd';
+    return { filename: `${prefix}-${safeSlug}.pdf`, pdf, watermark, typstSource };
   });
-  const { typstSource, assets } = await renderConceptTopicTypst(concept, watermark);
-  const pdf = await renderer(typstSource, assets);
-  const safeSlug = concept.id.replace(/[^a-z0-9-]/gi, '-').toLowerCase();
-  const prefix = domain === 'cs-concepts' ? 'devtrack-cs' : 'devtrack-sd';
-  return { filename: `${prefix}-${safeSlug}.pdf`, pdf, watermark, typstSource };
 }
 
 export async function generateConceptModulePdf(
@@ -605,15 +651,17 @@ export async function generateConceptModulePdf(
   user: { userId: string; email: string },
   renderer: TypstPdfRenderer = defaultTypstRenderer
 ): Promise<{ filename: string; pdf: Buffer; watermark: PdfWatermarkContext; typstSource: string }> {
-  const items = findModuleConceptsByDomain(domain, moduleId);
-  const watermark = buildWatermarkContext({
-    userId: user.userId,
-    email: user.email,
-    resourceId: moduleId,
+  return withConceptPdfGenerationSlot(async () => {
+    const items = findModuleConceptsByDomain(domain, moduleId);
+    const watermark = buildWatermarkContext({
+      userId: user.userId,
+      email: user.email,
+      resourceId: moduleId,
+    });
+    const { typstSource, assets } = await renderConceptModuleTypst(items, watermark);
+    const pdf = await renderer(typstSource, assets);
+    const safeSlug = moduleId.replace(/[^a-z0-9-]/gi, '-').toLowerCase();
+    const prefix = domain === 'cs-concepts' ? 'devtrack-cs' : 'devtrack-sd';
+    return { filename: `${prefix}-${safeSlug}.pdf`, pdf, watermark, typstSource };
   });
-  const { typstSource, assets } = await renderConceptModuleTypst(items, watermark);
-  const pdf = await renderer(typstSource, assets);
-  const safeSlug = moduleId.replace(/[^a-z0-9-]/gi, '-').toLowerCase();
-  const prefix = domain === 'cs-concepts' ? 'devtrack-cs' : 'devtrack-sd';
-  return { filename: `${prefix}-${safeSlug}.pdf`, pdf, watermark, typstSource };
 }

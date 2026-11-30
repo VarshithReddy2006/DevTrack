@@ -122,6 +122,7 @@ interface AppState {
   unreadCount: number;
   isDrawerOpen: boolean;
   addNotification: (n: Omit<Notification, 'id' | 'createdAt' | 'read'>) => void;
+  resolveNotificationsByType: (type: NotificationType) => void;
   markAllRead: () => void;
   markRead: (id: string) => void;
   openDrawer: () => void;
@@ -354,10 +355,49 @@ export const useAppStateStore = create<AppState>()(
       unreadCount: initialNotifications.filter((n) => !n.read).length,
       isDrawerOpen: false,
       addNotification: (n) => {
-        const id = `notif-${Date.now()}-${++notifCounter}`;
-        const newNotif: Notification = { ...n, id, read: false, createdAt: Date.now() };
+        const now = Date.now();
         set((state) => {
+          // Coalesce same-day streak_at_risk notifications instead of stacking duplicates.
+          if (n.type === 'streak_at_risk') {
+            const todayKey = new Date(now).toDateString();
+            const existingIdx = state.notifications.findIndex(
+              (item) => item.type === 'streak_at_risk' && new Date(item.createdAt).toDateString() === todayKey
+            );
+            if (existingIdx !== -1) {
+              const existing = state.notifications[existingIdx];
+              const updatedItem: Notification = {
+                ...existing,
+                ...n,
+                createdAt: now,
+                read: false,
+              };
+              const remaining = state.notifications.filter((_, idx) => idx !== existingIdx);
+              const updated = [updatedItem, ...remaining].slice(0, MAX_ITEMS);
+              const unread = updated.filter((x) => !x.read).length;
+              saveToStorage(updated);
+              return { notifications: updated, unreadCount: unread };
+            }
+          }
+
+          const id = `notif-${now}-${++notifCounter}`;
+          const newNotif: Notification = { ...n, id, read: false, createdAt: now };
           const updated = [newNotif, ...state.notifications].slice(0, MAX_ITEMS);
+          const unread = updated.filter((x) => !x.read).length;
+          saveToStorage(updated);
+          return { notifications: updated, unreadCount: unread };
+        });
+      },
+      resolveNotificationsByType: (type) => {
+        set((state) => {
+          let changed = false;
+          const updated = state.notifications.map((n) => {
+            if (n.type === type && !n.read) {
+              changed = true;
+              return { ...n, read: true };
+            }
+            return n;
+          });
+          if (!changed) return state;
           const unread = updated.filter((x) => !x.read).length;
           saveToStorage(updated);
           return { notifications: updated, unreadCount: unread };

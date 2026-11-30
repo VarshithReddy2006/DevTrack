@@ -101,11 +101,56 @@ export function parseRateLimitHeaders(
   return result;
 }
 
+const LEASE_TTL_MS = 90_000;
+const LEASE_HEARTBEAT_MS = 30_000;
+
+const RECOVER_LEASES_SCRIPT = `
+  redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+  local legacyCount = tonumber(redis.call('HGET', KEYS[2], 'inFlight')) or 0
+  return legacyCount + redis.call('ZCARD', KEYS[1])
+`;
+
+const ACQUIRE_LEASE_SCRIPT = `
+  redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
+  local legacyCount = tonumber(redis.call('HGET', KEYS[2], 'inFlight')) or 0
+  redis.call('HSET', KEYS[2], 'lastUsedAt', ARGV[3])
+  return legacyCount + redis.call('ZCARD', KEYS[1])
+`;
+
+const RELEASE_LEASE_SCRIPT = `
+  redis.call('ZREM', KEYS[1], ARGV[1])
+  local legacyCount = tonumber(redis.call('HGET', KEYS[2], 'inFlight')) or 0
+  return legacyCount + redis.call('ZCARD', KEYS[1])
+`;
+
+const REFRESH_LEASE_SCRIPT = `
+  local currentExpiry = redis.call('ZSCORE', KEYS[1], ARGV[1])
+  if not currentExpiry or tonumber(currentExpiry) <= tonumber(ARGV[3]) then
+    return 0
+  end
+  return redis.call('ZADD', KEYS[1], 'XX', ARGV[2], ARGV[1])
+`;
+
+export function isLeaseRefreshable(expiresAt: number, now: number): boolean {
+  return Number.isFinite(expiresAt) && expiresAt > now;
+}
+
+export function countActiveLeases(expiresAt: readonly number[], now: number): number {
+  return expiresAt.filter((expiry) => isLeaseRefreshable(expiry, now)).length;
+}
+
+function parseNonNegativeInteger(value: unknown, fallback: number): number {
+  if (typeof value !== 'string' && typeof value !== 'number') return fallback;
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 export class TokenPoolManager {
   private pools: Map<string, Map<string, TokenStatus>> = new Map();
   private roundRobinIndex: Map<string, number> = new Map();
   private queueOverride: Queue | null = null;
   private resumeTimers: Map<string, NodeJS.Timeout> = new Map();
+  private leaseHeartbeatTimers: Set<NodeJS.Timeout> = new Set();
   private pausedQueues: Set<string> = new Set();
   private initialized = false;
 
@@ -197,19 +242,42 @@ export class TokenPoolManager {
     if (isRedisConfigured()) {
       try {
         const redis = getRedisClient();
+        const pipeline = redis.pipeline();
+        for (const token of tokenList) {
+          const redisKey = `token_pool:${platform}:${token.id}`;
+          pipeline.hmget(redisKey, 'remaining', 'resetEpochMs', 'inFlight', 'lastUsedAt');
+        }
+        const results = await pipeline.exec();
+        const recoveryPipeline = redis.pipeline();
+        const recoveryTokens: TokenStatus[] = [];
         for (let i = 0; i < tokenList.length; i++) {
           const token = tokenList[i];
+          const result = results?.[i];
+          const values = Array.isArray(result) && result.length === 2 && (result[0] === null || result[0] instanceof Error)
+            ? result[1]
+            : result;
+          if (!Array.isArray(values)) continue;
+
+          const [remStr, resetStr, inFlightStr, lastUsedStr] = values;
+          token.remaining = parseNonNegativeInteger(remStr, token.remaining);
+          token.resetEpochMs = parseNonNegativeInteger(resetStr, token.resetEpochMs);
+          token.inFlight = parseNonNegativeInteger(inFlightStr, token.inFlight);
+          token.lastUsedAt = parseNonNegativeInteger(lastUsedStr, token.lastUsedAt);
           const redisKey = `token_pool:${platform}:${token.id}`;
-          const [remStr, resetStr, inFlightStr] = await redis.hmget(redisKey, 'remaining', 'resetEpochMs', 'inFlight');
-          if (remStr !== null && remStr !== undefined) {
-            token.remaining = parseInt(remStr, 10);
-          }
-          if (resetStr !== null && resetStr !== undefined) {
-            token.resetEpochMs = parseInt(resetStr, 10);
-          }
-          if (inFlightStr !== null && inFlightStr !== undefined) {
-            token.inFlight = parseInt(inFlightStr, 10);
-          }
+          recoveryPipeline.eval(
+            RECOVER_LEASES_SCRIPT,
+            2,
+            `${redisKey}:leases`,
+            redisKey,
+            String(now),
+          );
+          recoveryTokens.push(token);
+        }
+        const recoveryResults = await recoveryPipeline.exec();
+        for (let i = 0; i < recoveryTokens.length; i++) {
+          const result = recoveryResults?.[i];
+          const count = Array.isArray(result) && result.length === 2 ? result[1] : result;
+          recoveryTokens[i].inFlight = parseNonNegativeInteger(count, recoveryTokens[i].inFlight);
         }
       } catch (err) {
         logger.warn('[token-pool] Redis token sync failed, falling back to local pool', {
@@ -280,18 +348,44 @@ export class TokenPoolManager {
     this.roundRobinIndex.set(platform, rrIdx + 1);
     const selected = topCandidates[rrIdx];
 
+    const leaseId = crypto.randomUUID();
+    const leaseExpiresAt = now + LEASE_TTL_MS;
     selected.inFlight += 1;
     selected.lastUsedAt = now;
 
-    // Track in Redis if configured
+    // Track ownership in Redis so recovery can remove only expired leases.
+    let heartbeat: NodeJS.Timeout | undefined;
     if (isRedisConfigured()) {
       try {
         const redis = getRedisClient();
         const redisKey = `token_pool:${platform}:${selected.id}`;
-        await redis.hincrby(redisKey, 'inFlight', 1);
-        await redis.hset(redisKey, 'lastUsedAt', now);
+        const leaseSetKey = `${redisKey}:leases`;
+        selected.inFlight = Number(await redis.eval(
+          ACQUIRE_LEASE_SCRIPT,
+          2,
+          leaseSetKey,
+          redisKey,
+          leaseId,
+          String(leaseExpiresAt),
+          String(now),
+        ));
+
+        const timer = setInterval(() => {
+          void redis.eval(
+            REFRESH_LEASE_SCRIPT,
+            1,
+            leaseSetKey,
+            leaseId,
+            String(Date.now() + LEASE_TTL_MS),
+            String(Date.now()),
+          ).catch((err: unknown) => {
+            logger.debug('[token-pool] Redis lease heartbeat error', { error: err });
+          });
+        }, LEASE_HEARTBEAT_MS);
+        heartbeat = timer;
+        this.leaseHeartbeatTimers.add(timer);
       } catch (err) {
-        logger.debug('[token-pool] Redis inFlight increment error', { error: err });
+        logger.debug('[token-pool] Redis lease acquisition error', { error: err });
       }
     }
 
@@ -299,18 +393,27 @@ export class TokenPoolManager {
     const release = async (): Promise<void> => {
       if (released) return;
       released = true;
+      if (heartbeat) {
+        clearInterval(heartbeat);
+        this.leaseHeartbeatTimers.delete(heartbeat);
+      }
       selected.inFlight = Math.max(0, selected.inFlight - 1);
 
       if (isRedisConfigured()) {
         try {
           const redis = getRedisClient();
           const redisKey = `token_pool:${platform}:${selected.id}`;
-          const current = await redis.hincrby(redisKey, 'inFlight', -1);
-          if (current < 0) {
-            await redis.hset(redisKey, 'inFlight', 0);
-          }
+          const leaseSetKey = `${redisKey}:leases`;
+          const current = Number(await redis.eval(
+            RELEASE_LEASE_SCRIPT,
+            2,
+            leaseSetKey,
+            redisKey,
+            leaseId,
+          ));
+          selected.inFlight = Math.max(0, current);
         } catch (err) {
-          logger.debug('[token-pool] Redis inFlight decrement error', { error: err });
+          logger.debug('[token-pool] Redis lease release error', { error: err });
         }
       }
     };
@@ -554,6 +657,10 @@ export class TokenPoolManager {
       clearTimeout(timer);
     });
     this.resumeTimers.clear();
+    this.leaseHeartbeatTimers.forEach((timer) => {
+      clearInterval(timer);
+    });
+    this.leaseHeartbeatTimers.clear();
     this.pausedQueues.clear();
   }
 

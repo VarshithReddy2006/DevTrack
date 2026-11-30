@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { withAuth } from '../../../shared/controllerUtils.js';
 import { ApiResponse, errorResponse } from '../../../shared/response.js';
 import { resolveAuthenticatedEmail } from '../shared/emailResolver.js';
+import { rateLimiters } from '../../../middleware/rateLimitAdvanced.js';
 import {
   ConceptsError,
   getConceptWorkspace,
@@ -36,8 +37,16 @@ async function respond(res: Response, work: () => Promise<void>): Promise<void> 
 
 const router = Router();
 
+const conceptPdfRateLimit = (req: Parameters<Router['get']>[1] extends Function ? any : any, res: any, next: any) => {
+  if (typeof rateLimiters?.conceptPdf === 'function') {
+    return rateLimiters.conceptPdf(req, res, next);
+  }
+  return next();
+};
+
 router.get(
   '/:domain/module/:moduleId/pdf',
+  conceptPdfRateLimit,
   withAuth('[concepts]', 'download concept module pdf', async (userId, req, res) => {
     const parsedDomain = domainSchema.safeParse(req.params.domain);
     if (!parsedDomain.success) {
@@ -66,6 +75,7 @@ router.get(
 
 router.get(
   '/:domain/:conceptId/pdf',
+  conceptPdfRateLimit,
   withAuth('[concepts]', 'download concept pdf', async (userId, req, res) => {
     const parsedDomain = domainSchema.safeParse(req.params.domain);
     if (!parsedDomain.success) {

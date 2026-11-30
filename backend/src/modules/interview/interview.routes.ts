@@ -19,7 +19,7 @@ import { createInterviewController } from './interview.controller.js';
 import { webrtcSignalingGateway, type SignalResponse } from './webrtcSignaling.gateway.js';
 
 const chunkMetadataSchema = z.object({
-  chunkIndex: z.coerce.number().int().min(0),
+  chunkIndex: z.coerce.number().int().min(0).max(2000),
   isLast: z.preprocess((val) => {
     if (typeof val === 'string') {
       return val.toLowerCase() === 'true' || val === '1';

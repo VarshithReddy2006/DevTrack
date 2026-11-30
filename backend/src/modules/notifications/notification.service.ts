@@ -273,14 +273,36 @@ export const notificationService = {
   },
 
   // ─── Engagement triggers ─────────────────────────────────────────────
-  async triggerStreakReminder(userId: string, currentStreak: number): Promise<void> {
+  async triggerStreakReminder(userId: string, currentStreak: number, hoursRemaining?: number): Promise<void> {
     if (currentStreak <= 0) return;
     if (await UserSettings.exists({ userId, 'notifications.streakReminder': false })) return;
+
+    try {
+      const runtimeState = await unifiedRuntimeStateService.getRuntimeState(userId);
+      if (runtimeState?.fatigueState === 'high' || runtimeState?.fatigueState === 'burnout') {
+        logger.debug('[notifications] Skipping streak reminder due to user fatigue state', {
+          userId,
+          fatigueState: runtimeState.fatigueState,
+        });
+        return;
+      }
+    } catch (error) {
+      logger.warn('[notifications] Failed to check fatigue state for streak reminder', { error, userId });
+    }
+
+    const timeNote =
+      typeof hoursRemaining === 'number'
+        ? hoursRemaining <= 1
+          ? ' Less than 1 hour left today.'
+          : ` About ${hoursRemaining}h left today.`
+        : '';
+
     await this.create(
       userId,
       'streak_reminder',
-      'Keep your streak alive!',
-      `You have a ${currentStreak}-day streak. Don't break it!`
+      `${currentStreak}-day streak at risk`,
+      `Log 1 problem or a quick focus session to keep your ${currentStreak}-day streak going.${timeNote}`,
+      typeof hoursRemaining === 'number' ? { currentStreak, hoursRemaining } : { currentStreak }
     );
   },
 

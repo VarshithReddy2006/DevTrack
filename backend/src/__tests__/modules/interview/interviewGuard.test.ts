@@ -171,6 +171,59 @@ describe('interview guard: clock boundaries and durable dispatch', () => {
     await service.deliver(String(session._id)); expect(warning).not.toHaveBeenCalled();
     advance(41); await service.deliver(String(session._id)); expect(warning).toHaveBeenCalledOnce();
   });
+  it('renews the delivery lease when evaluateCompleted runs longer than 60s so overlapping sweeps do not double-trigger', async () => {
+    const session = await create();
+    advance(45);
+    await service.reconcile(String(session._id));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(now);
+      const timedService = new InterviewGuardService(Sessions, { now: () => new Date(), warning, evaluateCompleted: evaluate });
+      let markStarted!: () => void;
+      const evaluateStarted = new Promise<void>(resolve => { markStarted = resolve; });
+      evaluate.mockImplementationOnce(() => {
+        markStarted();
+        return new Promise<void>(resolve => { setTimeout(resolve, 90_000); });
+      });
+
+      const firstDelivery = timedService.deliver(String(session._id));
+      await evaluateStarted;
+
+      await vi.advanceTimersByTimeAsync(35_000);
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      // Past the original 60s TTL; lease renewal must keep a second deliver() from starting a duplicate run.
+      await timedService.deliver(String(session._id));
+      expect(evaluate).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(25_000);
+      await firstDelivery;
+
+      const fresh = (await Sessions.findById(session._id))!;
+      expect(evaluate).toHaveBeenCalledTimes(1);
+      expect(fresh.guard.evaluationPending).toBe(false);
+      expect(fresh.guard.deliveryToken).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('does not clear evaluationPending or another worker lease when its deliveryToken was superseded', async () => {
+    const session = await create();
+    advance(45);
+    await service.reconcile(String(session._id));
+    evaluate.mockImplementationOnce(async () => {
+      await Sessions.updateOne(
+        { _id: session._id },
+        { $set: { 'guard.deliveryToken': 'worker-2-token', 'guard.deliveryLeaseUntil': new Date(now.getTime() + 60_000) } },
+      );
+    });
+
+    await service.deliver(String(session._id));
+
+    const fresh = (await Sessions.findById(session._id))!;
+    expect(fresh.guard.evaluationPending).toBe(true);
+    expect(fresh.guard.deliveryToken).toBe('worker-2-token');
+  });
   it('serializes concurrent sweeps and keeps failed sessions from preventing other deliveries', async () => {
     await create();
     advance(40); await Promise.all([service.sweep(), service.sweep(), service.sweep()]);
