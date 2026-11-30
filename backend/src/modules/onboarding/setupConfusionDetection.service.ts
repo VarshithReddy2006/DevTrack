@@ -78,7 +78,7 @@ export const setupConfusionDetection = {
     const commonConfusionPoints = (result?.dropOffs ?? []).map(({ _id, count }) => ({
       point: _id,
       count,
-      percentage: (count / totalUsers) * 100,
+      percentage: totalUsers > 0 ? (count / totalUsers) * 100 : 0,
     }));
     const setupIssuesArray = [
       { issue: 'platform_sync', count: totals?.platformSync ?? 0 },
