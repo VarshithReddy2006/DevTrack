@@ -345,6 +345,32 @@ describe('Streak Service — calendar continuity regressions', () => {
     });
   });
 
+  it('awards every milestone crossed when the streak jumps past several thresholds', async () => {
+    await seedDays(['15', '16', '17', '18', '19', '20', '21'].map(day => `2026-10-${day}`));
+    await UserAnalytics.create({ userId, currentStreak: 2, bestStreak: 2 });
+    expect((await recalculateStreak(userId, 'dsa')).currentStreak).toBe(7);
+    expect(eventBus.emitStreakMilestone).toHaveBeenCalledExactlyOnceWith(userId, 7, 'dsa');
+    const keys = vi.mocked(getXpProcessingQueue().add).mock.calls.map(call => (call[1] as { sourceId: string }).sourceId);
+    expect(keys).toEqual(['streak_3_2026-10-15', 'streak_7_2026-10-15']);
+  });
+  it('defers milestone effects until the caller runs them when a transaction is open', async () => {
+    await seedDays(['2026-10-21', '2026-10-20', '2026-10-19']);
+    const session = await UserAnalytics.startSession();
+    session.startTransaction();
+    const deferred: Array<() => Promise<void>> = [];
+    try {
+      await recalculateStreak(userId, 'dsa', { session, deferEffects: effect => { deferred.push(effect); } });
+      await session.commitTransaction();
+    } finally {
+      await session.endSession();
+    }
+    expect(deferred).toHaveLength(1);
+    expect(eventBus.emitStreakMilestone).not.toHaveBeenCalled();
+    expect(getXpProcessingQueue().add).not.toHaveBeenCalled();
+    await deferred[0]();
+    expect(eventBus.emitStreakMilestone).toHaveBeenCalledExactlyOnceWith(userId, 3, 'dsa');
+    expect(getXpProcessingQueue().add).toHaveBeenCalledTimes(1);
+  });
   it('preserves historical best while correcting current streak forward', async () => {
     await seedDays(['2026-10-21', '2026-10-19']);
     await UserAnalytics.create({ userId, currentStreak: 9, bestStreak: 12 });

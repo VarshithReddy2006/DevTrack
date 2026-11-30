@@ -35,6 +35,7 @@ export function handleSseEvent(
       }
       if (typeof xpGained === 'number' && xpGained > 0) {
         gamification.enqueueXpReveal(xpGained, reason || null);
+        notifications.resolveNotificationsByType?.('streak_at_risk');
       }
       queryClient.invalidateQueries({ queryKey: ['xp', 'state'] });
       break;
@@ -74,6 +75,7 @@ export function handleSseEvent(
         }, 4000);
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.streak });
+      notifications.resolveNotificationsByType?.('streak_at_risk');
       notifications.addNotification({
         type: 'streak_milestone',
         title: `${streakDays} Day Streak! 🔥`,
@@ -85,10 +87,23 @@ export function handleSseEvent(
 
     // ─── Streak at risk ───
     case 'streak_at_risk': {
+      const p = (event.payload || {}) as { currentStreak?: number; hoursRemaining?: number };
+      const currentStreak = typeof p.currentStreak === 'number' ? p.currentStreak : undefined;
+      const hoursRemaining = typeof p.hoursRemaining === 'number' ? p.hoursRemaining : undefined;
+      const title =
+        currentStreak && currentStreak > 0
+          ? `${currentStreak}-Day Streak at Risk`
+          : 'Streak at Risk';
+      const body =
+        hoursRemaining !== undefined
+          ? hoursRemaining <= 1
+            ? 'Less than 1 hour left today — log 1 problem or a quick focus session to keep it.'
+            : `${hoursRemaining}h left today — log 1 problem or a quick focus session to keep it.`
+          : 'Log 1 problem or a quick focus session today to keep your streak alive.';
       notifications.addNotification({
         type: 'streak_at_risk',
-        title: 'Streak at Risk',
-        body: 'Complete an activity today to keep your streak alive',
+        title,
+        body,
         priority: 'high',
         tone: 'gentle-nudge',
       });
@@ -183,6 +198,9 @@ export function handleSseEvent(
       queryClient.invalidateQueries({ queryKey: ['xp', 'state'] });
       
       const ingested = p.stats?.ingested ?? event.stats?.ingested ?? 0;
+      if (ingested > 0) {
+        notifications.resolveNotificationsByType?.('streak_at_risk');
+      }
       const platformName = event.platform 
         ? event.platform.charAt(0).toUpperCase() + event.platform.slice(1) 
         : 'Platform';

@@ -49,6 +49,7 @@ export const SettingsWorkspace: React.FC = () => {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commandPaletteNavigationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // === PHASE 1: AI RECOMMENDATIONS ===
   const recommendations = useMemo(() => {
@@ -123,15 +124,26 @@ export const SettingsWorkspace: React.FC = () => {
   const handleCommandPaletteNavigate = (sectionId: string, fieldId?: string, focusField = false) => {
     setActiveSection(sectionId);
     if (fieldId) {
+      if (commandPaletteNavigationTimeoutRef.current !== null) {
+        clearTimeout(commandPaletteNavigationTimeoutRef.current);
+      }
       // Scroll to field after render
-      setTimeout(() => {
+      commandPaletteNavigationTimeoutRef.current = setTimeout(() => {
         const field = document.getElementById(`field-${fieldId}`);
         field?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         if (focusField) field?.querySelector('input')?.focus({ preventScroll: true });
+        commandPaletteNavigationTimeoutRef.current = null;
       }, 100);
     }
     setSearchQuery('');
   };
+
+  useEffect(() => () => {
+    if (commandPaletteNavigationTimeoutRef.current !== null) {
+      clearTimeout(commandPaletteNavigationTimeoutRef.current);
+      commandPaletteNavigationTimeoutRef.current = null;
+    }
+  }, []);
 
   const activeSectionData = filteredSections.find(s => s.id === activeSection) || filteredSections[0];
 
@@ -142,7 +154,8 @@ export const SettingsWorkspace: React.FC = () => {
   useEffect(() => {
     if (isSaving) {
       saveProgress.set(0);
-      setTimeout(() => saveProgress.set(1), 100);
+      const timeout = setTimeout(() => saveProgress.set(1), 100);
+      return () => clearTimeout(timeout);
     } else {
       saveProgress.set(0);
     }

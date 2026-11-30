@@ -41,6 +41,7 @@ export interface SagaRolloverResult extends RolloverResult {
 
 export const DEFAULT_STALLED_LEASE_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
 const WRITE_BATCH = 500;
+const NOTIFICATION_BATCH = 25;
 
 async function defaultNotify(userId: string, payload: WeekFinalizedPayload): Promise<void> {
   await eventBus.publishEnvelope(userId, 'league_week_finalized', { ...payload });
@@ -117,27 +118,36 @@ export class RolloverSagaOrchestrator {
       result.assigned = assigned;
 
       // ── Phase 4: User Notification ────────────────────────────────────────
-      const unnotifiedStandings = await LeagueStanding.find({
-        weekKey,
-        status: 'finalized',
-        $or: [{ notifiedAt: null }, { notifiedAt: { $exists: false } }],
-      })
-        .select('userId division rank points cohortSize outcome nextDivision')
-        .lean<Array<{
-          userId: Types.ObjectId;
-          division: LeagueDivision;
-          rank: number | null;
-          points: number;
-          cohortSize: number | null;
-          outcome: LeagueOutcome | null;
-          nextDivision: LeagueDivision | null;
-        }>>();
+      type UnnotifiedStanding = {
+        _id: Types.ObjectId;
+        userId: Types.ObjectId;
+        division: LeagueDivision;
+        rank: number | null;
+        points: number;
+        cohortSize: number | null;
+        outcome: LeagueOutcome | null;
+        nextDivision: LeagueDivision | null;
+      };
 
-      const notifiedIds: Types.ObjectId[] = [];
+      let lastId: Types.ObjectId | undefined;
+      while (true) {
+        const query = {
+          weekKey,
+          status: 'finalized',
+          $or: [{ notifiedAt: null }, { notifiedAt: { $exists: false } }],
+          ...(lastId ? { _id: { $gt: lastId } } : {}),
+        };
+        const standings = await LeagueStanding.find(query)
+          .sort({ _id: 1 })
+          .limit(NOTIFICATION_BATCH)
+          .select('userId division rank points cohortSize outcome nextDivision')
+          .lean<UnnotifiedStanding[]>();
 
-      for (const s of unnotifiedStandings) {
-        try {
-          await this.notify(s.userId.toString(), {
+        if (standings.length === 0) break;
+        lastId = standings[standings.length - 1]._id;
+
+        const results = await Promise.allSettled(
+          standings.map((s: UnnotifiedStanding) => this.notify(s.userId.toString(), {
             weekKey,
             division: s.division,
             rank: s.rank ?? 1,
@@ -145,26 +155,38 @@ export class RolloverSagaOrchestrator {
             cohortSize: s.cohortSize ?? 1,
             outcome: s.outcome ?? 'stayed',
             nextDivision: s.nextDivision ?? s.division,
-          });
-          notifiedIds.push(s.userId);
-        } catch (error) {
-          logger.warn('[saga] User notification failed', {
-            event: 'league_week_finalized_notify_failed',
-            weekKey,
-            userId: s.userId.toString(),
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
+          })),
+        );
+        const notifiedIds: Types.ObjectId[] = [];
 
-      if (notifiedIds.length > 0) {
-        for (let i = 0; i < notifiedIds.length; i += WRITE_BATCH) {
-          const batch = notifiedIds.slice(i, i + WRITE_BATCH);
+        for (const [index, result] of results.entries()) {
+          const standing = standings[index];
+          if (result.status === 'fulfilled') {
+            notifiedIds.push(standing.userId);
+          } else {
+            logger.warn('[saga] User notification failed', {
+              event: 'league_week_finalized_notify_failed',
+              weekKey,
+              userId: standing.userId.toString(),
+              error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+            });
+          }
+        }
+
+        if (notifiedIds.length > 0) {
           await LeagueStanding.updateMany(
-            { weekKey, userId: { $in: batch } },
+            { weekKey, userId: { $in: notifiedIds } },
             { $set: { notifiedAt: this.now } },
           );
         }
+      }
+
+      const remainingUnnotified = await LeagueStanding.countDocuments({
+        weekKey,
+        status: 'finalized',
+        $or: [{ notifiedAt: null }, { notifiedAt: { $exists: false } }],
+      });
+      if (remainingUnnotified === 0) {
         await LeagueRolloverLog.updateMany(
           { weekKey, status: 'committed' },
           { $set: { notifiedAt: this.now } },

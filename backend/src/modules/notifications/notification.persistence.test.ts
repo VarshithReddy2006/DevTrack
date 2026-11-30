@@ -50,6 +50,28 @@ describe('durable notifications with Redis offline', () => {
     expect(await NotificationRecord.countDocuments({ userId, type: 'streak_reminder' })).toBe(1);
   });
 
+  it('suppresses streak reminders when user is in high fatigue or burnout and includes hoursRemaining when provided', async () => {
+    const { unifiedRuntimeStateService } = await import('../runtime-state/unifiedRuntimeState.service.js');
+    const getRuntimeStateMock = vi.mocked(unifiedRuntimeStateService.getRuntimeState);
+    const fatiguedUserId = '000000000000000000000025';
+    const activeUserId = '000000000000000000000026';
+
+    getRuntimeStateMock.mockResolvedValueOnce({ fatigueState: 'high' } as any);
+    await service.triggerStreakReminder(fatiguedUserId, 5, 3);
+    expect(await NotificationRecord.countDocuments({ userId: fatiguedUserId })).toBe(0);
+
+    getRuntimeStateMock.mockResolvedValueOnce({ fatigueState: 'burnout' } as any);
+    await service.triggerStreakReminder(fatiguedUserId, 5, 3);
+    expect(await NotificationRecord.countDocuments({ userId: fatiguedUserId })).toBe(0);
+
+    getRuntimeStateMock.mockResolvedValueOnce({ fatigueState: 'low' } as any);
+    await service.triggerStreakReminder(activeUserId, 5, 3);
+    const records = await NotificationRecord.find({ userId: activeUserId }).lean();
+    expect(records).toHaveLength(1);
+    expect(records[0].title).toContain('5-day streak');
+    expect(records[0].message).toContain('3h left today');
+  });
+
   it('excludes expired records before TTL cleanup and removes them on cleanup', async () => {
     const notification = await service.create('owner', 'system', 'Expired', 'Body');
     await NotificationRecord.updateOne({ id: notification!.id }, { $set: { expiresAt: new Date(0) } });
