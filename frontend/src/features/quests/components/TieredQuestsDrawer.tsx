@@ -66,15 +66,9 @@ export function TieredQuestsDrawer({ open, onClose }: { open: boolean; onClose: 
     resetClaimRef.current();
   }, [open]);
 
-  // An optimistic marker only covers the gap before the snapshot agrees with it: once a quest is
-  // reported claimed elsewhere, or belongs to a previous period, the marker must not outlive it.
+  // Clear optimistic claim markers whenever a fresh server snapshot arrives.
   useEffect(() => {
-    if (!data) return;
-    const unclaimed = new Set(data.quests.filter((quest) => !quest.claimed).map((quest) => quest.questId));
-    setClaimedIds((current) => {
-      const next = new Set([...current].filter((id) => unclaimed.has(id)));
-      return next.size === current.size ? current : next;
-    });
+    setClaimedIds(new Set());
   }, [data]);
 
   const handleClaim = (questId: string) => {
