@@ -1,5 +1,8 @@
 import { ConsistencyScoreInput } from '../types/dsa.types';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_RECENT_WINDOW_DAYS = 30;
+
 export class ConsistencyEngine {
   /**
    * Calculate consistency score based on:
@@ -10,7 +13,7 @@ export class ConsistencyEngine {
    * Returns a score between 0-100
    */
   calculateConsistencyScore(input: ConsistencyScoreInput): number {
-    const { currentStreak, longestStreak, lastSolvedDate, totalSolved } = input;
+    const { currentStreak, longestStreak, lastSolvedDate } = input;
 
     // 1. Current Streak Score (40% weight)
     const streakScore = this.calculateStreakScore(currentStreak, longestStreak);
@@ -19,7 +22,7 @@ export class ConsistencyEngine {
     const activityScore = this.calculateRecentActivityScore(lastSolvedDate);
 
     // 3. Solve Frequency Score (25% weight)
-    const frequencyScore = this.calculateFrequencyScore(totalSolved, lastSolvedDate);
+    const frequencyScore = this.calculateFrequencyScore(input);
 
     // Weighted aggregation
     const totalScore = 
@@ -52,10 +55,13 @@ export class ConsistencyEngine {
    * Based on how recently the user solved problems
    */
   private calculateRecentActivityScore(lastSolvedDate: Date | null): number {
-    if (!lastSolvedDate) return 0;
+    if (!lastSolvedDate || !Number.isFinite(lastSolvedDate.getTime())) return 0;
 
     const now = new Date();
-    const daysSinceLastSolve = Math.floor((now.getTime() - lastSolvedDate.getTime()) / (1000 * 60 * 60 * 24));
+    const daysSinceLastSolve = Math.max(
+      0,
+      Math.floor((now.getTime() - lastSolvedDate.getTime()) / DAY_MS),
+    );
 
     // Score decreases as days since last solve increases
     if (daysSinceLastSolve === 0) return 100; // Solved today
@@ -69,17 +75,33 @@ export class ConsistencyEngine {
 
   /**
    * Calculate solve frequency score
-   * Based on average problems solved per day
+   * Based on recent cadence, falling back to lifetime cadence when a
+   * first-solve date is available. Never uses the time since the last
+   * solve as the active span.
    */
-  private calculateFrequencyScore(totalSolved: number, lastSolvedDate: Date | null): number {
-    if (totalSolved === 0 || !lastSolvedDate) return 0;
+  private calculateFrequencyScore(input: ConsistencyScoreInput): number {
+    const { totalSolved, recentSolved, recentWindowDays, firstSolvedDate } = input;
+    if (!Number.isFinite(totalSolved) || totalSolved <= 0) return 0;
 
-    const now = new Date();
-    const daysActive = Math.max(1, Math.floor((now.getTime() - lastSolvedDate.getTime()) / (1000 * 60 * 60 * 24)));
-    
-    // Calculate problems per day (capped at reasonable max)
-    const problemsPerDay = totalSolved / daysActive;
-    
+    let problemsPerDay: number | null = null;
+
+    if (typeof recentSolved === 'number' && Number.isFinite(recentSolved) && recentSolved >= 0) {
+      const windowDays =
+        typeof recentWindowDays === 'number' && Number.isFinite(recentWindowDays) && recentWindowDays > 0
+          ? recentWindowDays
+          : DEFAULT_RECENT_WINDOW_DAYS;
+      problemsPerDay = recentSolved / windowDays;
+    } else if (firstSolvedDate && Number.isFinite(firstSolvedDate.getTime())) {
+      const now = new Date();
+      const daysActive = Math.max(
+        1,
+        Math.floor((now.getTime() - firstSolvedDate.getTime()) / DAY_MS),
+      );
+      problemsPerDay = totalSolved / daysActive;
+    }
+
+    if (problemsPerDay === null) return 0;
+
     // Score based on frequency (1+ problems/day is good)
     if (problemsPerDay >= 3) return 100;
     if (problemsPerDay >= 2) return 85;

@@ -25,12 +25,15 @@ export class DSAService {
       dsaRepository.getTargetRole(userId),
     ]);
 
-    // Calculate consistency score
+    // Calculate consistency score. Frequency uses the existing rolling activity
+    // window (one solve per problem) rather than the time since the last solve.
     const consistencyScore = consistencyEngine.calculateConsistencyScore({
       currentStreak: dsaData.currentStreak,
       longestStreak: dsaData.longestStreak,
       lastSolvedDate: dsaData.lastSolvedDate,
       totalSolved: dsaData.totalSolved,
+      recentSolved: recentActivity.reduce((sum, solves) => sum + solves, 0),
+      recentWindowDays: recentActivity.length,
     });
 
     // Calculate readiness score
