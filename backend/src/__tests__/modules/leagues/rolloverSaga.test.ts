@@ -354,6 +354,66 @@ describe('RolloverSagaOrchestrator — Adversarial Integration Tests', () => {
     expect(log?.status).toBe('in_progress');
   });
 
+  it('dispatches notifications in bounded concurrent batches and isolates failures', async () => {
+    const userIds = await makeCohort('gold', 'c1', 30);
+    const failedIds = new Set(userIds.slice(0, 2));
+    const notifiedUsers = new Set<string>();
+    let activeNotifications = 0;
+    let maxActiveNotifications = 0;
+
+    const notifySpy = vi.fn(async (userId: string, _payload: WeekFinalizedPayload) => {
+      activeNotifications++;
+      maxActiveNotifications = Math.max(maxActiveNotifications, activeNotifications);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      activeNotifications--;
+      if (failedIds.has(userId)) throw new Error('simulated notification failure');
+      notifiedUsers.add(userId);
+    });
+
+    await runWeeklyRollover(WEEK, { store, now: ROLLOVER_AT, notify: notifySpy });
+
+    expect(notifySpy).toHaveBeenCalledTimes(30);
+    expect(maxActiveNotifications).toBe(25);
+    expect(notifiedUsers.size).toBe(28);
+    expect(await LeagueStanding.countDocuments({ weekKey: WEEK, notifiedAt: ROLLOVER_AT })).toBe(28);
+    expect(await LeagueStanding.countDocuments({ weekKey: WEEK, notifiedAt: null })).toBe(2);
+    expect((await LeagueRolloverLog.findOne({ weekKey: WEEK, status: 'committed' }))?.notifiedAt).toBeNull();
+  });
+
+  it('persists completed notification batches before a later batch is interrupted', async () => {
+    await makeCohort('gold', 'c1', 30);
+    const originalUpdateMany = LeagueStanding.updateMany.bind(LeagueStanding);
+    let notificationWrites = 0;
+    vi.spyOn(LeagueStanding, 'updateMany').mockImplementation((filter: any, update: any) => {
+      if (update?.$set?.notifiedAt) {
+        notificationWrites++;
+        if (notificationWrites === 2) throw new Error('simulated interruption');
+      }
+      return originalUpdateMany(filter, update);
+    });
+
+    const firstNotify = vi.fn(async (_userId: string) => {});
+    await expect(runWeeklyRollover(WEEK, { store, now: ROLLOVER_AT, notify: firstNotify }))
+      .rejects.toThrow('simulated interruption');
+
+    const persisted = await LeagueStanding.find({ weekKey: WEEK, notifiedAt: ROLLOVER_AT }).select('userId').lean();
+    const pending = await LeagueStanding.find({ weekKey: WEEK, notifiedAt: null }).select('userId').lean();
+    expect(persisted).toHaveLength(25);
+    expect(pending).toHaveLength(5);
+    expect(firstNotify).toHaveBeenCalledTimes(30);
+
+    vi.restoreAllMocks();
+    const retryNotify = vi.fn(async (_userId: string) => {});
+    await runWeeklyRollover(WEEK, { store, now: ROLLOVER_AT, notify: retryNotify });
+
+    expect(retryNotify).toHaveBeenCalledTimes(5);
+    expect(new Set(retryNotify.mock.calls.map((call: [string]) => call[0]))).toEqual(
+      new Set(pending.map((standing: { userId: Types.ObjectId }) => standing.userId.toString())),
+    );
+    expect(await LeagueStanding.countDocuments({ weekKey: WEEK, notifiedAt: ROLLOVER_AT })).toBe(30);
+    expect((await LeagueRolloverLog.findOne({ weekKey: WEEK, status: 'committed' }))?.notifiedAt).toEqual(ROLLOVER_AT);
+  });
+
   it('partial cohort failure preserves unnotified standings across retries and delivers notifications to all members', async () => {
     const goldIds = await makeCohort('gold', 'c1', 10);
     const silverIds = await makeCohort('silver', 'c1', 10);
