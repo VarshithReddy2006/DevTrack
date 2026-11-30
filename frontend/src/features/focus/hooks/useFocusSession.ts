@@ -9,6 +9,7 @@ export interface UseFocusSessionReturn {
   progressPercent: number;
   mode: string;
   isLoading: boolean;
+  completionError: string | null;
   completedResult: FocusSessionModel | null;
   isResultDialogOpen: boolean;
   startSession: (mode: string, durationMinutes: number) => Promise<void>;
@@ -32,10 +33,12 @@ export function useFocusSession(): UseFocusSessionReturn {
   const [totalPlannedSec, setTotalPlannedSec] = useState<number>(1500);
   const [mode, setMode] = useState<string>('deep_work');
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [completionError, setCompletionError] = useState<string | null>(null);
   const [completedResult, setCompletedResult] = useState<FocusSessionModel | null>(null);
   const [isResultDialogOpen, setIsResultDialogOpen] = useState<boolean>(false);
 
   const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const completionInFlightRef = useRef<string | null>(null);
 
   // Helper to compute server-recovered countdown
   const calculateRemainingSeconds = useCallback((s: FocusSessionModel): number => {
@@ -87,26 +90,38 @@ export function useFocusSession(): UseFocusSessionReturn {
     if (status !== 'running') return;
 
     const interval = setInterval(() => {
-      setRemainingSec((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          // Auto complete on zero
-          if (session?._id) {
-            focusService.completeSession(session._id).then((completed) => {
-              setCompletedResult(completed);
-              setIsResultDialogOpen(true);
-              setStatus('idle');
-              setSession(null);
-            });
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
+      setRemainingSec((prev) => Math.max(0, prev - 1));
     }, 1000);
 
     return () => clearInterval(interval);
   }, [status, session]);
+
+  useEffect(() => {
+    if (status !== 'running' || remainingSec !== 0 || !session?._id) return;
+
+    const sessionId = session._id;
+    if (completionInFlightRef.current === sessionId) return;
+
+    completionInFlightRef.current = sessionId;
+    setCompletionError(null);
+    void focusService.completeSession(sessionId)
+      .then((completed) => {
+        setCompletedResult(completed);
+        setIsResultDialogOpen(true);
+        setStatus('idle');
+        setSession(null);
+      })
+      .catch((err: unknown) => {
+        console.error('[useFocusSession] Failed to auto-complete session', err);
+        setCompletionError('Could not complete focus session. Please try again.');
+        setStatus('paused');
+      })
+      .finally(() => {
+        if (completionInFlightRef.current === sessionId) {
+          completionInFlightRef.current = null;
+        }
+      });
+  }, [remainingSec, session, status]);
 
   // 3. Heartbeat cycle (every 50 seconds during running session)
   useEffect(() => {
@@ -130,6 +145,7 @@ export function useFocusSession(): UseFocusSessionReturn {
 
   // 4. Lifecycle Actions
   const startSession = useCallback(async (selectedMode: string, durationMinutes: number) => {
+    setCompletionError(null);
     setIsLoading(true);
     try {
       const newSession = await focusService.startSession(selectedMode, durationMinutes);
@@ -167,16 +183,27 @@ export function useFocusSession(): UseFocusSessionReturn {
   }, [session]);
 
   const completeSession = useCallback(async () => {
-    if (!session?._id) return;
+    if (!session?._id || completionInFlightRef.current === session._id) return;
+    const sessionId = session._id;
+    completionInFlightRef.current = sessionId;
+    setCompletionError(null);
     setIsLoading(true);
     try {
-      const completed = await focusService.completeSession(session._id);
+      const completed = await focusService.completeSession(sessionId);
       setCompletedResult(completed);
       setIsResultDialogOpen(true);
       setStatus('idle');
       setSession(null);
       setRemainingSec(totalPlannedSec);
+    } catch (err) {
+      console.error('[useFocusSession] Failed to complete session', err);
+      setCompletionError('Could not complete focus session. Please try again.');
+      setStatus('paused');
+      throw err;
     } finally {
+      if (completionInFlightRef.current === sessionId) {
+        completionInFlightRef.current = null;
+      }
       setIsLoading(false);
     }
   }, [session, totalPlannedSec]);
@@ -215,6 +242,7 @@ export function useFocusSession(): UseFocusSessionReturn {
     progressPercent,
     mode,
     isLoading,
+    completionError,
     completedResult,
     isResultDialogOpen,
     startSession,
