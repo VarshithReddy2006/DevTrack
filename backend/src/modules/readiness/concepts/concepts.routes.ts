@@ -37,9 +37,16 @@ async function respond(res: Response, work: () => Promise<void>): Promise<void> 
 
 const router = Router();
 
+const conceptPdfRateLimit = (req: Parameters<Router['get']>[1] extends Function ? any : any, res: any, next: any) => {
+  if (typeof rateLimiters?.conceptPdf === 'function') {
+    return rateLimiters.conceptPdf(req, res, next);
+  }
+  return next();
+};
+
 router.get(
   '/:domain/module/:moduleId/pdf',
-  rateLimiters.conceptPdf,
+  conceptPdfRateLimit,
   withAuth('[concepts]', 'download concept module pdf', async (userId, req, res) => {
     const parsedDomain = domainSchema.safeParse(req.params.domain);
     if (!parsedDomain.success) {
@@ -68,7 +75,7 @@ router.get(
 
 router.get(
   '/:domain/:conceptId/pdf',
-  rateLimiters.conceptPdf,
+  conceptPdfRateLimit,
   withAuth('[concepts]', 'download concept pdf', async (userId, req, res) => {
     const parsedDomain = domainSchema.safeParse(req.params.domain);
     if (!parsedDomain.success) {
