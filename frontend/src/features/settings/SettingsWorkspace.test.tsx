@@ -41,6 +41,37 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
+describe('settings timeout cleanup', () => {
+  it('cancels delayed save progress when saving finishes quickly', async () => {
+    await open();
+    vi.useFakeTimers();
+    const timerCountBeforeSaving = vi.getTimerCount();
+
+    act(() => useSettingsStore.setState({ isSaving: true }));
+    expect(vi.getTimerCount()).toBe(timerCountBeforeSaving + 1);
+
+    act(() => useSettingsStore.setState({ isSaving: false }));
+    expect(vi.getTimerCount()).toBe(timerCountBeforeSaving);
+  });
+
+  it('replaces pending navigation timeout and clears it on unmount', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Show system status' }));
+    const configureButton = screen.getByRole('button', { name: 'Configure GitHub' });
+    vi.useFakeTimers();
+    const timerCountBeforeNavigation = vi.getTimerCount();
+
+    fireEvent.click(configureButton);
+    expect(vi.getTimerCount()).toBe(timerCountBeforeNavigation + 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Show system status' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure GitHub' }));
+    expect(vi.getTimerCount()).toBe(timerCountBeforeNavigation + 1);
+
+    cleanup();
+    expect(vi.getTimerCount()).toBe(timerCountBeforeNavigation);
+  });
+});
+
 describe('settings save workflow', () => {
   it.each([
     ['GitHub', 'Enter GitHub username'],
