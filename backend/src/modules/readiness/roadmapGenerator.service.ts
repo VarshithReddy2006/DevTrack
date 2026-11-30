@@ -62,6 +62,9 @@ interface ResolvedTarget {
  * the role catalogue (by slug or name). Only the latest parse keeps its required skills.
  */
 async function resolveTarget(userId: string, targetRoleId: string): Promise<ResolvedTarget> {
+  if (!Types.ObjectId.isValid(userId)) {
+    throw new RoadmapError('Invalid user id', 'INVALID_USER_ID', 400);
+  }
   const [input, intent] = await Promise.all([
     ReadinessInput.findOne({ userId: new Types.ObjectId(userId) }, { 'jobTargets.latest': 1 }).lean(),
     CareerIntent.findOne({ userId: String(userId) }).select('preferredDomain').lean(),

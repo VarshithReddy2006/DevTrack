@@ -123,6 +123,13 @@ describe('planMilestones', () => {
 });
 
 describe('POST /api/v2/readiness/roadmap/generate', () => {
+  it('returns a structured 400 when the authenticated user id is not an ObjectId', async () => {
+    const { status, body } = await generate({ targetRoleId: 'backend-developer' }, 'not-an-object-id');
+
+    expect(status).toBe(400);
+    expect(body).toMatchObject({ success: false, code: 'INVALID_USER_ID' });
+  });
+
   it('builds sequenced milestones from the actual missing skills with the template when no provider is set', async () => {
     const { status, body } = await generate({ targetRoleId: 'backend-developer', targetDeadlineWeeks: 6 });
 
