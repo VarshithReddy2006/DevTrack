@@ -66,6 +66,13 @@ const ENDPOINT_CONFIGS: Record<string, RateLimitConfig> = {
     blockDurationMs: 180_000, // 3 minute block
     enableBurstHandling: false,
   },
+  conceptPdf: {
+    windowMs: 60_000,
+    maxRequests: 5,
+    keyPrefix: 'rl:concept-pdf',
+    blockDurationMs: 60_000,
+    enableBurstHandling: false,
+  },
   resume: {
     windowMs: 300_000, // 5 minutes
     maxRequests: 5, // 5 resume generations per 5 minutes
@@ -301,6 +308,7 @@ export const rateLimiters = {
   xp: createRateLimiter('xp'),
   ai: createRateLimiter('ai'),
   embedding: createRateLimiter('embedding'),
+  conceptPdf: createRateLimiter('conceptPdf'),
   resume: createRateLimiter('resume'),
   resumeRead: createRateLimiter('resumeRead'),
   resumeReadIngress: createRateLimiter('resumeReadIngress'),
