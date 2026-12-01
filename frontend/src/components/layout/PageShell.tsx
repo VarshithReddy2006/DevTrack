@@ -18,12 +18,12 @@ export const PageShell: React.FC<PageShellProps> = ({
 }) => {
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-1.5 mb-2">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-1.5 mb-2 min-w-0">
           <h2 className="text-dashboard-title text-3xl text-dt-text tracking-tightest leading-none">{title}</h2>
           {subtitle ? <div className="mt-1">{subtitle}</div> : null}
         </div>
-        {actions ? <div className="shrink-0 flex items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex flex-wrap items-center gap-2 max-w-full">{actions}</div> : null}
       </div>
 
       {status === 'error' && error ? (

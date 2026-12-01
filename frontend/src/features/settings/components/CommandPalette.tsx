@@ -239,10 +239,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
             className="fixed top-[20%] left-1/2 -translate-x-1/2 w-[90%] max-w-[640px] z-50"
           >
-            <div className="bg-white/95 backdrop-blur-2xl border border-dt-primary/10 rounded-3xl shadow-[0_24px_64px_rgba(124,92,252,0.15),0_8px_32px_rgba(0,0,0,0.08)] overflow-hidden">
+            <div className="bg-white/95 dark:bg-[#121216]/95 backdrop-blur-2xl border border-dt-primary/10 dark:border-white/10 rounded-3xl shadow-[0_24px_64px_rgba(124,92,252,0.15),0_8px_32px_rgba(0,0,0,0.08)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden">
               {/* Search Input */}
-              <div className="flex items-center gap-4 px-6 py-5 border-b border-dt-primary/5">
-                <Icon name="magnifying-glass" size={20} className="text-dt-primary/60 shrink-0" />
+              <div className="flex items-center gap-4 px-6 py-5 border-b border-dt-primary/5 dark:border-white/10">
+                <Icon name="magnifying-glass" size={20} className="text-dt-primary/60 dark:text-dt-primary shrink-0" />
                 <input
                   ref={inputRef}
                   type="text"
@@ -250,9 +250,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder="Search settings, actions..."
-                  className="flex-1 bg-transparent text-lg font-medium text-dt-text placeholder:text-dt-textMuted/40 focus:outline-none"
+                  className="flex-1 bg-transparent text-lg font-medium text-dt-text placeholder:text-dt-textMuted/40 dark:placeholder:text-slate-500 focus:outline-none !border-0 !shadow-none"
                 />
-                <kbd className="px-2.5 py-1 rounded-lg bg-black/5 text-[11px] font-black text-dt-textMuted/60 border border-black/5">
+                <kbd className="px-2.5 py-1 rounded-lg bg-black/5 dark:bg-white/10 text-[11px] font-black text-dt-textMuted/60 dark:text-slate-300 border border-black/5 dark:border-white/10">
                   ESC
                 </kbd>
               </div>
@@ -261,8 +261,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               <div ref={resultsRef} className="max-h-[400px] overflow-y-auto py-3">
                 {results.length === 0 ? (
                   <div className="px-6 py-12 text-center">
-                    <Icon name="magnifying-glass" size={32} className="text-dt-textMuted/30 mx-auto mb-3" />
-                    <p className="text-sm font-medium text-dt-textSecondary/60">No results found for "{query}"</p>
+                    <Icon name="magnifying-glass" size={32} className="text-dt-textMuted/30 dark:text-slate-600 mx-auto mb-3" />
+                    <p className="text-sm font-medium text-dt-textSecondary/60 dark:text-slate-400">No results found for "{query}"</p>
                   </div>
                 ) : (
                   results.map((result, index) => (
@@ -279,8 +279,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       className={[
                         'w-full flex items-center gap-4 px-6 py-3.5 text-left transition-all duration-150',
                         selectedIndex === index
-                          ? 'bg-dt-primary/5'
-                          : 'hover:bg-black/3',
+                          ? 'bg-dt-primary/5 dark:bg-dt-primary/15'
+                          : 'hover:bg-black/3 dark:hover:bg-white/[0.04]',
                       ].join(' ')}
                       whileHover={{ x: 4 }}
                       transition={{ duration: 0.1 }}
@@ -288,8 +288,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       <div className={[
                         'w-10 h-10 rounded-xl flex items-center justify-center shrink-0',
                         selectedIndex === index
-                          ? 'bg-dt-primary/10 text-dt-primary'
-                          : 'bg-dt-bg text-dt-textSecondary/50',
+                          ? 'bg-dt-primary/10 dark:bg-dt-primary/20 text-dt-primary'
+                          : 'bg-dt-bg dark:bg-white/[0.06] text-dt-textSecondary/50 dark:text-slate-400',
                       ].join(' ')}>
                         <Icon name={result.icon} size={18} />
                       </div>
@@ -308,9 +308,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                           )}
                         </div>
                         {result.description && (
-                          <p className="text-xs text-dt-textSecondary/60 truncate mt-0.5">
+                          <p className="text-xs text-dt-textSecondary/60 dark:text-slate-400 truncate mt-0.5">
                             {result.groupTitle && (
-                              <span className="text-dt-primary/60">{result.groupTitle} › </span>
+                              <span className="text-dt-primary/60 dark:text-violet-400">{result.groupTitle} › </span>
                             )}
                             {result.description}
                           </p>
@@ -318,7 +318,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       </div>
                       {selectedIndex === index && (
                         <div className="flex items-center gap-2 shrink-0">
-                          <Icon name="arrow-right" size={14} className="text-dt-primary/40" />
+                          <Icon name="arrow-right" size={14} className="text-dt-primary/40 dark:text-violet-400" />
                         </div>
                       )}
                     </motion.button>
@@ -327,18 +327,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               </div>
 
               {/* Footer */}
-              <div className="flex items-center justify-between px-6 py-3 border-t border-dt-primary/5 bg-dt-bg/30">
-                <div className="flex items-center gap-4 text-[11px] font-medium text-dt-textMuted/50">
+              <div className="flex items-center justify-between px-6 py-3 border-t border-dt-primary/5 dark:border-white/10 bg-dt-bg/30 dark:bg-white/[0.03]">
+                <div className="flex items-center gap-4 text-[11px] font-medium text-dt-textMuted/50 dark:text-slate-400">
                   <span className="flex items-center gap-1.5">
-                    <kbd className="px-1.5 py-0.5 rounded bg-black/5 border border-black/10">↑↓</kbd>
+                    <kbd className="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/10">↑↓</kbd>
                     Navigate
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <kbd className="px-1.5 py-0.5 rounded bg-black/5 border border-black/10">↵</kbd>
+                    <kbd className="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/10">↵</kbd>
                     Select
                   </span>
                 </div>
-                <span className="text-[11px] font-medium text-dt-textMuted/40">
+                <span className="text-[11px] font-medium text-dt-textMuted/40 dark:text-slate-400">
                   {results.length} results
                 </span>
               </div>
