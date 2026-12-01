@@ -244,7 +244,7 @@ export async function registerCustomDomain(userId: string, input: string): Promi
   const existing = await CustomDomain.findOne({ userId }).lean();
   if (existing?.domain === domain) return toCustomDomainView(existing);
 
-  let doc: ICustomDomain | null;
+  let doc: Parameters<typeof toCustomDomainView>[0] | null;
   try {
     doc = await CustomDomain.findOneAndUpdate(
       { userId },
