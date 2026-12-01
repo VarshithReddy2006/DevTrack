@@ -1,5 +1,5 @@
 // src/modules/resume-intelligence/services/ResumeIntelligenceService.ts
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { ResumeProfile } from '../../../db/models/resumeProfile.model.js';
 import { ResumeVariant, type RoleType } from '../../../db/models/resumeVariant.model.js';
 import { ResumeEvidenceClaim, resumeClaimScope } from '../../../db/models/resumeEvidenceClaim.model.js';
@@ -17,6 +17,12 @@ import { ResumeMLService } from '../ai/ResumeMLService.js';
 import type { CreateResumeProfileDTO, UpdateResumeProfileDTO, GenerateVariantDTO, GenerateVariantRequestV2DTO, ExportResumeDTO, AnalyzeATSDTO, CreateEvidenceClaimDTO } from '../dto/index.js';
 import { logger } from '../../../shared/logger.js';
 import { randomBytes } from 'crypto';
+
+const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
+
+function createServiceError(statusCode: number, code: string, message: string): Error {
+  return Object.assign(new Error(message), { statusCode, code });
+}
 
 /**
  * ResumeIntelligenceService
@@ -64,7 +70,36 @@ export class ResumeIntelligenceService {
     if (data.targetRole !== undefined) profile.targetRole = data.targetRole;
     if (data.summary !== undefined) profile.summary = data.summary;
     if (data.selectedProjects !== undefined) {
-      profile.selectedProjects = data.selectedProjects.map(id => id as unknown as Types.ObjectId);
+      if (!Array.isArray(data.selectedProjects)) {
+        throw createServiceError(400, 'BAD_REQUEST', 'selectedProjects must be an array');
+      }
+
+      for (const id of data.selectedProjects) {
+        if (typeof id !== 'string' || !OBJECT_ID_REGEX.test(id) || !Types.ObjectId.isValid(id)) {
+          throw createServiceError(400, 'BAD_REQUEST', 'Invalid project ID format');
+        }
+      }
+
+      const uniqueObjectIds = [
+        ...new Set(data.selectedProjects.map(id => id.toLowerCase())),
+      ].map(id => new Types.ObjectId(id));
+      if (uniqueObjectIds.length > 0) {
+        const ownedProjects = await Project.find(
+          { _id: { $in: uniqueObjectIds }, userId },
+          { _id: 1 }
+        ).lean();
+        if (ownedProjects.length !== uniqueObjectIds.length) {
+          throw createServiceError(
+            403,
+            'FORBIDDEN',
+            'One or more selected projects do not exist or do not belong to you'
+          );
+        }
+      }
+
+      profile.selectedProjects = data.selectedProjects.map(
+        id => new Types.ObjectId(id) as unknown as (typeof profile.selectedProjects)[number]
+      );
     }
     if (data.selectedSkills !== undefined) profile.selectedSkills = data.selectedSkills;
     if (data.activeVariant !== undefined) profile.activeVariant = data.activeVariant;
@@ -263,7 +298,7 @@ export class ResumeIntelligenceService {
    */
   async getProjects(userId: Types.ObjectId): Promise<any[]> {
     const profile = await this.getOrCreateProfile(userId);
-    return await Project.find({ _id: { $in: profile.selectedProjects } });
+    return await Project.find({ _id: { $in: profile.selectedProjects }, userId });
   }
 
   /**
