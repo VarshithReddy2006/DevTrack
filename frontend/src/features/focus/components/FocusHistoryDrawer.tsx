@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Clock, Award, Calendar } from 'lucide-react';
 import { focusService, type FocusHistoryItem } from '../services/focusService';
+import { useDialogFocus } from '../../../components/ui/useDialogFocus';
 
 interface FocusHistoryDrawerProps {
   isOpen: boolean;
@@ -27,6 +29,7 @@ export const FocusHistoryDrawer: React.FC<FocusHistoryDrawerProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const drawerRef = useDialogFocus<HTMLDivElement>(onClose);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -78,9 +81,9 @@ export const FocusHistoryDrawer: React.FC<FocusHistoryDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  return (
+  const content = (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 overflow-hidden">
+      <div className="fixed inset-0 z-[1040] overflow-hidden">
         {/* Backdrop */}
         <motion.div
           initial={{ opacity: 0 }}
@@ -91,8 +94,13 @@ export const FocusHistoryDrawer: React.FC<FocusHistoryDrawerProps> = ({
         />
 
         {/* Slide-over Container */}
-        <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
+        <div className="fixed inset-y-0 right-0 max-w-full flex pl-10 z-[1050]">
           <motion.div
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Focus History"
+            tabIndex={-1}
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
@@ -122,8 +130,8 @@ export const FocusHistoryDrawer: React.FC<FocusHistoryDrawerProps> = ({
                 onClick={() => setFilter('all')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                   filter === 'all'
-                    ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    ? 'bg-zinc-900 text-white dark:bg-violet-600 dark:text-white shadow-sm'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
               >
                 All ({history.length})
@@ -132,8 +140,8 @@ export const FocusHistoryDrawer: React.FC<FocusHistoryDrawerProps> = ({
                 onClick={() => setFilter('completed')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                   filter === 'completed'
-                    ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    ? 'bg-zinc-900 text-white dark:bg-violet-600 dark:text-white shadow-sm'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
               >
                 Completed ({history.filter(h => h.status === 'completed').length})
@@ -223,4 +231,6 @@ export const FocusHistoryDrawer: React.FC<FocusHistoryDrawerProps> = ({
       </div>
     </AnimatePresence>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };

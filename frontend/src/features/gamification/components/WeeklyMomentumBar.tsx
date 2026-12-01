@@ -47,7 +47,7 @@ export const WeeklyMomentumBar: React.FC<WeeklyMomentumBarProps> = ({ weeklyXpDa
 
   return (
     <div
-      className="w-full bg-white/90 backdrop-blur-xl rounded-[22px] border border-gray-200/60 shadow-[0_4px_24px_rgba(124,92,252,0.06)] hover:shadow-[0_8px_32px_rgba(124,92,252,0.1)] p-5 relative overflow-hidden transition-all duration-500"
+      className="w-full bg-white/90 dark:bg-[#121216]/95 backdrop-blur-xl rounded-[22px] border border-gray-200/60 dark:border-white/10 shadow-[0_4px_24px_rgba(124,92,252,0.06)] hover:shadow-[0_8px_32px_rgba(124,92,252,0.1)] p-5 relative overflow-hidden transition-all duration-500"
       style={{ animation: 'dtFadeIn 700ms cubic-bezier(0.16,1,0.3,1) 200ms both' }}
     >
       {/* Refined Atmospheric Glow */}
@@ -57,12 +57,12 @@ export const WeeklyMomentumBar: React.FC<WeeklyMomentumBarProps> = ({ weeklyXpDa
         {/* Header */}
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-[10px] bg-dt-primary/8 flex items-center justify-center shadow-sm border border-dt-primary/10 backdrop-blur-sm">
+            <div className="w-9 h-9 rounded-[10px] bg-dt-primary/8 dark:bg-dt-primary/15 flex items-center justify-center shadow-sm border border-dt-primary/10 dark:border-dt-primary/25 backdrop-blur-sm">
               <TrendingUp size={18} className="text-dt-primary" />
             </div>
             <div>
               <h3 className="text-[16px] font-black text-dt-text tracking-[-0.02em] leading-tight">Weekly Momentum</h3>
-              <p className="text-[10px] text-dt-textSecondary/70 font-semibold tracking-tight">
+              <p className="text-[10px] text-dt-textSecondary/70 dark:text-slate-400 font-semibold tracking-tight">
                 {totalXp.toLocaleString()} XP this week
               </p>
             </div>
@@ -71,9 +71,9 @@ export const WeeklyMomentumBar: React.FC<WeeklyMomentumBarProps> = ({ weeklyXpDa
           {/* Refined Consistency Badge */}
           <div className={[
             'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black border backdrop-blur-sm transition-all duration-300',
-            consistencyScore >= 80 ? 'bg-emerald-50/80 text-emerald-700 border-emerald-200/40 shadow-[0_2px_8px_rgba(16,185,129,0.15)]' :
-            consistencyScore >= 50 ? 'bg-amber-50/80 text-amber-700 border-amber-200/40 shadow-[0_2px_8px_rgba(245,158,11,0.15)]' :
-            'bg-slate-50/80 text-slate-600 border-slate-200/40'
+            consistencyScore >= 80 ? 'bg-emerald-50/80 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/40 dark:border-emerald-500/30 shadow-[0_2px_8px_rgba(16,185,129,0.15)]' :
+            consistencyScore >= 50 ? 'bg-amber-50/80 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/40 dark:border-amber-500/30 shadow-[0_2px_8px_rgba(245,158,11,0.15)]' :
+            'bg-slate-50/80 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 border-slate-200/40 dark:border-white/10'
           ].join(' ')}>
             <Zap size={11} />
             <span className="tabular-nums">{consistencyScore}%</span>
@@ -142,8 +142,8 @@ export const WeeklyMomentumBar: React.FC<WeeklyMomentumBarProps> = ({ weeklyXpDa
                   day.isToday
                     ? 'text-dt-primary'
                     : isEmpty
-                      ? 'text-dt-textMuted/35'
-                      : 'text-dt-textSecondary/60',
+                      ? 'text-dt-textMuted/35 dark:text-slate-500'
+                      : 'text-dt-textSecondary/60 dark:text-slate-400',
                 ].join(' ')}>
                   {day.label}
                 </span>
@@ -164,7 +164,7 @@ export const WeeklyMomentumBar: React.FC<WeeklyMomentumBarProps> = ({ weeklyXpDa
               key={`streak-${index}`}
               className={[
                 'flex-1 h-1 rounded-full transition-all duration-300',
-                day.xp > 0 ? 'bg-dt-primary/35 shadow-[0_0_4px_rgba(124,92,252,0.3)]' : 'bg-slate-100',
+                day.xp > 0 ? 'bg-dt-primary/35 shadow-[0_0_4px_rgba(124,92,252,0.3)]' : 'bg-slate-100 dark:bg-white/[0.08]',
               ].join(' ')}
             />
           ))}

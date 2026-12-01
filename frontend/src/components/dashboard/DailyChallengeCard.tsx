@@ -28,9 +28,9 @@ interface DailyChallengeCardProps {
 }
 
 const DIFFICULTY_CONFIG = {
-  easy: { color: '#10B981', label: 'Easy', bgColor: 'bg-emerald-500/10', textColor: 'text-emerald-600 font-black', borderColor: 'border-emerald-500/20' },
-  medium: { color: '#F59E0B', label: 'Medium', bgColor: 'bg-amber-500/10', textColor: 'text-amber-600 font-black', borderColor: 'border-amber-500/20' },
-  hard: { color: '#EF4444', label: 'Hard', bgColor: 'bg-rose-500/10', textColor: 'text-rose-600 font-black', borderColor: 'border-rose-500/20' },
+  easy: { color: '#10B981', label: 'Easy', bgColor: 'bg-emerald-500/10', textColor: 'text-emerald-600 dark:text-emerald-400 font-black', borderColor: 'border-emerald-500/20' },
+  medium: { color: '#F59E0B', label: 'Medium', bgColor: 'bg-amber-500/10', textColor: 'text-amber-600 dark:text-amber-400 font-black', borderColor: 'border-amber-500/20' },
+  hard: { color: '#EF4444', label: 'Hard', bgColor: 'bg-rose-500/10', textColor: 'text-rose-600 dark:text-rose-400 font-black', borderColor: 'border-rose-500/20' },
 };
 
 const PLATFORM_CONFIG = {
@@ -160,7 +160,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
   if (!challenge) {
     return (
       <div
-        className="w-full bg-white/40 backdrop-blur-3xl rounded-[28px] border border-gray-300 shadow-[0_8px_40px_rgba(124,92,252,0.06)] p-6 relative overflow-hidden h-full flex flex-col justify-center"
+        className="w-full bg-white/40 dark:bg-[#121216] backdrop-blur-3xl rounded-[28px] border border-gray-300 dark:border-white/10 shadow-[0_8px_40px_rgba(124,92,252,0.06)] p-6 relative overflow-hidden h-full flex flex-col justify-center"
         style={{ animation: 'dtFadeIn 800ms cubic-bezier(0.16,1,0.3,1) 150ms both' }}
       >
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(124,92,252,0.03),transparent_40%)]" />
@@ -185,21 +185,21 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
   // Dynamic countdown visual styling based on remaining time
   const countdownStyle = (() => {
     if (!timeLeft || isExpired || isCompleted) return { text: 'text-slate-400', bg: 'bg-slate-500/10 border-slate-500/20' };
-    if (timeLeft.isCritical) return { text: 'text-rose-600 font-extrabold animate-pulse', bg: 'bg-rose-500/15 border-rose-500/35 ring-2 ring-rose-500/20' };
-    if (timeLeft.isUrgent) return { text: 'text-rose-500 font-black', bg: 'bg-rose-500/10 border-rose-500/25' };
-    if (timeLeft.hours < 12) return { text: 'text-amber-500 font-bold', bg: 'bg-amber-500/10 border-amber-500/25' };
-    return { text: 'text-emerald-500 font-bold', bg: 'bg-emerald-500/10 border-emerald-500/25' };
+    if (timeLeft.isCritical) return { text: 'text-rose-600 dark:text-rose-400 font-extrabold animate-pulse', bg: 'bg-rose-500/15 border-rose-500/35 ring-2 ring-rose-500/20' };
+    if (timeLeft.isUrgent) return { text: 'text-rose-500 dark:text-rose-400 font-black', bg: 'bg-rose-500/10 border-rose-500/25' };
+    if (timeLeft.hours < 12) return { text: 'text-amber-500 dark:text-amber-400 font-bold', bg: 'bg-amber-500/10 border-amber-500/25' };
+    return { text: 'text-emerald-500 dark:text-emerald-400 font-bold', bg: 'bg-emerald-500/10 border-emerald-500/25' };
   })();
 
   return (
     <div
       className={[
         'w-full rounded-[28px] border transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] p-5 relative overflow-hidden group',
-        isCompleted 
-          ? 'bg-gradient-to-br from-emerald-500/[0.03] via-white/70 to-emerald-500/[0.01] border-emerald-500/35 shadow-[0_20px_50px_rgba(16,185,129,0.12),0_0_0_1px_rgba(16,185,129,0.05)]' 
-          : isExpired 
-            ? 'bg-slate-50/50 border-slate-200 opacity-75' 
-            : 'bg-white/50 border-gray-300 shadow-[0_8px_40px_rgba(124,92,252,0.04)] hover:shadow-[0_20px_60px_rgba(124,92,252,0.1)] hover:border-dt-primary/30',
+        isCompleted
+          ? 'bg-gradient-to-br from-emerald-500/[0.03] via-white/70 to-emerald-500/[0.01] dark:from-emerald-950/30 dark:via-[#121216] dark:to-[#121216] border-emerald-500/35 shadow-[0_20px_50px_rgba(16,185,129,0.12),0_0_0_1px_rgba(16,185,129,0.05)]'
+          : isExpired
+            ? 'bg-slate-50/50 dark:bg-[#16161B]/80 border-slate-200 dark:border-white/10 opacity-75'
+            : 'bg-white/50 dark:bg-[#121216] border-gray-300 dark:border-white/10 shadow-[0_8px_40px_rgba(124,92,252,0.04)] hover:shadow-[0_20px_60px_rgba(124,92,252,0.1)] hover:border-dt-primary/30',
         timeLeft?.isCritical && !isCompleted && !isExpired && 'shadow-[0_0_35px_rgba(239,68,68,0.25)] border-rose-500/40 ring-2 ring-rose-500/10'
       ].join(' ')}
       style={{ animation: 'dtFadeIn 800ms cubic-bezier(0.16,1,0.3,1) 150ms both' }}
@@ -218,10 +218,10 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
       ].join(' ')} />
 
       {/* Header Row */}
-      <div className="relative flex items-start justify-between mb-3.5 z-10">
-        <div className="flex items-center gap-3.5">
+      <div className="relative flex flex-wrap items-start justify-between gap-2 mb-3.5 z-10">
+        <div className="flex items-center gap-3.5 min-w-0">
           <div className={[
-            'w-12 h-12 rounded-2xl flex items-center justify-center shadow-md transition-transform duration-300 group-hover:scale-105 border',
+            'w-12 h-12 rounded-2xl flex items-center justify-center shadow-md transition-transform duration-300 group-hover:scale-105 border shrink-0',
             isCompleted 
               ? 'bg-gradient-to-br from-emerald-400 to-emerald-600 border-emerald-500/20 shadow-emerald-500/10' 
               : 'bg-dt-primary/10 border-dt-primary/10 text-dt-primary'
@@ -232,12 +232,12 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
               <Target size={24} className="animate-pulse" />
             )}
           </div>
-          <div>
-            <div className="text-[10px] text-dt-textMuted font-black uppercase tracking-[0.25em] flex items-center gap-2">
-              <span>Daily Challenge</span>
-              <span className="opacity-90">{platformConfig.icon}</span>
+          <div className="min-w-0">
+            <div className="text-[10px] text-dt-textMuted dark:text-slate-400 font-black uppercase tracking-[0.25em] flex items-center gap-2">
+              <span className="truncate">Daily Challenge</span>
+              <span className="opacity-90 shrink-0">{platformConfig.icon}</span>
             </div>
-            <div className="text-lg font-black text-dt-text tracking-tight leading-tight mt-0.5">
+            <div className="text-lg font-black text-dt-text tracking-tight leading-tight mt-0.5 truncate">
               {platformConfig.name}
             </div>
           </div>
@@ -245,7 +245,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
 
         {/* Difficulty badge */}
         <div className={[
-          'px-3.5 py-1.5 rounded-full border text-xs tracking-wider font-extrabold uppercase shadow-sm',
+          'px-3.5 py-1.5 rounded-full border text-xs tracking-wider font-extrabold uppercase shadow-sm shrink-0 whitespace-nowrap',
           difficultyConfig.bgColor,
           difficultyConfig.textColor,
           difficultyConfig.borderColor,
@@ -261,8 +261,8 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
         </h3>
         
         {/* Adaptive Rationale */}
-        <p className="text-[11px] font-bold text-slate-400 mb-3 flex items-center gap-1.5">
-          <Zap size={12} className="text-dt-primary/70" />
+        <p className="text-[11px] font-bold text-slate-400 dark:text-slate-400 mb-3 flex items-center gap-1.5">
+          <Zap size={12} className="text-dt-primary/70 shrink-0" />
           Selected for your current {challenge.difficulty} momentum
         </p>
         
@@ -270,9 +270,9 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
         <div className="flex items-center gap-2">
           <div className={[
             'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full shadow-sm border font-black text-sm transition-all duration-300',
-            isCompleted 
-              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700' 
-              : 'bg-amber-500/10 border-amber-500/20 text-amber-700'
+            isCompleted
+              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+              : 'bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-300'
           ].join(' ')}>
             <Zap size={14} className={isCompleted ? 'text-emerald-500' : 'text-amber-500'} />
             <span>
@@ -283,10 +283,10 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
       </div>
 
       {/* Progress & Countdown Summary */}
-      <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 pb-4 border-b border-gray-200/80 z-10">
+      <div className="relative flex flex-wrap items-center justify-between gap-2.5 mb-4 pb-4 border-b border-gray-200/80 dark:border-white/10 z-10">
         {/* Social Proof */}
-        <div className="flex items-center gap-2 text-sm text-dt-textSecondary/80 font-semibold">
-          <Users size={16} className="text-dt-primary/60" />
+        <div className="flex items-center gap-2 text-sm text-dt-textSecondary/80 dark:text-slate-300 font-semibold min-w-0">
+          <Users size={16} className="text-dt-primary/60 shrink-0" />
           <span>
             <span className="font-extrabold text-dt-text">
               {isCompleted ? (challenge.completionCount || 0).toLocaleString() : (challenge.completionCount || 0).toLocaleString()}
@@ -298,11 +298,11 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
         {/* Countdown Timer with interactive colors & ring pulsations */}
         {!isCompleted && !isExpired && timeLeft && (
           <div className={[
-            'flex items-center gap-2 px-3 py-1.5 rounded-xl border shadow-sm',
+            'flex items-center gap-2 px-3 py-1.5 rounded-xl border shadow-sm shrink-0 whitespace-nowrap',
             countdownStyle.bg,
             countdownStyle.text
           ].join(' ')}>
-            <Clock size={15} />
+            <Clock size={15} className="shrink-0" />
             <span className="text-sm font-black tabular-nums">
               {timeLeft.isCritical 
                 ? `${timeLeft.minutes}m ${timeLeft.seconds}s remaining!` 
@@ -312,14 +312,14 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
         )}
 
         {isCompleted && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 font-extrabold text-sm shadow-sm">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-extrabold text-sm shadow-sm shrink-0 whitespace-nowrap">
             <CheckCircle2 size={15} />
             <span>Success Claimed</span>
           </div>
         )}
 
         {isExpired && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 font-bold text-sm shadow-sm">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 font-bold text-sm shadow-sm shrink-0 whitespace-nowrap">
             <Clock size={15} />
             <span>Expired</span>
           </div>
@@ -334,7 +334,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ challeng
             <span>Completed — +{challenge.xpReward} XP Added to Profile!</span>
           </div>
         ) : isExpired ? (
-          <div className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-200 text-slate-500 font-bold text-sm border border-slate-300/40">
+          <div className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-200 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 font-bold text-sm border border-slate-300/40 dark:border-white/10">
             <Clock size={18} />
             <span>Expired — A new daily challenge will seed tomorrow</span>
           </div>

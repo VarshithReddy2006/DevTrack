@@ -168,22 +168,22 @@ const DashboardPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
               {/* Consistency & Trajectory Card */}
               <div className="h-full">
-                <div className="bg-white border border-slate-200/60 rounded-[20px] p-5 shadow-sm relative overflow-hidden group h-full flex flex-col justify-between">
-                  <div className="absolute top-4 right-4 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                <div className="bg-white dark:bg-[#121216] border border-slate-200/60 dark:border-white/10 rounded-[20px] p-5 shadow-sm relative overflow-hidden group h-full flex flex-col justify-between">
+                  <div className="absolute top-4 right-4 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-white/[0.06] border border-slate-200 dark:border-white/10">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-wider">
                       PEAK: {data?.streakData?.longestStreak || 0}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0">
-                      <Flame className="w-5 h-5 text-indigo-500" />
+                    <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-100 dark:border-white/10 flex items-center justify-center shrink-0">
+                      <Flame className="w-5 h-5 text-indigo-500 dark:text-indigo-400" />
                     </div>
                     <div>
-                      <div className="text-3xl font-black text-slate-800 tabular-nums leading-none tracking-tight">
+                      <div className="text-3xl font-black text-slate-800 dark:text-slate-100 tabular-nums leading-none tracking-tight">
                         {data?.streakData?.currentStreak || 0}
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-1 font-semibold uppercase tracking-wider">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-semibold uppercase tracking-wider">
                         Consistency Score
                       </div>
                     </div>
@@ -198,7 +198,7 @@ const DashboardPage: React.FC = () => {
                             'absolute inset-0 rounded-full flex items-center justify-center text-[11px] font-bold transition-all duration-300',
                             day.isActive
                               ? 'bg-indigo-500 text-white shadow-sm'
-                              : 'bg-slate-100 text-slate-400',
+                              : 'bg-slate-100 dark:bg-white/[0.06] text-slate-400 dark:text-slate-400',
                           ].join(' ')}
                         >
                           {day.label}
@@ -208,9 +208,9 @@ const DashboardPage: React.FC = () => {
                   </div>
 
                   {data?.streakData?.isActiveToday && (
-                    <div className="mt-3 pt-3 border-t border-slate-100 flex items-center gap-2">
+                    <div className="mt-3 pt-3 border-t border-slate-100 dark:border-white/10 flex items-center gap-2">
                       <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
-                      <span className="text-[12px] text-slate-600 font-medium">
+                      <span className="text-[12px] text-slate-600 dark:text-slate-300 font-medium">
                         Active today. Momentum preserved.
                       </span>
                     </div>

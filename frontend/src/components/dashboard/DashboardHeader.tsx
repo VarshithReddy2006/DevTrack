@@ -105,10 +105,12 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onOpenQuests }
   }
 
   return (
-    <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-dt-primary/10 relative overflow-hidden group">
+    <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-dt-primary/10 relative overflow-visible group">
       {/* Subtle cinematic atmosphere */}
-      <div className="absolute inset-0 bg-gradient-to-r from-dt-primary/[0.03] via-transparent to-transparent pointer-events-none rounded-t-3xl -mx-4 px-4" />
-      <div className={`absolute top-0 left-0 w-[500px] h-[500px] bg-gradient-to-br ${bgGradient} blur-[80px] rounded-full pointer-events-none -translate-x-1/2 -translate-y-1/2 group-hover:opacity-100 opacity-70 transition-colors duration-1000`} />
+      <div className="absolute inset-0 overflow-hidden pointer-events-none rounded-t-3xl -mx-4 px-4">
+        <div className="absolute inset-0 bg-gradient-to-r from-dt-primary/[0.03] via-transparent to-transparent" />
+        <div className={`absolute top-0 left-0 w-[500px] h-[500px] bg-gradient-to-br ${bgGradient} blur-[80px] rounded-full -translate-x-1/2 -translate-y-1/2 group-hover:opacity-100 opacity-70 transition-colors duration-1000`} />
+      </div>
       
       <div className="flex flex-col gap-4 relative z-10">
         <h1 className="text-display text-4xl md:text-[3.5rem] text-dt-text leading-[1.05] tracking-tight relative drop-shadow-sm">
@@ -155,17 +157,17 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onOpenQuests }
           type="button"
           onClick={onOpenQuests}
           aria-label="Open quests"
-          className="rounded-xl border border-dt-primary/10 bg-white/40 p-2.5 text-dt-textSecondary shadow-sm transition hover:border-dt-primary/30 hover:text-dt-primary"
+          className="rounded-xl border border-dt-primary/10 dark:border-white/10 bg-white/40 dark:bg-white/[0.06] p-2.5 text-dt-textSecondary dark:text-slate-300 shadow-sm transition hover:border-dt-primary/30 hover:text-dt-primary"
         >
           <Icon name="trophy" size={17} />
         </button>
         <button
           onClick={handleSync}
           disabled={isSyncing}
-          className="group relative px-4 py-2 bg-white/40 hover:bg-white/60 backdrop-blur-md text-dt-text font-bold text-[13px] rounded-xl border border-dt-primary/10 shadow-sm hover:shadow-md hover:border-dt-primary/30 transition-all duration-300 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed overflow-hidden"
+          className="group relative px-4 py-2 bg-white/40 dark:bg-white/[0.06] hover:bg-white/60 dark:hover:bg-white/[0.1] backdrop-blur-md text-dt-text font-bold text-[13px] rounded-xl border border-dt-primary/10 dark:border-white/10 shadow-sm hover:shadow-md hover:border-dt-primary/30 transition-all duration-300 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed overflow-hidden"
         >
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/50 to-transparent -translate-x-full group-hover:animate-[shimmer_1.5s_infinite]" />
-          <Icon name="arrow-path" size={15} className={['relative z-10', isSyncing ? 'animate-spin text-dt-primary' : 'text-dt-textSecondary group-hover:text-dt-primary transition-colors'].join(' ')} />
+          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/50 dark:via-white/15 to-transparent -translate-x-full group-hover:animate-[shimmer_1.5s_infinite]" />
+          <Icon name="arrow-path" size={15} className={['relative z-10', isSyncing ? 'animate-spin text-dt-primary' : 'text-dt-textSecondary dark:text-slate-300 group-hover:text-dt-primary transition-colors'].join(' ')} />
           <span className="relative z-10">{isSyncing ? 'Syncing...' : 'Sync All'}</span>
         </button>
         <button 
