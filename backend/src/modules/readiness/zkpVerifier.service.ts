@@ -68,7 +68,6 @@ export interface ZkpGenerateOptions {
   threshold: number;
   operator?: string;
   sessionNonce?: string;
-  customMetricValue?: number;
 }
 
 export interface ZkpProofSubmission {
@@ -329,11 +328,8 @@ export class ZkpVerifierService {
     // Session nonce: prevents replay attacks across candidates and verification sessions
     const sessionNonce = options.sessionNonce?.trim() || crypto.randomBytes(16).toString('hex');
 
-    // Retrieve verified metric value
-    const verifiedValue =
-      options.customMetricValue !== undefined
-        ? options.customMetricValue
-        : await this.getUserMetric(userId, claimType);
+    // Retrieve verified metric value from the database
+    const verifiedValue = await this.getUserMetric(userId, claimType);
 
     if (verifiedValue < threshold) {
       throw new Error(
