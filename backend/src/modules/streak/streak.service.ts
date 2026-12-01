@@ -368,7 +368,7 @@ export async function recalculateStreak(
   return status;
 }
 
-function calculateCurrentStreak(
+export function calculateCurrentStreak(
   logs: (IUserStreakLog | StreakDayItem)[],
   timezone: string,
   streakFreezeUntil: Date | null
@@ -542,7 +542,7 @@ export async function getCanonicalStreakData(userId: string): Promise<CanonicalS
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
-function normalizeToUserDate(date: Date, timezone: string): Date {
+export function normalizeToUserDate(date: Date, timezone: string): Date {
   // Get the calendar date string in the user's timezone using Intl API
   try {
     const formatter = new Intl.DateTimeFormat('en-CA', {
