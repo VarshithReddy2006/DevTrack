@@ -129,6 +129,7 @@ const ReadinessPage: React.FC = () => {
       accentColor: '#8B5CF6',
       gradientFrom: '#F5F3FF',
       gradientTo: '#EDE9FE',
+      darkCardClass: 'dark:bg-[#151320] dark:border-violet-500/25',
       badgeText: `${dsaTotalSolved} solved`,
       progressPercent: dsaConsistency,
       summary:
@@ -150,6 +151,7 @@ const ReadinessPage: React.FC = () => {
       accentColor: '#10B981',
       gradientFrom: '#ECFDF5',
       gradientTo: '#D1FAE5',
+      darkCardClass: 'dark:bg-[#111A18] dark:border-emerald-500/25',
       badgeText: roadmapNodes.length > 0 ? `${roadmapNodes.length} nodes` : 'Custom track',
       progressPercent: roadmapNodes.length > 0 ? roadmapProgress : undefined,
       summary: roadmapNodes.length
@@ -166,6 +168,7 @@ const ReadinessPage: React.FC = () => {
       accentColor: '#EC4899',
       gradientFrom: '#FDF2F8',
       gradientTo: '#FCE7F3',
+      darkCardClass: 'dark:bg-[#1C1219] dark:border-pink-500/25',
       badgeText: 'Interactive',
       summary: 'Ask why and generate evidence-backed study plans',
       quickLinks: [
@@ -188,6 +191,7 @@ const ReadinessPage: React.FC = () => {
       accentColor: '#4F46E5',
       gradientFrom: '#EEF2FF',
       gradientTo: '#E0E7FF',
+      darkCardClass: 'dark:bg-[#131522] dark:border-indigo-500/25',
       badgeText: '5 Tracks · 5 PDFs',
       summary: 'Sequential concept tracks + email-watermarked handbooks',
       quickLinks: [
@@ -202,7 +206,7 @@ const ReadinessPage: React.FC = () => {
   ];
 
   return (
-    <div className="flex flex-col gap-6 max-w-[1400px] mx-auto w-full pb-16 px-4 md:px-6 overflow-x-hidden">
+    <div className="flex flex-col gap-6 max-w-[1400px] mx-auto w-full pb-16 px-4 md:px-6 overflow-x-clip">
       {/* ─── PAGE HEADER ─── */}
       <motion.div
         initial={{ opacity: 0, y: -8 }}
@@ -211,12 +215,12 @@ const ReadinessPage: React.FC = () => {
         className="flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
-            <Target size={18} className="text-indigo-600" />
+          <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/10 flex items-center justify-center shrink-0">
+            <Target size={18} className="text-indigo-600 dark:text-indigo-400" />
           </div>
           <div>
-            <h1 className="text-2xl md:text-3xl font-black tracking-tight text-slate-800">Readiness Intelligence</h1>
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">Engineering Progression Overview</p>
+            <h1 className="text-2xl md:text-3xl font-black tracking-tight text-slate-800 dark:text-slate-100">Readiness Intelligence</h1>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mt-0.5">Engineering Progression Overview</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -224,14 +228,14 @@ const ReadinessPage: React.FC = () => {
             type="button"
             onClick={() => syncAllMutation.mutate()}
             disabled={syncAllMutation.isPending}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.06] px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/10 disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw size={15} aria-hidden="true" className={syncAllMutation.isPending ? 'animate-spin' : ''} />
             {syncAllMutation.isPending ? 'Syncing…' : 'Sync Telemetry'}
           </button>
           {isEnabled(INTERVIEW_STUDIO_FLAG) && (
             <Link to={INTERVIEW_STUDIO_PATH}
-              className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50">
+              className="inline-flex items-center gap-2 rounded-xl border border-violet-200 dark:border-violet-500/30 bg-white dark:bg-violet-500/15 px-4 py-2 text-sm font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-500/25">
               <MessageSquare size={16} aria-hidden="true" /> Practice an interview
             </Link>
           )}
@@ -254,8 +258,8 @@ const ReadinessPage: React.FC = () => {
         {/* 2. INTELLIGENCE WORKSPACES */}
         <div>
           <div className="flex items-center gap-2 mb-4">
-            <Flame size={14} className="text-indigo-500" />
-            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Intelligence Workspaces</span>
+            <Flame size={14} className="text-indigo-500 dark:text-indigo-400" />
+            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Intelligence Workspaces</span>
           </div>
           <div
             data-testid="intelligence-workspaces-grid"

@@ -134,7 +134,7 @@ export const CreateProjectModal: React.FC<{
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 10 }}
         transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-        className="bg-white border border-gray-200 rounded-2xl shadow-2xl w-full max-w-lg p-8 mx-4"
+        className="bg-white dark:bg-[#121216] border border-gray-200 dark:border-white/10 rounded-2xl shadow-2xl w-full max-w-lg p-8 mx-4"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -147,7 +147,7 @@ export const CreateProjectModal: React.FC<{
             <h2 id={titleId} className="text-xl font-bold text-dt-text tracking-tight">New Project</h2>
             <p id={descriptionId} className="text-sm text-dt-textSecondary mt-1">Set up a new project workspace</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close new project dialog" className="w-9 h-9 rounded-lg bg-gray-100 hover:bg-gray-200 cursor-pointer transition-colors flex items-center justify-center">
+          <button type="button" onClick={onClose} aria-label="Close new project dialog" className="w-9 h-9 rounded-lg bg-gray-100 dark:bg-white/[0.06] hover:bg-gray-200 dark:hover:bg-white/10 cursor-pointer transition-colors flex items-center justify-center">
             <Icon name="x-mark" size={18} className="text-dt-textSecondary" />
           </button>
         </div>
@@ -184,7 +184,7 @@ export const CreateProjectModal: React.FC<{
                 <select
                   value={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.value as typeof form.status })}
-                  className="dt-input dt-select w-full cursor-pointer"
+                  className="dt-input dt-select appearance-none w-full cursor-pointer"
                 >
                   <option value="planning">Planning</option>
                   <option value="in_progress">In Progress</option>
@@ -199,7 +199,7 @@ export const CreateProjectModal: React.FC<{
                 <select
                   value={form.visibility}
                   onChange={(e) => setForm({ ...form, visibility: e.target.value as typeof form.visibility })}
-                  className="dt-input dt-select w-full cursor-pointer"
+                  className="dt-input dt-select appearance-none w-full cursor-pointer"
                 >
                   <option value="private">Private</option>
                   <option value="public">Public</option>
@@ -282,7 +282,7 @@ const ProjectCard: React.FC<{
       ].join(' ')}
     >
       {/* Progress bar accent at top */}
-      <div className="h-1 w-full bg-gray-100 relative">
+      <div className="h-1 w-full bg-gray-100 dark:bg-white/10 relative">
         <motion.div
           initial={{ width: 0 }}
           animate={{ width: `${progress}%` }}
@@ -295,12 +295,12 @@ const ProjectCard: React.FC<{
         {/* Header: Icon + Name + Status */}
         <div className="flex items-start justify-between gap-4 mb-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-center shrink-0 relative overflow-hidden group-hover/card:border-dt-primary/20 transition-colors">
-              <img src={githubLogo} alt="" className="w-5.5 h-5.5 object-contain opacity-70 group-hover/card:opacity-100 transition-opacity" />
+            <div className="w-11 h-11 rounded-xl bg-gray-50 dark:bg-white/[0.06] border border-gray-200 dark:border-white/10 flex items-center justify-center shrink-0 relative overflow-hidden group-hover/card:border-dt-primary/20 transition-colors">
+              <img src={githubLogo} alt="" className="w-5.5 h-5.5 object-contain opacity-70 dark:invert dark:opacity-85 group-hover/card:opacity-100 transition-opacity" />
               {isActive && (
                 <div className="absolute -bottom-0.5 -right-0.5 flex h-3 w-3">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60"></span>
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border-[1.5px] border-white"></span>
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border-[1.5px] border-white dark:border-[#121216]"></span>
                 </div>
               )}
             </div>
@@ -323,7 +323,7 @@ const ProjectCard: React.FC<{
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onDelete(p.id); }}
-            className="w-8 h-8 rounded-lg hover:bg-red-50 flex items-center justify-center transition-all duration-200 opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 text-gray-400 hover:text-red-500 shrink-0"
+            className="w-8 h-8 rounded-lg hover:bg-red-50 dark:hover:bg-rose-500/15 flex items-center justify-center transition-all duration-200 opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 text-gray-400 hover:text-red-500 dark:hover:text-rose-400 shrink-0"
             aria-label={`Delete ${p.name}`}
             title="Delete project"
           >
@@ -550,7 +550,7 @@ const ProjectsPage: React.FC = () => {
 
   /* ─── Filter Tabs ─── */
   const filterTabs = (
-    <div className="flex items-center gap-1 bg-gray-100/80 rounded-xl p-1">
+    <div className="flex items-center gap-1 bg-gray-100/80 dark:bg-white/[0.06] dark:border dark:border-white/10 rounded-xl p-1">
       {FILTERS.map((key) => {
         const isSelected = filter === key;
         return (
@@ -559,10 +559,10 @@ const ProjectsPage: React.FC = () => {
             type="button"
             onClick={() => setFilter(key)}
             className={[
-              'relative px-4 py-2 text-[12px] font-semibold rounded-lg cursor-pointer transition-all duration-200',
+              'relative px-4 py-2 text-[12px] font-semibold rounded-lg cursor-pointer transition-all duration-200 whitespace-nowrap',
               isSelected
-                ? 'bg-white text-dt-text shadow-sm'
-                : 'text-dt-textSecondary hover:text-dt-text',
+                ? 'bg-white dark:bg-[#1E1E28] text-dt-text dark:text-white shadow-sm dark:shadow-none dark:border dark:border-white/10'
+                : 'text-dt-textSecondary dark:text-slate-300 hover:text-dt-text dark:hover:text-white',
             ].join(' ')}
           >
             {key}
@@ -574,17 +574,17 @@ const ProjectsPage: React.FC = () => {
 
   /* ─── Header Actions ─── */
   const headerActions = (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       {filterTabs}
 
       {/* View Toggle */}
-      <div className="flex items-center gap-0.5 bg-gray-100/80 rounded-lg p-0.5">
+      <div className="flex items-center gap-0.5 bg-gray-100/80 dark:bg-white/[0.06] dark:border dark:border-white/10 rounded-lg p-0.5">
         <button
           type="button"
           onClick={() => setViewMode('grid')}
           className={[
-            'p-1.5 rounded-md transition-all duration-200',
-            viewMode === 'grid' ? 'bg-white shadow-sm text-dt-text' : 'text-dt-textMuted hover:text-dt-text',
+            'p-1.5 rounded-md transition-all duration-200 cursor-pointer',
+            viewMode === 'grid' ? 'bg-white dark:bg-[#1E1E28] shadow-sm dark:shadow-none text-dt-text dark:text-white' : 'text-dt-textMuted dark:text-slate-300 hover:text-dt-text dark:hover:text-white',
           ].join(' ')}
           title="Grid view (G)"
           aria-label="Grid view"
@@ -595,8 +595,8 @@ const ProjectsPage: React.FC = () => {
           type="button"
           onClick={() => setViewMode('board')}
           className={[
-            'p-1.5 rounded-md transition-all duration-200',
-            viewMode === 'board' ? 'bg-white shadow-sm text-dt-text' : 'text-dt-textMuted hover:text-dt-text',
+            'p-1.5 rounded-md transition-all duration-200 cursor-pointer',
+            viewMode === 'board' ? 'bg-white dark:bg-[#1E1E28] shadow-sm dark:shadow-none text-dt-text dark:text-white' : 'text-dt-textMuted dark:text-slate-300 hover:text-dt-text dark:hover:text-white',
           ].join(' ')}
           title="Board view (B)"
           aria-label="Board view"
@@ -607,8 +607,8 @@ const ProjectsPage: React.FC = () => {
           type="button"
           onClick={() => setViewMode('list')}
           className={[
-            'p-1.5 rounded-md transition-all duration-200',
-            viewMode === 'list' ? 'bg-white shadow-sm text-dt-text' : 'text-dt-textMuted hover:text-dt-text',
+            'p-1.5 rounded-md transition-all duration-200 cursor-pointer',
+            viewMode === 'list' ? 'bg-white dark:bg-[#1E1E28] shadow-sm dark:shadow-none text-dt-text dark:text-white' : 'text-dt-textMuted dark:text-slate-300 hover:text-dt-text dark:hover:text-white',
           ].join(' ')}
           title="List view (L)"
           aria-label="List view"
@@ -620,7 +620,7 @@ const ProjectsPage: React.FC = () => {
       <button
         type="button"
         onClick={() => setShowCreate(true)}
-        className="dt-btn dt-btn-primary dt-btn-md px-5 gap-2"
+        className="dt-btn dt-btn-primary dt-btn-md px-5 gap-2 whitespace-nowrap shrink-0 dark:bg-none dark:bg-violet-600 dark:hover:bg-violet-500 dark:border dark:border-violet-400/30"
       >
         <Icon name="plus" size={14} className="text-white" />
         New Project
@@ -668,7 +668,7 @@ const ProjectsPage: React.FC = () => {
     <div className={['transition-all duration-700', mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'].join(' ')}>
       <PageShell
         title="Projects"
-        subtitle="Manage your development workspaces"
+        subtitle={<span className="sm:whitespace-nowrap">Manage your development workspaces</span>}
         status={status === 'loading' ? 'success' : status}
         error={error}
         actions={headerActions}
@@ -750,7 +750,7 @@ const ProjectsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowCreate(true)}
-                    className="dt-btn dt-btn-primary dt-btn-md px-6 gap-2 mt-4"
+                    className="dt-btn dt-btn-primary dt-btn-md px-6 gap-2 mt-4 dark:bg-none dark:bg-violet-600 dark:hover:bg-violet-500 dark:border dark:border-violet-400/30"
                   >
                     <Icon name="plus" size={16} className="text-white" />
                     Create Project

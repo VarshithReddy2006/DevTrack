@@ -124,114 +124,116 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
       <div className={`absolute inset-0 bg-gradient-to-bl ${momCfg.glow} via-transparent to-transparent opacity-60`} />
 
       <div className="relative z-10 p-6 md:p-8 flex flex-col gap-5">
-        <div className="flex flex-col md:flex-row items-center gap-6 md:gap-8">
-          {/* Interactive Score Ring */}
-          <button
-            type="button"
-            onClick={() => setBreakdownOpen((prev) => !prev)}
-            aria-expanded={breakdownOpen}
-            aria-label="Toggle readiness score breakdown"
-            className="group relative shrink-0 rounded-full p-1 hover:bg-white/5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
-          >
-            <svg width={ringSize} height={ringSize} className="-rotate-90">
-              <circle
-                cx={ringSize / 2}
-                cy={ringSize / 2}
-                r={radius}
-                fill="none"
-                stroke="rgba(255,255,255,0.08)"
-                strokeWidth={strokeWidth}
-              />
-              <motion.circle
-                cx={ringSize / 2}
-                cy={ringSize / 2}
-                r={radius}
-                fill="none"
-                stroke={scoreColor}
-                strokeWidth={strokeWidth}
-                strokeLinecap="round"
-                strokeDasharray={circumference}
-                initial={{ strokeDashoffset: circumference }}
-                animate={{ strokeDashoffset: offset }}
-                transition={{ delay: 0.3, duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <motion.span
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.5 }}
-                className="text-3xl font-black bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-300 tabular-nums"
-              >
-                {score}
-              </motion.span>
-            </div>
-          </button>
-
-          {/* Info & Interactive Pills */}
-          <div className="flex-1 text-center md:text-left min-w-0">
-            <div className="flex flex-wrap items-center gap-2 justify-center md:justify-start mb-1">
-              <span className="px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/20">
-                Readiness Score
-              </span>
-              {isStale && (
-                <span className="px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/20">
-                  Reduced Confidence
-                </span>
-              )}
-            </div>
-
-            <h2 className="text-xl md:text-2xl font-bold text-white mt-2 mb-3">
-              {dynamicState?.progressionState || 'Discovery & Foundation'}
-            </h2>
-
-            {/* Interactive Metric Strip */}
-            <div className="flex flex-wrap items-center gap-2.5 justify-center md:justify-start">
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10">
-                <span className={momCfg.color}>{momCfg.icon}</span>
-                <span className="text-xs font-semibold text-slate-200">{momCfg.label}</span>
+        <div className="flex flex-col xl:flex-row xl:items-center gap-6 xl:gap-8">
+          <div className="flex flex-col md:flex-row items-center gap-6 md:gap-8 flex-1 min-w-0">
+            {/* Interactive Score Ring */}
+            <button
+              type="button"
+              onClick={() => setBreakdownOpen((prev) => !prev)}
+              aria-expanded={breakdownOpen}
+              aria-label="Toggle readiness score breakdown"
+              className="group relative shrink-0 rounded-full p-1 hover:bg-white/5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            >
+              <svg width={ringSize} height={ringSize} className="-rotate-90">
+                <circle
+                  cx={ringSize / 2}
+                  cy={ringSize / 2}
+                  r={radius}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.08)"
+                  strokeWidth={strokeWidth}
+                />
+                <motion.circle
+                  cx={ringSize / 2}
+                  cy={ringSize / 2}
+                  r={radius}
+                  fill="none"
+                  stroke={scoreColor}
+                  strokeWidth={strokeWidth}
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  initial={{ strokeDashoffset: circumference }}
+                  animate={{ strokeDashoffset: offset }}
+                  transition={{ delay: 0.3, duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <motion.span
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: 0.5 }}
+                  className="text-3xl font-black bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-300 tabular-nums"
+                >
+                  {score}
+                </motion.span>
               </div>
+            </button>
 
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10">
-                <Target size={12} className="text-indigo-300" aria-hidden="true" />
-                <span className="text-xs font-semibold text-slate-200 tabular-nums">{matchScore}% Match</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setBreakdownOpen((prev) => !prev)}
-                aria-expanded={breakdownOpen}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
-              >
-                <Shield size={12} className="text-cyan-300" aria-hidden="true" />
-                <span className="text-xs font-semibold text-slate-200 tabular-nums">
-                  {confidence}% Confidence
+            {/* Info & Interactive Pills */}
+            <div className="flex-1 text-center md:text-left min-w-0 w-full">
+              <div className="flex flex-wrap items-center gap-2 justify-center md:justify-start mb-1">
+                <span className="px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/20">
+                  Readiness Score
                 </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setBreakdownOpen((prev) => !prev)}
-                aria-expanded={breakdownOpen}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-500/20 border border-indigo-400/30 hover:bg-indigo-500/30 text-xs font-semibold text-indigo-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
-              >
-                <span>Score Breakdown</span>
-                {breakdownOpen ? (
-                  <ChevronUp size={13} aria-hidden="true" />
-                ) : (
-                  <ChevronDown size={13} aria-hidden="true" />
+                {isStale && (
+                  <span className="px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/20">
+                    Reduced Confidence
+                  </span>
                 )}
-              </button>
+              </div>
+
+              <h2 className="text-xl md:text-2xl font-bold text-white mt-2 mb-3 break-words">
+                {dynamicState?.progressionState || 'Discovery & Foundation'}
+              </h2>
+
+              {/* Interactive Metric Strip */}
+              <div className="flex flex-wrap items-center gap-2.5 justify-center md:justify-start">
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10">
+                  <span className={momCfg.color}>{momCfg.icon}</span>
+                  <span className="text-xs font-semibold text-slate-200">{momCfg.label}</span>
+                </div>
+
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10">
+                  <Target size={12} className="text-indigo-300" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-slate-200 tabular-nums">{matchScore}% Match</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setBreakdownOpen((prev) => !prev)}
+                  aria-expanded={breakdownOpen}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                >
+                  <Shield size={12} className="text-cyan-300" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-slate-200 tabular-nums">
+                    {confidence}% Confidence
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setBreakdownOpen((prev) => !prev)}
+                  aria-expanded={breakdownOpen}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-500/20 border border-indigo-400/30 hover:bg-indigo-500/30 text-xs font-semibold text-indigo-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                >
+                  <span>Score Breakdown</span>
+                  {breakdownOpen ? (
+                    <ChevronUp size={13} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown size={13} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
           {/* Right Action Panel: Target Role + Primary Next Best Action CTA */}
-          <div className="shrink-0 w-full md:w-auto flex flex-col items-stretch md:items-end gap-2.5">
-            <div className="flex items-center justify-between md:justify-end gap-2 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10">
-              <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+          <div className="shrink-0 w-full xl:w-auto xl:max-w-[260px] flex flex-col items-stretch xl:items-end gap-2.5">
+            <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10">
+              <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400 shrink-0">
                 Target Role
               </span>
-              <span className="text-xs font-bold text-white">{targetRole}</span>
+              <span className="text-xs font-bold text-white text-right break-words">{targetRole}</span>
             </div>
 
             {inRouter ? (

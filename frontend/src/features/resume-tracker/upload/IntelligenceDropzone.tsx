@@ -74,11 +74,11 @@ export const IntelligenceDropzone: React.FC<DropzoneProps> = ({
         onClick={!isUploading ? () => document.getElementById('resume-upload')?.click() : undefined}
         className={`
           w-full relative cursor-pointer
-          bg-white rounded-2xl
+          bg-white dark:bg-[#121216] rounded-2xl
           border transition-all duration-300
           ${isDragging 
             ? 'border-dt-primary shadow-[0_0_0_3px_rgba(124,92,252,0.12),0_12px_48px_rgba(124,92,252,0.14)]' 
-            : 'border-[rgba(124,92,252,0.08)] shadow-[0_4px_24px_rgba(124,92,252,0.06)] hover:shadow-[0_8px_32px_rgba(124,92,252,0.12)] hover:border-[rgba(124,92,252,0.15)]'
+            : 'border-[rgba(124,92,252,0.08)] dark:border-white/10 shadow-[0_4px_24px_rgba(124,92,252,0.06)] dark:shadow-none hover:shadow-[0_8px_32px_rgba(124,92,252,0.12)] dark:hover:shadow-none hover:border-[rgba(124,92,252,0.15)] dark:hover:border-violet-500/30'
           }
           ${isUploading ? 'opacity-80 cursor-not-allowed pointer-events-none' : ''}
         `}
@@ -92,7 +92,7 @@ export const IntelligenceDropzone: React.FC<DropzoneProps> = ({
               transition-all duration-300
               ${isDragging 
                 ? 'bg-dt-primary/10 border border-dt-primary/20' 
-                : 'bg-[rgba(124,92,252,0.05)] border border-[rgba(124,92,252,0.08)]'
+                : 'bg-[rgba(124,92,252,0.05)] dark:bg-violet-500/15 border border-[rgba(124,92,252,0.08)] dark:border-violet-500/25'
               }
             `}>
               {isUploading ? (
@@ -130,7 +130,7 @@ export const IntelligenceDropzone: React.FC<DropzoneProps> = ({
           {/* ── CTA Button ── */}
           {!isUploading && (
             <button 
-              className="dt-btn dt-btn-primary dt-btn-lg w-full rounded-xl text-[14px] font-semibold"
+              className="dt-btn dt-btn-primary dt-btn-lg w-full rounded-xl text-[14px] font-semibold dark:bg-none dark:bg-violet-600 dark:hover:bg-violet-500"
               onClick={(e) => {
                 e.stopPropagation();
                 document.getElementById('resume-upload')?.click();
