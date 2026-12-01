@@ -36,7 +36,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = React.memo(
             <h2>{fullName || 'Developer Identity'}</h2>
             <p>{bio || 'No operational brief provided.'}</p>
             <div className="flex items-center gap-4 mt-3">
-              <div className="flex items-center gap-1.5 text-[10px] font-black text-indigo-500 uppercase tracking-widest bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100/50">
+              <div className="flex items-center gap-1.5 text-[10px] font-black text-indigo-500 dark:text-indigo-300 uppercase tracking-widest bg-indigo-50 dark:bg-indigo-500/15 px-2 py-0.5 rounded-full border border-indigo-100/50 dark:border-indigo-500/25">
                 <Icon name="check-circle" size={12} />
                 Verified Identity
               </div>
