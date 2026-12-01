@@ -1,5 +1,14 @@
 // src/modules/resume-intelligence/dto/index.ts
 import { z } from 'zod';
+import {
+  TYPST_FONT_SIZE_MAX_PT,
+  TYPST_FONT_SIZE_MIN_PT,
+  TYPST_LINE_LEADING_MAX_EM,
+  TYPST_LINE_LEADING_MIN_EM,
+  normalizeGitHubHandle,
+  normalizeLinkedInHandle,
+  parseSafeHttpUrl,
+} from '../export/latexTemplates.js';
 
 // Resume Profile DTOs
 export const CreateResumeProfileSchema = z.object({
@@ -73,17 +82,41 @@ export const ExportResumeSchema = z.object({
   includeATSAnalysis: z.boolean().default(true),
 });
 
+const safeHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(2048, 'URL must be at most 2048 characters')
+  .refine((value) => parseSafeHttpUrl(value) !== null, {
+    message: 'Must be a valid http or https URL without unsafe characters',
+  });
+
+const safeGitHubSchema = z
+  .string()
+  .trim()
+  .max(512, 'GitHub handle or URL is too long')
+  .refine((value) => normalizeGitHubHandle(value) !== null, {
+    message: 'Must be a valid GitHub handle or http(s) github.com URL',
+  });
+
+const safeLinkedInSchema = z
+  .string()
+  .trim()
+  .max(512, 'LinkedIn handle or URL is too long')
+  .refine((value) => normalizeLinkedInHandle(value) !== null, {
+    message: 'Must be a valid LinkedIn handle or http(s) linkedin.com/in URL',
+  });
+
 export const CompileTypstSchema = z.object({
   resumeData: z.object({
     header: z.object({
       name: z.string(),
       title: z.string().optional(),
-      email: z.string(),
+      email: z.string().trim().email('Invalid email address').max(320),
       phone: z.string().optional(),
       location: z.string().optional(),
-      website: z.string().optional(),
-      github: z.string().optional(),
-      linkedin: z.string().optional(),
+      website: safeHttpUrlSchema.optional(),
+      github: safeGitHubSchema.optional(),
+      linkedin: safeLinkedInSchema.optional(),
     }),
     summary: z.string().optional(),
     experience: z.array(z.object({
@@ -114,7 +147,7 @@ export const CompileTypstSchema = z.object({
       name: z.string(),
       description: z.string().optional(),
       role: z.string().optional(),
-      url: z.string().optional(),
+      url: safeHttpUrlSchema.optional(),
       startDate: z.string().optional(),
       endDate: z.string().optional(),
       bullets: z.array(z.string()),
@@ -126,8 +159,8 @@ export const CompileTypstSchema = z.object({
     targetPages: z.number().int().min(1).max(2).optional(),
     paperSize: z.enum(['a4', 'us-letter']).optional(),
     strictPagination: z.boolean().optional(),
-    fontSizePt: z.number().optional(),
-    lineLeadingEm: z.number().optional(),
+    fontSizePt: z.number().finite().min(TYPST_FONT_SIZE_MIN_PT).max(TYPST_FONT_SIZE_MAX_PT).optional(),
+    lineLeadingEm: z.number().finite().min(TYPST_LINE_LEADING_MIN_EM).max(TYPST_LINE_LEADING_MAX_EM).optional(),
   }).optional(),
 });
 
