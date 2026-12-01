@@ -5,6 +5,8 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { UserButton } from '@clerk/clerk-react';
+import { dark } from '@clerk/themes';
+import { useIsDarkMode } from '../../hooks/useIsDarkMode';
 import {
   LayoutDashboard,
   FolderKanban,
@@ -66,6 +68,7 @@ export const AppShell = () => {
   useSyncIntelligence();
 
   const toggleSearch = useUIStore((s) => s.toggleSearch);
+  const isDark = useIsDarkMode();
   const { data: runtimeState } = useRuntimeState();
   const streak = runtimeState?.streak ?? 0;
   const user = useUserStore((s) => s.user);
@@ -101,7 +104,7 @@ export const AppShell = () => {
   const mainMargin = collapsed ? 'md:ml-[5.25rem]' : 'md:ml-[14.5rem]';
 
   return (
-    <div className="min-h-screen max-w-full overflow-x-hidden bg-[#F8FAFC] dark:bg-[#09090B] text-[#111827] dark:text-[#F8FAFC] flex transition-colors duration-300">
+    <div className="min-h-screen max-w-full overflow-x-clip bg-[#F8FAFC] dark:bg-[#09090B] text-[#111827] dark:text-[#F8FAFC] flex transition-colors duration-300">
       {/* ─── DESKTOP SIDEBAR ─── */}
       <aside
         className={cn(
@@ -147,13 +150,13 @@ export const AppShell = () => {
         {/* Streak card at bottom (refined to be extremely compact and horizontal) */}
         <div className={cn('px-2.5 pb-2.5', collapsed && 'px-2')}>
           {!collapsed ? (
-            <div className="rounded-xl bg-white/60 border border-slate-200/50 shadow-sm p-3 hover:border-[#8B5CF6]/30 transition-all duration-300">
+            <div className="rounded-xl bg-white/60 dark:bg-white/[0.04] border border-slate-200/50 dark:border-white/10 shadow-sm p-3 hover:border-[#8B5CF6]/30 transition-all duration-300">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
                   <Flame className="w-4 h-4 text-orange-500" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-slate-800 font-extrabold text-[12px] leading-none">{streak} Day Streak</p>
+                  <p className="text-slate-800 dark:text-zinc-100 font-extrabold text-[12px] leading-none">{streak} Day Streak</p>
                   <p className="text-[9px] font-bold uppercase tracking-wider text-orange-500 mt-1">
                     {streak > 7 ? 'High Momentum' : 'Active'}
                   </p>
@@ -161,7 +164,7 @@ export const AppShell = () => {
               </div>
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-1 py-1.5 rounded-lg hover:bg-slate-50">
+            <div className="flex flex-col items-center gap-1 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-800/60">
               <Flame className="w-4.5 h-4.5 text-orange-500" />
               <span className="text-[9px] font-black text-orange-500">{streak}</span>
             </div>
@@ -174,14 +177,14 @@ export const AppShell = () => {
             <button
               type="button"
               onClick={() => navigate('/profile')}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200/60 transition-all duration-300"
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-slate-50 dark:hover:bg-zinc-800/60 border border-transparent hover:border-slate-200/60 dark:hover:border-white/10 transition-all duration-300"
             >
               <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#8B5CF6]/20 to-[#A78BFA]/20 border border-[#8B5CF6]/30 flex items-center justify-center shrink-0">
                 <span className="text-[10px] font-bold text-[#8B5CF6]">{displayName.charAt(0).toUpperCase()}</span>
               </div>
               <div className="text-left min-w-0">
-                <p className="text-xs font-bold text-slate-800 truncate">{displayName}</p>
-                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Elite Node</p>
+                <p className="text-xs font-bold text-slate-800 dark:text-zinc-100 truncate">{displayName}</p>
+                <p className="text-[9px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Elite Node</p>
               </div>
             </button>
           </div>
@@ -243,7 +246,7 @@ export const AppShell = () => {
       </AnimatePresence>
 
       {/* ─── MAIN CONTENT AREA ─── */}
-      <main className={cn('flex-1 min-w-0 max-w-full overflow-x-hidden min-h-screen flex flex-col transition-all duration-300', mainMargin)}>
+      <main className={cn('flex-1 min-w-0 max-w-full overflow-x-clip min-h-screen flex flex-col transition-all duration-300', mainMargin)}>
         {/* ─── TOPBAR (72px sticky with refined center layer) ─── */}
         <header className="sticky top-0 z-30 h-[72px] bg-gradient-to-b from-[#F8FAFC] to-[#F8FAFC]/90 dark:from-[#09090B] dark:to-[#09090B]/90 backdrop-blur-2xl border-b border-slate-200/50 dark:border-zinc-800/80 shadow-sm flex items-center transition-colors duration-300">
           <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 flex items-center justify-between gap-4">
@@ -251,7 +254,7 @@ export const AppShell = () => {
             <div className="flex items-center gap-2 md:hidden">
               <button
                 type="button"
-                className="p-2 text-zinc-500 hover:text-slate-800 transition-colors"
+                className="p-2 text-zinc-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open menu"
               >
@@ -265,11 +268,11 @@ export const AppShell = () => {
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
-                className="flex items-center gap-2.5 flex-1 min-w-0 max-w-lg px-3 sm:px-4 py-2 rounded-full border border-slate-200 bg-white/80 text-slate-500 text-sm hover:border-[#8B5CF6]/40 focus:outline focus:outline-2 focus:outline-[#8B5CF6]/40 hover:bg-[#8B5CF6]/5 transition-all duration-300 shadow-sm group"
+                className="flex items-center gap-2.5 flex-1 min-w-0 max-w-lg px-3 sm:px-4 py-2 rounded-full border border-slate-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 text-slate-500 dark:text-zinc-400 text-sm hover:border-[#8B5CF6]/40 focus:outline focus:outline-2 focus:outline-[#8B5CF6]/40 hover:bg-[#8B5CF6]/5 dark:hover:bg-[#8B5CF6]/10 transition-all duration-300 shadow-sm group"
               >
-                <Search size={14} className="shrink-0 text-slate-400 group-hover:text-[#8B5CF6] transition-colors" />
-                <span className="truncate text-[12px] font-semibold text-slate-600 tracking-tight">Show my hardest problems…</span>
-                <kbd className="hidden sm:flex ml-auto shrink-0 text-[9px] px-1.5 py-0.5 rounded-[5px] bg-slate-100 border border-slate-200 text-slate-500 font-mono tracking-widest items-center justify-center">⌘K</kbd>
+                <Search size={14} className="shrink-0 text-slate-400 dark:text-zinc-500 group-hover:text-[#8B5CF6] transition-colors" />
+                <span className="truncate text-[12px] font-semibold text-slate-600 dark:text-zinc-300 tracking-tight">Show my hardest problems…</span>
+                <kbd className="hidden sm:flex ml-auto shrink-0 text-[9px] px-1.5 py-0.5 rounded-[5px] bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-500 dark:text-zinc-400 font-mono tracking-widest items-center justify-center">⌘K</kbd>
               </button>
 
               {/* Realtime Status Dot */}
@@ -289,12 +292,56 @@ export const AppShell = () => {
 
               {/* Profile Mini Cluster (Clerk UserButton) */}
               <div className="hidden md:flex items-center ml-2">
-                <UserButton 
+                <UserButton
                   afterSignOutUrl="/login"
                   appearance={{
+                    ...(isDark
+                      ? {
+                          baseTheme: dark,
+                          variables: {
+                            colorBackground: '#121216',
+                            colorInputBackground: '#18181D',
+                            colorText: '#F8FAFC',
+                            colorTextSecondary: '#94A3B8',
+                            colorPrimary: '#8B5CF6',
+                            colorNeutral: '#F8FAFC',
+                          },
+                        }
+                      : {}),
                     elements: {
-                      userButtonAvatarBox: "w-8 h-8 rounded-full border border-slate-200 dark:border-zinc-700 shadow-sm",
-                    }
+                      userButtonAvatarBox:
+                        'w-8 h-8 rounded-full border border-slate-200 dark:border-zinc-700 shadow-sm',
+                      ...(isDark
+                        ? {
+                            userButtonPopoverCard:
+                              'bg-[#121216] border border-white/10 shadow-2xl',
+                            userButtonPopoverMain: 'bg-[#121216]',
+                            userButtonPopoverActions: 'bg-[#121216]',
+                            userButtonPopoverFooter:
+                              'bg-[#0D0D11] border-t border-white/10',
+                            userButtonPopoverActionButton:
+                              'text-slate-200 hover:bg-white/[0.06] hover:text-white',
+                            userButtonPopoverActionButtonText: 'text-slate-200',
+                            userButtonPopoverActionButtonIcon: 'text-slate-400',
+                            userPreviewMainIdentifier: 'text-slate-100',
+                            userPreviewSecondaryIdentifier: 'text-slate-400',
+                          }
+                        : {}),
+                    },
+                  }}
+                  userProfileProps={{
+                    appearance: isDark
+                      ? {
+                          baseTheme: dark,
+                          variables: {
+                            colorBackground: '#121216',
+                            colorInputBackground: '#18181D',
+                            colorText: '#F8FAFC',
+                            colorTextSecondary: '#94A3B8',
+                            colorPrimary: '#8B5CF6',
+                          },
+                        }
+                      : undefined,
                   }}
                 />
               </div>
@@ -303,7 +350,7 @@ export const AppShell = () => {
         </header>
 
         {/* ─── PAGE CONTENT ─── */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden pb-20 md:pb-0">
+        <div className="flex-1 overflow-x-clip pb-20 md:pb-0">
           <div className="max-w-[1440px] mx-auto px-4 md:px-10 lg:px-14 py-8 md:py-10">
             <Outlet />
           </div>
@@ -312,7 +359,7 @@ export const AppShell = () => {
 
       {/* ─── MOBILE BOTTOM NAVIGATION (Premium Glassmorphic) ─── */}
       <nav 
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/75 backdrop-blur-2xl border-t border-slate-200/50 px-2 py-2 flex justify-around items-center shadow-[0_-4px_24px_rgba(124,92,252,0.04)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/75 dark:bg-[#0D0D11]/90 backdrop-blur-2xl border-t border-slate-200/50 dark:border-zinc-800/80 px-2 py-2 flex justify-around items-center shadow-[0_-4px_24px_rgba(124,92,252,0.04)]"
         aria-label="Mobile Navigation"
       >
         {coreNav.map((item) => {
@@ -434,19 +481,19 @@ function CommandPalette({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: -16, scale: 0.97 }}
         transition={{ type: 'spring', damping: 30, stiffness: 400 }}
-        className="w-full max-w-lg bg-white border border-zinc-200/80 rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-lg bg-white/95 dark:bg-[#121216]/95 backdrop-blur-2xl border border-zinc-200/80 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 p-4 border-b border-zinc-100">
+        <div className="flex items-center gap-3 p-4 border-b border-zinc-100 dark:border-white/10">
           <Search size={18} className="text-[#8B5CF6] shrink-0" />
           <input
             data-dialog-initial-focus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Where do you want to go?"
-            className="flex-1 bg-transparent outline-none text-sm text-[#111827] placeholder:text-zinc-400 font-medium"
+            className="flex-1 bg-transparent outline-none text-sm text-[#111827] dark:text-slate-100 placeholder:text-zinc-400 dark:placeholder:text-slate-500 font-medium !border-0 !shadow-none"
           />
-          <button type="button" onClick={onClose} className="text-zinc-400 hover:text-zinc-600 transition-colors">
+          <button type="button" onClick={onClose} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -456,18 +503,18 @@ function CommandPalette({
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.path)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-600 hover:text-[#111827] hover:bg-zinc-50 transition-colors"
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-600 dark:text-slate-300 hover:text-[#111827] dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors"
             >
               {item.icon}
               <span className="font-medium">{item.label}</span>
             </button>
           ))}
           {filtered.length === 0 && (
-            <p className="py-6 text-center text-sm text-zinc-500">No matches</p>
+            <p className="py-6 text-center text-sm text-zinc-500 dark:text-slate-400">No matches</p>
           )}
         </div>
-        <div className="px-4 py-3 border-t border-zinc-100 text-xs text-zinc-500 bg-zinc-50/50">
-          <button type="button" onClick={onSearch} className="hover:text-[#8B5CF6] font-semibold transition-colors">
+        <div className="px-4 py-3 border-t border-zinc-100 dark:border-white/10 text-xs text-zinc-500 dark:text-slate-400 bg-zinc-50/50 dark:bg-white/[0.03]">
+          <button type="button" onClick={onSearch} className="hover:text-[#8B5CF6] dark:hover:text-violet-400 font-semibold transition-colors">
             Advanced search
           </button>
         </div>

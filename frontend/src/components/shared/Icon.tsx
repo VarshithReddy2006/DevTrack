@@ -89,6 +89,17 @@ import {
   AlertCircle,
   Rocket,
   Sparkles,
+  Cpu,
+  Building2,
+  Server,
+  ArrowRight,
+  SlidersHorizontal,
+  ToggleRight,
+  Lightbulb,
+  ChevronUp,
+  LayoutGrid,
+  Columns3,
+  List,
 } from 'lucide-react';
 
 export type IconName = keyof typeof LUCIDE | keyof typeof ICONS;
@@ -185,6 +196,21 @@ const LUCIDE: Record<string, React.ComponentType<{ size?: number; color?: string
   'alert-circle': AlertCircle,
   rocket: Rocket,
   sparkles: Sparkles,
+  'cpu-chip': Cpu,
+  'building-office': Building2,
+  server: Server,
+  'brand-github': Github,
+  'magnifying-glass': Search,
+  'arrow-right': ArrowRight,
+  sliders: SlidersHorizontal,
+  'toggle-right': ToggleRight,
+  lightbulb: Lightbulb,
+  'chevron-up': ChevronUp,
+  'squares-2x2': LayoutGrid,
+  'view-columns': Columns3,
+  'bars-3': List,
+  'exclamation-circle': AlertCircle,
+  'lightning-bolt': Zap,
 };
 
 const ICONS: Record<string, string> = {

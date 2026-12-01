@@ -63,7 +63,7 @@ const NotificationItem: React.FC<{ notification: Notification; onRead: (id: stri
         'flex items-start gap-3 p-3 rounded-xl transition-all duration-200 cursor-pointer group',
         notification.read
           ? 'opacity-60 hover:opacity-80'
-          : 'hover:bg-slate-50',
+          : 'hover:bg-slate-50 dark:hover:bg-white/[0.04]',
       ].join(' ')}
       onClick={() => !notification.read && onRead(notification.id)}
     >
@@ -83,7 +83,7 @@ const NotificationItem: React.FC<{ notification: Notification; onRead: (id: stri
       <div className="flex-1 min-w-0">
         <p className={[
           'text-sm leading-snug truncate',
-          notification.read ? 'font-medium text-slate-500' : 'font-bold text-[#0F172A]',
+          notification.read ? 'font-medium text-slate-500 dark:text-slate-400' : 'font-bold text-dt-text',
         ].join(' ')}>
           {notification.title}
         </p>
@@ -142,7 +142,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ open, on
             animate="animate"
             exit="exit"
             transition={{ duration: durations.overlay }}
-            className="fixed inset-0 z-[80] bg-black/15 backdrop-blur-sm"
+            className="fixed inset-0 z-[80] bg-black/15 dark:bg-black/55 backdrop-blur-sm"
             onClick={onClose}
           />
 
@@ -162,16 +162,16 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ open, on
                 onClose();
               }
             }}
-            className="fixed right-0 top-0 h-full w-[400px] max-w-[90vw] z-[81] bg-white border-l border-slate-100 shadow-2xl flex flex-col"
+            className="fixed right-0 top-0 h-full w-[400px] max-w-[90vw] z-[81] bg-white dark:bg-[#121216] border-l border-slate-100 dark:border-white/10 shadow-2xl flex flex-col"
             role="dialog"
             aria-label="Notifications"
             aria-modal="true"
             tabIndex={-1}
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-white/10">
               <div className="flex items-center gap-2">
-                <h2 className="text-lg font-black text-[#0F172A] tracking-tight">Notifications</h2>
+                <h2 className="text-lg font-black text-dt-text tracking-tight">Notifications</h2>
                 {unreadCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-dt-primary text-white text-[10px] font-black tabular-nums">
                     {unreadCount}
@@ -182,7 +182,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ open, on
                 {unreadCount > 0 && (
                   <button
                     onClick={markAllRead}
-                    className="p-2 text-slate-400 hover:text-dt-primary rounded-lg hover:bg-dt-primary/5 transition-colors"
+                    className="p-2 text-slate-400 hover:text-dt-primary rounded-lg hover:bg-dt-primary/5 dark:hover:bg-dt-primary/15 transition-colors"
                     aria-label="Mark all as read"
                     title="Mark all as read"
                   >
@@ -192,7 +192,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ open, on
                 {notifications.length > 0 && (
                   <button
                     onClick={clearAll}
-                    className="p-2 text-slate-400 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors"
+                    className="p-2 text-slate-400 hover:text-red-500 dark:hover:text-rose-400 rounded-lg hover:bg-red-50 dark:hover:bg-rose-500/15 transition-colors"
                     aria-label="Clear all"
                     title="Clear all"
                   >
@@ -201,7 +201,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ open, on
                 )}
                 <button
                   onClick={onClose}
-                  className="p-2 text-slate-400 hover:text-[#0F172A] rounded-lg hover:bg-slate-50 transition-colors"
+                  className="p-2 text-slate-400 hover:text-dt-text rounded-lg hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors"
                   aria-label="Close notifications"
                 >
                   <X size={18} />
@@ -213,11 +213,11 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ open, on
             <div className="flex-1 overflow-y-auto px-3 py-2">
               {notifications.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-center py-20">
-                  <div className="w-14 h-14 rounded-2xl bg-slate-50 flex items-center justify-center mb-4">
-                    <Bell size={24} className="text-slate-300" />
+                  <div className="w-14 h-14 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-transparent dark:border-white/10 flex items-center justify-center mb-4">
+                    <Bell size={24} className="text-slate-300 dark:text-slate-500" />
                   </div>
-                  <p className="text-sm font-bold text-slate-400">No notifications yet</p>
-                  <p className="text-xs text-slate-300 mt-1">Activity updates will appear here</p>
+                  <p className="text-sm font-bold text-slate-400 dark:text-slate-300">No notifications yet</p>
+                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Activity updates will appear here</p>
                 </div>
               ) : (
                 <>
