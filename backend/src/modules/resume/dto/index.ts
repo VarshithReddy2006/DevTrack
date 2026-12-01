@@ -1,18 +1,20 @@
 // src/modules/resume-intelligence/dto/index.ts
 import { z } from 'zod';
 
+const objectIdString = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid ID format');
+
 // Resume Profile DTOs
 export const CreateResumeProfileSchema = z.object({
   targetRole: z.string().min(1).max(100),
   summary: z.string().optional(),
-  selectedProjects: z.array(z.string()).optional(),
+  selectedProjects: z.array(objectIdString).optional(),
   selectedSkills: z.array(z.string()).optional(),
 });
 
 export const UpdateResumeProfileSchema = z.object({
   targetRole: z.string().min(1).max(100).optional(),
   summary: z.string().optional(),
-  selectedProjects: z.array(z.string()).optional(),
+  selectedProjects: z.array(objectIdString).optional(),
   selectedSkills: z.array(z.string()).optional(),
   activeVariant: z.string().nullable().optional(),
 });
