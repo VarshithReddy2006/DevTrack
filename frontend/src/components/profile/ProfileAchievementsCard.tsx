@@ -39,7 +39,7 @@ export const ProfileAchievementsCard: React.FC = React.memo(() => {
           </div>
           Honorary Achievements
         </h3>
-        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-50 px-3 py-1 rounded-full border border-slate-100">
+        <span className="text-[10px] font-black text-slate-400 dark:text-slate-300 uppercase tracking-widest bg-slate-50 dark:bg-white/[0.06] px-3 py-1 rounded-full border border-slate-100 dark:border-white/10">
           {unlockedCount} / {ALL_BADGES.length} Unlocked
         </span>
       </div>

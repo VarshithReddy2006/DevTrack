@@ -52,7 +52,7 @@ const SpringToggle: React.FC<{
         disabled ? 'opacity-50 cursor-not-allowed' : '',
         checked
           ? 'bg-gradient-to-r from-dt-primary to-dt-secondary shadow-[0_2px_12px_rgba(124,92,252,0.4)]'
-          : 'bg-gray-200 border border-black/5 hover:bg-gray-300',
+          : 'bg-gray-200 dark:bg-white/15 border border-black/5 dark:border-white/10 hover:bg-gray-300 dark:hover:bg-white/25',
       ].join(' ')}
       style={{ scale: trackScale }}
       role="switch"
@@ -96,7 +96,7 @@ const PremiumPills: React.FC<{
               'px-4 py-2 rounded-[20px] text-[12px] font-black transition-all duration-300 border relative overflow-hidden',
               isSelected
                 ? 'bg-dt-primary text-white border-dt-primary shadow-[0_4px_12px_rgba(124,92,252,0.3)]'
-                : 'bg-white text-dt-textSecondary border-dt-primary/10 hover:border-dt-primary/30 hover:bg-dt-primary/5',
+                : 'bg-white dark:bg-white/[0.06] text-dt-textSecondary dark:text-slate-300 border-dt-primary/10 dark:border-white/10 hover:border-dt-primary/30 hover:bg-dt-primary/5 dark:hover:bg-white/10',
             ].join(' ')}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
@@ -134,7 +134,7 @@ const PremiumSlider: React.FC<{
 
   return (
     <div className="flex items-center gap-4">
-      <div className="flex-1 relative h-3 bg-dt-primary/10 rounded-full overflow-hidden">
+      <div className="flex-1 relative h-3 bg-dt-primary/10 dark:bg-white/10 rounded-full overflow-hidden">
         {/* Fill */}
         <motion.div
           className="absolute left-0 top-0 h-full bg-gradient-to-r from-dt-primary to-dt-secondary rounded-full"
@@ -189,7 +189,7 @@ const PremiumInput: React.FC<{
           rows={rows || 3}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
-          className="w-full px-4 py-3 bg-white border border-dt-primary/10 rounded-[16px] text-[13px] font-medium text-dt-text focus:border-dt-primary/40 focus:ring-2 focus:ring-dt-primary/10 transition-all duration-300 outline-none resize-none"
+          className="w-full px-4 py-3 bg-white dark:bg-[#16161D] border border-dt-primary/10 dark:border-white/10 rounded-[16px] text-[13px] font-medium text-dt-text focus:border-dt-primary/40 dark:focus:border-violet-400 focus:ring-2 focus:ring-dt-primary/10 transition-all duration-300 outline-none resize-none"
         />
         <motion.div
           className="absolute -inset-0.5 rounded-[17px] bg-dt-primary/10 -z-10"
@@ -208,7 +208,7 @@ const PremiumInput: React.FC<{
         placeholder={placeholder}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
-        className="w-full px-4 py-2.5 bg-white border border-dt-primary/10 rounded-[14px] text-[13px] font-medium text-dt-text focus:border-dt-primary/40 focus:ring-2 focus:ring-dt-primary/10 transition-all duration-300 outline-none"
+        className="w-full px-4 py-2.5 bg-white dark:bg-[#16161D] border border-dt-primary/10 dark:border-white/10 rounded-[14px] text-[13px] font-medium text-dt-text focus:border-dt-primary/40 dark:focus:border-violet-400 focus:ring-2 focus:ring-dt-primary/10 transition-all duration-300 outline-none"
       />
       <motion.div
         className="absolute -inset-0.5 rounded-[15px] bg-dt-primary/10 -z-10"
@@ -225,21 +225,21 @@ export const SettingsFieldRenderer: React.FC<SettingsFieldRendererProps> = ({ fi
   return (
     <div className={`
       flex ${type === 'toggle' ? 'items-center justify-between' : 'flex-col gap-2'}
-      py-3 px-5 rounded-[18px] hover:bg-black/[0.02] transition-all duration-300 group
-      ${danger ? 'hover:bg-red-50/50' : ''}
+      py-3 px-5 rounded-[18px] hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-all duration-300 group
+      ${danger ? 'hover:bg-red-50/50 dark:hover:bg-rose-500/10' : ''}
     `}>
       <div className={`${type === 'toggle' ? 'mr-4' : 'mb-1'} flex-1 flex items-start gap-3`}>
         {icon && (
-          <div className="w-8 h-8 rounded-xl bg-dt-primary/5 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-dt-primary/10 transition-colors">
-            <Icon name={icon} size={14} className="text-dt-primary/70" />
+          <div className="w-8 h-8 rounded-xl bg-dt-primary/5 dark:bg-violet-500/15 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-dt-primary/10 dark:group-hover:bg-violet-500/25 transition-colors">
+            <Icon name={icon} size={14} className="text-dt-primary/70 dark:text-violet-300" />
           </div>
         )}
         <div>
-          <label className={['text-[13px] font-black tracking-tight block', danger ? 'text-red-600' : 'text-dt-text'].join(' ')}>
+          <label className={['text-[13px] font-black tracking-tight block', danger ? 'text-red-600 dark:text-rose-400' : 'text-dt-text'].join(' ')}>
             {label}
           </label>
           {description && (
-            <span className="text-[11px] font-medium text-dt-textSecondary/70 block mt-0.5 leading-relaxed">
+            <span className="text-[11px] font-medium text-dt-textSecondary/70 dark:text-slate-400 block mt-0.5 leading-relaxed">
               {description}
             </span>
           )}
@@ -291,9 +291,9 @@ export const SettingsFieldRenderer: React.FC<SettingsFieldRendererProps> = ({ fi
                 onChange={(e) => onChange(e.target.value)}
                 className="w-8 h-8 rounded-lg cursor-pointer border-0 p-0 bg-transparent"
               />
-              <div className="absolute inset-0 rounded-lg border border-black/10 pointer-events-none" />
+              <div className="absolute inset-0 rounded-lg border border-black/10 dark:border-white/20 pointer-events-none" />
             </div>
-            <span className="text-[12px] font-medium text-dt-textSecondary/70 uppercase tracking-widest">
+            <span className="text-[12px] font-medium text-dt-textSecondary/70 dark:text-slate-300 uppercase tracking-widest">
               {(value as string) || '#7C5CFC'}
             </span>
           </div>
@@ -303,7 +303,7 @@ export const SettingsFieldRenderer: React.FC<SettingsFieldRendererProps> = ({ fi
           <motion.button
             type="button"
             onClick={() => onChange(true)}
-            className="px-6 py-2.5 bg-red-50 text-red-600 border border-red-200 rounded-[16px] text-[13px] font-black hover:bg-red-600 hover:text-white transition-all shadow-sm"
+            className="px-6 py-2.5 bg-red-50 dark:bg-rose-500/15 text-red-600 dark:text-rose-300 border border-red-200 dark:border-rose-500/30 rounded-[16px] text-[13px] font-black hover:bg-red-600 dark:hover:bg-rose-600 hover:text-white transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
           >

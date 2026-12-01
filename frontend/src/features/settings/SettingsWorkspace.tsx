@@ -168,10 +168,10 @@ export const SettingsWorkspace: React.FC = () => {
       {saveError && <p role="alert">{saveError}</p>}
       <p className="px-4 text-sm text-dt-textSecondary">Platform usernames save to your account. Theme is saved in this browser. Other settings are not available yet.</p>
       {/* Top Header */}
-      <div className="sticky top-0 z-30 pt-6 pb-6 bg-dt-bg/90 backdrop-blur-xl border-b border-dt-primary/5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-8 px-4">
+      <div className="pt-4 pb-6 border-b border-dt-primary/5 dark:border-white/10 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between mb-8 px-4">
         <div>
           <h1 className="text-3xl font-black text-dt-text tracking-tight">Settings</h1>
-          <p className="text-sm font-medium text-dt-textSecondary/70 mt-1">Manage your developer workspace</p>
+          <p className="text-sm font-medium text-dt-textSecondary/70 dark:text-slate-400 mt-1">Manage your developer workspace</p>
           <button
             type="button"
             disabled={isLoggingOut}
@@ -179,7 +179,7 @@ export const SettingsWorkspace: React.FC = () => {
             onClick={() => {
               if (!isLoggingOut && window.confirm('Terminate your current session and sign out?')) void logout();
             }}
-            className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
+            className="mt-3 rounded-xl border border-red-200 dark:border-rose-500/30 bg-red-50 dark:bg-rose-500/15 px-3 py-2 text-sm font-semibold text-red-700 dark:text-rose-300 hover:bg-red-100 dark:hover:bg-rose-500/25 focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50 cursor-pointer transition-colors"
           >
             {isLoggingOut ? 'Signing out…' : 'Terminate Session'}
           </button>
@@ -191,7 +191,7 @@ export const SettingsWorkspace: React.FC = () => {
 
           {/* Search with Command Palette trigger */}
           <div className="relative group min-w-0 w-full sm:w-64">
-            <Icon name="magnifying-glass" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-dt-textSecondary/50 group-focus-within:text-dt-primary transition-colors z-10" />
+            <Icon name="magnifying-glass" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-dt-textSecondary/50 dark:text-slate-400 group-focus-within:text-dt-primary transition-colors z-10" />
             <input
               ref={searchInputRef}
               type="text"
@@ -199,11 +199,11 @@ export const SettingsWorkspace: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => setShowCommandPalette(true)}
-              className="pl-9 pr-14 py-2.5 bg-white/60 border border-dt-primary/10 rounded-2xl text-sm font-medium text-dt-text focus:outline-none focus:ring-2 focus:ring-dt-primary/20 focus:bg-white transition-all w-full shadow-sm hover:shadow-md"
+              className="pl-9 pr-14 py-2.5 bg-white/60 dark:bg-white/[0.06] border border-dt-primary/10 dark:border-white/10 rounded-2xl text-sm font-medium text-dt-text focus:outline-none focus:ring-2 focus:ring-dt-primary/20 focus:bg-white dark:focus:bg-white/[0.09] transition-all w-full shadow-sm hover:shadow-md dark:shadow-none"
             />
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none opacity-50 group-focus-within:opacity-0 transition-opacity">
-              <kbd className="px-1.5 py-0.5 rounded bg-black/5 text-[10px] font-black border border-black/10">⌘</kbd>
-              <kbd className="px-1.5 py-0.5 rounded bg-black/5 text-[10px] font-black border border-black/10">K</kbd>
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none opacity-50 dark:opacity-75 group-focus-within:opacity-0 transition-opacity">
+              <kbd className="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[10px] font-black border border-black/10 dark:border-white/10 dark:text-slate-300">⌘</kbd>
+              <kbd className="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[10px] font-black border border-black/10 dark:border-white/10 dark:text-slate-300">K</kbd>
             </div>
           </div>
         </div>
@@ -236,9 +236,9 @@ export const SettingsWorkspace: React.FC = () => {
                           handleFieldChange(rec.action.settingId, rec.action.value);
                         }
                       }}
-                      className="flex items-center gap-2 px-3 py-1.5 bg-white/60 rounded-lg border border-dt-primary/10 hover:bg-white hover:border-dt-primary/20 transition-all whitespace-nowrap"
+                      className="flex items-center gap-2 px-3 py-1.5 bg-white/60 dark:bg-white/[0.06] rounded-lg border border-dt-primary/10 dark:border-white/10 hover:bg-white dark:hover:bg-white/10 hover:border-dt-primary/20 transition-all whitespace-nowrap cursor-pointer"
                     >
-                      <Icon name={rec.icon} size={14} className="text-dt-primary/70" />
+                      <Icon name={rec.icon} size={14} className="text-dt-primary/70 dark:text-violet-300" />
                       <span className="text-xs font-semibold text-dt-text">{rec.title}</span>
                     </button>
                   ))}
@@ -246,19 +246,19 @@ export const SettingsWorkspace: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowRecommendations(false)}
-                className="shrink-0 p-1.5 rounded-lg hover:bg-black/5 transition-colors"
+                className="shrink-0 p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
-                <Icon name="x" size={14} className="text-dt-textMuted/50" />
+                <Icon name="x" size={14} className="text-dt-textMuted/50 dark:text-slate-400" />
               </button>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="flex flex-col md:flex-row gap-8 px-4">
+      <div className="flex flex-col lg:flex-row gap-8 px-4 items-start">
         {/* Left Sidebar Navigation */}
-        <aside className="w-full md:w-64 flex-shrink-0">
-          <div className="sticky top-[120px] flex flex-col gap-1">
+        <aside className="w-full lg:w-64 flex-shrink-0 lg:sticky lg:top-[96px]">
+          <div className="flex flex-row flex-wrap lg:flex-col gap-1">
             {SETTINGS_SCHEMA.map(section => (
               <button
                 key={section.id}
@@ -266,7 +266,7 @@ export const SettingsWorkspace: React.FC = () => {
                   setActiveSection(section.id);
                   setSearchQuery('');
                 }}
-                className="group flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 text-left relative overflow-hidden"
+                className="group flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 text-left relative overflow-hidden cursor-pointer"
               >
                 {/* Hover gradient background */}
                 <div className="absolute inset-0 bg-gradient-to-r from-dt-primary/0 via-dt-primary/5 to-dt-primary/0 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
@@ -281,17 +281,17 @@ export const SettingsWorkspace: React.FC = () => {
                 <Icon
                   name={section.icon}
                   size={18}
-                  className={`relative z-10 transition-all duration-300 ${
+                  className={`relative z-10 transition-all duration-300 shrink-0 ${
                     activeSection === section.id
                       ? 'text-dt-primary scale-110'
-                      : 'text-dt-textSecondary/50 group-hover:text-dt-text group-hover:scale-105'
+                      : 'text-dt-textSecondary/50 dark:text-slate-400 group-hover:text-dt-text group-hover:scale-105'
                   }`}
                 />
                 <span
                   className={`relative z-10 font-semibold transition-all duration-300 ${
                     activeSection === section.id
                       ? 'text-dt-text'
-                      : 'text-dt-textSecondary/70 group-hover:text-dt-text'
+                      : 'text-dt-textSecondary/70 dark:text-slate-300 group-hover:text-dt-text'
                   }`}
                 >
                   {section.title}
@@ -302,7 +302,7 @@ export const SettingsWorkspace: React.FC = () => {
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-1 min-w-0">
+        <section aria-label="Settings workspace" className="flex-1 min-w-0 w-full">
           {activeSectionData ? (
             <div className="flex flex-col gap-8">
               <div className="mb-2">
@@ -310,9 +310,9 @@ export const SettingsWorkspace: React.FC = () => {
                   <motion.div
                     initial={{ scale: 0.8, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
-                    className="w-10 h-10 rounded-xl bg-white shadow-sm border border-dt-primary/5 flex items-center justify-center"
+                    className="w-10 h-10 rounded-xl bg-white dark:bg-white/[0.06] shadow-sm dark:shadow-none border border-dt-primary/5 dark:border-white/10 flex items-center justify-center shrink-0"
                   >
-                    <Icon name={activeSectionData.icon} size={20} className="text-dt-primary" />
+                    <Icon name={activeSectionData.icon} size={20} className="text-dt-primary dark:text-violet-300" />
                   </motion.div>
                   {activeSectionData.title}
                 </h2>
@@ -324,12 +324,12 @@ export const SettingsWorkspace: React.FC = () => {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: groupIndex * 0.05 }}
-                  className="bg-white/70 backdrop-blur-xl border border-dt-primary/8 rounded-[28px] p-6 shadow-[0_4px_24px_rgba(124,92,252,0.04)] hover:shadow-[0_8px_32px_rgba(124,92,252,0.06)] transition-shadow duration-300"
+                  className="bg-white/70 dark:bg-[#121216]/90 backdrop-blur-xl border border-dt-primary/8 dark:border-white/10 rounded-[28px] p-6 shadow-[0_4px_24px_rgba(124,92,252,0.04)] dark:shadow-none hover:shadow-[0_8px_32px_rgba(124,92,252,0.06)] dark:hover:shadow-none transition-shadow duration-300"
                 >
-                  <h3 className="text-sm font-black text-dt-text uppercase tracking-wider mb-5 flex items-center gap-2">
+                  <h3 className="text-sm font-black text-dt-text uppercase tracking-wider mb-5 flex flex-wrap items-center gap-2">
                     {group.title}
                     {group.description && (
-                      <span className="text-[10px] font-normal text-dt-textMuted/50 normal-case tracking-normal ml-2">
+                      <span className="text-[10px] font-normal text-dt-textMuted/50 dark:text-slate-400 normal-case tracking-normal ml-2">
                         {group.description}
                       </span>
                     )}
@@ -351,7 +351,7 @@ export const SettingsWorkspace: React.FC = () => {
 
                       return (
                         <fieldset key={field.id} id={`field-${field.id}`} aria-label={field.label} disabled={!isEditableSetting(field.id) || (field.id !== 'appearance.theme' && (!settings || isLoading))}>
-                          {!isEditableSetting(field.id) && <p className="text-xs text-dt-textSecondary">Not available yet</p>}
+                          {!isEditableSetting(field.id) && <p className="text-xs text-dt-textSecondary dark:text-slate-400 mb-1">Not available yet</p>}
                           <SettingsFieldRenderer
                             field={field}
                             value={localValues[field.id]}
@@ -366,8 +366,8 @@ export const SettingsWorkspace: React.FC = () => {
                                 exit={{ opacity: 0, height: 0 }}
                                 className="mt-2 ml-1 flex items-center gap-2"
                               >
-                                <Icon name="lightbulb" size={12} className="text-dt-primary/50" />
-                                <p className="text-xs text-dt-textSecondary/60">{hint}</p>
+                                <Icon name="lightbulb" size={12} className="text-dt-primary/50 dark:text-violet-300/70" />
+                                <p className="text-xs text-dt-textSecondary/60 dark:text-slate-400">{hint}</p>
                               </motion.div>
                             )}
                           </AnimatePresence>
@@ -379,11 +379,11 @@ export const SettingsWorkspace: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="text-center py-20 text-dt-textSecondary/50 font-medium">
+            <div className="text-center py-20 text-dt-textSecondary/50 dark:text-slate-400 font-medium">
               No settings found for "{searchQuery}"
             </div>
           )}
-        </main>
+        </section>
       </div>
 
       {/* Floating Sticky Save Bar - PHASE 3: PREMIUM SAVE */}
@@ -394,7 +394,7 @@ export const SettingsWorkspace: React.FC = () => {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 100, opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-6 px-6 py-4 bg-white/90 backdrop-blur-2xl border border-dt-primary/10 rounded-full shadow-[0_16px_40px_rgba(124,92,252,0.15)] w-[90%] max-w-[600px]"
+            className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-6 px-6 py-4 bg-white/90 dark:bg-[#14141A]/95 backdrop-blur-2xl border border-dt-primary/10 dark:border-white/10 rounded-full shadow-[0_16px_40px_rgba(124,92,252,0.15)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.65)] w-[90%] max-w-[600px]"
           >
             {/* Animated save indicator */}
             <div className="flex items-center gap-3">
@@ -434,7 +434,7 @@ export const SettingsWorkspace: React.FC = () => {
                   discardChanges();
                 }}
                 disabled={isSaving}
-                className="px-5 py-2.5 text-sm font-bold text-dt-textSecondary/70 hover:text-dt-text hover:bg-black/5 rounded-full transition-all active:scale-95"
+                className="px-5 py-2.5 text-sm font-bold text-dt-textSecondary/70 dark:text-slate-300 hover:text-dt-text hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-all active:scale-95 cursor-pointer"
               >
                 Discard
               </button>

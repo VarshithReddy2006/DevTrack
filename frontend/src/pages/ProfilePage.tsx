@@ -217,7 +217,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
                 Public viewers, signed in or not, only get the read-only stats. */}
             {!isPublicView && (
               <>
-                <Link to="/profile/portfolio" className="text-sm font-semibold text-indigo-600 hover:underline">
+                <Link to="/profile/portfolio" className="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
                   Manage your public portfolio
                 </Link>
                 <div className="profile-grid">
@@ -266,8 +266,8 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
 
             {/* ─── 6. Empty State ───────────────────────────────────────── */}
             {!isPublicView && !hasAnyStats && !isLoading && (
-              <div className="flex flex-col items-center justify-center py-16 bg-slate-50/50 rounded-[32px] border border-dashed border-slate-200">
-                <Icon name="chart-bar" size={32} className="text-slate-300 mb-3" />
+              <div className="flex flex-col items-center justify-center py-16 bg-slate-50/50 dark:bg-white/[0.03] rounded-[32px] border border-dashed border-slate-200 dark:border-white/10">
+                <Icon name="chart-bar" size={32} className="text-slate-300 dark:text-slate-500 mb-3" />
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">No telemetry nodes active</p>
               </div>
             )}
@@ -277,7 +277,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
         {/* ─── 7. Global Action Bar (Sticky) ─────────────────────────── */}
         {!isPublicView && (
           <div className="profile-sticky-footer">
-            {saveError && <p role="alert" className="text-sm text-red-600 mb-2">{saveError}</p>}
+            {saveError && <p role="alert" className="text-sm text-red-600 dark:text-red-400 mb-2">{saveError}</p>}
             <motion.div
               className="profile-action-bar"
               initial={{ y: 50, opacity: 0 }}

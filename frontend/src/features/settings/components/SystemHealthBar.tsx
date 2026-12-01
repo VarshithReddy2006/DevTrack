@@ -37,12 +37,12 @@ export function platformStatus(platform: PlatformSyncStatus | undefined, now = D
 }
 
 const colors: Record<HealthState, { bg: string; dot: string; text: string }> = {
-  healthy: { bg: 'bg-dt-success/10', dot: 'bg-dt-success', text: 'text-dt-success' },
-  warning: { bg: 'bg-dt-warning/10', dot: 'bg-dt-warning', text: 'text-dt-warning' },
-  error: { bg: 'bg-dt-error/10', dot: 'bg-dt-error', text: 'text-dt-error' },
-  syncing: { bg: 'bg-dt-primary/10', dot: 'bg-dt-primary animate-pulse', text: 'text-dt-primary' },
-  disconnected: { bg: 'bg-dt-bg/60', dot: 'bg-dt-textMuted/50', text: 'text-dt-textMuted' },
-  unknown: { bg: 'bg-dt-bg/60', dot: 'bg-dt-textMuted/50', text: 'text-dt-textMuted' },
+  healthy: { bg: 'bg-dt-success/10 dark:bg-emerald-500/15', dot: 'bg-dt-success dark:bg-emerald-400', text: 'text-dt-success dark:text-emerald-300' },
+  warning: { bg: 'bg-dt-warning/10 dark:bg-amber-500/15', dot: 'bg-dt-warning dark:bg-amber-400', text: 'text-dt-warning dark:text-amber-300' },
+  error: { bg: 'bg-dt-error/10 dark:bg-rose-500/15', dot: 'bg-dt-error dark:bg-rose-400', text: 'text-dt-error dark:text-rose-300' },
+  syncing: { bg: 'bg-dt-primary/10 dark:bg-violet-500/15', dot: 'bg-dt-primary animate-pulse', text: 'text-dt-primary dark:text-violet-300' },
+  disconnected: { bg: 'bg-dt-bg/60 dark:bg-white/[0.05]', dot: 'bg-dt-textMuted/50 dark:bg-slate-400', text: 'text-dt-textMuted dark:text-slate-300' },
+  unknown: { bg: 'bg-dt-bg/60 dark:bg-white/[0.05]', dot: 'bg-dt-textMuted/50 dark:bg-slate-400', text: 'text-dt-textMuted dark:text-slate-300' },
 };
 
 export const SystemHealthBar: React.FC<SystemHealthBarProps> = ({ onSettingsChange, onConfigurePlatform }) => {
@@ -113,21 +113,21 @@ export const SystemHealthBar: React.FC<SystemHealthBarProps> = ({ onSettingsChan
     <div ref={containerRef} className="sm:relative">
       <motion.button ref={toggleRef} type="button" aria-label="Show system status" aria-expanded={expanded}
         aria-controls={expanded ? panelId : undefined} onClick={() => setExpanded(value => !value)}
-        className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/60 border border-dt-primary/5 hover:bg-white/80 transition-all duration-200"
+        className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/60 dark:bg-white/[0.06] border border-dt-primary/5 dark:border-white/10 hover:bg-white/80 dark:hover:bg-white/10 transition-all duration-200 cursor-pointer"
         whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
         <div className="flex items-center gap-1.5">
           {statuses.slice(0, 3).map(item => <div key={item.id} className={`w-2 h-2 rounded-full ${colors[item.status].dot}`} />)}
         </div>
-        <span className="text-xs font-semibold text-dt-textSecondary/70">
+        <span className="text-xs font-semibold text-dt-textSecondary/70 dark:text-slate-300">
           {checking ? 'Checking status…' : `${healthyCount}/${statuses.length} healthy`}
         </span>
-        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={12} className="text-dt-textMuted/50" />
+        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={12} className="text-dt-textMuted/50 dark:text-slate-400" />
       </motion.button>
       {expanded && (
         <motion.div id={panelId} initial={{ opacity: 0, y: -10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="absolute inset-x-4 top-full mt-2 sm:left-auto sm:right-0 sm:w-72 bg-white/95 backdrop-blur-2xl border border-dt-primary/10 rounded-2xl shadow-[0_16px_48px_rgba(124,92,252,0.12)] overflow-hidden z-50">
-          <div className="px-4 py-3 border-b border-dt-primary/5 bg-dt-bg/30">
+          className="absolute inset-x-4 top-full mt-2 sm:left-auto sm:right-0 sm:w-72 bg-white/95 dark:bg-[#121216]/95 backdrop-blur-2xl border border-dt-primary/10 dark:border-white/10 rounded-2xl shadow-[0_16px_48px_rgba(124,92,252,0.12)] dark:shadow-[0_16px_48px_rgba(0,0,0,0.65)] overflow-hidden z-50">
+          <div className="px-4 py-3 border-b border-dt-primary/5 dark:border-white/10 bg-dt-bg/30 dark:bg-white/[0.03]">
             <h4 className="text-xs font-black text-dt-text uppercase tracking-wider">System Status</h4>
           </div>
           <div className="p-3 space-y-1">
@@ -164,12 +164,12 @@ export const SystemHealthBar: React.FC<SystemHealthBarProps> = ({ onSettingsChan
               );
             })}
           </div>
-          <div className="px-4 py-2.5 border-t border-dt-primary/5 bg-dt-bg/30 flex items-center justify-between">
-            <span className="text-[11px] font-medium text-dt-textMuted/50">
+          <div className="px-4 py-2.5 border-t border-dt-primary/5 dark:border-white/10 bg-dt-bg/30 dark:bg-white/[0.03] flex items-center justify-between">
+            <span className="text-[11px] font-medium text-dt-textMuted/50 dark:text-slate-400">
               {lastChecked ? `Checked ${lastChecked.toLocaleTimeString()}` : 'Awaiting first check'}
             </span>
             <button type="button" disabled={checking} onClick={() => void refresh()}
-              className="text-[11px] font-black text-dt-primary uppercase tracking-wider hover:underline disabled:opacity-50">
+              className="text-[11px] font-black text-dt-primary dark:text-violet-300 uppercase tracking-wider hover:underline disabled:opacity-50 cursor-pointer">
               {checking ? 'Checking…' : 'Refresh'}
             </button>
           </div>
