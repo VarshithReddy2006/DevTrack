@@ -50,12 +50,12 @@ const playFocusChime = () => {
 };
 
 const SESSION_MODES = [
-  { id: 'deep_work', label: 'Deep Work', color: 'text-violet-600', bg: 'bg-violet-500', hoverBg: 'hover:bg-violet-600', stroke: '#8b5cf6', dur: 90 },
-  { id: 'backend', label: 'Backend Build', color: 'text-blue-600', bg: 'bg-blue-500', hoverBg: 'hover:bg-blue-600', stroke: '#3b82f6', dur: 50 },
-  { id: 'dsa', label: 'DSA Sprint', color: 'text-emerald-600', bg: 'bg-emerald-500', hoverBg: 'hover:bg-emerald-600', stroke: '#10b981', dur: 45 },
-  { id: 'debug', label: 'Debugging', color: 'text-amber-600', bg: 'bg-amber-500', hoverBg: 'hover:bg-amber-600', stroke: '#f59e0b', dur: 25 },
-  { id: 'learn', label: 'Learning', color: 'text-rose-600', bg: 'bg-rose-500', hoverBg: 'hover:bg-rose-600', stroke: '#f43f5e', dur: 60 },
-  { id: 'arch', label: 'Architecture', color: 'text-cyan-600', bg: 'bg-cyan-500', hoverBg: 'hover:bg-cyan-600', stroke: '#06b6d4', dur: 120 },
+  { id: 'deep_work', label: 'Deep Work', color: 'text-violet-600 dark:text-violet-300', bg: 'bg-violet-500', hoverBg: 'hover:bg-violet-600', stroke: '#8b5cf6', dur: 90 },
+  { id: 'backend', label: 'Backend Build', color: 'text-blue-600 dark:text-blue-300', bg: 'bg-blue-500', hoverBg: 'hover:bg-blue-600', stroke: '#3b82f6', dur: 50 },
+  { id: 'dsa', label: 'DSA Sprint', color: 'text-emerald-600 dark:text-emerald-300', bg: 'bg-emerald-500', hoverBg: 'hover:bg-emerald-600', stroke: '#10b981', dur: 45 },
+  { id: 'debug', label: 'Debugging', color: 'text-amber-600 dark:text-amber-300', bg: 'bg-amber-500', hoverBg: 'hover:bg-amber-600', stroke: '#f59e0b', dur: 25 },
+  { id: 'learn', label: 'Learning', color: 'text-rose-600 dark:text-rose-300', bg: 'bg-rose-500', hoverBg: 'hover:bg-rose-600', stroke: '#f43f5e', dur: 60 },
+  { id: 'arch', label: 'Architecture', color: 'text-cyan-600 dark:text-cyan-300', bg: 'bg-cyan-500', hoverBg: 'hover:bg-cyan-600', stroke: '#06b6d4', dur: 120 },
 ];
 
 export function focusRemainingSeconds(session: FocusSessionState, now = Date.now()): number {
@@ -296,31 +296,31 @@ export const PomodoroTimer = ({
 
   return (
     <>
-      <div className={`bg-white/60 backdrop-blur-3xl rounded-[40px] p-6 lg:p-8 relative overflow-hidden flex flex-col group transition-all duration-700 w-full shadow-[0_8px_40px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_60px_rgba(0,0,0,0.08)] border border-white/60 shadow-inner ${status === 'running' ? 'ring-2 ring-white/50' : ''}`}>
+      <div className={`bg-white/60 dark:bg-[#121216]/95 backdrop-blur-3xl rounded-[40px] p-6 lg:p-8 relative overflow-hidden flex flex-col group transition-all duration-700 w-full shadow-[0_8px_40px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_60px_rgba(0,0,0,0.08)] border border-white/60 dark:border-white/10 shadow-inner ${status === 'running' ? 'ring-2 ring-white/50 dark:ring-violet-500/30' : ''}`}>
         
         {/* Top Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10 mb-6">
           <div className="flex items-center gap-4">
-            <div className={`w-14 h-14 rounded-[20px] bg-violet-50 flex items-center justify-center text-violet-600 shadow-sm border border-violet-100/50`}>
+            <div className={`w-14 h-14 rounded-[20px] bg-violet-50 dark:bg-violet-500/15 flex items-center justify-center text-violet-600 dark:text-violet-300 shadow-sm border border-violet-100/50 dark:border-violet-500/25`}>
               <Sparkles size={24} className="opacity-90" />
             </div>
             <div>
-              <h3 className="text-2xl font-black text-slate-800 tracking-tight leading-none mb-1">Focus Engine</h3>
-              <p className="text-[12px] font-bold text-slate-400">Tactical Timer &bull; {activeMode.label} Mode</p>
+              <h3 className="text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight leading-none mb-1">Focus Engine</h3>
+              <p className="text-[12px] font-bold text-slate-400 dark:text-slate-400">Tactical Timer &bull; {activeMode.label} Mode</p>
             </div>
           </div>
           
           <div className="flex items-center gap-4">
             <button 
               onClick={() => document.getElementById('mission-control-rail')?.scrollIntoView({ behavior: 'smooth' })}
-              className="flex items-center gap-3 bg-white/50 backdrop-blur-xl border border-white/60 rounded-[20px] px-5 py-3 shadow-[0_2px_10px_rgba(15,23,42,0.02)] transition-all hover:bg-white/70 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              className="flex items-center gap-3 bg-white/50 dark:bg-white/[0.05] backdrop-blur-xl border border-white/60 dark:border-white/10 rounded-[20px] px-5 py-3 shadow-[0_2px_10px_rgba(15,23,42,0.02)] transition-all hover:bg-white/70 dark:hover:bg-white/[0.09] hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
             >
-              <div className="w-8 h-8 rounded-full bg-violet-100/50 flex items-center justify-center border border-violet-200/50 shrink-0">
-                <Target size={14} className="text-violet-600" />
+              <div className="w-8 h-8 rounded-full bg-violet-100/50 dark:bg-violet-500/15 flex items-center justify-center border border-violet-200/50 dark:border-violet-500/25 shrink-0">
+                <Target size={14} className="text-violet-600 dark:text-violet-300" />
               </div>
               <div className="flex flex-col pr-2 text-left">
-                <span className="text-[9px] font-black text-violet-600 uppercase tracking-[0.2em]">Active Mission</span>
-                <span className="text-[12px] font-bold text-slate-800 leading-tight truncate max-w-[200px]">{activeMission?.title ?? 'No Active Mission'}</span>
+                <span className="text-[9px] font-black text-violet-600 dark:text-violet-300 uppercase tracking-[0.2em]">Active Mission</span>
+                <span className="text-[12px] font-bold text-slate-800 dark:text-slate-100 leading-tight truncate max-w-[200px]">{activeMission?.title ?? 'No Active Mission'}</span>
               </div>
             </button>
           </div>
@@ -348,10 +348,10 @@ export const PomodoroTimer = ({
               </div>
               
               <div>
-                <span className="text-[11px] font-bold text-slate-400 block mb-1.5">Focus Efficiency</span>
+                <span className="text-[11px] font-bold text-slate-400 dark:text-slate-400 block mb-1.5">Focus Efficiency</span>
                 <div className="flex items-center gap-3">
                   <span className="text-[15px] font-black text-emerald-500">92%</span>
-                  <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                  <div className="flex-1 h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
                     <motion.div initial={{ width: 0 }} animate={{ width: '92%' }} transition={{ duration: 1, ease: 'easeOut' }} className="h-full bg-emerald-500 rounded-full" />
                   </div>
                 </div>
@@ -388,7 +388,7 @@ export const PomodoroTimer = ({
                 {/* SVG Radial Progress */}
                 <svg className="w-full h-full transform -rotate-90 relative z-10 filter drop-shadow-[0_0_15px_rgba(15,23,42,0.05)]">
                   {/* Background Track */}
-                  <circle cx="140" cy="140" r={radius} fill="transparent" stroke="#f1f5f9" strokeWidth="12" />
+                  <circle cx="140" cy="140" r={radius} fill="transparent" stroke="currentColor" className="text-slate-100 dark:text-white/10" strokeWidth="12" />
                   
                   {/* Animated Progress Ring */}
                   <motion.circle
@@ -401,7 +401,7 @@ export const PomodoroTimer = ({
                   
                   {/* Subtle orbit dots on the ring background */}
                   {Array.from({length: 12}).map((_, i) => (
-                      <circle cx={140 + (radius + 20) * Math.cos(i * Math.PI / 6)} cy={140 + (radius + 20) * Math.sin(i * Math.PI / 6)} r="1.5" fill="#cbd5e1" key={i} />
+                      <circle cx={140 + (radius + 20) * Math.cos(i * Math.PI / 6)} cy={140 + (radius + 20) * Math.sin(i * Math.PI / 6)} r="1.5" fill="currentColor" className="text-slate-300 dark:text-slate-600" key={i} />
                   ))}
                   
                   {/* Thumb indicator on the progress ring */}
@@ -424,11 +424,11 @@ export const PomodoroTimer = ({
                   <motion.span 
                     animate={{ scale: status === 'running' ? [1, 1.02, 1] : 1 }} 
                     transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                    className="text-[4.5rem] font-black text-slate-800 tracking-tighter tabular-nums leading-none mb-1 filter drop-shadow-sm"
+                    className="text-[4.5rem] font-black text-slate-800 dark:text-slate-100 tracking-tighter tabular-nums leading-none mb-1 filter drop-shadow-sm"
                   >
                     {formatTime(timeLeft)}
                   </motion.span>
-                  <span className={`text-[11px] font-black uppercase tracking-[0.25em] ${status === 'running' ? activeMode.color : 'text-slate-400'}`}>
+                  <span className={`text-[11px] font-black uppercase tracking-[0.25em] ${status === 'running' ? activeMode.color : 'text-slate-400 dark:text-slate-400'}`}>
                     {status === 'running' ? 'In Progress' : status === 'paused' ? 'Paused' : status === 'finished' ? 'Complete' : 'Ready To Focus'}
                   </span>
                 </div>
@@ -447,7 +447,7 @@ export const PomodoroTimer = ({
                </button>
                <button
                  onClick={handleReset} disabled={status === 'idle' || changing}
-                 className="w-[50px] h-[50px] rounded-[18px] bg-white border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-800 hover:shadow-md disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-300 shadow-sm"
+                 className="w-[50px] h-[50px] rounded-[18px] bg-white dark:bg-white/[0.06] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:shadow-md disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-300 shadow-sm"
                >
                  <RotateCcw size={16} />
                </button>
@@ -506,18 +506,18 @@ export const PomodoroTimer = ({
 
         {/* Bottom Mode Selector */}
         <div className="flex justify-center mt-4 relative z-10">
-          <div className="flex flex-wrap items-center justify-center gap-2 bg-white/40 backdrop-blur-md border border-white/60 rounded-full px-2 py-2 shadow-inner">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 bg-white/40 dark:bg-white/[0.04] backdrop-blur-md border border-white/60 dark:border-white/10 rounded-2xl sm:rounded-full px-2 py-2 shadow-inner max-w-full">
             {SESSION_MODES.map(mode => {
               const isSelected = activeMode.id === mode.id;
               return (
                 <button
                   key={mode.id}
                   onClick={() => selectMode(mode)}
-                  className={`relative px-5 py-2.5 rounded-full text-[13px] font-bold transition-all duration-300 flex items-center gap-2 hover:-translate-y-0.5 ${
-                    isSelected ? `bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)] ${mode.color}` : 'bg-transparent text-slate-500 hover:text-slate-800'
+                  className={`relative px-3.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] font-bold transition-all duration-300 flex items-center gap-2 whitespace-nowrap shrink-0 hover:-translate-y-0.5 ${
+                    isSelected ? `bg-white dark:bg-[#1E1E28] shadow-[0_4px_12px_rgba(0,0,0,0.06)] ${mode.color}` : 'bg-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
                   }`}
                 >
-                  <div className={`w-1.5 h-1.5 rounded-full ${isSelected ? mode.bg : 'bg-transparent'}`} />
+                  <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isSelected ? mode.bg : 'bg-transparent'}`} />
                   {mode.label}
                 </button>
               );

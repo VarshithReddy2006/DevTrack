@@ -52,8 +52,8 @@ export function AmbientSoundControl({ running }: { running: boolean }) {
   }
 
   return (
-    <fieldset className="relative z-10 mb-6 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl border border-slate-200 bg-white/70 px-4 py-3 text-slate-700">
-      <legend className="px-1 text-xs font-semibold">Ambient sound</legend>
+    <fieldset className="relative z-10 mb-6 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-4 py-3 text-slate-700 dark:text-slate-200">
+      <legend className="px-1 text-xs font-semibold text-slate-700 dark:text-slate-300">Ambient sound</legend>
       <div className="flex flex-wrap gap-1.5">
         {presets.map(({ value, label }) => (
           <button
@@ -61,13 +61,13 @@ export function AmbientSoundControl({ running }: { running: boolean }) {
             type="button"
             aria-pressed={preset === value}
             onClick={() => select(value)}
-            className="rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-violet-600 aria-pressed:bg-violet-100 aria-pressed:text-violet-800"
+            className="rounded-full px-3 py-1.5 text-xs font-semibold border border-transparent text-slate-600 dark:text-slate-300 hover:bg-violet-50 dark:hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-violet-600 aria-pressed:bg-violet-100 dark:aria-pressed:bg-violet-500/25 aria-pressed:text-violet-800 dark:aria-pressed:text-violet-200 dark:aria-pressed:border-violet-500/40 transition-colors"
           >
             {label}
           </button>
         ))}
       </div>
-      <label className="flex items-center gap-2 text-xs font-semibold">
+      <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
         Volume
         <input
           type="range"
@@ -79,12 +79,12 @@ export function AmbientSoundControl({ running }: { running: boolean }) {
             setVolume(next);
             engine.current?.setVolume(next);
           }}
-          className="w-24 accent-violet-600"
+          className="w-24 cursor-pointer accent-violet-600 dark:accent-violet-400"
         />
       </label>
-      {error && <p role="status" className="text-xs text-rose-700">Audio could not start. Select a preset to try again.</p>}
+      {error && <p role="status" className="text-xs text-rose-700 dark:text-rose-400">Audio could not start. Select a preset to try again.</p>}
       {!error && preset !== 'off' && !running && (
-        <p className="text-xs text-slate-600">Plays while the timer is running.</p>
+        <p className="text-xs text-slate-600 dark:text-slate-400">Plays while the timer is running.</p>
       )}
     </fieldset>
   );

@@ -48,13 +48,13 @@ export const StatsGrid: React.FC<StatsGridProps> = ({ stats, platformStats }) =>
       {
         label: 'Problems Solved',
         value: totalProblems > 0 ? totalProblems.toLocaleString() : '0',
-        leading: <Icon name="code-bracket" size={20} className="text-indigo-600" />,
+        leading: <Icon name="code-bracket" size={20} className="text-indigo-600 dark:text-indigo-400" />,
         highlight: true,
       },
       {
         label: 'Active Days',
         value: activeDays > 0 ? activeDays.toString() : '0',
-        leading: <Icon name="calendar" size={20} className="text-emerald-600" />,
+        leading: <Icon name="calendar" size={20} className="text-emerald-600 dark:text-emerald-400" />,
       },
       {
         label: 'Current Streak',
@@ -65,7 +65,7 @@ export const StatsGrid: React.FC<StatsGridProps> = ({ stats, platformStats }) =>
       {
         label: 'Projects',
         value: projects > 0 ? projects.toString() : '0',
-        leading: <Icon name="folder" size={20} className="text-blue-600" />,
+        leading: <Icon name="folder" size={20} className="text-blue-600 dark:text-blue-400" />,
       },
     ];
   }, [stats]);

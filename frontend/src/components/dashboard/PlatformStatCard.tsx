@@ -40,8 +40,8 @@ export const PlatformStatCard: React.FC<PlatformStatCardProps> = ({
       className={[
         'h-full min-h-[120px]',
         'dt-card-base dt-card-interactive',
-        'bg-white backdrop-blur-xl',
-        'border border-gray-200/50',
+        'bg-white dark:bg-[#121216] backdrop-blur-xl',
+        'border border-gray-200/50 dark:border-white/10',
         'px-4 py-4',
         'flex flex-col justify-between gap-3 min-w-0 cursor-pointer',
         'relative overflow-hidden group',
@@ -53,7 +53,7 @@ export const PlatformStatCard: React.FC<PlatformStatCardProps> = ({
         animation: `dtFadeIn 600ms cubic-bezier(0.16,1,0.3,1) ${delay}ms both`,
       }}
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-transparent pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-br from-white/40 dark:from-white/[0.03] to-transparent pointer-events-none" />
 
       {/* Top accent gradient line */}
       <div className={[
@@ -71,7 +71,14 @@ export const PlatformStatCard: React.FC<PlatformStatCardProps> = ({
             accent.border,
             'group-hover:scale-105 group-hover:shadow-[inset_0_1px_2px_rgba(255,255,255,0.5)]',
           ].join(' ')}>
-            <img src={logo} alt={name} className="w-4 h-4 object-contain drop-shadow-sm" />
+            <img
+              src={logo}
+              alt={name}
+              className={[
+                'w-4 h-4 object-contain drop-shadow-sm',
+                name.toLowerCase() === 'github' ? 'dark:invert dark:opacity-90' : '',
+              ].filter(Boolean).join(' ')}
+            />
           </div>
           <div className="text-[13px] font-bold text-dt-text whitespace-nowrap truncate min-w-0 group-hover:text-dt-primary transition-colors">
             {name}
@@ -79,7 +86,7 @@ export const PlatformStatCard: React.FC<PlatformStatCardProps> = ({
         </div>
         {!connected && (
           <div className="ml-auto shrink-0">
-            <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-dt-textDisabled/20 text-dt-textSecondary uppercase tracking-wider">
+            <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-dt-textDisabled/20 dark:bg-white/[0.08] text-dt-textSecondary dark:text-slate-300 uppercase tracking-wider">
               Link
             </span>
           </div>
@@ -90,12 +97,12 @@ export const PlatformStatCard: React.FC<PlatformStatCardProps> = ({
         <div className="text-3xl lg:text-[32px] font-black text-dt-text leading-none tabular-nums whitespace-nowrap tracking-tighter drop-shadow-sm group-hover:scale-[1.02] origin-left dt-transition-slow">
           {problems.toLocaleString()}
         </div>
-        <div className="mt-1.5 text-[10px] text-dt-textSecondary/80 whitespace-nowrap font-black tracking-[0.1em] uppercase">{label}</div>
+        <div className="mt-1.5 text-[10px] text-dt-textSecondary/80 dark:text-slate-400 whitespace-nowrap font-black tracking-[0.1em] uppercase">{label}</div>
       </div>
 
       {hasData && (
-        <div className="min-w-0 pt-3 border-t border-gray-100 flex items-center justify-between gap-4 relative z-10 mt-1">
-          <span className="text-[9px] text-dt-textMuted font-black uppercase tracking-[0.15em]">{ratingLabel}</span>
+        <div className="min-w-0 pt-3 border-t border-gray-100 dark:border-white/10 flex items-center justify-between gap-4 relative z-10 mt-1">
+          <span className="text-[9px] text-dt-textMuted dark:text-slate-400 font-black uppercase tracking-[0.15em]">{ratingLabel}</span>
           <span className={[
             'text-[10px] font-black px-2 py-0.5 rounded border tabular-nums tracking-wide shadow-sm',
             accent.badge,
