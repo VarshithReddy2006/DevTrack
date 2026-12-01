@@ -119,4 +119,11 @@ describe('RecommendationIntelligenceService.getRealismReport — Issue #261', ()
     expect(reportA.subsystems.semanticGapAnalysis).toBe('FULLY OPERATIONAL');
     expect(reportA.subsystems.credibilityReasoning).toBe('FULLY OPERATIONAL');
   });
+
+  it.each(['not-an-object-id', 'abcdefghijkl', ''])('rejects the malformed userId "%s" with a 400', async (userId) => {
+    await expect(RecommendationIntelligenceService.getRealismReport(userId)).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+    });
+  });
 });
