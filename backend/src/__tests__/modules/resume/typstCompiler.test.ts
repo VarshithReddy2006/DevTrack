@@ -15,10 +15,12 @@ import {
   generateTypstTemplate,
   generateLatexTemplate,
   escapeTypst,
+  escapeTypstString,
   escapeLatex,
   normalizeSkills,
   type StructuredResume,
 } from '../../../modules/resume/export/latexTemplates.js';
+import { CompileTypstSchema } from '../../../modules/resume/dto/index.js';
 import { processResumeRenderJob } from '../../../workers/worker-render.js';
 
 describe('TypstCompilerService & LaTeX Resume Engine', () => {
@@ -515,6 +517,171 @@ describe('TypstCompilerService & LaTeX Resume Engine', () => {
       );
       expect(resMock.statusCode).toBe(408);
       expect(resMock.body?.code).toBe('TYPST_COMPILATION_TIMEOUT');
+    });
+  });
+
+  // 8. Typst Template Injection & Sandbox Security
+  describe('Typst Template Injection & Sandbox Security', () => {
+    const injectionPayload = '")[#read("/app/.env")]';
+
+    it('escapes backslashes, double quotes, and control characters in Typst string literals', () => {
+      expect(escapeTypstString('a"b\\c\n\r\0d')).toBe('a\\"b\\\\cd');
+      expect(escapeTypstString(injectionPayload)).toBe('\\")[#read(\\"/app/.env\\")]');
+      expect(escapeTypstString(null)).toBe('');
+    });
+
+    it('rejects Typst injection payloads in header and project URL fields via CompileTypstSchema', () => {
+      const fields: Array<() => unknown> = [
+        () => ({ ...sampleResume, header: { ...sampleResume.header, email: `test@example.com${injectionPayload}` } }),
+        () => ({ ...sampleResume, header: { ...sampleResume.header, github: injectionPayload } }),
+        () => ({ ...sampleResume, header: { ...sampleResume.header, linkedin: injectionPayload } }),
+        () => ({ ...sampleResume, header: { ...sampleResume.header, website: `https://example.com/${injectionPayload}` } }),
+        () => ({
+          ...sampleResume,
+          projects: [{ ...sampleResume.projects![0], url: `https://example.com/${injectionPayload}` }],
+        }),
+      ];
+
+      for (const makeResume of fields) {
+        const parsed = CompileTypstSchema.safeParse({ resumeData: makeResume() });
+        expect(parsed.success).toBe(false);
+      }
+    });
+
+    it('rejects unsafe URL schemes and invalid email formats via CompileTypstSchema', () => {
+      const unsafeUrls = ['javascript:alert(1)', 'file:///app/.env', 'data:text/html,<script>alert(1)</script>'];
+      for (const badUrl of unsafeUrls) {
+        expect(
+          CompileTypstSchema.safeParse({
+            resumeData: { ...sampleResume, header: { ...sampleResume.header, website: badUrl } },
+          }).success
+        ).toBe(false);
+
+        expect(
+          CompileTypstSchema.safeParse({
+            resumeData: {
+              ...sampleResume,
+              projects: [{ ...sampleResume.projects![0], url: badUrl }],
+            },
+          }).success
+        ).toBe(false);
+      }
+
+      expect(
+        CompileTypstSchema.safeParse({
+          resumeData: { ...sampleResume, header: { ...sampleResume.header, email: 'not-an-email' } },
+        }).success
+      ).toBe(false);
+    });
+
+    it('enforces numeric bounds on fontSizePt and lineLeadingEm in CompileTypstSchema', () => {
+      for (const badFontSize of [2, 5.9, 16.1, 100, Number.NaN, Number.POSITIVE_INFINITY]) {
+        expect(
+          CompileTypstSchema.safeParse({
+            resumeData: sampleResume,
+            options: { fontSizePt: badFontSize },
+          }).success
+        ).toBe(false);
+      }
+
+      for (const badLeading of [0.05, 0.19, 2.01, 10, Number.NaN]) {
+        expect(
+          CompileTypstSchema.safeParse({
+            resumeData: sampleResume,
+            options: { lineLeadingEm: badLeading },
+          }).success
+        ).toBe(false);
+      }
+
+      expect(
+        CompileTypstSchema.safeParse({
+          resumeData: sampleResume,
+          options: { fontSizePt: 10.5, lineLeadingEm: 0.6 },
+        }).success
+      ).toBe(true);
+    });
+
+    it('accepts legitimate full URLs and handles in CompileTypstSchema and compiles to PDF', async () => {
+      const legitimateResume: StructuredResume = {
+        ...sampleResume,
+        header: {
+          ...sampleResume.header,
+          github: 'https://github.com/svance-systems',
+          linkedin: 'https://www.linkedin.com/in/samanthavance/',
+          website: 'https://svance.io/resume?v=1',
+        },
+        projects: [
+          {
+            ...sampleResume.projects![0],
+            url: 'https://github.com/svance-systems/wasmsandbox',
+          },
+        ],
+      };
+
+      const parsed = CompileTypstSchema.safeParse({ resumeData: legitimateResume });
+      expect(parsed.success).toBe(true);
+
+      const compiled = await typstCompilerService.compileToPdf(legitimateResume, {
+        template: 'modern-tech',
+        targetPages: 1,
+      });
+      expect(compiled.pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    });
+
+    it('neutralizes injection payloads in generateTypstTemplate across all templates even if DTO is bypassed', async () => {
+      const hostileResume: StructuredResume = {
+        ...sampleResume,
+        header: {
+          ...sampleResume.header,
+          email: `attacker@example.com${injectionPayload}`,
+          github: injectionPayload,
+          linkedin: injectionPayload,
+          website: `https://evil.test/${injectionPayload}`,
+        },
+        projects: [
+          {
+            ...sampleResume.projects![0],
+            url: `https://evil.test/${injectionPayload}`,
+          },
+        ],
+      };
+
+      const templates = ['classic-academic', 'modern-tech', 'minimal-single-column'] as const;
+      for (const template of templates) {
+        const typst = generateTypstTemplate(template, hostileResume);
+        expect(typst).not.toMatch(/(?<!\\)#read\(/);
+        expect(typst).not.toContain('#link("mailto:');
+        expect(typst).not.toContain('evil.test');
+      }
+
+      const compiled = await typstCompilerService.compileToPdf(hostileResume, {
+        template: 'modern-tech',
+        targetPages: 1,
+      });
+      expect(compiled.pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    });
+
+    it('blocks #read() arbitrary host file access inside NodeCompiler sandbox', async () => {
+      const hostPkgPath = path.resolve(process.cwd(), 'package.json').replace(/\\/g, '/');
+      const attempts = [
+        `#read("${hostPkgPath}")`,
+        '#read("../../package.json")',
+        '#read("/etc/passwd")',
+      ];
+
+      for (const source of attempts) {
+        let caught: unknown;
+        try {
+          await typstCompilerService.compileRawTypst(source);
+        } catch (err) {
+          caught = err;
+        }
+        expect(caught).toBeInstanceOf(TypstCompilationError);
+        expect(caught).toMatchObject({
+          statusCode: 422,
+          code: 'TYPST_COMPILATION_FAILED',
+        });
+      }
     });
   });
 });
