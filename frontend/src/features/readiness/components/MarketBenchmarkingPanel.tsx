@@ -34,24 +34,35 @@ export const MarketBenchmarkingPanel: React.FC<Props> = ({ data }) => {
       </div>
 
       <div className="space-y-4">
-        {(segment.relativeComparisons || []).map((comp: any, i: number) => (
-          <div key={i} className="flex flex-col gap-2">
-            <div className="flex justify-between text-sm">
-              <span className="font-medium text-slate-700">{comp.metricName}</span>
-              <span className={comp.status === 'above' ? 'text-emerald-600 font-bold' : comp.status === 'below' ? 'text-amber-600 font-bold' : 'text-slate-600 font-bold'}>
-                {comp.status.toUpperCase()}
-              </span>
+        {(segment.relativeComparisons || []).map((comp: any, i: number) => {
+          const userVal = Number(comp.userValue) || 0;
+          const avgVal = Number(comp.cohortAverage) || 0;
+          const scaleMax = Math.max(100, userVal, avgVal);
+          const userPercent = Math.max(0, Math.min(100, (userVal / scaleMax) * 100));
+          const avgPercent = Math.max(0, Math.min(100, (avgVal / scaleMax) * 100));
+
+          return (
+            <div key={i} className="flex flex-col gap-2">
+              <div className="flex justify-between text-sm">
+                <span className="font-medium text-slate-700">{comp.metricName}</span>
+                <span className={comp.status === 'above' ? 'text-emerald-600 font-bold' : comp.status === 'below' ? 'text-amber-600 font-bold' : 'text-slate-600 font-bold'}>
+                  {comp.status.toUpperCase()}
+                </span>
+              </div>
+              <div className="relative w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-full bg-indigo-500" style={{ width: `${userPercent}%` }} />
+                <div
+                  className="absolute top-0 bottom-0 w-1 bg-slate-300"
+                  style={{ left: `calc(${avgPercent}% - 2px)` }}
+                />
+              </div>
+              <div className="flex justify-between text-xs text-slate-400">
+                <span>You: {comp.userValue}</span>
+                <span>Avg: {comp.cohortAverage}</span>
+              </div>
             </div>
-            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden flex">
-              <div className="h-full bg-indigo-500" style={{ width: `${Math.min(100, comp.userValue)}%` }} />
-              <div className="h-full bg-slate-300 w-1 relative" style={{ left: `calc(${comp.cohortAverage}% - 4px)` }} />
-            </div>
-            <div className="flex justify-between text-xs text-slate-400">
-              <span>You: {comp.userValue}</span>
-              <span>Avg: {comp.cohortAverage}</span>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       
       <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
