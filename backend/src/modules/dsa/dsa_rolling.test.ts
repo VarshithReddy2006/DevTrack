@@ -258,5 +258,32 @@ describe('DSA Rolling Logic', () => {
       expect(missingUserHeatmap).toHaveLength(365);
       expect(missingUserHeatmap[missingUserHeatmap.length - 1].date).toBe('2026-05-01');
     });
+
+    it('buckets LeetCode Unix timestamp calendar entries in the user timezone instead of UTC', async () => {
+      // 2026-05-01T21:00:00Z is 2026-05-02 02:30 in Asia/Kolkata (+05:30)
+      const tsSec = String(Math.floor(Date.parse('2026-05-01T21:00:00.000Z') / 1000));
+      expect(parseLeetCodeCalendar({ submissionCalendar: { [tsSec]: 3 } }, 'Asia/Kolkata')).toEqual({
+        '2026-05-02': 3,
+      });
+      expect(
+        parseLeetCodeCalendar({ submissionCalendar: JSON.stringify({ [tsSec]: 2 }) }, 'Asia/Kolkata')
+      ).toEqual({
+        '2026-05-02': 2,
+      });
+      expect(parseLeetCodeCalendar({ submissionCalendar: { [tsSec]: 3 } }, 'America/Chicago')).toEqual({
+        '2026-05-01': 3,
+      });
+
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-05-01T21:00:00.000Z') });
+      vi.spyOn(DsaSubmission, 'aggregate').mockResolvedValueOnce([] as any);
+      vi.spyOn(PlatformStats, 'findOne').mockReturnValue({
+        select: () => ({
+          lean: () => Promise.resolve({ rawData: { submissionCalendar: { [tsSec]: 4 } } }),
+        }),
+      } as any);
+
+      const kolkataHeatmap = await generateRollingHeatmap(new Types.ObjectId().toString(), 'Asia/Kolkata');
+      expect(kolkataHeatmap[kolkataHeatmap.length - 1]).toEqual({ date: '2026-05-02', count: 4 });
+    });
   });
 });
