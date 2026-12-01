@@ -37,9 +37,10 @@ import {
 } from '../../db/models/index.js';
 import { runInTransaction } from '../../db/transaction.js';
 import { logger } from '../../shared/logger.js';
-import { getRedisClient, isRedisConfigured } from '../../shared/redis/index.js';
+import { getRedisClient } from '../../shared/redis/index.js';
 import { appendErasureTombstone, destroyAuditKey } from '../audit/auditLedger.service.js';
 import { eraseAntiGamingDecisions } from '../../db/models/antiGamingDecision.model.js';
+import { invalidateUserExportArchives, isRedisAvailable } from './dataExport.service.js';
 
 export interface AccountErasureOptions {
   deleteClerkAccount?: boolean;
@@ -187,9 +188,12 @@ export async function executeAccountErasure(
     }
   }
 
-  // 3. Clear Redis cache keys and leaderboard scores
-  let clearedRedisKeys = 0;
-  if (clearRedisCache && isRedisConfigured()) {
+  // 3. Purge active GDPR export tokens and clear Redis cache keys and leaderboard scores
+  const { redisCleared: clearedExportRedisKeys } = await invalidateUserExportArchives(userId, {
+    clearRedis: clearRedisCache,
+  });
+  let clearedRedisKeys = clearedExportRedisKeys;
+  if (clearRedisCache && isRedisAvailable()) {
     try {
       const redis = getRedisClient();
       const patterns = [

@@ -367,5 +367,31 @@ describe('GDPR Privacy: Data Export & Cascading Account Erasure', () => {
       expect(result.userId).toBe(nonExistentId);
       expect(result.deletedCounts.User).toBe(0);
     });
+
+    it('invalidates active export tokens for the erased user while preserving other users exports', async () => {
+      const otherUser = await User.create({
+        clerkId: `clerk_other_${Date.now()}`,
+        email: `other_${Date.now()}@example.com`,
+        username: `other_${Date.now()}`,
+        displayName: 'Other User',
+        role: 'user',
+      });
+      const otherUserId = otherUser._id.toString();
+
+      const { token: userToken } = await storeExportArchive(testUserId, Buffer.from('erased-user-zip'));
+      const { token: otherToken } = await storeExportArchive(otherUserId, Buffer.from('other-user-zip'));
+
+      expect(await getExportArchiveByToken(userToken, testUserId)).not.toBeNull();
+
+      await executeAccountErasure(testUserId, {
+        deleteClerkAccount: false,
+        clearRedisCache: false,
+        anonymizeAuditLogs: false,
+      });
+
+      expect(await getExportArchiveByToken(userToken, testUserId)).toBeNull();
+      expect(await getExportArchiveByToken(userToken)).toBeNull();
+      expect(await getExportArchiveByToken(otherToken, otherUserId)).toEqual(Buffer.from('other-user-zip'));
+    });
   });
 });
