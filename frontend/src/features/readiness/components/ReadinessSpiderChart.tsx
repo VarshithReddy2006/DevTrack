@@ -84,7 +84,7 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
     <figure className={`relative ${className}`}>
       <svg
         viewBox={`0 0 ${size} ${size}`}
-        className="h-auto w-full max-w-md"
+        className="h-auto w-full max-w-md text-slate-600 dark:text-slate-300"
         role="img"
         aria-labelledby="spider-title spider-desc"
       >
@@ -107,14 +107,17 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
           const label = polarPoint(i, count, 100, radius + 22, center);
           const isHighlighted = selectedAxisKey === d.key || hoveredIndex === i;
           return (
-            <g key={d.key}>
+            <g
+              key={d.key}
+              className={isHighlighted ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-300'}
+            >
               <line
                 x1={center}
                 y1={center}
                 x2={end.x}
                 y2={end.y}
-                stroke={isHighlighted ? '#4f46e5' : 'currentColor'}
-                strokeOpacity={isHighlighted ? 0.5 : 0.15}
+                stroke="currentColor"
+                strokeOpacity={isHighlighted ? 0.55 : 0.18}
                 strokeWidth={isHighlighted ? 1.5 : 1}
               />
               <text
@@ -125,7 +128,7 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
                 fontWeight={isHighlighted ? 700 : 500}
                 textAnchor={label.x < center - 4 ? 'end' : label.x > center + 4 ? 'start' : 'middle'}
                 dominantBaseline="middle"
-                fill={isHighlighted ? '#4338ca' : 'currentColor'}
+                fill="currentColor"
                 className={onSelectAxis ? 'cursor-pointer select-none' : undefined}
                 onMouseEnter={() => setHoveredIndex(i)}
                 onMouseLeave={() => setHoveredIndex(null)}
@@ -175,8 +178,7 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
                 cx={p.x}
                 cy={p.y}
                 r={isActive ? 6 : 4}
-                fill={isSelected ? '#4338ca' : 'rgb(99 102 241)'}
-                className="cursor-pointer focus:outline-none"
+                className={`cursor-pointer focus:outline-none ${isSelected ? 'fill-indigo-700 dark:fill-indigo-300' : 'fill-indigo-500 dark:fill-indigo-400'}`}
                 tabIndex={0}
                 aria-label={`${d.label}: ${d.unavailable ? 'Unknown' : Math.round(clamp(d.score)) + ' of 100'}`}
                 onMouseEnter={() => setHoveredIndex(i)}
@@ -200,9 +202,15 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
         <CompetencyScoreCard dimension={dimensions[hoveredIndex]} className="absolute left-2 top-2" />
       )}
 
-      <figcaption className="mt-2 flex gap-4 text-xs text-slate-400">
-        <span>Candidate</span>
-        <span>{targetLabel} (dashed)</span>
+      <figcaption className="mt-2 flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-300">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-indigo-500 dark:bg-indigo-400" aria-hidden="true" />
+          <span>Candidate</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 border-t-2 border-dashed border-slate-400" aria-hidden="true" />
+          <span>{targetLabel} (dashed)</span>
+        </span>
       </figcaption>
 
       <table className="sr-only">
