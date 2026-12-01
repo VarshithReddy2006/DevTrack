@@ -314,6 +314,16 @@ describe('ZkpVerifierService & ZKP HTTP Routes', () => {
       ).rejects.toThrow(/Claim threshold not met/);
     });
 
+    it('sums multi-platform profiles the same way for total and hard counts', async () => {
+      findMock.mockReturnValue([
+        { platform: 'leetcode', totalSolved: 200, hardSolved: 40 },
+        { platform: 'codeforces', totalSolved: 150, hardSolved: 30 },
+      ]);
+
+      await expect(zkpVerifierService.getUserMetric('multi', 'problemsSolved')).resolves.toBe(350);
+      await expect(zkpVerifierService.getUserMetric('multi', 'hardProblemsSolved')).resolves.toBe(70);
+    });
+
     it('queries problemsSolved from DsaProfile for eligible candidate', async () => {
       findMock.mockReturnValue([{ totalSolved: 320, hardSolved: 45 }]);
       createMock.mockResolvedValue({ proofId: 'zkp_456' });
