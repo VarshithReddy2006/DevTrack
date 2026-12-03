@@ -29,6 +29,21 @@ describe('QuotaService.checkAndConsumeQuota', () => {
   const fake = {
     eval: vi.fn(quotaEval(values, ttls)),
     get: vi.fn(async (key: string) => values.get(key) ?? null),
+    mget: vi.fn(async (...keys: string[]) => keys.map(k => values.get(k) ?? null)),
+    scan: vi.fn(async (_cursor: string, _match: string, pattern: string) => {
+      const prefix = pattern.split('*')[0];
+      const suffix = pattern.split('*')[1] ?? '';
+      const matched = [...values.keys()].filter(k => k.startsWith(prefix) && k.endsWith(suffix));
+      return ['0', matched] as [string, string[]];
+    }),
+    del: vi.fn(async (...keys: string[]) => {
+      let count = 0;
+      for (const k of keys) {
+        if (values.delete(k)) count++;
+      }
+      return count;
+    }),
+    keys: vi.fn(() => { throw new Error('Blocking redis.keys must not be called'); }),
   };
   const quota = new QuotaService({ capped: 3 });
   const key = quota.getQuotaKey(userId, 'capped', '20261127');
@@ -86,6 +101,24 @@ describe('QuotaService.checkAndConsumeQuota', () => {
       '[QuotaService] Redis quota check failed; failing open',
       { error: 'ECONNREFUSED' },
     );
+  });
+
+  it('batches getQuotaStatus with mget, sanitizes NaN/negative counters, and resets via non-blocking scan', async () => {
+    const k1 = quota.getQuotaKey(userId, 'capped', '20261127');
+    const k2 = quota.getQuotaKey(userId, 'interview', '20261127');
+    values.set(k1, 'not-a-number');
+    values.set(k2, '-4');
+
+    const status = await quota.getQuotaStatus(userId, ['capped', 'interview'], now);
+    expect(fake.mget).toHaveBeenCalledWith(k1, k2);
+    expect(status.capped).toMatchObject({ used: 0, remaining: 3, limit: 3 });
+    expect(status.interview).toMatchObject({ used: 0, remaining: 10, limit: 10 });
+
+    await quota.resetQuota(userId, undefined, now);
+    expect(fake.keys).not.toHaveBeenCalled();
+    expect(fake.scan).toHaveBeenCalled();
+    expect(fake.del).toHaveBeenCalledWith(k1, k2);
+    expect(values.size).toBe(0);
   });
 
   it('fails open on a reply it does not understand', async () => {

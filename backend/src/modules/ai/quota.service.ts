@@ -192,21 +192,28 @@ export class QuotaService {
     }
 
     const redis = getRedisClient();
-    for (const feature of features) {
+    const keys = features.map((feature) => this.getQuotaKey(userId, feature, yyyymmdd));
+    let rawValues: Array<string | null> = [];
+    try {
+      rawValues = typeof redis.mget === 'function'
+        ? await redis.mget(...keys)
+        : await Promise.all(keys.map((key) => redis.get(key)));
+    } catch {
+      rawValues = features.map(() => null);
+    }
+
+    for (let i = 0; i < features.length; i++) {
+      const feature = features[i];
       const limit = this.getLimit(feature);
-      const key = this.getQuotaKey(userId, feature, yyyymmdd);
-      try {
-        const val = await redis.get(key);
-        const used = val ? parseInt(val, 10) : 0;
-        result[feature] = {
-          used,
-          limit,
-          remaining: Math.max(0, limit - used),
-          resetAt,
-        };
-      } catch {
-        result[feature] = { used: 0, limit, remaining: limit, resetAt };
-      }
+      const val = rawValues[i];
+      const parsed = val ? Number.parseInt(val, 10) : 0;
+      const used = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+      result[feature] = {
+        used,
+        limit,
+        remaining: Math.max(0, limit - used),
+        resetAt,
+      };
     }
 
     return result;
@@ -244,11 +251,20 @@ export class QuotaService {
     if (feature) {
       const key = this.getQuotaKey(userId, feature, yyyymmdd);
       await redis.del(key);
-    } else {
+    } else if (typeof redis.scan === 'function') {
       const pattern = `devtrack:ai:quota:${userId}:*:${yyyymmdd}`;
-      const keys = await redis.keys(pattern);
-      if (keys.length > 0) {
-        await redis.del(...keys);
+      let cursor = '0';
+      do {
+        const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+        cursor = nextCursor;
+        if (keys.length > 0) {
+          await redis.del(...keys);
+        }
+      } while (cursor !== '0');
+    } else {
+      const knownKeys = Object.keys(this.quotas).map((f) => this.getQuotaKey(userId, f, yyyymmdd));
+      if (knownKeys.length > 0) {
+        await redis.del(...knownKeys);
       }
     }
   }
