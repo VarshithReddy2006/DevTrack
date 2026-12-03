@@ -114,15 +114,37 @@ export async function createProject(userId: string, payload: ApiProjectCreatePay
   return mapProjectToApi(project.toObject() as unknown as Record<string, unknown> & { _id: { toString(): string } });
 }
 
+const ALLOWED_PROJECT_UPDATE_FIELDS = [
+  'name',
+  'description',
+  'repoUrl',
+  'liveUrl',
+  'techStack',
+  'status',
+  'visibility',
+] as const;
+
 export async function updateProject(
   userId: string,
   projectId: string,
   payload: ApiProjectUpdatePayload
 ): Promise<ApiProject | null> {
+  const updateSet: Record<string, unknown> = {};
+  const rawPayload = payload as Record<string, unknown>;
+  for (const field of ALLOWED_PROJECT_UPDATE_FIELDS) {
+    if (rawPayload[field] !== undefined) {
+      updateSet[field] = rawPayload[field];
+    }
+  }
+
+  if (Object.keys(updateSet).length === 0) {
+    return getProjectById(userId, projectId);
+  }
+
   const project = await Project.findOneAndUpdate(
     { _id: new Types.ObjectId(projectId), userId: new Types.ObjectId(userId) },
-    payload,
-    { new: true }
+    { $set: updateSet },
+    { new: true, runValidators: true }
   ).lean();
 
   if (project) {
