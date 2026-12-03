@@ -171,7 +171,23 @@ export const notificationService = {
 
   async markAllAsRead(userId: string): Promise<void> {
     await NotificationRecord.updateMany({ userId, read: false }, { $set: { read: true } });
-    // Cached records are delivery hints only; reads always use MongoDB.
+    // Best-effort cleanup of per-notification Redis cache entries.
+    try {
+      const redis = getRedisClient();
+      if (redis && typeof redis.scan === 'function') {
+        const pattern = `notification:${userId}:*`;
+        let cursor = '0';
+        do {
+          const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+          cursor = nextCursor;
+          if (keys.length > 0) {
+            await redis.del(...keys);
+          }
+        } while (cursor !== '0');
+      }
+    } catch (error) {
+      logger.warn('[notifications] Bulk cache invalidation failed', { userId, error });
+    }
   },
 
   async deleteNotification(userId: string, notificationId: string): Promise<boolean> {
@@ -218,6 +234,9 @@ export const notificationService = {
     }
     for (const [type, enabled] of Object.entries(updates.types || {})) {
       if (type in DEFAULT_PREFERENCES.types) fields[`preferences.types.${type}`] = enabled;
+    }
+    if (Object.keys(fields).length === 0) {
+      return this.getPreferences(userId);
     }
     await NotificationPreference.updateOne({ userId }, { $set: fields }, { upsert: true, runValidators: true });
     return this.getPreferences(userId);
