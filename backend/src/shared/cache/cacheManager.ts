@@ -172,24 +172,31 @@ export const cacheManager = {
       return { data, isStale: false };
     }
 
-    const cached = await redis.get(key);
-    if (cached) {
-      try {
-        const data = JSON.parse(cached) as T;
-        const ttl = await redis.ttl(key);
+    try {
+      const cached = await cacheCommand(redis.get(key));
+      if (cached) {
+        try {
+          const data = JSON.parse(cached) as T;
+          const ttl = await cacheCommand(redis.ttl(key));
 
-        // If TTL is very low, trigger background refresh
-        if (ttl < 3 && ttl > 0) {
-          // Fire and forget refresh
-          this.getOrSet(key, fetcher, DEFAULT_TTL).catch((err) => {
-            logger.warn('[cache] Background refresh failed', { key, error: err });
-          });
+          // If TTL is very low, trigger background refresh
+          if (ttl < 3 && ttl > 0) {
+            // Fire and forget refresh
+            this.getOrSet(key, fetcher, DEFAULT_TTL).catch((err) => {
+              logger.warn('[cache] Background refresh failed', { key, error: err });
+            });
+          }
+
+          return { data, isStale: ttl <= 0 };
+        } catch (err) {
+          logger.debug('[cache] Invalid cache entry in SWR, fetching fresh', { key, error: err instanceof Error ? err.message : String(err) });
         }
-
-        return { data, isStale: ttl <= 0 };
-      } catch (err) {
-        logger.debug('[cache] Invalid cache entry in SWR, fetching fresh', { key, error: err instanceof Error ? err.message : String(err) });
       }
+    } catch (err) {
+      readStats.errors++;
+      logger.warn('[cache] getStale read timed out or failed, fetching fresh', { key, error: err instanceof Error ? err.message : String(err) });
+      const data = await fetcher();
+      return { data, isStale: false };
     }
 
     // No cache, fetch and cache
@@ -212,8 +219,16 @@ export const cacheManager = {
     pipeline.set(CACHE_KEYS.userStreak(userId), JSON.stringify(data.streak), 'EX', DEFAULT_TTL);
     pipeline.set(CACHE_KEYS.userXp(userId), JSON.stringify(data.xp), 'EX', DEFAULT_TTL);
 
-    await pipeline.exec();
-    logger.debug('[cache] Warmed user cache', { userId });
+    try {
+      await cacheCommand(pipeline.exec());
+      logger.debug('[cache] Warmed user cache', { userId });
+    } catch (err) {
+      readStats.errors++;
+      logger.warn('[cache] Failed to warm user cache (non-fatal)', {
+        userId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   },
 
   // ─── Cache statistics ───────────────────────────────────────────────────
@@ -223,12 +238,27 @@ export const cacheManager = {
     if (redis.status !== 'ready') {
       return { keys: 0, memory: 'N/A' };
     }
-    const keys = await redis.keys(pattern);
+    try {
+      let cursor = '0';
+      let count = 0;
+      do {
+        const [nextCursor, batch] = await cacheCommand(redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100));
+        cursor = nextCursor;
+        count += batch.length;
+      } while (cursor !== '0');
 
-    return {
-      keys: keys.length,
-      memory: 'N/A', // Requires DEBUG OBJECT for memory estimation
-    };
+      return {
+        keys: count,
+        memory: 'N/A', // Requires DEBUG OBJECT for memory estimation
+      };
+    } catch (err) {
+      readStats.errors++;
+      logger.warn('[cache] getCacheStats failed', {
+        pattern,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { keys: 0, memory: 'N/A' };
+    }
   },
 
   // ─── Health check ───────────────────────────────────────────────────────

@@ -132,3 +132,34 @@ it('reports cache counters in the existing request metrics snapshot', async () =
   expect(after.loads - before.loads).toBe(1);
   expect(after.inFlight).toBe(0);
 });
+
+it('uses non-blocking scan in getCacheStats instead of redis.keys', async () => {
+  const scanMock = vi.fn()
+    .mockResolvedValueOnce(['12', ['cache:dashboard:u1', 'cache:dashboard:u2']])
+    .mockResolvedValueOnce(['0', ['cache:dashboard:u3']]);
+  const keysMock = vi.fn(() => { throw new Error('Blocking keys() must not be called'); });
+  (redis as any).scan = scanMock;
+  (redis as any).keys = keysMock;
+
+  const stats = await cacheManager.getCacheStats('cache:dashboard:*');
+  expect(stats).toEqual({ keys: 3, memory: 'N/A' });
+  expect(keysMock).not.toHaveBeenCalled();
+  expect(scanMock).toHaveBeenCalledTimes(2);
+});
+
+it('falls back cleanly when getStale or warmUserCache hits cacheCommand timeout', async () => {
+  vi.useFakeTimers();
+  (redis as any).get = vi.fn(() => new Promise(() => {}));
+  (redis as any).pipeline = vi.fn(() => ({
+    set: vi.fn().mockReturnThis(),
+    exec: vi.fn(() => new Promise(() => {})),
+  }));
+
+  const stalePromise = cacheManager.getStale(key, async () => 'db-fallback');
+  await vi.advanceTimersByTimeAsync(500);
+  expect(await stalePromise).toEqual({ data: 'db-fallback', isStale: false });
+
+  const warmPromise = cacheManager.warmUserCache('u1', { analytics: {}, streak: {}, xp: {} });
+  await vi.advanceTimersByTimeAsync(500);
+  await expect(warmPromise).resolves.toBeUndefined();
+});
