@@ -176,6 +176,9 @@ export const env = {
   // In development, warn but allow startup with degraded mode
   GEMINI_API_KEY: getEnvVar('GEMINI_API_KEY', ''),
 
+  // WebRTC TURN shared HMAC secret (required in production for multi-replica credential validation)
+  TURN_SECRET: getEnvVar('TURN_SECRET', ''),
+
   // Semantic Cache Configuration
   SEMANTIC_CACHE_ENABLED: getEnvVar('SEMANTIC_CACHE_ENABLED', 'true') === 'true',
   SEMANTIC_CACHE_SIMILARITY_THRESHOLD: Number(process.env.SEMANTIC_CACHE_SIMILARITY_THRESHOLD ?? 0.95),
