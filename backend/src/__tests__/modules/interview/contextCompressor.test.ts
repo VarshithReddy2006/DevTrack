@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   contextCompressorService,
   ContextCompressorService,
@@ -14,6 +14,10 @@ import {
 import { buildTurnReplyPrompt } from '../../../modules/interview/prompts/turnReply.prompt.js';
 
 describe('Extractive Dialogue Context Compressor & Speculative Prompt Prefetcher', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   // Realistic multi-turn interview turns
   const mockTurn1: TurnData = {
     prompt: 'How would you design a distributed URL shortening service like TinyURL that handles 100M URLs per day?',
@@ -186,6 +190,39 @@ describe('Extractive Dialogue Context Compressor & Speculative Prompt Prefetcher
       expect(matchResult.matched).toBe(false);
       expect(matchResult.similarity).toBeLessThanOrEqual(0.85);
       expect(matchResult.fallbackRequired).toBe(true);
+    });
+
+    it('purges expired sessions when registering a new prefetch', () => {
+      vi.useFakeTimers();
+      const service = new SpeculativePrefetchService();
+
+      service.registerPrefetch('expired-session', 1, 'How would you design a database?');
+      vi.advanceTimersByTime(5 * 60 * 1000 + 1);
+      service.registerPrefetch('active-session', 1, 'How would you design a database?');
+
+      const cache = Reflect.get(service, 'cache') as Map<string, unknown>;
+      expect(cache.has('expired-session:turn:1')).toBe(false);
+      expect(service.getPrefetchSession('active-session', 1)).not.toBeNull();
+    });
+
+    it('rejects invalid cache capacities', () => {
+      for (const maxEntries of [0, -1, 1.5, NaN]) {
+        expect(() => new SpeculativePrefetchService(maxEntries)).toThrow(
+          'maxEntries must be a positive integer'
+        );
+      }
+    });
+
+    it('evicts the oldest sessions when the configured cache capacity is full', () => {
+      const service = new SpeculativePrefetchService(2);
+
+      service.registerPrefetch('first-session', 1, 'How would you design a database?');
+      service.registerPrefetch('second-session', 1, 'How would you design a database?');
+      service.registerPrefetch('third-session', 1, 'How would you design a database?');
+
+      expect(service.getPrefetchSession('first-session', 1)).toBeNull();
+      expect(service.getPrefetchSession('second-session', 1)).not.toBeNull();
+      expect(service.getPrefetchSession('third-session', 1)).not.toBeNull();
     });
   });
 
