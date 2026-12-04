@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { authMiddleware, adminMiddleware } from '../middleware/auth.js';
-import { dlqService, DlqNotFoundError, DLQ_QUEUE_NAMES } from '../shared/jobs/dlq.service.js';
+import { dlqService, DlqNotFoundError, DlqReplayInProgressError, DLQ_QUEUE_NAMES } from '../shared/jobs/dlq.service.js';
 
 const knownQueues = new Set<string>(DLQ_QUEUE_NAMES);
 
@@ -34,6 +34,7 @@ export function createDlqRoutes(auth: RequestHandler | RequestHandler[] = authMi
       res.json({ success: true });
     } catch (error) {
       if (error instanceof DlqNotFoundError) { res.status(404).json({ error: error.message }); return; }
+      if (error instanceof DlqReplayInProgressError) { res.status(409).json({ error: error.message }); return; }
       next(error);
     }
   };
