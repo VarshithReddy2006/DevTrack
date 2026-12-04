@@ -1,24 +1,173 @@
 // backend/src/__tests__/shared/search/searchClient.test.ts
 // Unit and behavioral verification suite for search provider abstraction and In-Memory engine.
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import type Redis from 'ioredis';
 import {
   InMemorySearchProvider,
+  RedisSearchProvider,
+  INDEX_DOCUMENTS_LUA_SCRIPT,
+  DELETE_DOCUMENTS_LUA_SCRIPT,
   getSearchClient,
   setSearchClient,
   resetSearchClient,
+  hydrateSearchIndex,
+  DEFAULT_HYDRATION_MAX_DOCS_PER_COLLECTION,
   type SearchDocument,
   levenshteinDistance,
 } from '../../../shared/search/index.js';
+
+function createSharedRedisMock(): Redis {
+  const hashes = new Map<string, Map<string, string>>();
+  const sets = new Map<string, Set<string>>();
+
+  const getHash = (key: string) => {
+    let h = hashes.get(key);
+    if (!h) {
+      h = new Map<string, string>();
+      hashes.set(key, h);
+    }
+    return h;
+  };
+
+  const getSet = (key: string) => {
+    let s = sets.get(key);
+    if (!s) {
+      s = new Set<string>();
+      sets.set(key, s);
+    }
+    return s;
+  };
+
+  const client = {
+    ping: vi.fn(async () => 'PONG'),
+    hmget: vi.fn(async (key: string, ...fields: string[]) => {
+      const h = hashes.get(key);
+      return fields.map((f) => h?.get(f) ?? null);
+    }),
+    hgetall: vi.fn(async (key: string) => {
+      const h = hashes.get(key);
+      if (!h) return {};
+      return Object.fromEntries(h.entries());
+    }),
+    smembers: vi.fn(async (key: string) => Array.from(sets.get(key) ?? [])),
+    srem: vi.fn(async (key: string, ...members: string[]) => {
+      const s = sets.get(key);
+      if (!s) return 0;
+      let removed = 0;
+      for (const m of members) {
+        if (s.delete(m)) removed++;
+      }
+      return removed;
+    }),
+    del: vi.fn(async (...keys: string[]) => {
+      let count = 0;
+      for (const k of keys) {
+        if (hashes.delete(k) || sets.delete(k)) count++;
+      }
+      return count;
+    }),
+    eval: vi.fn(async (script: string, numKeys: number, ...rest: Array<string | number>) => {
+      const keys = rest.slice(0, numKeys).map(String);
+      const argv = rest.slice(numKeys).map(String);
+      const [docsKey, tombstonesKey, indicesKey] = keys;
+      const indexName = argv[0];
+
+      if (script === INDEX_DOCUMENTS_LUA_SCRIPT) {
+        let wrote = 0;
+        for (let i = 1; i < argv.length; i += 3) {
+          const id = argv[i];
+          const docUpdatedAt = Number(argv[i + 1]);
+          const serialized = argv[i + 2];
+          if (!Number.isFinite(docUpdatedAt)) continue;
+
+          const existingRaw = hashes.get(docsKey)?.get(id);
+          if (existingRaw) {
+            try {
+              const existing = JSON.parse(existingRaw);
+              if (existing && typeof existing.updatedAt === 'number' && docUpdatedAt < existing.updatedAt) {
+                continue;
+              }
+            } catch {
+              // ignore malformed existing entry
+            }
+          }
+
+          const tombstoneRaw = hashes.get(tombstonesKey)?.get(id);
+          if (tombstoneRaw !== undefined) {
+            const tombstoneTime = Number(tombstoneRaw);
+            if (Number.isFinite(tombstoneTime)) {
+              if (docUpdatedAt <= tombstoneTime) continue;
+              hashes.get(tombstonesKey)?.delete(id);
+            }
+          }
+
+          getHash(docsKey).set(id, serialized);
+          wrote++;
+        }
+        if (wrote > 0) {
+          getSet(indicesKey).add(indexName);
+        }
+        return wrote;
+      }
+
+      if (script === DELETE_DOCUMENTS_LUA_SCRIPT) {
+        let deleted = 0;
+        for (let i = 1; i < argv.length; i += 2) {
+          const id = argv[i];
+          const tombstoneTime = Number(argv[i + 1]);
+          if (!Number.isFinite(tombstoneTime)) continue;
+
+          const existingRaw = hashes.get(docsKey)?.get(id);
+          if (existingRaw) {
+            try {
+              const existing = JSON.parse(existingRaw);
+              if (existing && typeof existing.updatedAt === 'number' && tombstoneTime < existing.updatedAt) {
+                continue;
+              }
+            } catch {
+              // ignore malformed existing entry
+            }
+          }
+
+          hashes.get(docsKey)?.delete(id);
+          const prevTombRaw = hashes.get(tombstonesKey)?.get(id);
+          const prevTomb = prevTombRaw !== undefined ? Number(prevTombRaw) : NaN;
+          if (!Number.isFinite(prevTomb) || tombstoneTime > prevTomb) {
+            getHash(tombstonesKey).set(id, String(tombstoneTime));
+          }
+          deleted++;
+        }
+        if (deleted > 0) {
+          getSet(indicesKey).add(indexName);
+        }
+        return deleted;
+      }
+
+      throw new Error(`Unexpected Lua script in mock: ${script}`);
+    }),
+  };
+
+  return client as unknown as Redis;
+}
 
 describe('Search Provider Abstraction & InMemorySearchProvider', () => {
   let provider: InMemorySearchProvider;
   const TEST_INDEX = 'test_dsa';
 
   beforeEach(async () => {
+    vi.stubEnv('SEARCH_PROVIDER', '');
+    vi.stubEnv('REDIS_URL', '');
+    vi.stubEnv('REDIS_HOST', '');
+    vi.stubEnv('REDIS_SENTINEL_HOSTS', '');
     resetSearchClient();
     provider = new InMemorySearchProvider();
     await provider.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetSearchClient();
   });
 
   // 1. Empty index
@@ -670,6 +819,211 @@ describe('Search Provider Abstraction & InMemorySearchProvider', () => {
       // Compound tie-breaker must order 'dsa' before 'profile' (type asc)
       expect(res.hits[0].type).toBe('dsa');
       expect(res.hits[1].type).toBe('profile');
+    });
+  });
+
+  // ==========================================================================
+  // Cross-process RedisSearchProvider & Factory Resolution
+  // ==========================================================================
+  describe('Cross-Process RedisSearchProvider & Provider Resolution', () => {
+    it('selects RedisSearchProvider when Redis is configured or SEARCH_PROVIDER=redis, and respects in-memory override', () => {
+      vi.stubEnv('REDIS_URL', 'redis://127.0.0.1:6379');
+      resetSearchClient();
+      expect(getSearchClient().name).toBe('redis');
+
+      vi.stubEnv('SEARCH_PROVIDER', 'in-memory');
+      resetSearchClient();
+      expect(getSearchClient().name).toBe('in-memory');
+
+      vi.stubEnv('REDIS_URL', '');
+      vi.stubEnv('REDIS_HOST', '');
+      vi.stubEnv('SEARCH_PROVIDER', '');
+      vi.stubEnv('REDIS_SENTINEL_HOSTS', 'localhost:26379');
+      resetSearchClient();
+      expect(getSearchClient().name).toBe('redis');
+
+      vi.stubEnv('REDIS_SENTINEL_HOSTS', '');
+      vi.stubEnv('SEARCH_PROVIDER', 'redis');
+      resetSearchClient();
+      expect(getSearchClient().name).toBe('redis');
+    });
+
+    it('shares indexed documents, updates, deletions, and tombstone fencing across separate provider instances', async () => {
+      const sharedRedis = createSharedRedisMock();
+      const workerProvider = new RedisSearchProvider({ client: sharedRedis });
+      const apiProvider = new RedisSearchProvider({ client: sharedRedis });
+
+      await workerProvider.indexDocument('devtrack_dsa', 'dsa_shared_1', {
+        id: 'dsa_shared_1',
+        type: 'dsa',
+        title: 'Cross Process Trie Search',
+        description: 'Indexed by worker process',
+        tags: ['trie'],
+        updatedAt: 2000,
+      });
+
+      // Separate API provider instance reads the worker-indexed document from shared Redis
+      const hit1 = await apiProvider.search('devtrack_dsa', 'Trie');
+      expect(hit1.totalHits).toBe(1);
+      expect(hit1.hits[0].id).toBe('dsa_shared_1');
+
+      // Stale write from an older timestamp does not overwrite newer state
+      await apiProvider.indexDocument('devtrack_dsa', 'dsa_shared_1', {
+        id: 'dsa_shared_1',
+        type: 'dsa',
+        title: 'Stale Title',
+        updatedAt: 1000,
+      });
+      const hitAfterStale = await apiProvider.search('devtrack_dsa', 'Trie');
+      expect(hitAfterStale.totalHits).toBe(1);
+
+      // Delete from worker and ensure stale replay is fenced across instances
+      await workerProvider.deleteDocument('devtrack_dsa', 'dsa_shared_1', 3000);
+      expect((await apiProvider.search('devtrack_dsa', 'Trie')).totalHits).toBe(0);
+
+      await workerProvider.indexDocument('devtrack_dsa', 'dsa_shared_1', {
+        id: 'dsa_shared_1',
+        type: 'dsa',
+        title: 'Cross Process Trie Search',
+        updatedAt: 2500,
+      });
+      expect((await apiProvider.search('devtrack_dsa', 'Trie')).totalHits).toBe(0);
+
+      // Resurrect with strictly newer timestamp, then ensure stale delete cannot erase newer state
+      await workerProvider.indexDocument('devtrack_dsa', 'dsa_shared_1', {
+        id: 'dsa_shared_1',
+        type: 'dsa',
+        title: 'Cross Process Trie Resurrected',
+        updatedAt: 5000,
+      });
+      await apiProvider.deleteDocument('devtrack_dsa', 'dsa_shared_1', 4000);
+      expect((await apiProvider.search('devtrack_dsa', 'Resurrected')).totalHits).toBe(1);
+
+      expect(await apiProvider.healthCheck()).toBe(true);
+      await workerProvider.clear('devtrack_dsa');
+    });
+
+    it('throws when Redis Lua script execution returns an error', async () => {
+      const failingRedis = {
+        eval: vi.fn(async () => {
+          throw new Error('READONLY You cannot write against a read only replica.');
+        }),
+      } as unknown as Redis;
+
+      const redisProvider = new RedisSearchProvider({ client: failingRedis });
+      await expect(
+        redisProvider.indexDocument('devtrack_dsa', 'err_1', {
+          id: 'err_1',
+          type: 'dsa',
+          title: 'Lua Error Test',
+          updatedAt: 1000,
+        })
+      ).rejects.toThrow('READONLY');
+    });
+
+    it('skips startup hydration cleanly when MongoDB connection is not ready', async () => {
+      const result = await hydrateSearchIndex({
+        provider,
+        connection: { readyState: 0 } as any,
+      });
+      expect(result).toEqual({ hydrated: 0, skipped: true, collections: {} });
+    });
+
+    it('fails fast on disconnected Redis clients, bounds hung commands, and skips incomplete Redis docs', async () => {
+      const closedRedis = {
+        status: 'end',
+        hgetall: vi.fn(async () => ({})),
+        ping: vi.fn(async () => 'PONG'),
+      } as unknown as Redis;
+      const closedProvider = new RedisSearchProvider({ client: closedRedis });
+      await expect(closedProvider.search('devtrack_dsa', 'trie')).rejects.toThrow('not connected');
+      expect(await closedProvider.healthCheck()).toBe(false);
+
+      const stalledRedis = {
+        status: 'ready',
+        hgetall: vi.fn(() => new Promise(() => {})),
+      } as unknown as Redis;
+      const timeoutProvider = new RedisSearchProvider({ client: stalledRedis, commandTimeoutMs: 20 });
+      await expect(timeoutProvider.search('devtrack_dsa', 'trie')).rejects.toThrow('timed out');
+
+      const partialRedis = {
+        hgetall: vi.fn(async () => ({
+          bad_json: '{broken',
+          incomplete_obj: JSON.stringify({ title: 'Missing id and type' }),
+          bad_title: JSON.stringify({ id: 'bad_t', type: 'dsa', title: 123 }),
+          bad_desc: JSON.stringify({ id: 'bad_d', type: 'dsa', title: 'Valid Title Bad Desc', description: 456 }),
+          good_doc: JSON.stringify({ id: 'ok_1', type: 'dsa', title: 'Valid Redis Doc', updatedAt: 1000 }),
+        })),
+      } as unknown as Redis;
+      const safeProvider = new RedisSearchProvider({ client: partialRedis });
+      const res = await safeProvider.search('devtrack_dsa', 'Valid');
+      expect(res.totalHits).toBe(1);
+      expect(res.hits[0].id).toBe('ok_1');
+    });
+
+    it('falls back safely when hydration limits or batch sizes are fractional values < 1', async () => {
+      vi.stubEnv('SEARCH_HYDRATION_LIMIT', '0.5');
+      const limitMock = vi.fn().mockReturnThis();
+      const collections = [
+        {
+          collectionName: 'dsaproblems',
+          entityType: 'dsa' as const,
+          indexName: 'devtrack_dsa',
+          model: {
+            find: vi.fn(() => ({
+              sort: vi.fn().mockReturnThis(),
+              limit: limitMock,
+              lean: vi.fn(async () => [
+                { _id: 'frac_1', title: 'Fractional Guard Doc', category: 'Arrays', platform: 'leetcode', difficulty: 'easy' },
+              ]),
+            })),
+          } as any,
+        },
+      ];
+
+      const result = await hydrateSearchIndex({
+        provider,
+        connection: { readyState: 1 } as any,
+        collections,
+        maxDocsPerCollection: 0.5,
+        batchSize: 0.5,
+      });
+
+      expect(limitMock).toHaveBeenCalledWith(DEFAULT_HYDRATION_MAX_DOCS_PER_COLLECTION);
+      expect(result.hydrated).toBe(1);
+      expect((await provider.search('devtrack_dsa', 'Fractional')).totalHits).toBe(1);
+    });
+
+    it('stops startup hydration cleanly when AbortSignal is aborted', async () => {
+      const controller = new AbortController();
+      const indexSpy = vi.spyOn(provider, 'indexDocuments');
+      const collections = [
+        {
+          collectionName: 'dsaproblems',
+          entityType: 'dsa' as const,
+          indexName: 'devtrack_dsa',
+          model: {
+            find: vi.fn(() => ({
+              sort: vi.fn().mockReturnThis(),
+              limit: vi.fn().mockReturnThis(),
+              lean: vi.fn(async () => {
+                controller.abort();
+                return [{ _id: 'abort_1', title: 'Should Not Index', category: 'Arrays', platform: 'leetcode', difficulty: 'easy' }];
+              }),
+            })),
+          } as any,
+        },
+      ];
+
+      const result = await hydrateSearchIndex({
+        provider,
+        connection: { readyState: 1 } as any,
+        collections,
+        signal: controller.signal,
+      });
+
+      expect(result.hydrated).toBe(0);
+      expect(indexSpy).not.toHaveBeenCalled();
     });
   });
 });

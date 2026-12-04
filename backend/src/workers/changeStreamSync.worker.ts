@@ -11,6 +11,7 @@ import {
 } from '../db/models/index.js';
 import type { ISearchProvider, SearchDocument, SearchEntityType } from '../shared/search/searchClient.types.js';
 import { getSearchClient } from '../shared/search/searchClient.js';
+import { hydrateCollection } from '../shared/search/searchHydration.js';
 import {
   mapDocumentToSearch,
   extractDocumentId,
@@ -35,6 +36,7 @@ export interface CollectionSyncConfig {
   entityType: SearchEntityType;
   indexName: string;
   model: mongoose.Model<any>;
+  queryFilter?: Record<string, unknown>;
 }
 
 export const MONITORED_COLLECTIONS: CollectionSyncConfig[] = [
@@ -43,18 +45,21 @@ export const MONITORED_COLLECTIONS: CollectionSyncConfig[] = [
     entityType: 'dsa',
     indexName: 'devtrack_dsa',
     model: DsaProblem,
+    queryFilter: {},
   },
   {
     collectionName: 'publicprofiles',
     entityType: 'profile',
     indexName: 'devtrack_profiles',
     model: PublicProfile,
+    queryFilter: { published: true, visibility: 'public', isIndexable: true },
   },
   {
     collectionName: 'verifiedprojects',
     entityType: 'project',
     indexName: 'devtrack_projects',
     model: VerifiedProject,
+    queryFilter: { 'verification.status': 'verified' },
   },
 ];
 
@@ -164,6 +169,7 @@ export class ChangeStreamSyncWorker extends EventEmitter {
   private readonly maxFlushRetries = 5;
 
   private followerRetryTimer: NodeJS.Timeout | null = null;
+  private hydrationAbortController: AbortController | null = null;
   private stopPromise: Promise<void> | null = null;
   private _isLeader = false;
   private _isRunning = false;
@@ -235,6 +241,8 @@ export class ChangeStreamSyncWorker extends EventEmitter {
       if (acquired) {
         this._isLeader = true;
         this.clearFollowerRetry();
+        this.hydrationAbortController?.abort();
+        this.hydrationAbortController = new AbortController();
 
         logger.info('[changeStreamSync] Acquired leader lease. Starting change stream synchronization.', {
           ownerToken: this.leaderLock.ownerToken,
@@ -248,6 +256,8 @@ export class ChangeStreamSyncWorker extends EventEmitter {
         this.emit('leader');
       } else {
         this._isLeader = false;
+        this.hydrationAbortController?.abort();
+        this.hydrationAbortController = null;
         logger.info('[changeStreamSync] Another worker holds leader lease. Standing by as follower.', {
           pollIntervalMs: this.pollIntervalMs,
         });
@@ -256,6 +266,8 @@ export class ChangeStreamSyncWorker extends EventEmitter {
       }
     } catch (err) {
       this._isLeader = false;
+      this.hydrationAbortController?.abort();
+      this.hydrationAbortController = null;
       logger.error('[changeStreamSync] Error during leader lease acquisition attempt', err as Error);
       this.scheduleFollowerRetry();
     }
@@ -294,6 +306,8 @@ export class ChangeStreamSyncWorker extends EventEmitter {
     });
 
     this._isLeader = false;
+    this.hydrationAbortController?.abort();
+    this.hydrationAbortController = null;
 
     // Discard uncommitted in-memory batches to prevent stale indexing
     for (const [, timer] of this.flushTimers) {
@@ -377,6 +391,25 @@ export class ChangeStreamSyncWorker extends EventEmitter {
           void this.handleStreamError(config, new Error('Change stream closed unexpectedly'));
         }
       });
+
+      // Wait for Mongoose/MongoDB change stream cursor to initialize before running initial hydration
+      // so live writes cannot fall between the hydration snapshot and the stream's start point.
+      await this.waitForStreamReady(changeStream);
+      const streamState = changeStream as unknown as { errored?: boolean; closed?: boolean };
+      if (!this._isLeader || this._isStopping || streamState.errored || streamState.closed) {
+        return;
+      }
+
+      // On fresh start (no persisted resume token), backfill pre-existing documents into the search index.
+      if (!resumeToken && !startFresh && typeof config.model?.find === 'function') {
+        const signal = this.hydrationAbortController?.signal;
+        void hydrateCollection(config, this.searchProvider, { signal }).catch((err) => {
+          if (signal?.aborted) return;
+          logger.warn(`[changeStreamSync] Initial hydration failed for "${config.collectionName}"`, {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+      }
     } catch (err) {
       logger.error(`[changeStreamSync] Failed to start change stream for "${config.collectionName}"`, err as Error);
       if (startFresh) throw err;
@@ -764,6 +797,20 @@ export class ChangeStreamSyncWorker extends EventEmitter {
     }
   }
 
+  private async waitForStreamReady(changeStream: any): Promise<void> {
+    if (changeStream?.$driverChangeStreamPromise && typeof changeStream.$driverChangeStreamPromise.then === 'function') {
+      await changeStream.$driverChangeStreamPromise.catch(() => undefined);
+    }
+    const cursor = changeStream?.driverChangeStream?.cursor;
+    if (!cursor || typeof cursor.initialized !== 'boolean') {
+      return;
+    }
+    const deadline = Date.now() + 2000;
+    while (this._isLeader && !cursor.initialized && !cursor.closed && !this._isStopping && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
   private emitError(err: unknown): void {
     if (this.listenerCount('error') > 0) this.emit('error', err);
     else logger.error('[changeStreamSync] Worker error', err instanceof Error ? err : new Error(String(err)));
@@ -834,6 +881,8 @@ export class ChangeStreamSyncWorker extends EventEmitter {
 
   private async performStop(): Promise<void> {
     this._isStopping = true;
+    this.hydrationAbortController?.abort();
+    this.hydrationAbortController = null;
 
     logger.info('[changeStreamSync] Initiating graceful shutdown of Change Stream worker.');
 
