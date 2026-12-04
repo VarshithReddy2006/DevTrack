@@ -11,6 +11,11 @@ import {
   type CollectionSyncConfig,
 } from '../../workers/changeStreamSync.worker.js';
 import { InMemorySearchProvider } from '../../shared/search/providers/inMemorySearchProvider.js';
+import {
+  RedisSearchProvider,
+  INDEX_DOCUMENTS_LUA_SCRIPT,
+  DELETE_DOCUMENTS_LUA_SCRIPT,
+} from '../../shared/search/providers/redisSearchProvider.js';
 import { RedisResumeTokenStore } from '../../shared/search/searchResumeToken.js';
 import { RedisLeaderLock, DEFAULT_SEARCH_LEADER_LOCK_KEY } from '../../shared/search/searchLeaderLock.js';
 
@@ -925,6 +930,162 @@ describe('ChangeStreamSyncWorker', () => {
       // Verify resume token was persisted in Redis
       const token = await resumeTokenStore.getResumeToken(liveConfig.collectionName);
       expect(token).not.toBeNull();
+
+      await worker.stop();
+    });
+
+    it('hydrates pre-existing MongoDB documents on fresh start without a resume token and shares via RedisSearchProvider', async () => {
+      await mongoose.model('DsaProblem').createCollection();
+
+      const ownerId = new Types.ObjectId();
+      await mongoose.model('DsaProblem').create({
+        userId: ownerId,
+        externalId: 'preexisting-1',
+        title: 'Preexisting Kruskal MST',
+        platform: 'leetcode',
+        difficulty: 'medium',
+        url: 'https://leetcode.com/problems/kruskal-mst/',
+        category: 'Graphs',
+        tags: ['mst', 'union-find'],
+        status: 'solved',
+      });
+
+      const hashes = new Map<string, Map<string, string>>();
+      const sets = new Map<string, Set<string>>();
+      const sharedRedis = {
+        ping: vi.fn(async () => 'PONG'),
+        hmget: vi.fn(async (key: string, ...fields: string[]) => fields.map((f) => hashes.get(key)?.get(f) ?? null)),
+        hgetall: vi.fn(async (key: string) => Object.fromEntries(hashes.get(key)?.entries() ?? [])),
+        smembers: vi.fn(async (key: string) => Array.from(sets.get(key) ?? [])),
+        srem: vi.fn(async () => 0),
+        del: vi.fn(async () => 0),
+        eval: vi.fn(async (script: string, numKeys: number, ...rest: Array<string | number>) => {
+          const keys = rest.slice(0, numKeys).map(String);
+          const argv = rest.slice(numKeys).map(String);
+          const [docsKey, tombstonesKey, indicesKey] = keys;
+          const indexName = argv[0];
+
+          const getHash = (key: string) => {
+            let h = hashes.get(key);
+            if (!h) { h = new Map(); hashes.set(key, h); }
+            return h;
+          };
+          const getSet = (key: string) => {
+            let s = sets.get(key);
+            if (!s) { s = new Set(); sets.set(key, s); }
+            return s;
+          };
+
+          if (script === INDEX_DOCUMENTS_LUA_SCRIPT) {
+            let wrote = 0;
+            for (let i = 1; i < argv.length; i += 3) {
+              const id = argv[i];
+              const docUpdatedAt = Number(argv[i + 1]);
+              const serialized = argv[i + 2];
+              if (!Number.isFinite(docUpdatedAt)) continue;
+              const existingRaw = hashes.get(docsKey)?.get(id);
+              if (existingRaw) {
+                try {
+                  const existing = JSON.parse(existingRaw);
+                  if (existing && typeof existing.updatedAt === 'number' && docUpdatedAt < existing.updatedAt) continue;
+                } catch {}
+              }
+              const tombRaw = hashes.get(tombstonesKey)?.get(id);
+              if (tombRaw !== undefined) {
+                const tombTime = Number(tombRaw);
+                if (Number.isFinite(tombTime)) {
+                  if (docUpdatedAt <= tombTime) continue;
+                  hashes.get(tombstonesKey)?.delete(id);
+                }
+              }
+              getHash(docsKey).set(id, serialized);
+              wrote++;
+            }
+            if (wrote > 0) getSet(indicesKey).add(indexName);
+            return wrote;
+          }
+
+          if (script === DELETE_DOCUMENTS_LUA_SCRIPT) {
+            let deleted = 0;
+            for (let i = 1; i < argv.length; i += 2) {
+              const id = argv[i];
+              const tombstoneTime = Number(argv[i + 1]);
+              if (!Number.isFinite(tombstoneTime)) continue;
+              const existingRaw = hashes.get(docsKey)?.get(id);
+              if (existingRaw) {
+                try {
+                  const existing = JSON.parse(existingRaw);
+                  if (existing && typeof existing.updatedAt === 'number' && tombstoneTime < existing.updatedAt) continue;
+                } catch {}
+              }
+              hashes.get(docsKey)?.delete(id);
+              const prevTomb = Number(hashes.get(tombstonesKey)?.get(id));
+              if (!Number.isFinite(prevTomb) || tombstoneTime > prevTomb) {
+                getHash(tombstonesKey).set(id, String(tombstoneTime));
+              }
+              deleted++;
+            }
+            if (deleted > 0) getSet(indicesKey).add(indexName);
+            return deleted;
+          }
+
+          throw new Error(`Unexpected Lua script in mock: ${script}`);
+        }),
+      } as unknown as Redis;
+
+      const workerSearchProvider = new RedisSearchProvider({ client: sharedRedis });
+      const apiSearchProvider = new RedisSearchProvider({ client: sharedRedis });
+
+      const liveConfig: CollectionSyncConfig = {
+        collectionName: mongoose.model('DsaProblem').collection.name,
+        entityType: 'dsa',
+        indexName: 'devtrack_dsa',
+        model: mongoose.model('DsaProblem'),
+      };
+
+      const worker = new ChangeStreamSyncWorker({
+        searchProvider: workerSearchProvider,
+        resumeTokenStore,
+        leaderLock,
+        monitoredCollections: [liveConfig],
+        batchDelayMs: 20,
+      });
+
+      await worker.start();
+
+      // Wait for async initial hydration
+      for (let i = 0; i < 60; i++) {
+        const res = await apiSearchProvider.search('devtrack_dsa', 'Kruskal');
+        if (res.totalHits > 0) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+
+      const apiPreRes = await apiSearchProvider.search('devtrack_dsa', 'Kruskal');
+      expect(apiPreRes.totalHits).toBe(1);
+      expect(apiPreRes.hits[0].document.title).toBe('Preexisting Kruskal MST');
+
+      // Also verify live insert in worker process is visible to separate API provider instance
+      await mongoose.model('DsaProblem').create({
+        userId: ownerId,
+        externalId: 'live-2',
+        title: 'Live Bellman Ford',
+        platform: 'leetcode',
+        difficulty: 'hard',
+        url: 'https://leetcode.com/problems/bellman-ford/',
+        category: 'Graphs',
+        tags: ['shortest-path'],
+        status: 'solved',
+      });
+
+      for (let i = 0; i < 60; i++) {
+        const res = await apiSearchProvider.search('devtrack_dsa', 'Bellman');
+        if (res.totalHits > 0) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+
+      const apiLiveRes = await apiSearchProvider.search('devtrack_dsa', 'Bellman');
+      expect(apiLiveRes.totalHits).toBe(1);
+      expect(apiLiveRes.hits[0].document.title).toBe('Live Bellman Ford');
 
       await worker.stop();
     });

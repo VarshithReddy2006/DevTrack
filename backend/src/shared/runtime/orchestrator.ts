@@ -25,6 +25,7 @@ import {
 
 let shutdownRequested = false;
 let shutdownPromise: Promise<void> | undefined;
+let hydrationController: AbortController | undefined;
 function assertStarting(): void {
   if (shutdownRequested) throw new Error('Startup interrupted by shutdown');
 }
@@ -193,6 +194,23 @@ export async function startup(app: Express): Promise<StartupResult> {
   assertStarting();
   if (!redisOk) warnings.push('Redis unavailable — BullMQ workers disabled');
 
+  hydrationController = new AbortController();
+  const hydrationSignal = hydrationController.signal;
+
+  // Hydrate search index in background from MongoDB so pre-existing records are searchable on startup.
+  void import('../search/searchHydration.js')
+    .then(({ hydrateSearchIndex }) => {
+      if (hydrationSignal.aborted) return undefined;
+      return hydrateSearchIndex({ signal: hydrationSignal });
+    })
+    .catch((err) => {
+      if (hydrationSignal.aborted) return;
+      logger.warn('[startup] Search index hydration failed (continuing)', {
+        event: 'search_hydration_failed',
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
+
   const queuesOk = await bootQueues(redisOk);
   assertStarting();
   if (!queuesOk && redisOk) warnings.push('Queue initialization failed');
@@ -228,6 +246,7 @@ export async function startup(app: Express): Promise<StartupResult> {
 
 export function shutdown(server?: Server): Promise<void> {
   shutdownRequested = true;
+  hydrationController?.abort();
   shutdownPromise ??= performShutdown(server);
   return shutdownPromise;
 }

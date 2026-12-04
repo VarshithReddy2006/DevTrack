@@ -4,17 +4,143 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import express from 'express';
+import { Types } from 'mongoose';
+import type Redis from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApiRoutes } from '../../../routes/mount.js';
 import router from '../../../routes/index.js';
 import { errorHandler } from '../../../middleware/error.js';
+import { DsaProblem, PublicProfile, VerifiedProject } from '../../../db/models/index.js';
 import {
   getSearchClient,
   setSearchClient,
   resetSearchClient,
   InMemorySearchProvider,
+  RedisSearchProvider,
+  INDEX_DOCUMENTS_LUA_SCRIPT,
+  DELETE_DOCUMENTS_LUA_SCRIPT,
+  hydrateSearchIndex,
   type SearchDocument,
 } from '../../../shared/search/index.js';
+
+function createSharedRedisMock(): Redis {
+  const hashes = new Map<string, Map<string, string>>();
+  const sets = new Map<string, Set<string>>();
+
+  const getHash = (key: string) => {
+    let h = hashes.get(key);
+    if (!h) {
+      h = new Map<string, string>();
+      hashes.set(key, h);
+    }
+    return h;
+  };
+
+  const getSet = (key: string) => {
+    let s = sets.get(key);
+    if (!s) {
+      s = new Set<string>();
+      sets.set(key, s);
+    }
+    return s;
+  };
+
+  return {
+    ping: vi.fn(async () => 'PONG'),
+    hmget: vi.fn(async (key: string, ...fields: string[]) => {
+      const h = hashes.get(key);
+      return fields.map((f) => h?.get(f) ?? null);
+    }),
+    hgetall: vi.fn(async (key: string) => {
+      const h = hashes.get(key);
+      return h ? Object.fromEntries(h.entries()) : {};
+    }),
+    smembers: vi.fn(async (key: string) => Array.from(sets.get(key) ?? [])),
+    srem: vi.fn(async (key: string, ...members: string[]) => {
+      const s = sets.get(key);
+      if (!s) return 0;
+      let removed = 0;
+      for (const m of members) if (s.delete(m)) removed++;
+      return removed;
+    }),
+    del: vi.fn(async (...keys: string[]) => {
+      let count = 0;
+      for (const k of keys) if (hashes.delete(k) || sets.delete(k)) count++;
+      return count;
+    }),
+    eval: vi.fn(async (script: string, numKeys: number, ...rest: Array<string | number>) => {
+      const keys = rest.slice(0, numKeys).map(String);
+      const argv = rest.slice(numKeys).map(String);
+      const [docsKey, tombstonesKey, indicesKey] = keys;
+      const indexName = argv[0];
+
+      if (script === INDEX_DOCUMENTS_LUA_SCRIPT) {
+        let wrote = 0;
+        for (let i = 1; i < argv.length; i += 3) {
+          const id = argv[i];
+          const docUpdatedAt = Number(argv[i + 1]);
+          const serialized = argv[i + 2];
+          if (!Number.isFinite(docUpdatedAt)) continue;
+
+          const existingRaw = hashes.get(docsKey)?.get(id);
+          if (existingRaw) {
+            try {
+              const existing = JSON.parse(existingRaw);
+              if (existing && typeof existing.updatedAt === 'number' && docUpdatedAt < existing.updatedAt) continue;
+            } catch {
+              // ignore malformed existing entry
+            }
+          }
+
+          const tombstoneRaw = hashes.get(tombstonesKey)?.get(id);
+          if (tombstoneRaw !== undefined) {
+            const tombstoneTime = Number(tombstoneRaw);
+            if (Number.isFinite(tombstoneTime)) {
+              if (docUpdatedAt <= tombstoneTime) continue;
+              hashes.get(tombstonesKey)?.delete(id);
+            }
+          }
+
+          getHash(docsKey).set(id, serialized);
+          wrote++;
+        }
+        if (wrote > 0) getSet(indicesKey).add(indexName);
+        return wrote;
+      }
+
+      if (script === DELETE_DOCUMENTS_LUA_SCRIPT) {
+        let deleted = 0;
+        for (let i = 1; i < argv.length; i += 2) {
+          const id = argv[i];
+          const tombstoneTime = Number(argv[i + 1]);
+          if (!Number.isFinite(tombstoneTime)) continue;
+
+          const existingRaw = hashes.get(docsKey)?.get(id);
+          if (existingRaw) {
+            try {
+              const existing = JSON.parse(existingRaw);
+              if (existing && typeof existing.updatedAt === 'number' && tombstoneTime < existing.updatedAt) continue;
+            } catch {
+              // ignore malformed existing entry
+            }
+          }
+
+          hashes.get(docsKey)?.delete(id);
+          const prevTombRaw = hashes.get(tombstonesKey)?.get(id);
+          const prevTomb = prevTombRaw !== undefined ? Number(prevTombRaw) : NaN;
+          if (!Number.isFinite(prevTomb) || tombstoneTime > prevTomb) {
+            getHash(tombstonesKey).set(id, String(tombstoneTime));
+          }
+          deleted++;
+        }
+        if (deleted > 0) getSet(indicesKey).add(indexName);
+        return deleted;
+      }
+
+      throw new Error(`Unexpected Lua script in mock: ${script}`);
+    }),
+  } as unknown as Redis;
+}
 
 vi.mock('../../../middleware/auth.js', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -855,6 +981,179 @@ describe('Unified Search API — GET /api/v2/search', () => {
         const iterationIds = results[i].data.hits.map((h: any) => `${h.type}:${h.id}`);
         expect(iterationIds).toEqual(baselineIds);
       }
+    });
+  });
+
+  // ==========================================================================
+  // 7. Cross-Process Provider & Startup Hydration Integration
+  // ==========================================================================
+  describe('Cross-Process Shared Search & Startup Hydration', () => {
+    it('returns documents indexed by a separate worker RedisSearchProvider instance via GET /api/v2/search', async () => {
+      const sharedRedis = createSharedRedisMock();
+      const workerProvider = new RedisSearchProvider({ client: sharedRedis });
+
+      // Simulate worker indexing in a separate process
+      await workerProvider.indexDocument('devtrack_dsa', 'worker_dsa_1', {
+        id: 'worker_dsa_1',
+        type: 'dsa',
+        title: 'Fenwick Tree Range Sum',
+        description: 'Binary Indexed Tree prefix sum queries',
+        tags: ['fenwick-tree', 'bit'],
+        updatedAt: 5000,
+      });
+      await workerProvider.indexDocument('devtrack_projects', 'worker_proj_1', {
+        id: 'worker_proj_1',
+        type: 'project',
+        title: 'Fenwick Visualization Engine',
+        description: 'Interactive range query visualizer',
+        tags: ['typescript'],
+        updatedAt: 5500,
+      });
+
+      // Simulate API process starting with a fresh provider instance backed by the same Redis
+      resetSearchClient();
+      const apiProvider = new RedisSearchProvider({ client: sharedRedis });
+      setSearchClient(apiProvider);
+
+      const res = await requestSearch('q=Fenwick&type=all');
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.success).toBe(true);
+      expect(json.data.totalHits).toBe(2);
+      expect(json.data.hits.map((h: any) => h.id).sort()).toEqual(['worker_dsa_1', 'worker_proj_1']);
+
+      // Worker deletion is immediately reflected on subsequent API searches
+      await workerProvider.deleteDocument('devtrack_projects', 'worker_proj_1', 6000);
+      const resAfterDelete = await requestSearch('q=Fenwick&type=all');
+      const jsonAfterDelete = await resAfterDelete.json();
+      expect(jsonAfterDelete.data.totalHits).toBe(1);
+      expect(jsonAfterDelete.data.hits[0].id).toBe('worker_dsa_1');
+    });
+
+    it('hydrates pre-existing eligible MongoDB documents on startup and excludes private/unverified records', async () => {
+      const userId1 = new Types.ObjectId();
+      const userId2 = new Types.ObjectId();
+
+      await DsaProblem.create({
+        userId: userId1,
+        externalId: 'hydrate-dsa-1',
+        title: 'Hydrated Segment Tree Problem',
+        platform: 'leetcode',
+        difficulty: 'hard',
+        url: 'https://leetcode.com/problems/segment-tree/',
+        category: 'Trees',
+        tags: ['segment-tree'],
+        status: 'solved',
+      });
+
+      await PublicProfile.create([
+        {
+          userId: userId1,
+          username: 'hydrated_public_dev',
+          slug: 'hydrated-public-dev',
+          visibility: 'public',
+          isIndexable: true,
+          published: true,
+          snapshot: {
+            identity: { displayName: 'Hydrated Segment Builder', level: 5, levelName: 'Architect' },
+            dsa: { topicsCovered: ['segment-tree'] },
+            github: { primaryLanguages: ['TypeScript'] },
+          },
+        },
+        {
+          userId: userId2,
+          username: 'hydrated_private_dev',
+          slug: 'hydrated-private-dev',
+          visibility: 'private',
+          isIndexable: false,
+          published: false,
+          snapshot: {
+            identity: { displayName: 'Hydrated Secret Segment User', level: 1, levelName: 'Novice' },
+          },
+        },
+      ]);
+
+      await VerifiedProject.create([
+        {
+          userId: userId1,
+          githubRepoId: 'repo-verified-1',
+          repoFullName: 'org/hydrated-segment-service',
+          repoUrl: 'https://github.com/org/hydrated-segment-service',
+          name: 'Hydrated Segment Service',
+          description: 'Verified backend search engine',
+          techStack: ['typescript'],
+          verification: { status: 'verified' },
+        },
+        {
+          userId: userId2,
+          githubRepoId: 'repo-rejected-2',
+          repoFullName: 'org/rejected-spam-repo',
+          repoUrl: 'https://github.com/org/rejected-spam-repo',
+          name: 'Rejected Spam Repository',
+          description: 'Should never appear in search',
+          techStack: ['spam'],
+          verification: { status: 'rejected' },
+        },
+      ]);
+
+      // Simulate fresh API restart with empty in-memory provider
+      const freshProvider = new InMemorySearchProvider();
+      setSearchClient(freshProvider);
+
+      const hydrationResult = await hydrateSearchIndex({ provider: freshProvider });
+      expect(hydrationResult.skipped).toBe(false);
+      expect(hydrationResult.hydrated).toBe(3);
+      expect(hydrationResult.collections).toEqual({
+        dsaproblems: 1,
+        publicprofiles: 1,
+        verifiedprojects: 1,
+      });
+
+      // Verify GET /api/v2/search returns only the 3 eligible hydrated documents
+      const res = await requestSearch('q=Hydrated%20Segment&type=all');
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.totalHits).toBe(3);
+      expect(new Set(json.data.hits.map((h: any) => h.type))).toEqual(new Set(['dsa', 'profile', 'project']));
+
+      const privateRes = await requestSearch('q=hydrated_private_dev&type=profile');
+      expect((await privateRes.json()).data.totalHits).toBe(0);
+
+      const rejectedRes = await requestSearch('q=Rejected%20Spam&type=project');
+      expect((await rejectedRes.json()).data.totalHits).toBe(0);
+    });
+
+    it('bounds startup hydration per collection using maxDocsPerCollection', async () => {
+      const userId = new Types.ObjectId();
+      await DsaProblem.create([
+        {
+          userId,
+          externalId: 'bound-1',
+          title: 'Bounded Hydration Alpha',
+          platform: 'leetcode',
+          difficulty: 'easy',
+          url: 'https://leetcode.com/problems/bound-1/',
+          category: 'Arrays',
+        },
+        {
+          userId,
+          externalId: 'bound-2',
+          title: 'Bounded Hydration Beta',
+          platform: 'leetcode',
+          difficulty: 'medium',
+          url: 'https://leetcode.com/problems/bound-2/',
+          category: 'Arrays',
+        },
+      ]);
+
+      const boundedProvider = new InMemorySearchProvider();
+      const result = await hydrateSearchIndex({
+        provider: boundedProvider,
+        maxDocsPerCollection: 1,
+      });
+
+      expect(result.collections.dsaproblems).toBe(1);
+      expect((await boundedProvider.search('devtrack_dsa', 'Bounded Hydration')).totalHits).toBe(1);
     });
   });
 });
