@@ -34,8 +34,11 @@
 }
 
 .profile-content-wrapper {
-  padding-bottom: 120px;
-  /* Space for sticky footer */
+  padding-bottom: 48px;
+}
+
+.profile-content-wrapper--dirty {
+  padding-bottom: 104px;
 }
 
 /* ─── Profile Header (Engineering Identity Panel) ──────────────────── */
@@ -408,8 +411,14 @@
 /* ─── Platform Telemetry Cards ─────────────────────────────────── */
 .platform-stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+@media (max-width: 767px) {
+  .platform-stats-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .platform-stats-card {

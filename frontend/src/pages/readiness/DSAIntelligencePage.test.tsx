@@ -12,6 +12,15 @@ vi.mock('../../features/readiness/services/dsaIntelligenceService', () => ({
   fetchDsaIntelligence: vi.fn(),
   syncDsaIntelligence: vi.fn(),
 }));
+vi.mock('../../services/readinessService', () => ({
+  readinessService: {
+    getRevisionNotesCatalog: vi.fn().mockResolvedValue([]),
+    fetchRevisionNotePdf: vi.fn().mockResolvedValue({
+      blob: new Blob(['%PDF-1.4\n'], { type: 'application/pdf' }),
+      filename: 'DevTrack-DSA-Revision-Notes.pdf',
+    }),
+  },
+}));
 
 const fetchData = vi.mocked(fetchDsaIntelligence);
 const syncData = vi.mocked(syncDsaIntelligence);

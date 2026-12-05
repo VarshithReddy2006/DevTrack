@@ -1,14 +1,20 @@
-import React, { useState } from 'react';
-import { Link, useInRouterContext } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useInRouterContext, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
+  BookOpen,
   CheckCircle,
   Clock,
   Code2,
   Cpu,
+  Download,
+  FileText,
   HelpCircle,
   Layers,
+  Loader2,
   RefreshCw,
   Target,
   TrendingUp,
@@ -16,6 +22,11 @@ import {
 } from 'lucide-react';
 import { useDSAIntelligence, useSyncDSAIntelligence } from '../../features/readiness/hooks/useDSAIntelligence';
 import { EmptyState } from '../../components/shared/EmptyState';
+import { DsaPatternFlowSection } from '../../features/readiness/components/DsaPatternFlowSection';
+import { RevisionNoteViewerModal } from '../../features/readiness/components/RevisionNoteViewerModal';
+import { DSA_FALLBACK_REVISION_ENTRY } from '../../features/readiness/dsaPatternCatalog';
+import { triggerBlobDownload } from '../../features/readiness/utils/conceptHelpers';
+import { readinessService, type RevisionSubjectEntry } from '../../services/readinessService';
 import type {
   TopicDifficultyBreakdown,
   TopicTier,
@@ -283,13 +294,87 @@ const CategoryBreakdownCard: React.FC<{
   );
 };
 
+type DsaWorkspaceTab = 'telemetry' | 'patterns';
+
+const DsaQuerySync: React.FC<{
+  onQueryChange: (tab: DsaWorkspaceTab, topic: string | null) => void;
+}> = ({ onQueryChange }) => {
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const topicParam = searchParams.get('topic');
+
+  useEffect(() => {
+    const trimmedTopic = topicParam?.trim() || null;
+    const nextTab: DsaWorkspaceTab =
+      tabParam === 'patterns' || Boolean(trimmedTopic) ? 'patterns' : 'telemetry';
+    onQueryChange(nextTab, trimmedTopic);
+  }, [tabParam, topicParam, onQueryChange]);
+
+  return null;
+};
+
 const DSAIntelligencePage: React.FC = () => {
   const inRouter = useInRouterContext();
   const [showAllStrong, setShowAllStrong] = useState(false);
+  const [activeTab, setActiveTab] = useState<DsaWorkspaceTab>(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('tab') === 'patterns' || Boolean(sp.get('topic')?.trim())) {
+        return 'patterns';
+      }
+    }
+    return 'telemetry';
+  });
+  const [selectedTopicSlug, setSelectedTopicSlug] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('topic')?.trim() || null;
+    }
+    return null;
+  });
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+
   const { data, isLoading, isFetching, isRefetchError, error } = useDSAIntelligence();
   const syncMutation = useSyncDSAIntelligence();
   const isSyncing = isFetching || syncMutation.isPending;
   const hasSyncError = (isRefetchError || syncMutation.isError) && !isSyncing;
+
+  const catalogQuery = useQuery<RevisionSubjectEntry[]>({
+    queryKey: ['revisionNotesCatalog'],
+    queryFn: ({ signal }) => readinessService.getRevisionNotesCatalog({ signal }),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const dsaSubjectEntry =
+    catalogQuery.data?.find((entry) => entry.slug === 'dsa') ?? DSA_FALLBACK_REVISION_ENTRY;
+
+  const handleQuerySync = React.useCallback((tab: DsaWorkspaceTab, topic: string | null) => {
+    setActiveTab(tab);
+    if (topic) setSelectedTopicSlug(topic);
+  }, []);
+
+  const handleReviewPattern = React.useCallback((topicSlug: string) => {
+    setSelectedTopicSlug(topicSlug);
+    setActiveTab('patterns');
+  }, []);
+
+  const handleDownloadDsaPdf = async () => {
+    if (downloadingPdf) return;
+    try {
+      setDownloadingPdf(true);
+      setPdfError(null);
+      const { blob, filename } = await readinessService.fetchRevisionNotePdf('dsa', 'attachment');
+      triggerBlobDownload(blob, filename);
+    } catch (err) {
+      setPdfError(
+        err instanceof Error && err.message ? err.message : 'Unable to download DSA PDF right now.'
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -438,6 +523,7 @@ const DSAIntelligencePage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-50/40 text-slate-900 pb-28 md:pb-24 overflow-x-hidden">
+      {inRouter && <DsaQuerySync onQueryChange={handleQuerySync} />}
       <div className="max-w-[1400px] mx-auto w-full px-4 md:px-6 pt-4 flex flex-col gap-6 min-w-0">
         {/* Header */}
         <header className="flex flex-wrap items-end justify-between gap-4">
@@ -450,7 +536,7 @@ const DSAIntelligencePage: React.FC = () => {
               <div>
                 <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">DSA Intelligence</h1>
                 <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-0.5">
-                  Algorithmic Readiness & Topic Mastery
+                  Algorithmic Readiness, Topic Mastery &amp; Pattern Flow
                 </p>
               </div>
             </div>
@@ -460,12 +546,33 @@ const DSAIntelligencePage: React.FC = () => {
             <span className={`inline-flex items-center px-3 py-1.5 rounded-lg border text-xs font-semibold ${currentStatus.className}`}>
               {currentStatus.label}
             </span>
+            <button
+              type="button"
+              onClick={() => setPdfModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 cursor-pointer"
+            >
+              <FileText size={14} aria-hidden="true" className="text-indigo-600" />
+              View DSA PDF
+            </button>
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              onClick={() => void handleDownloadDsaPdf()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+            >
+              {downloadingPdf ? (
+                <Loader2 size={14} aria-hidden="true" className="animate-spin" />
+              ) : (
+                <Download size={14} aria-hidden="true" />
+              )}
+              {downloadingPdf ? 'Preparing PDF…' : 'Download PDF'}
+            </button>
             {!isZeroState && (
               <button
                 type="button"
                 onClick={() => syncMutation.mutate()}
                 disabled={isSyncing}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
               >
                 <RefreshCw size={15} aria-hidden="true" className={isSyncing ? 'motion-safe:animate-spin' : ''} />
                 {isSyncing ? 'Syncing…' : 'Refresh Telemetry'}
@@ -474,20 +581,81 @@ const DSAIntelligencePage: React.FC = () => {
           </div>
         </header>
 
-        {/* Empty State Sync Callout */}
-        {isZeroState && (
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="shrink-0 rounded-xl bg-indigo-100 p-2.5">
-                <Cpu className="w-5 h-5 text-indigo-600" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">No DSA practice telemetry synced yet</h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Connect your LeetCode or Codeforces account in Settings, or sync now to extract solved problems and topic tags.
-                </p>
-              </div>
-            </div>
+        {pdfError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-800 flex items-center justify-between gap-2"
+          >
+            <span>{pdfError}</span>
+            <button
+              type="button"
+              onClick={() => setPdfError(null)}
+              className="font-bold hover:underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Clean 2-Tab Switch */}
+        <nav
+          role="tablist"
+          aria-label="DSA workspace sections"
+          className="inline-flex flex-wrap items-center gap-1.5 self-start rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'telemetry'}
+            onClick={() => setActiveTab('telemetry')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'telemetry'
+                ? 'bg-slate-900 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Target size={14} aria-hidden="true" />
+            Telemetry &amp; Gaps
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'patterns'}
+            onClick={() => setActiveTab('patterns')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'patterns'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <BookOpen size={14} aria-hidden="true" />
+            DSA Pattern Flow
+          </button>
+        </nav>
+
+        {activeTab === 'patterns' ? (
+          <DsaPatternFlowSection
+            selectedTopicSlug={selectedTopicSlug}
+            onViewPdf={() => setPdfModalOpen(true)}
+            onDownloadPdf={() => void handleDownloadDsaPdf()}
+            isDownloadingPdf={downloadingPdf}
+          />
+        ) : (
+          <>
+            {/* Empty State Sync Callout */}
+            {isZeroState && (
+              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-start sm:items-center gap-3.5">
+                  <div className="shrink-0 rounded-xl bg-indigo-100 p-2.5">
+                    <Cpu className="w-5 h-5 text-indigo-600" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">No DSA practice telemetry synced yet</h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Connect your LeetCode or Codeforces handle in Profile → Platforms &amp; Links, or sync now to extract solved problems and topic tags.
+                    </p>
+                  </div>
+                </div>
             <button
               type="button"
               onClick={() => syncMutation.mutate()}
@@ -723,7 +891,7 @@ const DSAIntelligencePage: React.FC = () => {
                           href={problemUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex flex-1 min-w-[130px] items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
+                          className="inline-flex flex-1 min-w-[120px] items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
                         >
                           Solve Problem
                           <ArrowUpRight size={13} aria-hidden="true" />
@@ -731,7 +899,7 @@ const DSAIntelligencePage: React.FC = () => {
                         {inRouter ? (
                           <Link
                             to={focusPath}
-                            className="inline-flex flex-1 min-w-[155px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
+                            className="inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
                           >
                             <Clock size={13} aria-hidden="true" className="text-indigo-600" />
                             Start 25m Focus Block
@@ -739,12 +907,20 @@ const DSAIntelligencePage: React.FC = () => {
                         ) : (
                           <a
                             href={focusPath}
-                            className="inline-flex flex-1 min-w-[155px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
+                            className="inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
                           >
                             <Clock size={13} aria-hidden="true" className="text-indigo-600" />
                             Start 25m Focus Block
                           </a>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => handleReviewPattern(topic)}
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
+                        >
+                          Review Pattern
+                          <ArrowRight size={12} aria-hidden="true" />
+                        </button>
                       </div>
                     </article>
                   );
@@ -757,7 +933,15 @@ const DSAIntelligencePage: React.FC = () => {
             )}
           </section>
         </div>
+          </>
+        )}
       </div>
+
+      <RevisionNoteViewerModal
+        subject={pdfModalOpen ? dsaSubjectEntry : null}
+        initialTab="pdf"
+        onClose={() => setPdfModalOpen(false)}
+      />
     </div>
   );
 };

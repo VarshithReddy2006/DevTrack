@@ -26,7 +26,7 @@ type Message = {
 
 const PromptQueryPrefill: React.FC<{ onPrefill: (prompt: string) => void }> = ({ onPrefill }) => {
   const [searchParams] = useSearchParams();
-  const prompt = searchParams.get('prompt');
+  const prompt = searchParams.get('q') ?? searchParams.get('prompt');
   useEffect(() => {
     if (prompt && prompt.trim()) {
       onPrefill(prompt.trim());

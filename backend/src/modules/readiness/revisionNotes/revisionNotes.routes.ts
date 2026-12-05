@@ -16,6 +16,7 @@ const VALID_SLUGS = new Set<string>([
   'dbms-sql',
   'computer-networks',
   'system-design',
+  'dsa',
 ]);
 
 const SAFE_SLUG_REGEX = /^[a-z0-9-]+$/i;

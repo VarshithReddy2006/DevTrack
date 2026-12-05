@@ -226,7 +226,8 @@ export type RevisionSubjectSlug =
   | 'operating-systems'
   | 'dbms-sql'
   | 'computer-networks'
-  | 'system-design';
+  | 'system-design'
+  | 'dsa';
 
 export type RevisionLinkKind = 'verified' | 'search';
 

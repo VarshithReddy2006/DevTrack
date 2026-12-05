@@ -11,7 +11,6 @@ import {
   LayoutDashboard,
   FolderKanban,
   UserRound,
-  Settings,
   Shield,
   ChevronLeft,
   ChevronRight,
@@ -52,7 +51,6 @@ const coreNav: NavItem[] = [
   { id: 'resume', label: 'Resume', icon: <FileText size={20} />, path: '/resume' },
   { id: 'readiness', label: 'Readiness', icon: <TrendingUp size={20} />, path: '/readiness' },
   { id: 'profile', label: 'Profile', icon: <UserRound size={20} />, path: '/profile' },
-  { id: 'settings', label: 'Settings', icon: <Settings size={20} />, path: '/settings' },
 ];
 
 export const AppShell = () => {

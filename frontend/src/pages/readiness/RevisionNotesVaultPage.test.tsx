@@ -175,8 +175,29 @@ afterEach(() => {
 });
 
 describe('RevisionNotesVaultPage', () => {
-  it('renders all 5 handbooks, deduplicated links, inline PDF preview modal, and attachment downloads', async () => {
-    mocks.getRevisionNotesCatalog.mockResolvedValue(handbooks);
+  it('renders all 6 handbooks including DSA, deduplicated links, inline PDF preview modal, and attachment downloads', async () => {
+    mocks.getRevisionNotesCatalog.mockResolvedValue([
+      ...handbooks,
+      {
+        slug: 'dsa',
+        title: 'Data Structures & Algorithms',
+        subtitle: 'Systematic Parent -> Subtopic algorithmic handbook',
+        summary: 'Arrays, Binary Search, Trees, Graphs & DP.',
+        accentHex: '#4F46E5',
+        gradientFrom: '#EEF2FF',
+        gradientTo: '#E0E7FF',
+        level: 'Foundational -> Advanced',
+        estimatedMinutes: 350,
+        pageCount: 25,
+        moduleCount: 6,
+        diagramCount: 12,
+        qaCount: 36,
+        downloadFilename: 'DevTrack-DSA-Revision-Notes.pdf',
+        workspaceRoute: '/readiness/dsa?tab=patterns',
+        modules: [],
+        curatedLinks: [],
+      },
+    ]);
     mocks.fetchRevisionNotePdf.mockResolvedValue({
       blob: new Blob(['%PDF-1.7'], { type: 'application/pdf' }),
       filename: 'DevTrack-OOPs-and-LLD-Revision-Notes.pdf',

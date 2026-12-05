@@ -21,7 +21,6 @@ const RevisionPage = lazy(() => import('../pages/RevisionPage'));
 const ContestsPage = lazy(() => import('../features/contests/ContestHubPage'));
 const LeaguesPage = lazy(() => import('../features/leagues/LeaguesPage'));
 const ProjectsPage = lazy(() => import('../pages/ProjectsPage'));
-const SettingsPage = lazy(() => import('../pages/SettingsPage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 const PortfolioSettingsPage = lazy(() => import('../pages/PortfolioSettingsPage'));
 const AdminPage = lazy(() => import('../pages/AdminPage'));
@@ -208,16 +207,7 @@ export const AppRouter: React.FC = () => {
             </ErrorBoundary>
           }
         />
-        <Route
-          path="/settings"
-          element={
-            <ErrorBoundary pageName="Settings">
-              <Suspense fallback={<PageFallback />}>
-                <SettingsPage />
-              </Suspense>
-            </ErrorBoundary>
-          }
-        />
+        <Route path="/settings" element={<Navigate to="/profile?tab=identity" replace />} />
         <Route
           path="/admin"
           element={

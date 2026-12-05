@@ -25,9 +25,13 @@ import {
   type RevisionSubjectSlug,
 } from '../../services/readinessService';
 
-const SUBJECT_ORDER: Record<RevisionSubjectSlug, number> = Object.fromEntries(
-  CORE_SUBJECTS.map((s, idx) => [s.slug, idx])
-) as Record<RevisionSubjectSlug, number>;
+const SUBJECT_ORDER: Record<RevisionSubjectSlug, number> = {
+  ...(Object.fromEntries(CORE_SUBJECTS.map((s, idx) => [s.slug, idx])) as Record<
+    RevisionSubjectSlug,
+    number
+  >),
+  dsa: CORE_SUBJECTS.length,
+};
 
 const RevisionNotesVaultPage: React.FC = () => {
   const [modalSubject, setModalSubject] = useState<RevisionSubjectEntry | null>(null);
@@ -110,7 +114,7 @@ const RevisionNotesVaultPage: React.FC = () => {
           Revision Notes &amp; PDFs
         </h1>
         <p className="text-sm text-slate-600">
-          Five structured engineering handbooks with diagrams, rapid Q&amp;As, and curated video channels.
+          Six structured engineering handbooks covering System Design, CS Core Foundations, and DSA Patterns with diagrams, rapid Q&amp;As, and curated video links.
         </p>
       </header>
 

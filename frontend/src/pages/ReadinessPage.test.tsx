@@ -1,176 +1,230 @@
-// @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, useLocation } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReadinessPage from './ReadinessPage';
+import axiosClient from '../utils/axiosClient';
+import { useReadinessData } from '../features/readiness/hooks/useReadinessData';
 
-vi.hoisted(() => {
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    value: (media: string) => ({
-      matches: false,
-      media,
-      onchange: null,
-      addListener() {},
-      removeListener() {},
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent: () => true,
-    }),
-  });
+const matchMediaSetup = vi.hoisted(() => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = vi.fn().mockImplementation((media: string) => ({
+    matches: false,
+    media,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+    onchange: null,
+  }));
+  return { originalMatchMedia };
 });
 
-const mocks = vi.hoisted(() => ({
-  get: vi.fn(),
-}));
+afterAll(() => {
+  window.matchMedia = matchMediaSetup.originalMatchMedia;
+});
 
 vi.mock('@clerk/clerk-react', () => ({
-  useAuth: () => ({ userId: 'user-1', isLoaded: true, isSignedIn: true }),
+  useAuth: () => ({ userId: 'user-1', isSignedIn: true, isLoaded: true }),
 }));
 
-vi.mock('../utils/axiosClient', () => ({
-  default: {
-    get: mocks.get,
-    post: vi.fn(),
-  },
+vi.mock('../features/readiness/hooks/useReadinessData', () => ({
+  useReadinessData: vi.fn(),
 }));
 
 vi.mock('../features/flags/hooks/useFeatureFlags', () => ({
   useFeatureFlags: () => ({ isEnabled: () => true }),
 }));
 
-vi.mock('../features/readiness/hooks/useReadinessData', () => ({
-  useReadinessData: () => ({
-    loading: false,
-    error: null,
-    refetch: vi.fn(),
-    data: {
-      overallReadiness: 72,
-      dynamicState: {
-        progressionState: 'Solid Foundation',
-        confidence: 82,
-        momentumTrend: 'improving',
-        roleAlignment: { role: 'Backend Developer', matchScore: 74, weakAreas: ['Caching'] },
-      },
-      adaptiveRoadmap: [
-        { id: 'n1', label: 'Redis', completed: true },
-        { id: 'n2', label: 'Kafka', completed: false },
-      ],
-      nextBestActions: [{ category: 'dsa', title: 'Solve Heaps', actionUrl: '/readiness/dsa' }],
-      intelligenceFeed: [
-        {
-          id: 'f1',
-          type: 'achievement',
-          message: '5-day streak',
-          timestamp: new Date().toISOString(),
-        },
-      ],
-      rawMetrics: {
-        dsa: { totalSolved: 120, consistencyScore: 70 },
-        projects: { complexityMetrics: { architectureSophistication: 65 } },
-      },
+vi.mock('../utils/axiosClient', () => ({
+  default: {
+    get: vi.fn(),
+    post: vi.fn(),
+  },
+}));
+
+const mockRadar = {
+  version: 'v1',
+  generatedAt: '2026-12-01T10:00:00Z',
+  coverage: 2,
+  caveat: 'Practice evidence model only.',
+  axes: [
+    {
+      key: 'structures',
+      label: 'Data structures',
+      score: 72,
+      evidence: ['trie: 5/100', 'arrays: 88/100'],
+      gap: 'Lowest observed topic: trie',
     },
-  }),
-}));
-
-vi.mock('../features/readiness/components/PlacementRadarPanel', () => ({
-  PlacementRadarPanel: () => (
-    <section data-testid="placement-radar">Placement practice radar</section>
-  ),
-}));
-
-const LocationProbe = () => {
-  const loc = useLocation();
-  return <div data-testid="current-location">{`${loc.pathname}${loc.search}`}</div>;
+    {
+      key: 'algorithms',
+      label: 'Algorithms',
+      score: 48,
+      evidence: ['queue: 25/100', 'dp: 75/100'],
+      gap: 'Strengthen dynamic programming & queue mastery.',
+    },
+    {
+      key: 'architecture',
+      label: 'System architecture',
+      score: null,
+      evidence: [],
+      gap: 'No system architecture evidence recorded yet.',
+    },
+    {
+      key: 'coreCs',
+      label: 'Core CS',
+      score: null,
+      evidence: [],
+      gap: 'Complete OS, DBMS, and Networks tracks.',
+    },
+    {
+      key: 'behavioral',
+      label: 'Behavioral',
+      score: null,
+      evidence: [],
+      gap: 'No mock interview sessions recorded yet.',
+    },
+  ],
+  plan: [],
+  signals: {
+    contestRatings: [1810],
+    contestPlatforms: [{ platform: 'leetcode', rating: 1810 }],
+    retentionPercent: 82,
+    reviews7d: 14,
+    consistencyPercent: 60,
+  },
 };
 
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-});
+const mockReadinessSnapshot = {
+  dynamicState: {
+    overallScore: 68,
+    momentumTrend: 'improving',
+    confidence: 64,
+    progressionState: 'Structured Execution',
+    roleAlignment: {
+      role: 'Backend Engineer',
+      matchScore: 74,
+    },
+  },
+  nextBestActions: [
+    {
+      id: 'nba-1',
+      title: 'Practice Weakest Topic: Trie',
+      category: 'dsa',
+      actionUrl: '/readiness/dsa?topic=trie',
+      description: 'Close the lowest observed topic score first.',
+    },
+  ],
+  adaptiveRoadmap: [
+    { id: 'r1', title: 'Complete Graphs', status: 'completed' },
+    { id: 'r2', title: 'Review System Design', status: 'pending' },
+  ],
+  rawMetrics: {
+    core: { isDegraded: false },
+    dsa: { totalSolved: 640, consistencyScore: 60 },
+  },
+};
 
-describe('ReadinessPage', () => {
-  it('renders interactive hero, 2x2 unique workspaces, and direct sub-link navigation without double-triggering card clicks', async () => {
-    mocks.get.mockResolvedValue({
-      data: {
-        success: true,
-        data: {
-          version: 'v1',
-          generatedAt: '2026-11-29T00:00:00Z',
-          coverage: 2,
-          caveat: 'Practice only',
-          axes: [
-            {
-              key: 'structures',
-              label: 'Data structures',
-              score: 60,
-              evidence: ['trie: 5/100', 'arrays: 85/100'],
-              gap: 'Lowest observed topic: trie',
-            },
-          ],
-          plan: [],
-          signals: {
-            contestRatings: [],
-            retentionPercent: null,
-            reviews7d: 0,
-            consistencyPercent: 70,
-          },
-        },
-      },
+describe('ReadinessPage interactive overview', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useReadinessData).mockReturnValue({
+      data: mockReadinessSnapshot as any,
+      loading: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.mocked(axiosClient.get).mockResolvedValue({
+      data: { success: true, data: mockRadar },
+    } as any);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  function renderPage() {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
     });
-
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/readiness']}>
-          <LocationProbe />
+    return render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
           <ReadinessPage />
         </MemoryRouter>
       </QueryClientProvider>
     );
+  }
 
-    expect(screen.getByTestId('placement-radar')).toBeInTheDocument();
+  it('toggles interactive Score Breakdown, shows primary Next Best Action CTA, and renders unique workspace cards with quick links', async () => {
+    renderPage();
 
-    // Interactive Hero: score breakdown toggle + Next Best Action CTA
-    expect(screen.queryByTestId('score-breakdown-panel')).toBeNull();
+    // Wait for radar data hydration
+    expect(await screen.findByText('Evidence and diagnosis (last seven days)')).toBeInTheDocument();
+
+    // Interactive Score Breakdown starts collapsed and opens on click
+    expect(screen.queryByTestId('score-breakdown-panel')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Score Breakdown' }));
-    expect(screen.getByTestId('score-breakdown-panel')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Solve Heaps' })).toHaveAttribute(
+    const breakdown = screen.getByTestId('score-breakdown-panel');
+    expect(breakdown).toHaveTextContent('640 solved');
+    expect(breakdown).toHaveTextContent('60% solve consistency');
+    expect(breakdown).toHaveTextContent('Target: Backend Engineer');
+
+    // Primary Next Best Action CTA points straight to recommendation route
+    const nextActionLink = screen.getByRole('link', { name: /Practice Weakest Topic: Trie/i });
+    expect(nextActionLink).toHaveAttribute('href', '/readiness/dsa?topic=trie');
+
+    // Radar topic chips link cleanly & CS / System Design actions exist
+    expect(screen.getByRole('link', { name: 'trie: 5/100' })).toHaveAttribute(
       'href',
-      '/readiness/dsa'
+      '/readiness/dsa?topic=trie'
     );
-
-    // 4-card 2x2 workspace grid without Evolution Intelligence
-    expect(screen.getByText('DSA Intelligence')).toBeInTheDocument();
-    expect(screen.getByText('Roadmap Intelligence')).toBeInTheDocument();
-    expect(screen.getByText('AI Guidance')).toBeInTheDocument();
-    expect(screen.getByText('System Design & CS Core Concepts')).toBeInTheDocument();
-
-    const workspacesGrid = screen.getByTestId('intelligence-workspaces-grid');
-    expect(workspacesGrid).toHaveClass('grid-cols-1', 'md:grid-cols-2');
-    expect(workspacesGrid.children).toHaveLength(4);
-
-    // Removed Evolution Intelligence, split cards, and bottom PDF wall
-    expect(screen.queryByText('Evolution Intelligence')).toBeNull();
-    expect(screen.queryByText('System Design Concepts')).toBeNull();
-    expect(screen.queryByText('CS Concepts')).toBeNull();
-    expect(screen.queryByLabelText('Subject Revision Notes & PDFs')).toBeNull();
-    expect(screen.queryByText('Evidence Ledger')).toBeNull();
-
-    // Clicking quickLink navigates straight to sub-route instead of parent card route
-    const sdSubLink = screen.getByRole('link', { name: 'System Design' });
-    fireEvent.click(sdSubLink);
-    expect(screen.getByTestId('current-location')).toHaveTextContent(
+    expect(screen.getByRole('link', { name: 'queue: 25/100' })).toHaveAttribute(
+      'href',
+      '/readiness/dsa?topic=queue'
+    );
+    expect(screen.getByRole('link', { name: /Start System Design/i })).toHaveAttribute(
+      'href',
       '/readiness/concepts/system-design'
     );
 
-    // Starter prompt pill links directly to /readiness/copilot?prompt=...
-    const promptLink = screen.getByRole('link', { name: 'Diagnose my score' });
-    expect(promptLink).toHaveAttribute(
+    // Unique workspace cards & quick links
+    expect(screen.getAllByText('640 solved').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('link', { name: 'Pattern Flow' })).toHaveAttribute(
       'href',
-      '/readiness/copilot?prompt=Diagnose%20my%20score'
+      '/readiness/dsa?tab=patterns'
+    );
+    expect(screen.getByText('5 Tracks · 6 PDFs')).toBeInTheDocument();
+    expect(screen.getByText('2 nodes')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Roadmap' })).toHaveAttribute(
+      'href',
+      '/readiness/roadmap'
+    );
+
+    // Score Ring also toggles breakdown panel closed
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle readiness score breakdown' }));
+    expect(screen.queryByTestId('score-breakdown-panel')).not.toBeInTheDocument();
+
+    // AI Guidance starter prompt pills route with ?q=
+    expect(screen.getByRole('link', { name: 'Why is my score 68?' })).toHaveAttribute(
+      'href',
+      '/readiness/copilot?q=Why%20is%20my%20score%2068%3F'
+    );
+    expect(screen.getByRole('link', { name: 'Fix weakest topic' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/readiness/copilot?q=')
+    );
+
+    // System Design & CS Core Concepts subject quick jump pills
+    expect(screen.getByRole('link', { name: 'OOPs & LLD' })).toHaveAttribute(
+      'href',
+      '/readiness/concepts/oops-lld'
+    );
+    expect(screen.getByRole('link', { name: 'Revision PDFs' })).toHaveAttribute(
+      'href',
+      '/readiness/concepts/revision-notes'
     );
   });
 });

@@ -67,14 +67,15 @@ async function extractPdfTextAndInfo(bytes: Buffer) {
 }
 
 describe('Subject Revision Notes & Stamped PDF Library', () => {
-  it('exposes exactly 5 subjects and zero distributed-systems entries in catalog', () => {
-    expect(REVISION_SUBJECTS_CATALOG).toHaveLength(5);
+  it('exposes exactly 6 subjects (5 CS/SD + dsa) and zero distributed-systems entries in catalog', () => {
+    expect(REVISION_SUBJECTS_CATALOG).toHaveLength(6);
     expect(REVISION_SUBJECT_SLUGS).toEqual([
       'oops-lld',
       'operating-systems',
       'dbms-sql',
       'computer-networks',
       'system-design',
+      'dsa',
     ]);
     expect(
       REVISION_SUBJECTS_CATALOG.some((s) => s.slug.includes('distributed'))
@@ -98,6 +99,7 @@ describe('Subject Revision Notes & Stamped PDF Library', () => {
       { file: 'dbms-sql.pdf', pages: 28 },
       { file: 'computer-networks.pdf', pages: 25 },
       { file: 'system-design.pdf', pages: 25 },
+      { file: 'dsa.pdf', pages: 25 },
     ];
 
     for (const item of expectedFiles) {
@@ -162,7 +164,7 @@ describe('Subject Revision Notes & Stamped PDF Library', () => {
     });
     expect(listRes.status).toBe(200);
     const listJson = await listRes.json();
-    expect(listJson.data.subjects).toHaveLength(5);
+    expect(listJson.data.subjects).toHaveLength(6);
 
     // Invalid slugs & bad disposition rejected
     expect(
@@ -215,6 +217,31 @@ describe('Subject Revision Notes & Stamped PDF Library', () => {
     expect(dlRes.status).toBe(200);
     expect(dlRes.headers.get('content-disposition')).toBe(
       'attachment; filename="DevTrack-DBMS-and-SQL-Revision-Notes.pdf"'
+    );
+
+    // DSA handbook inline + attachment download with real user email stamping
+    const dsaInlineRes = await fetch(
+      `${origin}/api/readiness/revision-notes/dsa/pdf?disposition=inline`,
+      { headers: { 'x-test-user': aliceUserId } }
+    );
+    expect(dsaInlineRes.status).toBe(200);
+    expect(dsaInlineRes.headers.get('content-disposition')).toBe(
+      'inline; filename="DevTrack-DSA-Revision-Notes.pdf"'
+    );
+    const dsaBuf = Buffer.from(await dsaInlineRes.arrayBuffer());
+    const parsedDsa = await extractPdfTextAndInfo(dsaBuf);
+    expect(parsedDsa.pages).toHaveLength(25);
+    expect(parsedDsa.pages[0]?.text).toContain('alice.engineer@example.com');
+    expect(parsedDsa.pages[24]?.text).toContain('alice.engineer@example.com');
+    expect(parsedDsa.text).not.toContain('YOUR_EMAIL_ID');
+
+    const dsaAttachmentRes = await fetch(
+      `${origin}/api/readiness/revision-notes/dsa/pdf?disposition=attachment`,
+      { headers: { 'x-test-user': aliceUserId } }
+    );
+    expect(dsaAttachmentRes.status).toBe(200);
+    expect(dsaAttachmentRes.headers.get('content-disposition')).toBe(
+      'attachment; filename="DevTrack-DSA-Revision-Notes.pdf"'
     );
   }, 30_000);
 });

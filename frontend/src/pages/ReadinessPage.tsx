@@ -118,6 +118,11 @@ const ReadinessPage: React.FC = () => {
   ).length;
   const roadmapProgress =
     roadmapNodes.length > 0 ? Math.round((roadmapCompleted / roadmapNodes.length) * 100) : 0;
+  const overallScore = Math.round(data.dynamicState?.overallScore ?? 0);
+  const weakestTopicLabel = weakRadar.links[0]?.label ?? '';
+  const weakestPrompt = weakestTopicLabel
+    ? `How do I improve my weakest topic (${weakestTopicLabel})?`
+    : 'How should I fix my weakest topic first?';
 
   const domainConfigs = [
     {
@@ -138,6 +143,7 @@ const ReadinessPage: React.FC = () => {
           : `${dsaTotalSolved} problems solved · ${dsaConsistency}% consistency`,
       quickLinks: [
         ...weakRadar.links,
+        { label: 'Pattern Flow', to: '/readiness/dsa?tab=patterns' },
         { label: 'Revision Deck', to: '/dsa/revision' },
       ],
       nextAction: dsaAction?.title,
@@ -173,12 +179,12 @@ const ReadinessPage: React.FC = () => {
       summary: 'Ask why and generate evidence-backed study plans',
       quickLinks: [
         {
-          label: 'Diagnose my score',
-          to: `/readiness/copilot?prompt=${encodeURIComponent('Diagnose my score')}`,
+          label: `Why is my score ${overallScore}?`,
+          to: `/readiness/copilot?q=${encodeURIComponent(`Why is my score ${overallScore}?`)}`,
         },
         {
-          label: 'Build 7-day plan',
-          to: `/readiness/copilot?prompt=${encodeURIComponent('Build 7-day plan')}`,
+          label: 'Fix weakest topic',
+          to: `/readiness/copilot?q=${encodeURIComponent(weakestPrompt)}`,
         },
       ],
     },
@@ -192,7 +198,7 @@ const ReadinessPage: React.FC = () => {
       gradientFrom: '#EEF2FF',
       gradientTo: '#E0E7FF',
       darkCardClass: 'dark:bg-[#131522] dark:border-indigo-500/25',
-      badgeText: '5 Tracks · 5 PDFs',
+      badgeText: '5 Tracks · 6 PDFs',
       summary: 'Sequential concept tracks + email-watermarked handbooks',
       quickLinks: [
         { label: 'System Design', to: '/readiness/concepts/system-design' },

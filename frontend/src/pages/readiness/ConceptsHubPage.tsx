@@ -176,7 +176,7 @@ const ConceptsHubPage: React.FC = () => {
                 <FileText size={15} className="text-amber-600 shrink-0" aria-hidden="true" />
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                5 Handbooks · View &amp; Download Email-Watermarked PDFs + Video Links
+                6 Handbooks · View &amp; Download Email-Watermarked PDFs + Video Links
               </p>
             </div>
 

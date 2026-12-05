@@ -22,7 +22,7 @@ export const GithubOverviewCard = ({ data }: GithubOverviewCardProps) => {
           <h3 className="text-xl font-black text-dt-text tracking-tighter">GitHub Identity</h3>
           <p className="text-[13px] text-dt-textSecondary mt-2 mb-6 font-bold text-center">Connect your GitHub account to sync your developer profile</p>
           <button
-            onClick={() => navigate('/settings')}
+            onClick={() => navigate('/profile?tab=platforms')}
             className="px-6 py-3 rounded-2xl bg-gradient-to-r from-dt-primary to-dt-secondary text-white font-bold text-[14px] shadow-dt-glow hover:shadow-dt-card-hover hover:scale-[1.02] active:scale-[0.98] transition-all duration-300"
           >
             Connect GitHub
