@@ -241,8 +241,25 @@ describe('ProjectsPage upgrades, sorting, views & Create/Edit modal', () => {
       );
     });
 
-    // Click Focus -> navigates to /focus?project=proj-alpha without opening drawer
+    // Click Focus -> navigates to /focus?project=proj-alpha without opening workspace
     fireEvent.click(screen.getByRole('button', { name: 'Focus on Alpha Pipeline' }));
     expect(await screen.findByTestId('focus-location')).toHaveTextContent('/focus?project=proj-alpha');
+  });
+
+  it('opens projects in the inline full-page Project Workspace and returns cleanly via All Projects', async () => {
+    mockProjectsResponse([projectAlpha]);
+    renderProjectsPage();
+
+    expect(await screen.findByText('Alpha Pipeline')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Alpha Pipeline' }));
+
+    const workspace = await screen.findByTestId('project-workspace-view');
+    expect(workspace).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Delivery Progress')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'All Projects' }));
+    expect(screen.queryByTestId('project-workspace-view')).toBeNull();
+    expect(screen.getByText('Alpha Pipeline')).toBeInTheDocument();
   });
 });

@@ -27,31 +27,53 @@ import { parseGitHubRepositoryUrl, fetchGitHubProjectMetrics } from './project-g
 import { VerifiedProjectIngestionService } from '../readiness/services/VerifiedProjectIngestionService.js';
 
 const ALLOWED_SORT_FIELDS = ['name', 'createdAt', 'updatedAt', 'stars', 'lastCommitAt'];
-const AUTO_SYNC_TIMEOUT_MS = 2500;
+const AUTO_SYNC_TIMEOUT_MS = 4500;
 
 /**
- * Single-$lookup pipeline stage that aggregates task counts (total, done, per-milestone)
- * alongside projects without triggering N+1 queries.
+ * Hydrates per-project and per-milestone task totals with a single grouped query
+ * so list/detail calls stay N+1-free while preserving standard Mongoose find pagination.
  */
-const TASK_SUMMARY_LOOKUP_STAGES = [
-  {
-    $lookup: {
-      from: ProjectTask.collection.name,
-      let: { projectId: '$_id' },
-      pipeline: [
-        { $match: { $expr: { $eq: ['$projectId', '$$projectId'] } } },
-        {
-          $group: {
-            _id: '$milestoneId',
-            total: { $sum: 1 },
-            done: { $sum: { $cond: [{ $eq: ['$status', 'done'] }, 1, 0] } },
-          },
-        },
-      ],
-      as: '_taskBreakdown',
+async function attachTaskSummaries<T extends Record<string, unknown> & { _id: Types.ObjectId }>(
+  projects: T[]
+): Promise<T[]> {
+  if (projects.length === 0 || typeof ProjectTask?.aggregate !== 'function') {
+    return projects;
+  }
+
+  const projectIds = projects.map((p) => p._id);
+  const rows = await ProjectTask.aggregate<{
+    _id: { projectId: Types.ObjectId; milestoneId: string | null };
+    total: number;
+    done: number;
+  }>([
+    { $match: { projectId: { $in: projectIds } } },
+    {
+      $group: {
+        _id: { projectId: '$projectId', milestoneId: '$milestoneId' },
+        total: { $sum: 1 },
+        done: { $sum: { $cond: [{ $eq: ['$status', 'done'] }, 1, 0] } },
+      },
     },
-  },
-];
+  ]);
+
+  const byProject = new Map<string, Array<{ _id: string | null; total: number; done: number }>>();
+  for (const row of rows) {
+    const pid = String(row._id?.projectId ?? '');
+    if (!pid) continue;
+    const list = byProject.get(pid) ?? [];
+    list.push({
+      _id: row._id?.milestoneId ?? null,
+      total: Number(row.total ?? 0),
+      done: Number(row.done ?? 0),
+    });
+    byProject.set(pid, list);
+  }
+
+  return projects.map((project) => ({
+    ...project,
+    _taskBreakdown: byProject.get(project._id.toString()) ?? [],
+  }));
+}
 
 /** Longest project search term that is used; the route rejects anything longer. */
 export const MAX_PROJECT_SEARCH_LENGTH = 100;
@@ -118,17 +140,14 @@ export async function getProjects(userId: string, filters: ApiProjectFilters): P
   const skip = getSkipCount({ page, pageSize });
   const sort = buildSortOptions(filters.sortBy, filters.sortOrder, ALLOWED_SORT_FIELDS);
 
-  const [projects, totalCount, stats] = await Promise.all([
-    Project.aggregate<Record<string, unknown> & { _id: Types.ObjectId }>([
-      { $match: query },
-      { $sort: sort },
-      { $skip: skip },
-      { $limit: pageSize },
-      ...TASK_SUMMARY_LOOKUP_STAGES,
-    ]),
+  const [rawProjects, totalCount, stats] = await Promise.all([
+    Project.find(query).sort(sort).skip(skip).limit(pageSize).lean(),
     Project.countDocuments(query),
     getProjectStats(userId),
   ]);
+  const projects = await attachTaskSummaries(
+    rawProjects as unknown as Array<Record<string, unknown> & { _id: Types.ObjectId }>
+  );
   const pagination: ApiPagination = createPagination(totalCount, { page, pageSize });
 
   return {
@@ -139,17 +158,16 @@ export async function getProjects(userId: string, filters: ApiProjectFilters): P
 }
 
 export async function getProjectById(userId: string, projectId: string): Promise<ApiProject | null> {
-  const [project] = await Project.aggregate<Record<string, unknown> & { _id: Types.ObjectId }>([
-    {
-      $match: {
-        _id: new Types.ObjectId(projectId),
-        userId: new Types.ObjectId(userId),
-      },
-    },
-    ...TASK_SUMMARY_LOOKUP_STAGES,
-  ]);
+  const rawProject = await Project.findOne({
+    _id: new Types.ObjectId(projectId),
+    userId: new Types.ObjectId(userId),
+  }).lean();
 
-  return project ? mapProjectToApi(project) : null;
+  if (!rawProject) return null;
+  const [hydrated] = await attachTaskSummaries([
+    rawProject as unknown as Record<string, unknown> & { _id: Types.ObjectId },
+  ]);
+  return hydrated ? mapProjectToApi(hydrated) : null;
 }
 
 export async function createProject(userId: string, payload: ApiProjectCreatePayload): Promise<ApiProject> {

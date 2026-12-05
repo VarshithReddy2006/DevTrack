@@ -154,7 +154,7 @@ describe('FocusPage Studio', () => {
     expect(await screen.findByText('2 sprints completed')).toBeDefined();
 
     // Create a Quick Goal inline
-    fireEvent.click(screen.getByRole('button', { name: /\+ Quick Goal/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quick Goal' }));
     fireEvent.change(screen.getByLabelText('Quick goal title'), {
       target: { value: 'Ship Focus Studio' },
     });

@@ -45,6 +45,8 @@ type DrawerTab = 'overview' | 'tasks' | 'milestones' | 'activity';
 interface ProjectDetailDrawerProps {
   projectId: string | null;
   onClose: () => void;
+  variant?: 'drawer' | 'workspace';
+  onFocusProject?: (projectId: string) => void;
 }
 
 const QUICK_STATUSES: { value: ApiProject['status']; label: string }[] = [
@@ -303,15 +305,18 @@ const DroppableColumn: React.FC<{
   });
 
   return (
-    <div ref={setNodeRef} className="flex flex-col gap-2">
-      <div className="flex items-center gap-2 mb-1">
-        <div className={`w-5 h-5 rounded-md ${column.bgColor} flex items-center justify-center`}>
-          <Icon name={column.icon} size={11} className={column.color} />
+    <div
+      ref={setNodeRef}
+      className="flex flex-col gap-2.5 rounded-2xl border border-gray-200/75 dark:border-white/[0.08] bg-gray-50/70 dark:bg-white/[0.025] p-3"
+    >
+      <div className="flex items-center gap-2 px-1">
+        <div className={`w-6 h-6 rounded-lg ${column.bgColor} flex items-center justify-center`}>
+          <Icon name={column.icon} size={12} className={column.color} />
         </div>
         <span className="text-[11px] font-bold text-dt-text dark:text-slate-200 uppercase tracking-wider">
           {column.label}
         </span>
-        <span className="text-[11px] font-medium text-dt-textMuted dark:text-slate-400 ml-auto tabular-nums">
+        <span className="ml-auto rounded-full bg-white dark:bg-white/[0.08] border border-gray-200/70 dark:border-white/10 px-2 py-0.5 text-[10px] font-bold text-dt-textMuted dark:text-slate-300 tabular-nums">
           {tasks.length}
         </span>
       </div>
@@ -321,10 +326,16 @@ const DroppableColumn: React.FC<{
         strategy={verticalListSortingStrategy}
         id={column.key}
       >
-        <div className="flex flex-col gap-2 min-h-[60px] p-1 rounded-lg transition-colors">
-          {tasks.map((task) => (
-            <SortableTaskCard key={task.id} task={task} onEdit={onEditTask} />
-          ))}
+        <div className="flex flex-col gap-2 min-h-[44px] transition-colors">
+          {tasks.length === 0 ? (
+            <p className="text-[11px] text-dt-textMuted/70 dark:text-slate-500 text-center py-3 px-2">
+              No tasks
+            </p>
+          ) : (
+            tasks.map((task) => (
+              <SortableTaskCard key={task.id} task={task} onEdit={onEditTask} />
+            ))
+          )}
         </div>
       </SortableContext>
 
@@ -340,7 +351,8 @@ const TaskBoard: React.FC<{
   editingTask: ProjectTaskVM | null;
   onSelectTask: (task: ProjectTaskVM | null) => void;
   onRefresh: () => void;
-}> = ({ tasks, projectId, editingTask, onSelectTask, onRefresh }) => {
+  variant?: 'drawer' | 'workspace';
+}> = ({ tasks, projectId, editingTask, onSelectTask, onRefresh, variant = 'drawer' }) => {
   const [activeTask, setActiveTask] = useState<ProjectTaskVM | null>(null);
   const [localTasks, setLocalTasks] = useState<ProjectTaskVM[]>(tasks);
   const addToast = useUIStore((s) => s.addToast);
@@ -465,9 +477,15 @@ const TaskBoard: React.FC<{
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
-      <div className="flex overflow-x-auto lg:grid lg:grid-cols-4 gap-4 pb-4 scrollbar-none snap-x snap-mandatory [-webkit-overflow-scrolling:touch]">
+      <div
+        className={
+          variant === 'workspace'
+            ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start'
+            : 'grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start'
+        }
+      >
         {COLUMNS.map((col) => (
-          <div key={col.key} className="min-w-[260px] sm:min-w-[300px] lg:min-w-0 snap-align-start shrink-0">
+          <div key={col.key} className="min-w-0">
             <DroppableColumn
               column={col}
               tasks={groupedTasks[col.key]}
@@ -579,7 +597,7 @@ const MilestoneTimeline: React.FC<{
           className="inline-flex items-center gap-1.5 rounded-lg bg-dt-primary dark:bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-dt-primary/90 dark:hover:bg-violet-500 transition-colors cursor-pointer"
         >
           <Icon name={formOpen ? 'x-mark' : 'plus'} size={13} />
-          {formOpen ? 'Close Form' : '+ Add Milestone'}
+          {formOpen ? 'Close Form' : 'Add Milestone'}
         </button>
       </div>
 
@@ -791,89 +809,124 @@ const MilestoneTimeline: React.FC<{
 };
 
 /* ─── Overview Tab ─── */
-const OverviewTab: React.FC<{ detail: ProjectDetailVM }> = ({ detail }) => {
+const OverviewTab: React.FC<{
+  detail: ProjectDetailVM;
+  variant?: 'drawer' | 'workspace';
+  onNavigateTab?: (tab: DrawerTab) => void;
+}> = ({ detail, variant = 'drawer', onNavigateTab }) => {
   const statusMeta = getProjectStatusMeta(detail.status);
+  const completedMilestones = detail.milestones.filter((m) => m.status === 'completed').length;
+  const milestonePct =
+    detail.milestones.length > 0
+      ? Math.round((completedMilestones / detail.milestones.length) * 100)
+      : 0;
+  const isWorkspace = variant === 'workspace';
+  const hasGitHub = isGitHubRepository(detail.repoUrl);
+  const needsInitialSync =
+    hasGitHub &&
+    !detail.lastCommit &&
+    detail.stars === '0' &&
+    detail.forks === '0' &&
+    detail.totalCommits === '0';
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3 flex-wrap">
-        <span
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider border ${statusMeta.badgeClasses}`}
-        >
-          {statusMeta.label}
-        </span>
-        <span className="text-[11px] text-dt-textMuted dark:text-slate-400">
-          Created {detail.createdFormatted}
-        </span>
-        <span className="text-[11px] text-dt-textMuted dark:text-slate-400">
-          Updated {detail.updatedFormatted}
-        </span>
-      </div>
-
-      {detail.description && (
-        <div>
-          <h4 className="text-[11px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider mb-2">
-            Description
+  const summaryColumn = (
+    <div className="space-y-5">
+      {/* Description Card (full untruncated text) */}
+      <div className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-gray-50/40 dark:bg-white/[0.025] p-5">
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+          <h4 className="text-[11px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider">
+            Project Overview
           </h4>
-          <p className="text-[14px] text-dt-textSecondary dark:text-slate-200 leading-relaxed">
-            {detail.description}
-          </p>
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { label: 'Stars', value: detail.stars, icon: 'star' as IconName, color: 'text-amber-500' },
-          { label: 'Forks', value: detail.forks, icon: 'git-branch' as IconName, color: 'text-dt-primary dark:text-violet-400' },
-          { label: 'Commits', value: detail.totalCommits, icon: 'git-commit' as IconName, color: 'text-emerald-500' },
-          { label: 'Issues', value: detail.openIssues, icon: 'exclamation-circle' as IconName, color: 'text-rose-500' },
-        ].map((m) => (
-          <div
-            key={m.label}
-            className="flex flex-col gap-1.5 p-3 rounded-xl bg-gray-50/80 dark:bg-white/[0.04] border border-gray-100 dark:border-white/[0.06]"
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider border ${statusMeta.badgeClasses}`}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider">
-                {m.label}
-              </span>
-              <Icon name={m.icon} size={12} className={m.color} />
-            </div>
-            <span className="text-[16px] font-bold text-dt-text dark:text-slate-100 tabular-nums">
-              {m.value}
-            </span>
-          </div>
-        ))}
+            {statusMeta.label}
+          </span>
+        </div>
+        <p className="text-[14px] text-dt-textSecondary dark:text-slate-200 leading-relaxed whitespace-pre-wrap break-words">
+          {detail.description?.trim() || 'No project description provided yet. Click Edit Project to add goals, architecture notes, or scope.'}
+        </p>
       </div>
 
-      {detail.tasksProgress && (
-        <div className="rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-white/[0.03] p-4">
+      {/* Execution & Delivery Progress */}
+      <div className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white dark:bg-[#16161D] p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-[11px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider">
+            Delivery Progress
+          </h4>
+          {onNavigateTab && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigateTab('tasks')}
+                className="text-[11px] font-semibold text-dt-primary dark:text-violet-300 hover:underline cursor-pointer"
+              >
+                Open Board →
+              </button>
+              <span className="text-gray-300 dark:text-white/15">·</span>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('milestones')}
+                className="text-[11px] font-semibold text-dt-primary dark:text-violet-300 hover:underline cursor-pointer"
+              >
+                Roadmap →
+              </button>
+            </div>
+          )}
+        </div>
+
+        {detail.tasksProgress ? (
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-semibold text-dt-text dark:text-slate-200">
+                Task Completion
+              </span>
+              <span className="text-xs font-bold text-dt-primary dark:text-violet-300 tabular-nums">
+                {detail.tasksProgress.completed}/{detail.tasksProgress.total} done ({detail.tasksProgress.percent}%)
+              </span>
+            </div>
+            <div className="h-2 w-full bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
+              <div
+                className="h-full rounded-full bg-dt-primary transition-all duration-500"
+                style={{ width: `${detail.tasksProgress.percent}%` }}
+              />
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-dt-textMuted dark:text-slate-400">
+            No tasks tracked yet — break down implementation steps in the Tasks tab.
+          </p>
+        )}
+
+        <div>
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-xs font-semibold text-dt-text dark:text-slate-200">
-              Task Completion
+              Milestones
             </span>
-            <span className="text-xs font-bold text-dt-primary dark:text-violet-300 tabular-nums">
-              {detail.tasksProgress.completed}/{detail.tasksProgress.total} done ({detail.tasksProgress.percent}%)
+            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300 tabular-nums">
+              {completedMilestones}/{detail.milestones.length} completed ({milestonePct}%)
             </span>
           </div>
-          <div className="h-2 w-full bg-gray-200 dark:bg-white/10 rounded-full overflow-hidden">
+          <div className="h-2 w-full bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
             <div
-              className="h-full rounded-full bg-dt-primary transition-all duration-500"
-              style={{ width: `${detail.tasksProgress.percent}%` }}
+              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+              style={{ width: `${milestonePct}%` }}
             />
           </div>
         </div>
-      )}
+      </div>
 
+      {/* Tech Stack */}
       {detail.techStack.length > 0 && (
-        <div>
-          <h4 className="text-[11px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider mb-2">
+        <div className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white dark:bg-[#16161D] p-5">
+          <h4 className="text-[11px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider mb-3">
             Tech Stack
           </h4>
           <div className="flex flex-wrap gap-1.5">
             {detail.techStack.map((tag) => (
               <span
                 key={tag}
-                className="px-2.5 py-1 rounded-md bg-gray-50 dark:bg-white/[0.06] border border-gray-200/70 dark:border-white/10 text-[11px] font-semibold text-dt-textSecondary dark:text-slate-200"
+                className="px-2.5 py-1 rounded-lg bg-gray-50 dark:bg-white/[0.06] border border-gray-200/70 dark:border-white/10 text-[11px] font-semibold text-dt-textSecondary dark:text-slate-200"
               >
                 {tag}
               </span>
@@ -881,31 +934,115 @@ const OverviewTab: React.FC<{ detail: ProjectDetailVM }> = ({ detail }) => {
           </div>
         </div>
       )}
+    </div>
+  );
 
-      <div className="flex items-center gap-2 flex-wrap">
-        {detail.repoUrl && (
-          <a
-            href={detail.repoUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-gray-50 dark:bg-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-[12px] font-semibold text-dt-textSecondary dark:text-slate-200 hover:text-dt-text transition-all"
-          >
-            <Icon name="github" size={14} />
-            Repository
-          </a>
+  const telemetryColumn = (
+    <div className="space-y-5">
+      {/* Repository Telemetry */}
+      <div className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white dark:bg-[#16161D] p-5 space-y-3.5">
+        <h4 className="text-[11px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider">
+          Repository Telemetry
+        </h4>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          {[
+            { label: 'Stars', value: detail.stars, icon: 'star' as IconName, color: 'text-amber-500' },
+            { label: 'Forks', value: detail.forks, icon: 'git-branch' as IconName, color: 'text-dt-primary dark:text-violet-400' },
+            { label: 'Commits', value: detail.totalCommits, icon: 'git-commit' as IconName, color: 'text-emerald-500' },
+            { label: 'Issues', value: detail.openIssues, icon: 'exclamation-circle' as IconName, color: 'text-rose-500' },
+          ].map((m) => (
+            <div
+              key={m.label}
+              className="flex flex-col gap-1 p-3 rounded-xl bg-gray-50/80 dark:bg-white/[0.04] border border-gray-100 dark:border-white/[0.06]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider">
+                  {m.label}
+                </span>
+                <Icon name={m.icon} size={12} className={m.color} />
+              </div>
+              <span className="text-[16px] font-bold text-dt-text dark:text-slate-100 tabular-nums">
+                {m.value}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {needsInitialSync && (
+          <p className="text-[11px] text-dt-textMuted dark:text-slate-400 leading-snug">
+            Not synced yet — use <span className="font-semibold">Sync from GitHub</span> above to fetch live commit &amp; star metrics.
+          </p>
         )}
-        {detail.liveUrl && (
-          <a
-            href={detail.liveUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-dt-primary/5 dark:bg-violet-500/15 hover:bg-dt-primary/10 dark:hover:bg-violet-500/25 border border-dt-primary/15 dark:border-violet-500/30 text-[12px] font-semibold text-dt-primary dark:text-violet-300 transition-all"
-          >
-            <Icon name="external-link" size={14} />
-            Live Site
-          </a>
+
+        {detail.lastCommitMsg && (
+          <div className="rounded-xl bg-gray-50/80 dark:bg-white/[0.04] border border-gray-100 dark:border-white/[0.06] px-3 py-2 text-[11px] text-dt-textSecondary dark:text-slate-300">
+            <span className="font-semibold text-dt-textMuted dark:text-slate-400 block text-[10px] uppercase tracking-wider mb-0.5">
+              Latest Commit
+            </span>
+            <span className="line-clamp-2">{detail.lastCommitMsg}</span>
+          </div>
         )}
       </div>
+
+      {/* Links & Timeline */}
+      <div className="rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white dark:bg-[#16161D] p-5 space-y-3.5">
+        <h4 className="text-[11px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider">
+          Links &amp; Details
+        </h4>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {detail.repoUrl && (
+            <a
+              href={detail.repoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gray-50 dark:bg-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-[12px] font-semibold text-dt-textSecondary dark:text-slate-200 hover:text-dt-text transition-all"
+            >
+              <Icon name="github" size={14} />
+              Repository
+            </a>
+          )}
+          {detail.liveUrl && (
+            <a
+              href={detail.liveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-dt-primary/5 dark:bg-violet-500/15 hover:bg-dt-primary/10 dark:hover:bg-violet-500/25 border border-dt-primary/15 dark:border-violet-500/30 text-[12px] font-semibold text-dt-primary dark:text-violet-300 transition-all"
+            >
+              <Icon name="external-link" size={14} />
+              Live Site
+            </a>
+          )}
+          {!detail.repoUrl && !detail.liveUrl && (
+            <p className="text-xs text-dt-textMuted dark:text-slate-400">
+              No repository or live URL attached yet.
+            </p>
+          )}
+        </div>
+
+        <div className="pt-2 border-t border-gray-100 dark:border-white/10 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-dt-textMuted dark:text-slate-400">
+          <span>Created {detail.createdFormatted}</span>
+          <span>Updated {detail.updatedFormatted}</span>
+          <span className="capitalize">{detail.visibility}</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (isWorkspace) {
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8 min-w-0">{summaryColumn}</div>
+        <div className="lg:col-span-4 min-w-0">{telemetryColumn}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {summaryColumn}
+      {telemetryColumn}
     </div>
   );
 };
@@ -937,10 +1074,12 @@ function isGitHubRepository(repoUrl: string | null | undefined): boolean {
   }
 }
 
-/* ─── Main Drawer Component ─── */
+/* ─── Main Drawer / Inline Workspace Component ─── */
 export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
   projectId,
   onClose,
+  variant = 'drawer',
+  onFocusProject,
 }) => {
   const {
     data: detail,
@@ -978,6 +1117,7 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
   const drawerRef = useDialogFocus<HTMLDivElement>(handleEscapeOrClose);
 
   useEffect(() => {
+    setActiveTab('overview');
     setEditingTask(null);
     setConfirmDeleteOpen(false);
     setSyncingRepo(false);
@@ -1046,260 +1186,319 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
 
   const isRefreshing = status === 'loading';
   const refreshError = status === 'error' ? error : null;
+  const isWorkspace = variant === 'workspace';
+
+  if (!projectId) return null;
+
+  const subtitleText = detail
+    ? detail.lastCommit
+      ? `${detail.language ? `${detail.language} · ` : ''}Last commit ${detail.lastCommit}`
+      : isGitHubRepository(detail.repoUrl)
+      ? `${detail.language ? `${detail.language} · ` : ''}GitHub repo linked`
+      : `${detail.language ? `${detail.language} · ` : ''}Updated ${detail.updatedFormatted}`
+    : '';
+
+  const workspaceBody = (
+    <>
+      {status === 'loading' && !detail && (
+        <div className="flex-1 flex items-center justify-center py-20">
+          <div className="w-6 h-6 border-2 border-dt-primary/30 border-t-dt-primary rounded-full animate-spin" />
+        </div>
+      )}
+
+      {detail && (
+        <>
+          {/* Workspace / Drawer Header */}
+          <div className="px-6 py-4 border-b border-gray-100 dark:border-white/10 space-y-3">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div className="min-w-0 flex-1">
+                {isWorkspace && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-dt-textMuted dark:text-slate-400 hover:text-dt-text dark:hover:text-white mb-2 cursor-pointer transition-colors"
+                  >
+                    <Icon name="arrow-left" size={13} />
+                    All Projects
+                  </button>
+                )}
+                <h2 className="text-[20px] sm:text-[22px] font-bold text-dt-text dark:text-slate-100 tracking-tight truncate">
+                  {detail.name}
+                </h2>
+                <p className="text-[12px] text-dt-textMuted dark:text-slate-400 mt-0.5">
+                  {subtitleText}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                {onFocusProject && (
+                  <button
+                    type="button"
+                    onClick={() => onFocusProject(detail.id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-dt-primary/25 dark:border-violet-500/30 bg-dt-primary/8 dark:bg-violet-500/15 hover:bg-dt-primary/15 dark:hover:bg-violet-500/25 px-3 py-1.5 text-xs font-semibold text-dt-primary dark:text-violet-300 transition-colors cursor-pointer"
+                  >
+                    <Icon name="play" size={12} />
+                    Focus Sprint
+                  </button>
+                )}
+
+                {isGitHubRepository(detail.repoUrl) && (
+                  <button
+                    type="button"
+                    disabled={syncingRepo || isRefreshing}
+                    onClick={() => void handleSync()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/10 px-3 py-1.5 text-xs font-semibold text-dt-text dark:text-slate-200 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    <Icon name="github" size={13} />
+                    {syncingRepo
+                      ? 'Syncing from GitHub…'
+                      : isRefreshing
+                      ? 'Refreshing project…'
+                      : 'Sync from GitHub'}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setEditModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-white/[0.06] hover:bg-gray-50 dark:hover:bg-white/10 px-3 py-1.5 text-xs font-semibold text-dt-text dark:text-slate-200 transition-colors cursor-pointer"
+                >
+                  <Icon name="edit" size={13} />
+                  Edit Project
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteOpen((v) => !v)}
+                  aria-label="Delete current project"
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 dark:border-rose-500/30 bg-red-50/70 dark:bg-rose-500/10 hover:bg-red-100 dark:hover:bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-red-600 dark:text-rose-300 transition-colors cursor-pointer"
+                >
+                  <Icon name="trash" size={13} />
+                  Delete
+                </button>
+
+                {!isWorkspace && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="w-8 h-8 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                    aria-label="Close drawer"
+                  >
+                    <Icon name="x-mark" size={18} className="text-dt-textSecondary dark:text-slate-300" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Inline Status Quick-Switcher */}
+            <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Quick status switcher">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-dt-textMuted dark:text-slate-400 mr-1">
+                Status:
+              </span>
+              {QUICK_STATUSES.map((opt) => {
+                const active = detail.status === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={statusUpdating}
+                    aria-pressed={active}
+                    onClick={() => void handleQuickStatusChange(opt.value)}
+                    className={[
+                      'px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer disabled:opacity-60',
+                      active
+                        ? 'bg-dt-primary dark:bg-violet-600 text-white border-dt-primary dark:border-violet-500'
+                        : 'bg-gray-50 dark:bg-white/[0.04] text-dt-textSecondary dark:text-slate-300 border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20',
+                    ].join(' ')}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Sync / Delete Feedback Strip */}
+            {syncError && (
+              <p role="alert" className="text-xs text-red-700 dark:text-rose-400">
+                {syncError} Check the repository link and try again.
+              </p>
+            )}
+            {repoSynced &&
+              !isRefreshing &&
+              (refreshError ? (
+                <p role="alert" className="text-xs text-red-700 dark:text-rose-400">
+                  GitHub sync completed, but the project details could not reload. Reopen the project to try again.
+                </p>
+              ) : (
+                <p role="status" className="text-xs text-dt-textSecondary dark:text-slate-300">
+                  GitHub metrics refreshed.
+                </p>
+              ))}
+
+            {confirmDeleteOpen && (
+              <div className="rounded-xl border border-red-200 dark:border-rose-500/30 bg-red-50 dark:bg-rose-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-red-700 dark:text-rose-300">
+                  Permanently delete "{detail.name}" and all tasks?
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={deletingProject}
+                    onClick={() => setConfirmDeleteOpen(false)}
+                    className="px-2.5 py-1 rounded-lg text-xs font-semibold text-dt-textSecondary dark:text-slate-300 hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    Keep Project
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingProject}
+                    onClick={() => void handleDeleteProject()}
+                    className="px-3 py-1 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    {deletingProject ? 'Deleting…' : 'Confirm Delete'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Navigation Tabs */}
+          <div className="flex items-center gap-1 px-6 py-2 border-b border-gray-100 dark:border-white/10 overflow-x-auto">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.key);
+                  setEditingTask(null);
+                }}
+                className={[
+                  'relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-[12px] font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap',
+                  activeTab === tab.key
+                    ? 'text-dt-primary dark:text-violet-300 bg-dt-primary/8 dark:bg-violet-500/15'
+                    : 'text-dt-textSecondary dark:text-slate-300 hover:text-dt-text dark:hover:text-white hover:bg-gray-50 dark:hover:bg-white/[0.04]',
+                ].join(' ')}
+              >
+                <Icon name={tab.icon} size={14} />
+                {tab.label}
+                {tab.key === 'tasks' && detail.tasks.length > 0 && (
+                  <span className="ml-1 text-[10px] font-bold text-dt-textMuted dark:text-slate-400 tabular-nums">
+                    {detail.tasks.length}
+                  </span>
+                )}
+                {tab.key === 'milestones' && detail.milestones.length > 0 && (
+                  <span className="ml-1 text-[10px] font-bold text-dt-textMuted dark:text-slate-400 tabular-nums">
+                    {detail.milestones.length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {/* Tab Body */}
+          <div className={isWorkspace ? 'px-6 py-6' : 'flex-1 overflow-y-auto px-6 py-5'}>
+            {activeTab === 'overview' && (
+              <OverviewTab
+                detail={detail}
+                variant={variant}
+                onNavigateTab={(tab) => {
+                  setActiveTab(tab);
+                  setEditingTask(null);
+                }}
+              />
+            )}
+            {activeTab === 'tasks' && (
+              <TaskBoard
+                tasks={detail.tasks}
+                projectId={detail.id}
+                editingTask={editingTask}
+                onSelectTask={setEditingTask}
+                onRefresh={refresh}
+                variant={variant}
+              />
+            )}
+            {activeTab === 'milestones' && (
+              <MilestoneTimeline
+                detail={detail}
+                onCreateMilestone={createMilestone}
+                onUpdateMilestone={updateMilestone}
+                onDeleteMilestone={deleteMilestone}
+              />
+            )}
+            {activeTab === 'activity' && <ActivityFeed detail={detail} />}
+          </div>
+        </>
+      )}
+
+      {/* Edit Project Modal launched directly from Header */}
+      {detail && (
+        <ProjectFormModal
+          open={editModalOpen}
+          mode="edit"
+          initialValues={{
+            name: detail.name,
+            description: detail.description,
+            repoUrl: detail.repoUrl ?? '',
+            liveUrl: detail.liveUrl ?? '',
+            techStack: [...detail.techStack],
+            status: detail.status as ApiProject['status'],
+            visibility: detail.visibility as ApiProject['visibility'],
+          }}
+          onClose={() => setEditModalOpen(false)}
+          onSubmit={async (payload) => {
+            await updateProjectDetails(payload as ApiProjectUpdatePayload);
+          }}
+        />
+      )}
+    </>
+  );
+
+  if (isWorkspace) {
+    return (
+      <section
+        data-testid="project-workspace-view"
+        aria-label={detail ? `Project: ${detail.name}` : 'Project workspace'}
+        className="w-full rounded-3xl bg-white dark:bg-[#121216] border border-gray-200/85 dark:border-white/10 shadow-sm overflow-hidden flex flex-col"
+      >
+        {workspaceBody}
+      </section>
+    );
+  }
 
   return (
     <AnimatePresence>
-      {projectId && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px]"
-            onClick={handleBackdropClick}
-          />
+      <>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px]"
+          onClick={handleBackdropClick}
+        />
 
-          <motion.div
-            ref={drawerRef}
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-            drag="x"
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={{ left: 0.05, right: 0.8 }}
-            onDragEnd={(_, info) => {
-              if (info.offset.x > 150) {
-                onClose();
-              }
-            }}
-            className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-[740px] bg-white dark:bg-[#121216] border-l border-gray-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
-            role="dialog"
-            aria-modal="true"
-            aria-label={detail ? `Project: ${detail.name}` : 'Project details'}
-          >
-            {status === 'loading' && !detail && (
-              <div className="flex-1 flex items-center justify-center">
-                <div className="w-6 h-6 border-2 border-dt-primary/30 border-t-dt-primary rounded-full animate-spin" />
-              </div>
-            )}
-
-            {detail && (
-              <>
-                {/* Streamlined Drawer Header */}
-                <div className="px-6 py-4 border-b border-gray-100 dark:border-white/10 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="text-[20px] font-bold text-dt-text dark:text-slate-100 tracking-tight truncate">
-                        {detail.name}
-                      </h2>
-                      <p className="text-[12px] text-dt-textMuted dark:text-slate-400 mt-0.5">
-                        {detail.language && <span>{detail.language} • </span>}
-                        Last commit {detail.lastCommit || 'never'}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-                      {isGitHubRepository(detail.repoUrl) && (
-                        <button
-                          type="button"
-                          disabled={syncingRepo || isRefreshing}
-                          onClick={() => void handleSync()}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/10 px-3 py-1.5 text-xs font-semibold text-dt-text dark:text-slate-200 disabled:opacity-60 transition-colors cursor-pointer"
-                        >
-                          <Icon name="github" size={13} />
-                          {syncingRepo
-                            ? 'Syncing from GitHub…'
-                            : isRefreshing
-                            ? 'Refreshing project…'
-                            : 'Sync from GitHub'}
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setEditModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-white/[0.06] hover:bg-gray-50 dark:hover:bg-white/10 px-3 py-1.5 text-xs font-semibold text-dt-text dark:text-slate-200 transition-colors cursor-pointer"
-                      >
-                        <Icon name="edit" size={13} />
-                        Edit Project
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteOpen((v) => !v)}
-                        aria-label="Delete current project"
-                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 dark:border-rose-500/30 bg-red-50/70 dark:bg-rose-500/10 hover:bg-red-100 dark:hover:bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-red-600 dark:text-rose-300 transition-colors cursor-pointer"
-                      >
-                        <Icon name="trash" size={13} />
-                        Delete
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={onClose}
-                        className="w-8 h-8 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-                        aria-label="Close drawer"
-                      >
-                        <Icon name="x-mark" size={18} className="text-dt-textSecondary dark:text-slate-300" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Inline Status Quick-Switcher */}
-                  <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Quick status switcher">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-dt-textMuted dark:text-slate-400 mr-1">
-                      Status:
-                    </span>
-                    {QUICK_STATUSES.map((opt) => {
-                      const active = detail.status === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          disabled={statusUpdating}
-                          aria-pressed={active}
-                          onClick={() => void handleQuickStatusChange(opt.value)}
-                          className={[
-                            'px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer disabled:opacity-60',
-                            active
-                              ? 'bg-dt-primary dark:bg-violet-600 text-white border-dt-primary dark:border-violet-500'
-                              : 'bg-gray-50 dark:bg-white/[0.04] text-dt-textSecondary dark:text-slate-300 border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20',
-                          ].join(' ')}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Sync / Delete Feedback Strip */}
-                  {syncError && (
-                    <p role="alert" className="text-xs text-red-700 dark:text-rose-400">
-                      {syncError} Check the repository link and try again.
-                    </p>
-                  )}
-                  {repoSynced &&
-                    !isRefreshing &&
-                    (refreshError ? (
-                      <p role="alert" className="text-xs text-red-700 dark:text-rose-400">
-                        GitHub sync completed, but the project details could not reload. Reopen the project to try again.
-                      </p>
-                    ) : (
-                      <p role="status" className="text-xs text-dt-textSecondary dark:text-slate-300">
-                        GitHub metrics refreshed.
-                      </p>
-                    ))}
-
-                  {confirmDeleteOpen && (
-                    <div className="rounded-xl border border-red-200 dark:border-rose-500/30 bg-red-50 dark:bg-rose-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-red-700 dark:text-rose-300">
-                        Permanently delete "{detail.name}" and all tasks?
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={deletingProject}
-                          onClick={() => setConfirmDeleteOpen(false)}
-                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-dt-textSecondary dark:text-slate-300 hover:bg-white dark:hover:bg-white/10 cursor-pointer"
-                        >
-                          Keep Project
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingProject}
-                          onClick={() => void handleDeleteProject()}
-                          className="px-3 py-1 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 cursor-pointer"
-                        >
-                          {deletingProject ? 'Deleting…' : 'Confirm Delete'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Navigation Tabs */}
-                <div className="flex items-center gap-1 px-6 py-2 border-b border-gray-100 dark:border-white/10 overflow-x-auto">
-                  {tabs.map((tab) => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => {
-                        setActiveTab(tab.key);
-                        setEditingTask(null);
-                      }}
-                      className={[
-                        'relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-[12px] font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap',
-                        activeTab === tab.key
-                          ? 'text-dt-primary dark:text-violet-300 bg-dt-primary/8 dark:bg-violet-500/15'
-                          : 'text-dt-textSecondary dark:text-slate-300 hover:text-dt-text dark:hover:text-white hover:bg-gray-50 dark:hover:bg-white/[0.04]',
-                      ].join(' ')}
-                    >
-                      <Icon name={tab.icon} size={14} />
-                      {tab.label}
-                      {tab.key === 'tasks' && detail.tasks.length > 0 && (
-                        <span className="ml-1 text-[10px] font-bold text-dt-textMuted dark:text-slate-400 tabular-nums">
-                          {detail.tasks.length}
-                        </span>
-                      )}
-                      {tab.key === 'milestones' && detail.milestones.length > 0 && (
-                        <span className="ml-1 text-[10px] font-bold text-dt-textMuted dark:text-slate-400 tabular-nums">
-                          {detail.milestones.length}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Tab Body */}
-                <div className="flex-1 overflow-y-auto px-6 py-5">
-                  {activeTab === 'overview' && <OverviewTab detail={detail} />}
-                  {activeTab === 'tasks' && (
-                    <TaskBoard
-                      tasks={detail.tasks}
-                      projectId={detail.id}
-                      editingTask={editingTask}
-                      onSelectTask={setEditingTask}
-                      onRefresh={refresh}
-                    />
-                  )}
-                  {activeTab === 'milestones' && (
-                    <MilestoneTimeline
-                      detail={detail}
-                      onCreateMilestone={createMilestone}
-                      onUpdateMilestone={updateMilestone}
-                      onDeleteMilestone={deleteMilestone}
-                    />
-                  )}
-                  {activeTab === 'activity' && <ActivityFeed detail={detail} />}
-                </div>
-              </>
-            )}
-          </motion.div>
-
-          {/* Edit Project Modal launched directly from Drawer Header */}
-          {detail && (
-            <ProjectFormModal
-              open={editModalOpen}
-              mode="edit"
-              initialValues={{
-                name: detail.name,
-                description: detail.description,
-                repoUrl: detail.repoUrl ?? '',
-                liveUrl: detail.liveUrl ?? '',
-                techStack: [...detail.techStack],
-                status: detail.status as ApiProject['status'],
-                visibility: detail.visibility as ApiProject['visibility'],
-              }}
-              onClose={() => setEditModalOpen(false)}
-              onSubmit={async (payload) => {
-                await updateProjectDetails(payload as ApiProjectUpdatePayload);
-              }}
-            />
-          )}
-        </>
-      )}
+        <motion.div
+          ref={drawerRef}
+          initial={{ x: '100%' }}
+          animate={{ x: 0 }}
+          exit={{ x: '100%' }}
+          transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+          drag="x"
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={{ left: 0.05, right: 0.8 }}
+          onDragEnd={(_, info) => {
+            if (info.offset.x > 150) {
+              onClose();
+            }
+          }}
+          className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-[740px] bg-white dark:bg-[#121216] border-l border-gray-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={detail ? `Project: ${detail.name}` : 'Project details'}
+        >
+          {workspaceBody}
+        </motion.div>
+      </>
     </AnimatePresence>
   );
 };

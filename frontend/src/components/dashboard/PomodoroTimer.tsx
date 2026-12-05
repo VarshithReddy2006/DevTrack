@@ -114,6 +114,13 @@ export const PomodoroTimer = ({
   const [modeConfirmOpen, setModeConfirmOpen] = useState(false);
   const [pendingMode, setPendingMode] = useState<typeof SESSION_MODES[0] | null>(null);
   const [localZen, setLocalZen] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  const serverSyncedRef = useRef(true);
+  const localSessionActiveRef = useRef(false);
+  const finishingRef = useRef(false);
+  const lastTickWallMsRef = useRef<number>(Date.now());
+  const appliedDeepLinkKeyRef = useRef<string | null>(null);
 
   const zenVisible = onToggleZen ? isZenOpen : localZen;
   const toggleZen = useCallback(() => {
@@ -137,10 +144,13 @@ export const PomodoroTimer = ({
     onRunningChange?.(status === 'running');
   }, [onRunningChange, status]);
 
-  // Apply deep-linked focus parameters while timer is idle in work phase and no server session overrides
+  // Apply deep-linked focus parameters once per deep link while idle in work phase
   useEffect(() => {
     if (runtimeState?.sessionContext?.isActive || status !== 'idle' || phase !== 'work') return;
     if (!initialModeId && !initialDuration) return;
+    const key = `${initialModeId ?? ''}:${initialDuration ?? ''}`;
+    if (appliedDeepLinkKeyRef.current === key) return;
+    appliedDeepLinkKeyRef.current = key;
     const nextMode = SESSION_MODES.find((m) => m.id === initialModeId) || SESSION_MODES[0];
     const nextDuration =
       initialDuration && initialDuration > 0 ? Math.min(180, Math.max(5, initialDuration)) : nextMode.dur;
@@ -151,12 +161,14 @@ export const PomodoroTimer = ({
 
   // Sync with backend runtime session recovery
   useEffect(() => {
+    if (localSessionActiveRef.current || finishingRef.current || phase === 'break') return;
     if (runtimeState?.sessionContext?.isActive) {
       const session = runtimeState.sessionContext;
       const remaining = focusRemainingSeconds(session);
       const modeId = session.mode;
       const mode = SESSION_MODES.find((m) => m.id === modeId) || SESSION_MODES[0];
 
+      serverSyncedRef.current = true;
       setPhase('work');
       setBreakOfferMins(null);
       setActiveMode(mode);
@@ -164,7 +176,7 @@ export const PomodoroTimer = ({
       setTimeLeft(remaining);
       setStatus(session.status === 'paused' ? 'paused' : remaining > 0 ? 'running' : 'finished');
     }
-  }, [runtimeState]);
+  }, [phase, runtimeState]);
 
   const sendDesktopAlert = useCallback(
     (title: string, body: string) => {
@@ -191,17 +203,51 @@ export const PomodoroTimer = ({
     }
   };
 
+  const activateLocalSession = (noticeMessage: string) => {
+    serverSyncedRef.current = false;
+    localSessionActiveRef.current = true;
+    lastTickWallMsRef.current = Date.now();
+    setPhase('work');
+    setBreakOfferMins(null);
+    setTimeLeft(selectedDuration * 60);
+    setStatus('running');
+    setSyncNotice(noticeMessage);
+    if (!muted) playStartChime();
+  };
+
   const handleStartFocus = async () => {
     if (changing) return;
     setBreakOfferMins(null);
+    setSyncNotice(null);
     setChanging(true);
     try {
-      const response = await activityService.startFocusSession(selectedDuration, activeMode.id);
-      if (!muted) playStartChime();
-      applySession(response.data);
-      void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
+      let response: Awaited<ReturnType<typeof activityService.startFocusSession>>;
+      try {
+        response = await activityService.startFocusSession(selectedDuration, activeMode.id);
+      } catch (firstErr: any) {
+        const isConflict =
+          firstErr?.statusCode === 409 || firstErr?.code === 'FOCUS_SESSION_ALREADY_OPEN';
+        if (isConflict) {
+          await activityService.cancelFocusSession().catch(() => undefined);
+          response = await activityService.startFocusSession(selectedDuration, activeMode.id);
+        } else {
+          throw firstErr;
+        }
+      }
+
+      if (response?.data?.isActive) {
+        serverSyncedRef.current = true;
+        localSessionActiveRef.current = false;
+        lastTickWallMsRef.current = Date.now();
+        if (!muted) playStartChime();
+        applySession(response.data);
+        void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
+      } else {
+        activateLocalSession('Running locally — server session state unavailable.');
+      }
     } catch (err) {
-      console.error('Failed to start focus session', err);
+      console.warn('Starting local focus timer fallback after startFocusSession error:', err);
+      activateLocalSession('Running locally — server sync unavailable right now.');
     } finally {
       setChanging(false);
     }
@@ -209,6 +255,9 @@ export const PomodoroTimer = ({
 
   const startLocalBreak = useCallback(
     (mins: number) => {
+      serverSyncedRef.current = false;
+      localSessionActiveRef.current = true;
+      lastTickWallMsRef.current = Date.now();
       setPhase('break');
       setBreakDurationMins(mins);
       setBreakOfferMins(null);
@@ -220,6 +269,8 @@ export const PomodoroTimer = ({
   );
 
   const skipBreak = useCallback(() => {
+    localSessionActiveRef.current = false;
+    serverSyncedRef.current = true;
     setPhase('work');
     setStatus('idle');
     setTimeLeft(selectedDuration * 60);
@@ -227,8 +278,22 @@ export const PomodoroTimer = ({
   }, [selectedDuration]);
 
   const handleStopFocus = async () => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
     try {
-      const res = await activityService.stopFocusSession();
+      let serverResultData: Partial<FocusSessionState> | undefined;
+      if (serverSyncedRef.current) {
+        try {
+          const res = await activityService.stopFocusSession();
+          serverResultData = res?.data;
+          void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
+          void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+        } catch (err) {
+          console.warn('Server stopFocusSession failed; logging sprint locally:', err);
+          setSyncNotice('Completed locally — could not reach server to sync XP.');
+        }
+      }
+
       const nextCount = completedSprintsCount + 1;
       setCompletedSprintsCount(nextCount);
       const nextBreakMins = nextCount % 4 === 0 ? 15 : 5;
@@ -246,19 +311,19 @@ export const PomodoroTimer = ({
         `${activeMode.label} finished (${selectedDuration}m).`
       );
 
-      void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-
       if (onSessionComplete) {
         onSessionComplete({
           plannedSec: selectedDuration * 60,
           mode: activeMode.id,
-          xpAwarded: 25,
-          xpReason: 'qualified',
+          xpAwarded: serverSyncedRef.current ? 25 : 0,
+          xpReason: serverSyncedRef.current ? 'qualified' : 'offline_local',
           status: 'completed',
-          ...(res?.data || {}),
+          ...(serverResultData || {}),
         });
       }
+
+      localSessionActiveRef.current = false;
+      serverSyncedRef.current = true;
 
       if (autoBreak) {
         startLocalBreak(nextBreakMins);
@@ -267,8 +332,8 @@ export const PomodoroTimer = ({
         setTimeLeft(selectedDuration * 60);
         setBreakOfferMins(nextBreakMins);
       }
-    } catch (err) {
-      console.error('Failed to stop focus session', err);
+    } finally {
+      finishingRef.current = false;
     }
   };
 
@@ -276,22 +341,23 @@ export const PomodoroTimer = ({
     if (changing) return false;
     setChanging(true);
     try {
-      await activityService.cancelFocusSession();
+      if (serverSyncedRef.current) {
+        await activityService.cancelFocusSession().catch(() => undefined);
+        void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
+      }
+      localSessionActiveRef.current = false;
+      serverSyncedRef.current = true;
+      setSyncNotice(null);
       setPhase('work');
       setStatus('idle');
       setTimeLeft(selectedDuration * 60);
-      void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
       return true;
-    } catch (err) {
-      console.error('Failed to cancel focus session', err);
-      void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
-      return false;
     } finally {
       setChanging(false);
     }
   };
 
-  const handleFinished = () => {
+  const handleFinished = useCallback(() => {
     if (phase === 'break') {
       if (!muted) playBreakDoneBell();
       sendDesktopAlert('Break Complete', 'Rest interval finished — ready for your next sprint.');
@@ -300,22 +366,23 @@ export const PomodoroTimer = ({
     }
     setStatus('finished');
     void handleStopFocus();
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, muted, sendDesktopAlert, skipBreak]);
 
   useEffect(() => {
     if (status === 'running') {
+      lastTickWallMsRef.current = Date.now();
       timerRef.current = setInterval(() => {
+        const now = Date.now();
+        const elapsedMs = Math.max(0, now - lastTickWallMsRef.current);
+        lastTickWallMsRef.current = now;
+        const stepSec = elapsedMs >= 2500 ? Math.max(1, Math.floor(elapsedMs / 1000)) : 1;
+
         if (!muted) playTick();
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            handleFinished();
-            return 0;
-          }
-          return prev - 1;
-        });
+        setTimeLeft((prev) => Math.max(0, prev - stepSec));
       }, 1000);
 
-      if (phase === 'work') {
+      if (phase === 'work' && serverSyncedRef.current) {
         heartbeatRef.current = setInterval(() => {
           activityService.heartbeatFocusSession().catch(() => {});
         }, 30000);
@@ -328,15 +395,21 @@ export const PomodoroTimer = ({
       if (timerRef.current) clearInterval(timerRef.current);
       if (heartbeatRef.current) clearInterval(heartbeatRef.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, phase, muted]);
 
+  useEffect(() => {
+    if (status === 'running' && timeLeft === 0 && !finishingRef.current) {
+      handleFinished();
+    }
+  }, [handleFinished, status, timeLeft]);
+
   const handleStartPause = async () => {
-    if (phase === 'break') {
+    if (phase === 'break' || !serverSyncedRef.current) {
       if (status === 'running') {
         if (!muted) playPauseClick();
         setStatus('paused');
       } else {
+        lastTickWallMsRef.current = Date.now();
         if (!muted) playStartChime();
         setStatus('running');
       }
@@ -348,6 +421,7 @@ export const PomodoroTimer = ({
       await handleStartFocus();
     } else if (status === 'running' || status === 'paused') {
       setChanging(true);
+      const nextFallbackStatus = status === 'running' ? 'paused' : 'running';
       try {
         await queryClient.cancelQueries({ queryKey: ['runtime-state'] });
         const response =
@@ -361,8 +435,15 @@ export const PomodoroTimer = ({
         applySession(response.data);
         void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
       } catch (err) {
-        console.error('Failed to change focus session state', err);
-        void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
+        console.warn('Focus pause/resume server request failed; continuing locally:', err);
+        serverSyncedRef.current = false;
+        localSessionActiveRef.current = true;
+        if (!muted) {
+          if (status === 'running') playPauseClick();
+          else playStartChime();
+        }
+        setStatus(nextFallbackStatus);
+        setSyncNotice('Running locally — server sync unavailable right now.');
       } finally {
         setChanging(false);
       }
@@ -378,6 +459,9 @@ export const PomodoroTimer = ({
       void handleCancelFocus();
       return;
     }
+    localSessionActiveRef.current = false;
+    serverSyncedRef.current = true;
+    setSyncNotice(null);
     setStatus('idle');
     setTimeLeft(selectedDuration * 60);
     setBreakOfferMins(null);
@@ -762,6 +846,23 @@ export const PomodoroTimer = ({
             <RotateCcw size={16} />
           </button>
         </div>
+
+        {syncNotice && (
+          <div
+            role="status"
+            className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200"
+          >
+            <span>{syncNotice}</span>
+            <button
+              type="button"
+              onClick={() => setSyncNotice(null)}
+              aria-label="Dismiss sync notice"
+              className="font-bold hover:opacity-75 cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         {/* On-Demand Break Offer after finishing work sprint cleanly */}
         {breakOfferMins && status === 'idle' && phase === 'work' && (

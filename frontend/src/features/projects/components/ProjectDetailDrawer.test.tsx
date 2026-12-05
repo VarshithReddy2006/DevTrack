@@ -272,7 +272,7 @@ it('creates, toggles completion, and deletes milestones interactively', async ()
   expect(screen.getByText('Alpha Launch')).toBeInTheDocument();
 
   // Add milestone
-  fireEvent.click(screen.getByRole('button', { name: /\+ Add Milestone/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Milestone' }));
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'v1.0 Launch' } });
   fireEvent.change(screen.getByLabelText('Milestone due date'), { target: { value: '2026-12-30' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create Milestone' }));
@@ -316,4 +316,35 @@ it('allows deleting project from drawer header confirmation', async () => {
     expect(deleteProject).toHaveBeenCalledWith('project-1');
     expect(onClose).toHaveBeenCalled();
   });
+});
+
+it('renders full-page workspace variant cleanly without "Last commit never" or double-plus milestone text', async () => {
+  const onClose = vi.fn();
+  const onFocusProject = vi.fn();
+  vi.mocked(fetchProject).mockResolvedValue({
+    success: true,
+    timestamp: '',
+    message: '',
+    data: { ...project, repoUrl: 'https://github.com/example/devtrack', lastCommitAt: null },
+  });
+  vi.mocked(fetchProjectTasks).mockResolvedValue({ success: true, timestamp: '', message: '', data: [] });
+
+  render(
+    <ProjectDetailDrawer
+      variant="workspace"
+      projectId={project.id}
+      onClose={onClose}
+      onFocusProject={onFocusProject}
+    />
+  );
+
+  expect(await screen.findByTestId('project-workspace-view')).toBeInTheDocument();
+  expect(screen.queryByText(/Last commit never/i)).toBeNull();
+  expect(screen.getByText(/GitHub repo linked/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Focus Sprint' }));
+  expect(onFocusProject).toHaveBeenCalledWith('project-1');
+
+  fireEvent.click(screen.getByRole('button', { name: 'All Projects' }));
+  expect(onClose).toHaveBeenCalledOnce();
 });

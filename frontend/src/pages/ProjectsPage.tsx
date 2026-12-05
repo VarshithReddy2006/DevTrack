@@ -34,11 +34,11 @@ const ProjectBoardView = React.lazy(() =>
 );
 
 /* ─── Types ─── */
-type ProjectFilter = 'All' | 'Active' | 'Completed';
+type ProjectFilter = 'All' | 'Active' | 'Completed' | 'On Hold';
 type ProjectSort = 'updatedAt' | 'stars' | 'progress' | 'name';
 type ViewMode = 'grid' | 'list' | 'board';
 
-const FILTERS: ProjectFilter[] = ['All', 'Active', 'Completed'];
+const FILTERS: ProjectFilter[] = ['All', 'Active', 'Completed', 'On Hold'];
 
 export { ProjectFormModal };
 
@@ -175,8 +175,12 @@ const ProjectCard: React.FC<{
           {p.description || 'No description provided.'}
         </p>
 
-        {/* Real Metrics Row */}
-        <div className="grid grid-cols-3 gap-3 mb-4">
+        {/* Metrics Strip: Always Progress, plus GitHub Stars/Issues when linked or non-zero */}
+        <div
+          className={`grid ${
+            p.repoUrl || p.starsCount > 0 || p.openIssues !== '0' ? 'grid-cols-3' : 'grid-cols-2'
+          } gap-2.5 mb-4`}
+        >
           {[
             {
               label: 'Progress',
@@ -184,18 +188,29 @@ const ProjectCard: React.FC<{
               icon: 'activity' as IconName,
               color: 'text-dt-primary dark:text-violet-400',
             },
-            {
-              label: 'Stars',
-              value: p.stars || '0',
-              icon: 'star' as IconName,
-              color: 'text-amber-500',
-            },
-            {
-              label: 'Issues',
-              value: p.openIssues || '0',
-              icon: 'exclamation-circle' as IconName,
-              color: 'text-rose-500',
-            },
+            ...(p.repoUrl || p.starsCount > 0 || p.openIssues !== '0'
+              ? [
+                  {
+                    label: 'Stars',
+                    value: p.stars || '0',
+                    icon: 'star' as IconName,
+                    color: 'text-amber-500',
+                  },
+                  {
+                    label: 'Issues',
+                    value: p.openIssues || '0',
+                    icon: 'exclamation-circle' as IconName,
+                    color: 'text-rose-500',
+                  },
+                ]
+              : [
+                  {
+                    label: 'Updated',
+                    value: p.updatedAgo,
+                    icon: 'clock' as IconName,
+                    color: 'text-emerald-500',
+                  },
+                ]),
           ].map((metric) => (
             <div
               key={metric.label}
@@ -207,7 +222,7 @@ const ProjectCard: React.FC<{
                 </span>
                 <Icon name={metric.icon} size={12} className={metric.color} />
               </div>
-              <span className="text-[15px] font-bold text-dt-text dark:text-slate-100 tracking-tight tabular-nums">
+              <span className="text-[14px] font-bold text-dt-text dark:text-slate-100 tracking-tight tabular-nums truncate">
                 {metric.value}
               </span>
             </div>
@@ -378,9 +393,7 @@ const ProjectsPage: React.FC = () => {
   React.useEffect(() => {
     setMounted(true);
     const p = searchParams.get('project');
-    if (p) {
-      setSelectedProjectId(p);
-    }
+    setSelectedProjectId(p || null);
   }, [searchParams]);
 
   // Keyboard shortcuts: N → new project, G → grid, L → list, B → board
@@ -435,6 +448,7 @@ const ProjectsPage: React.FC = () => {
 
     if (filter === 'Completed') result = result.filter((p) => p.status === 'completed');
     else if (filter === 'Active') result = result.filter((p) => isActiveProjectStatus(p.status));
+    else if (filter === 'On Hold') result = result.filter((p) => p.status === 'on_hold');
 
     if (techFilter) {
       result = result.filter((p) =>
@@ -481,6 +495,23 @@ const ProjectsPage: React.FC = () => {
     setProjectToDelete(id);
     setDeleteConfirmOpen(true);
   }, []);
+
+  const handleOpenProject = React.useCallback(
+    (id: string) => {
+      setSelectedProjectId(id);
+      const next = new URLSearchParams(searchParams);
+      next.set('project', id);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const handleCloseWorkspace = React.useCallback(() => {
+    setSelectedProjectId(null);
+    const next = new URLSearchParams(searchParams);
+    next.delete('project');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const handleFocus = React.useCallback(
     (id: string) => {
@@ -685,205 +716,219 @@ const ProjectsPage: React.FC = () => {
         subtitle={<span className="sm:whitespace-nowrap">Manage your development workspaces</span>}
         status={status === 'loading' ? 'success' : status}
         error={error}
-        actions={headerActions}
+        actions={selectedProjectId ? undefined : headerActions}
         onRetry={refresh}
       >
-        <div className="relative z-10 mx-auto w-full max-w-[1400px]">
-          {/* Compact Metrics Strip + Search & Sort Toolbar */}
-          {projects.length > 0 && (
-            <div className="space-y-4 mb-6">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  { label: 'Projects', value: String(metricsSummary.total), accent: 'text-dt-text dark:text-slate-100' },
-                  { label: 'Active', value: String(metricsSummary.active), accent: 'text-emerald-600 dark:text-emerald-400' },
-                  { label: 'Open Tasks', value: String(metricsSummary.openTasks), accent: 'text-dt-primary dark:text-violet-400' },
-                  { label: 'Total Stars', value: metricsSummary.totalStars, accent: 'text-amber-600 dark:text-amber-400' },
-                ].map((stat) => (
-                  <div
-                    key={stat.label}
-                    className="rounded-xl bg-white dark:bg-[#16161D] border border-gray-200/80 dark:border-white/10 px-4 py-3 flex items-center justify-between"
-                  >
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-dt-textMuted dark:text-slate-400">
-                      {stat.label}
-                    </span>
-                    <span className={`text-lg font-bold tabular-nums ${stat.accent}`}>
-                      {stat.value}
-                    </span>
+        <div className="relative z-10 mx-auto w-full max-w-[1400px] pb-16">
+          {selectedProjectId ? (
+            <ProjectDetailDrawer
+              variant="workspace"
+              projectId={selectedProjectId}
+              onFocusProject={handleFocus}
+              onClose={handleCloseWorkspace}
+            />
+          ) : (
+            <>
+              {/* Compact Metrics Strip + Search & Sort Toolbar */}
+              {projects.length > 0 && (
+                <div className="space-y-4 mb-6">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {[
+                      { label: 'Projects', value: String(metricsSummary.total), icon: 'folder' as IconName, iconBg: 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200', accent: 'text-dt-text dark:text-slate-100' },
+                      { label: 'Active', value: String(metricsSummary.active), icon: 'play' as IconName, iconBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400', accent: 'text-emerald-600 dark:text-emerald-400' },
+                      { label: 'Open Tasks', value: String(metricsSummary.openTasks), icon: 'clipboard-document-list' as IconName, iconBg: 'bg-violet-500/10 text-dt-primary dark:text-violet-400', accent: 'text-dt-primary dark:text-violet-400' },
+                      { label: 'Total Stars', value: metricsSummary.totalStars, icon: 'star' as IconName, iconBg: 'bg-amber-500/10 text-amber-500', accent: 'text-amber-600 dark:text-amber-400' },
+                    ].map((stat) => (
+                      <div
+                        key={stat.label}
+                        className="rounded-2xl bg-white dark:bg-[#16161D] border border-gray-200/80 dark:border-white/10 px-4 py-3.5 flex items-center justify-between gap-3 shadow-xs"
+                      >
+                        <div>
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-dt-textMuted dark:text-slate-400 block">
+                            {stat.label}
+                          </span>
+                          <span className={`text-xl font-bold tabular-nums mt-0.5 block ${stat.accent}`}>
+                            {stat.value}
+                          </span>
+                        </div>
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${stat.iconBg}`}>
+                          <Icon name={stat.icon} size={16} />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-4 text-[13px]">
-                  <span
-                    data-testid="projects-count-label"
-                    className="text-dt-textSecondary dark:text-slate-300 font-medium"
-                  >
-                    <span className="font-bold text-dt-text dark:text-white tabular-nums">
-                      {filteredProjects.length}
-                    </span>
-                    {filteredProjects.length !== projects.length ? ` of ${projects.length}` : ''}{' '}
-                    {filteredProjects.length === 1 ? 'project' : 'projects'}
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 text-[13px]">
+                      <span
+                        data-testid="projects-count-label"
+                        className="text-dt-textSecondary dark:text-slate-300 font-medium"
+                      >
+                        <span className="font-bold text-dt-text dark:text-white tabular-nums">
+                          {filteredProjects.length}
+                        </span>
+                        {filteredProjects.length !== projects.length ? ` of ${projects.length}` : ''}{' '}
+                        {filteredProjects.length === 1 ? 'project' : 'projects'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {/* Sort Selector */}
+                      <div className="flex items-center gap-1.5">
+                        <label
+                          htmlFor="projects-sort-select"
+                          className="text-[11px] font-semibold uppercase tracking-wider text-dt-textMuted dark:text-slate-400"
+                        >
+                          Sort
+                        </label>
+                        <select
+                          id="projects-sort-select"
+                          aria-label="Sort projects"
+                          value={sortBy}
+                          onChange={(e) => setSortBy(e.target.value as ProjectSort)}
+                          className="px-3 py-2 text-[12px] font-semibold text-dt-text dark:text-slate-100 bg-gray-50 dark:bg-[#16161D] border border-gray-200 dark:border-white/10 rounded-xl outline-none focus:border-dt-primary/40 cursor-pointer"
+                        >
+                          <option value="updatedAt">Updated</option>
+                          <option value="stars">Stars</option>
+                          <option value="progress">Progress</option>
+                          <option value="name">Name</option>
+                        </select>
+                      </div>
+
+                      {/* Search */}
+                      <div className="relative">
+                        <Icon
+                          name="magnifying-glass"
+                          size={14}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-dt-textMuted dark:text-slate-400"
+                        />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search projects..."
+                          className="w-[220px] pl-8 pr-7 py-2 text-[12px] font-medium text-dt-text dark:text-slate-100 bg-gray-50 dark:bg-[#16161D] border border-gray-200 dark:border-white/10 rounded-xl outline-none focus:border-dt-primary/40 focus:bg-white dark:focus:bg-[#1B1B24] transition-all placeholder:text-dt-textMuted dark:placeholder:text-slate-500"
+                        />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            aria-label="Clear search"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-dt-textMuted hover:text-dt-text dark:hover:text-white cursor-pointer"
+                          >
+                            <Icon name="x-mark" size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
+              )}
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {/* Sort Selector */}
-                  <div className="flex items-center gap-1.5">
-                    <label
-                      htmlFor="projects-sort-select"
-                      className="text-[11px] font-semibold uppercase tracking-wider text-dt-textMuted dark:text-slate-400"
+              {/* Tech stack filter pills */}
+              {allTechTags.length > 0 && projects.length > 0 && (
+                <div className="flex items-center gap-1.5 mb-6 flex-wrap">
+                  <span className="text-[10px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider mr-1">
+                    Stack:
+                  </span>
+                  {techFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setTechFilter(null)}
+                      className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-dt-primary dark:text-violet-300 bg-dt-primary/5 dark:bg-violet-500/15 border border-dt-primary/10 dark:border-violet-500/30 hover:bg-dt-primary/10 transition-colors cursor-pointer"
                     >
-                      Sort
-                    </label>
-                    <select
-                      id="projects-sort-select"
-                      aria-label="Sort projects"
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as ProjectSort)}
-                      className="px-3 py-2 text-[12px] font-semibold text-dt-text dark:text-slate-100 bg-gray-50 dark:bg-[#16161D] border border-gray-200 dark:border-white/10 rounded-xl outline-none focus:border-dt-primary/40 cursor-pointer"
+                      Clear
+                    </button>
+                  )}
+                  {allTechTags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setTechFilter(techFilter === tag ? null : tag)}
+                      className={[
+                        'px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all cursor-pointer',
+                        techFilter === tag
+                          ? 'text-dt-primary dark:text-violet-300 bg-dt-primary/10 dark:bg-violet-500/20 border-dt-primary/20 dark:border-violet-500/40'
+                          : 'text-dt-textSecondary dark:text-slate-300 bg-gray-50 dark:bg-white/[0.05] border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20',
+                      ].join(' ')}
                     >
-                      <option value="updatedAt">Updated</option>
-                      <option value="stars">Stars</option>
-                      <option value="progress">Progress</option>
-                      <option value="name">Name</option>
-                    </select>
-                  </div>
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+              )}
 
-                  {/* Search */}
-                  <div className="relative">
-                    <Icon
-                      name="magnifying-glass"
-                      size={14}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-dt-textMuted dark:text-slate-400"
-                    />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search projects..."
-                      className="w-[220px] pl-8 pr-7 py-2 text-[12px] font-medium text-dt-text dark:text-slate-100 bg-gray-50 dark:bg-[#16161D] border border-gray-200 dark:border-white/10 rounded-xl outline-none focus:border-dt-primary/40 focus:bg-white dark:focus:bg-[#1B1B24] transition-all placeholder:text-dt-textMuted dark:placeholder:text-slate-500"
-                    />
-                    {searchQuery && (
+              {/* Empty State */}
+              {filteredProjects.length === 0 ? (
+                <EmptyState
+                  title={projects.length === 0 ? 'No projects yet' : 'No matching projects'}
+                  description={
+                    projects.length === 0
+                      ? 'Create your first project to start tracking your development work.'
+                      : "Try adjusting your filters to find what you're looking for."
+                  }
+                  icon="folder"
+                  action={
+                    projects.length === 0 && (
                       <button
                         type="button"
-                        onClick={() => setSearchQuery('')}
-                        aria-label="Clear search"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-dt-textMuted hover:text-dt-text dark:hover:text-white cursor-pointer"
+                        onClick={() => setShowCreate(true)}
+                        className="dt-btn dt-btn-primary dt-btn-md px-6 gap-2 mt-4 dark:bg-none dark:bg-violet-600 dark:hover:bg-violet-500 dark:border dark:border-violet-400/30"
                       >
-                        <Icon name="x-mark" size={12} />
+                        <Icon name="plus" size={16} className="text-white" />
+                        Create Project
                       </button>
-                    )}
-                  </div>
+                    )
+                  }
+                />
+              ) : viewMode === 'grid' ? (
+                /* ─── Project Grid ─── */
+                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
+                  {filteredProjects.map((p, index) => (
+                    <ProjectCard
+                      key={p.id}
+                      project={p}
+                      index={index}
+                      onDelete={handleDelete}
+                      onOpen={handleOpenProject}
+                      onEdit={setEditingProject}
+                      onFocus={handleFocus}
+                      isDeleting={deletingId === p.id}
+                    />
+                  ))}
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* Tech stack filter pills */}
-          {allTechTags.length > 0 && projects.length > 0 && (
-            <div className="flex items-center gap-1.5 mb-6 flex-wrap">
-              <span className="text-[10px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider mr-1">
-                Stack:
-              </span>
-              {techFilter && (
-                <button
-                  type="button"
-                  onClick={() => setTechFilter(null)}
-                  className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-dt-primary dark:text-violet-300 bg-dt-primary/5 dark:bg-violet-500/15 border border-dt-primary/10 dark:border-violet-500/30 hover:bg-dt-primary/10 transition-colors cursor-pointer"
+              ) : viewMode === 'board' ? (
+                /* ─── Project Board (Kanban) ─── */
+                <React.Suspense
+                  fallback={
+                    <div className="h-[400px] flex items-center justify-center bg-white dark:bg-[#16161D] border border-gray-200/80 dark:border-white/10 rounded-2xl animate-pulse">
+                      <span className="text-xs font-semibold text-dt-textMuted dark:text-slate-400 tracking-wider uppercase">
+                        Loading Board View…
+                      </span>
+                    </div>
+                  }
                 >
-                  Clear
-                </button>
-              )}
-              {allTechTags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => setTechFilter(techFilter === tag ? null : tag)}
-                  className={[
-                    'px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all cursor-pointer',
-                    techFilter === tag
-                      ? 'text-dt-primary dark:text-violet-300 bg-dt-primary/10 dark:bg-violet-500/20 border-dt-primary/20 dark:border-violet-500/40'
-                      : 'text-dt-textSecondary dark:text-slate-300 bg-gray-50 dark:bg-white/[0.05] border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20',
-                  ].join(' ')}
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Empty State */}
-          {filteredProjects.length === 0 ? (
-            <EmptyState
-              title={projects.length === 0 ? 'No projects yet' : 'No matching projects'}
-              description={
-                projects.length === 0
-                  ? 'Create your first project to start tracking your development work.'
-                  : "Try adjusting your filters to find what you're looking for."
-              }
-              icon="folder"
-              action={
-                projects.length === 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowCreate(true)}
-                    className="dt-btn dt-btn-primary dt-btn-md px-6 gap-2 mt-4 dark:bg-none dark:bg-violet-600 dark:hover:bg-violet-500 dark:border dark:border-violet-400/30"
-                  >
-                    <Icon name="plus" size={16} className="text-white" />
-                    Create Project
-                  </button>
-                )
-              }
-            />
-          ) : viewMode === 'grid' ? (
-            /* ─── Project Grid ─── */
-            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5 pb-16">
-              {filteredProjects.map((p, index) => (
-                <ProjectCard
-                  key={p.id}
-                  project={p}
-                  index={index}
-                  onDelete={handleDelete}
-                  onOpen={setSelectedProjectId}
+                  <ProjectBoardView
+                    projects={filteredProjects}
+                    onOpen={handleOpenProject}
+                    onEdit={setEditingProject}
+                    onFocus={handleFocus}
+                    onDelete={handleDelete}
+                    deletingId={deletingId}
+                  />
+                </React.Suspense>
+              ) : (
+                /* ─── Project List ─── */
+                <ProjectListView
+                  projects={filteredProjects}
+                  onOpen={handleOpenProject}
                   onEdit={setEditingProject}
                   onFocus={handleFocus}
-                  isDeleting={deletingId === p.id}
+                  onDelete={handleDelete}
+                  deletingId={deletingId}
                 />
-              ))}
-            </div>
-          ) : viewMode === 'board' ? (
-            /* ─── Project Board (Kanban) ─── */
-            <React.Suspense
-              fallback={
-                <div className="h-[400px] flex items-center justify-center bg-white dark:bg-[#16161D] border border-gray-200/80 dark:border-white/10 rounded-2xl animate-pulse">
-                  <span className="text-xs font-semibold text-dt-textMuted dark:text-slate-400 tracking-wider uppercase">
-                    Loading Board View…
-                  </span>
-                </div>
-              }
-            >
-              <ProjectBoardView
-                projects={filteredProjects}
-                onOpen={setSelectedProjectId}
-                onEdit={setEditingProject}
-                onFocus={handleFocus}
-                onDelete={handleDelete}
-                deletingId={deletingId}
-              />
-            </React.Suspense>
-          ) : (
-            /* ─── Project List ─── */
-            <div className="pb-16">
-              <ProjectListView
-                projects={filteredProjects}
-                onOpen={setSelectedProjectId}
-                onEdit={setEditingProject}
-                onFocus={handleFocus}
-                onDelete={handleDelete}
-                deletingId={deletingId}
-              />
-            </div>
+              )}
+            </>
           )}
         </div>
       </PageShell>
@@ -900,17 +945,6 @@ const ProjectsPage: React.FC = () => {
           } else {
             await createProject(payload as ApiProjectCreatePayload);
           }
-        }}
-      />
-
-      {/* ─── Project Detail Drawer ─── */}
-      <ProjectDetailDrawer
-        projectId={selectedProjectId}
-        onClose={() => {
-          setSelectedProjectId(null);
-          const next = new URLSearchParams(searchParams);
-          next.delete('project');
-          setSearchParams(next, { replace: true });
         }}
       />
 

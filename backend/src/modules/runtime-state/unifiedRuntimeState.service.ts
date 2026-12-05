@@ -349,13 +349,18 @@ export class UnifiedRuntimeStateService {
     const { focusEngine } = await import('../activity/focusEngine.service.js');
     const { sessionId, startedAt } = await focusEngine.startSession(userId, mode, duration);
 
-    return await this.updateFromEvent({
-      eventId: `focus_start_${userId}_${Date.now()}`,
-      eventType: 'focus_session_started',
-      userId,
-      timestamp: new Date(),
-      data: { startedAt, duration, mode, sessionId },
-    });
+    try {
+      return await this.updateFromEvent({
+        eventId: `focus_start_${userId}_${Date.now()}`,
+        eventType: 'focus_session_started',
+        userId,
+        timestamp: new Date(),
+        data: { startedAt, duration, mode, sessionId },
+      });
+    } catch (err) {
+      await focusEngine.abortSession(sessionId, userId).catch(() => false);
+      throw err;
+    }
   }
 
   async pauseFocusSession(userId: string): Promise<IUnifiedRuntimeState | null> {

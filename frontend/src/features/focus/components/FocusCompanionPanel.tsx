@@ -167,7 +167,7 @@ export const FocusCompanionPanel: React.FC<FocusCompanionPanelProps> = ({
             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.06] hover:bg-slate-100 dark:hover:bg-white/10 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
           >
             {quickGoalOpen ? <X size={12} /> : <Plus size={12} />}
-            {quickGoalOpen ? 'Close' : '+ Quick Goal'}
+            {quickGoalOpen ? 'Close' : 'Quick Goal'}
           </button>
         </div>
 

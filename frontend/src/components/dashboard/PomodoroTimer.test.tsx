@@ -248,3 +248,81 @@ it('handles Space/F/M/R keyboard shortcuts globally and ignores shortcuts while 
   fireEvent.keyDown(view.container, { key: 'r', bubbles: true });
   await waitFor(() => expect(activityService.cancelFocusSession).toHaveBeenCalledOnce());
 });
+
+it('recovers from 409 session conflict and ticks down in local fallback mode when server start fails', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(useRuntimeState).mockReturnValue({ data: runtime(null), loading: false, error: null, refetch: vi.fn() });
+    // First attempt hits 409 conflict, cancel + retry succeeds cleanly
+    vi.mocked(activityService.startFocusSession)
+      .mockRejectedValueOnce({ statusCode: 409, code: 'FOCUS_SESSION_ALREADY_OPEN', message: 'Already open' })
+      .mockResolvedValueOnce({
+        data: {
+          isActive: true,
+          status: 'running',
+          duration: 25,
+          mode: 'deep_work',
+          startedAt: new Date(Date.now()).toISOString(),
+          activeDurationMs: 0,
+          lastResumedAt: new Date(Date.now()).toISOString(),
+          problemsThisSession: 0,
+          xpThisSession: 0,
+        },
+      } as never)
+      .mockRejectedValueOnce(new Error('Network down'));
+    vi.mocked(activityService.cancelFocusSession).mockResolvedValue({ data: { isActive: false } } as never);
+    vi.mocked(activityService.stopFocusSession).mockResolvedValue({ data: { isActive: false } } as never);
+
+    const onSessionComplete = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <PomodoroTimer onSessionComplete={onSessionComplete} />
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '25m' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start Focus' }));
+    });
+    expect(activityService.cancelFocusSession).toHaveBeenCalledOnce();
+    expect(activityService.startFocusSession).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('In Progress')).toBeTruthy();
+
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.getByText('24:57')).toBeTruthy();
+
+    // Reset back to idle, then trigger complete server failure -> still starts in local fallback mode
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reset timer' }));
+    });
+    expect(screen.getByText('Ready To Focus')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start Focus' }));
+    });
+    expect(screen.getByText('In Progress')).toBeTruthy();
+    expect(screen.getByText(/Running locally/i)).toBeTruthy();
+
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.getByText('24:58')).toBeTruthy();
+
+    // Pause, resume, and Finish & Save locally without server failure blocking completion
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(screen.getByText('Paused')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume Focus' }));
+    expect(screen.getByText('In Progress')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Finish & Save/i }));
+    });
+    expect(onSessionComplete).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed', xpAwarded: 0 }));
+  } finally {
+    vi.useRealTimers();
+  }
+});
