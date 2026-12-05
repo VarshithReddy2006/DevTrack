@@ -14,6 +14,9 @@ import type {
   ApiProjectFilters,
   ApiProjectCreatePayload,
   ApiProjectUpdatePayload,
+  ApiProjectMilestone,
+  ApiProjectMilestoneCreatePayload,
+  ApiProjectMilestoneUpdatePayload,
   ApiMutationResponse,
   ApiDeleteResponse,
 } from '../types/api.types';
@@ -149,6 +152,48 @@ export async function deleteProjectTask(
 ): Promise<ApiDeleteResponse> {
   const { data } = await axiosClient.delete<ApiDeleteResponse>(
     `${PROJECTS_BASE}/${projectId}/tasks/${taskId}`
+  );
+  return data;
+}
+
+/**
+ * Create a milestone within a project.
+ */
+export async function createProjectMilestone(
+  projectId: string,
+  payload: ApiProjectMilestoneCreatePayload
+): Promise<ApiResponse<ApiProjectMilestone>> {
+  const { data } = await axiosClient.post<ApiResponse<ApiProjectMilestone>>(
+    `${PROJECTS_BASE}/${projectId}/milestones`,
+    payload
+  );
+  return data;
+}
+
+/**
+ * Update a milestone within a project.
+ */
+export async function updateProjectMilestone(
+  projectId: string,
+  milestoneId: string,
+  payload: ApiProjectMilestoneUpdatePayload
+): Promise<ApiResponse<ApiProjectMilestone>> {
+  const { data } = await axiosClient.patch<ApiResponse<ApiProjectMilestone>>(
+    `${PROJECTS_BASE}/${projectId}/milestones/${milestoneId}`,
+    payload
+  );
+  return data;
+}
+
+/**
+ * Delete a milestone from a project.
+ */
+export async function deleteProjectMilestone(
+  projectId: string,
+  milestoneId: string
+): Promise<ApiDeleteResponse> {
+  const { data } = await axiosClient.delete<ApiDeleteResponse>(
+    `${PROJECTS_BASE}/${projectId}/milestones/${milestoneId}`
   );
   return data;
 }

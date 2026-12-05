@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PomodoroTimer, focusRemainingSeconds } from './PomodoroTimer';
 import { useRuntimeState, type RuntimeState } from '../../hooks/useRuntimeState';
 import { activityService } from '../../services/activityService';
@@ -15,10 +15,27 @@ vi.mock('../../store/missionStore', () => ({ useMissionStore: Object.assign(
   { getState: () => ({ getActiveMission: () => null }) },
 ) }));
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+beforeEach(() => {
+  window.localStorage.clear();
+  document.title = 'DevTrack';
+  vi.clearAllMocks();
+});
 
-function runtime(sessionContext: RuntimeState['sessionContext']): RuntimeState {
-  return { sessionContext } as RuntimeState;
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  document.title = 'DevTrack';
+  vi.restoreAllMocks();
+});
+
+const idleSession: RuntimeState['sessionContext'] = {
+  isActive: false,
+  problemsThisSession: 0,
+  xpThisSession: 0,
+};
+
+function runtime(sessionContext: RuntimeState['sessionContext'] | null = idleSession): RuntimeState {
+  return { sessionContext: sessionContext ?? idleSession } as RuntimeState;
 }
 
 function mount() {
@@ -62,4 +79,172 @@ it('calls the pause endpoint and leaves the timer paused after a refetch', async
   await waitFor(() => expect(activityService.pauseFocusSession).toHaveBeenCalledOnce());
   expect(await screen.findByText('Paused')).toBeTruthy();
   expect(await screen.findByText('23:00')).toBeTruthy();
+});
+
+it('omits mock Live Intelligence & Session Memory wings and adjusts duration with presets and +/-5m', () => {
+  vi.mocked(useRuntimeState).mockReturnValue({ data: runtime(null), loading: false, error: null, refetch: vi.fn() });
+  mount();
+
+  expect(screen.queryByText(/Live Intelligence/i)).toBeNull();
+  expect(screen.queryByText(/Session Memory/i)).toBeNull();
+  expect(screen.queryByText(/Peak Focus Window/i)).toBeNull();
+  expect(screen.queryByText(/View Session History/i)).toBeNull();
+
+  // Default Deep Work duration is 90m -> 90:00
+  expect(screen.getByText('90:00')).toBeTruthy();
+
+  // Switch to 25m preset
+  fireEvent.click(screen.getByRole('button', { name: '25m' }));
+  expect(screen.getByText('25:00')).toBeTruthy();
+
+  // Decrement by 5m and increment by 5m
+  fireEvent.click(screen.getByRole('button', { name: 'Decrease duration by 5 minutes' }));
+  expect(screen.getByText('20:00')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Increase duration by 5 minutes' }));
+  expect(screen.getByText('25:00')).toBeTruthy();
+});
+
+it('updates browser document.title while running and restores original title when reset', async () => {
+  document.title = 'DevTrack Studio';
+  vi.mocked(useRuntimeState).mockReturnValue({ data: runtime(null), loading: false, error: null, refetch: vi.fn() });
+  vi.mocked(activityService.startFocusSession).mockResolvedValue({
+    data: {
+      isActive: true,
+      status: 'running',
+      duration: 25,
+      mode: 'deep_work',
+      startedAt: new Date().toISOString(),
+      activeDurationMs: 0,
+      lastResumedAt: new Date().toISOString(),
+      problemsThisSession: 0,
+      xpThisSession: 0,
+    },
+  } as never);
+  vi.mocked(activityService.cancelFocusSession).mockResolvedValue({ data: {} } as never);
+
+  const view = mount();
+  fireEvent.click(screen.getByRole('button', { name: '25m' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start Focus' }));
+
+  await waitFor(() => expect(document.title).toContain('Deep Work — DevTrack'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reset timer' }));
+  await waitFor(() => expect(document.title).toBe('DevTrack Studio'));
+
+  view.unmount();
+  expect(document.title).toBe('DevTrack Studio');
+});
+
+it('supports Auto Break (5m short / 15m every 4th sprint) locally without polluting work sessions and allows Skip Break', async () => {
+  vi.mocked(useRuntimeState).mockReturnValue({ data: runtime(null), loading: false, error: null, refetch: vi.fn() });
+  vi.mocked(activityService.startFocusSession).mockImplementation(async (duration, mode) => ({
+    data: {
+      isActive: true,
+      status: 'running',
+      duration,
+      mode,
+      startedAt: new Date().toISOString(),
+      activeDurationMs: 0,
+      lastResumedAt: new Date().toISOString(),
+      problemsThisSession: 0,
+      xpThisSession: 0,
+    },
+  }) as never);
+  vi.mocked(activityService.stopFocusSession).mockResolvedValue({
+    data: { plannedSec: 1500, mode: 'deep_work', xpAwarded: 25, xpReason: 'qualified', status: 'completed' },
+  } as never);
+
+  const onSessionComplete = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <PomodoroTimer onSessionComplete={onSessionComplete} />
+    </QueryClientProvider>
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: /Auto Break \(5m\)/i }));
+
+  // Complete 3 sprints -> each starts a 5m Short Break, then Skip Break cleanly
+  for (let i = 0; i < 3; i++) {
+    fireEvent.click(screen.getByRole('button', { name: 'Start Focus' }));
+    await waitFor(() => expect(screen.getByText('In Progress')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: /Finish & Save/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText('Short Break').length).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.getByText('05:00')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Skip Break/i }));
+    expect(screen.getByText('Ready To Focus')).toBeTruthy();
+  }
+
+  // 4th sprint transitions into 15m Long Break without extra server startFocusSession calls
+  fireEvent.click(screen.getByRole('button', { name: 'Start Focus' }));
+  await waitFor(() => expect(screen.getByText('In Progress')).toBeTruthy());
+  fireEvent.click(screen.getByRole('button', { name: /Finish & Save/i }));
+
+  await waitFor(() => {
+    expect(screen.getAllByText('Long Break').length).toBeGreaterThanOrEqual(1);
+  });
+  expect(screen.getByText('15:00')).toBeTruthy();
+  expect(activityService.startFocusSession).toHaveBeenCalledTimes(4);
+  expect(activityService.stopFocusSession).toHaveBeenCalledTimes(4);
+  expect(onSessionComplete).toHaveBeenCalledTimes(4);
+});
+
+it('handles Space/F/M/R keyboard shortcuts globally and ignores shortcuts while typing in inputs', async () => {
+  vi.mocked(useRuntimeState).mockReturnValue({ data: runtime(null), loading: false, error: null, refetch: vi.fn() });
+  vi.mocked(activityService.startFocusSession).mockResolvedValue({
+    data: {
+      isActive: true,
+      status: 'running',
+      duration: 90,
+      mode: 'deep_work',
+      startedAt: new Date().toISOString(),
+      activeDurationMs: 0,
+      lastResumedAt: new Date().toISOString(),
+      problemsThisSession: 0,
+      xpThisSession: 0,
+    },
+  } as never);
+  vi.mocked(activityService.cancelFocusSession).mockResolvedValue({ data: {} } as never);
+
+  const onToggleZen = vi.fn();
+  const onToggleMute = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <div>
+        <input aria-label="Quick note" />
+        <PomodoroTimer onToggleZen={onToggleZen} onToggleMute={onToggleMute} />
+      </div>
+    </QueryClientProvider>
+  );
+
+  // Typing inside input must NOT trigger Space/F/M/R shortcuts
+  const input = screen.getByLabelText('Quick note');
+  await act(async () => {
+    fireEvent.keyDown(input, { key: ' ', bubbles: true });
+    fireEvent.keyDown(input, { key: 'f', bubbles: true });
+    fireEvent.keyDown(input, { key: 'm', bubbles: true });
+    fireEvent.keyDown(input, { key: 'r', bubbles: true });
+  });
+  expect(activityService.startFocusSession).not.toHaveBeenCalled();
+  expect(onToggleZen).not.toHaveBeenCalled();
+  expect(onToggleMute).not.toHaveBeenCalled();
+
+  // Global shortcuts trigger cleanly
+  fireEvent.keyDown(view.container, { key: 'f', bubbles: true });
+  expect(onToggleZen).toHaveBeenCalledOnce();
+
+  fireEvent.keyDown(view.container, { key: 'm', bubbles: true });
+  expect(onToggleMute).toHaveBeenCalledOnce();
+
+  fireEvent.keyDown(view.container, { key: ' ', bubbles: true });
+  await waitFor(() => expect(activityService.startFocusSession).toHaveBeenCalledOnce());
+
+  fireEvent.keyDown(view.container, { key: 'r', bubbles: true });
+  await waitFor(() => expect(activityService.cancelFocusSession).toHaveBeenCalledOnce());
 });

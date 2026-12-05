@@ -285,11 +285,19 @@ export interface ProjectCardVM {
   liveUrl: string | null;
   thumbnailUrl: string | null;
   stars: string;
+  starsCount: number;
   forks: string;
   openIssues: string;
   lastCommit: string | null;     // "2 days ago"
   lastCommitMsg: string | null;
   updatedAgo: string;            // "3 days ago"
+  updatedAtMs: number;
+  tasksProgress: {
+    completed: number;
+    total: number;
+    open: number;
+    percent: number;
+  } | null;
   milestonesProgress: {
     completed: number;
     total: number;
@@ -328,6 +336,12 @@ export interface ProjectDetailVM {
   contributors: ProjectContributorVM[];
   milestones: ProjectMilestoneVM[];
   tasks: ProjectTaskVM[];
+  tasksProgress: {
+    completed: number;
+    total: number;
+    open: number;
+    percent: number;
+  } | null;
   createdFormatted: string;
   updatedFormatted: string;
 }
@@ -343,9 +357,11 @@ export interface ProjectMilestoneVM {
   id: string;
   title: string;
   description: string;
+  status?: 'pending' | 'in_progress' | 'completed';
   statusLabel: string;
   statusColor: string;
   dueDate: string | null;
+  dueDateIso?: string | null;
   progress: number;
   progressLabel: string;  // "3/5 tasks"
   isOverdue: boolean;
@@ -364,6 +380,7 @@ export interface ProjectTaskVM {
   labels: string[];
   assignee: string | null;
   dueDate: string | null;
+  dueDateIso?: string | null;
   isOverdue: boolean;
 }
 

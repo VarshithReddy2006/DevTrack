@@ -1,4 +1,4 @@
-export type AmbientPreset = 'rain' | 'white-noise' | 'lo-fi';
+export type AmbientPreset = 'rain' | 'white-noise' | 'lo-fi' | 'brown-noise' | 'forest';
 
 export class AmbientEngine {
   // Created on first play, so building the engine never needs Web Audio.
@@ -93,18 +93,30 @@ export class AmbientEngine {
     }
   }
 
-  private createNoise(preset: 'rain' | 'white-noise') {
-    const rain = preset === 'rain';
+  private createNoise(preset: 'rain' | 'white-noise' | 'brown-noise' | 'forest') {
+    const isRain = preset === 'rain';
+    const isBrown = preset === 'brown-noise';
+    const isForest = preset === 'forest';
     const { context, output } = this.ensureGraph();
     const { sampleRate } = context;
     const buffer = context.createBuffer(1, sampleRate * 4, sampleRate);
     const samples = buffer.getChannelData(0);
     let brownNoise = 0;
+    let pinkB0 = 0;
+    let pinkB1 = 0;
     for (let index = 0; index < samples.length; index++) {
       const whiteNoise = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
-      if (rain) {
+      if (isRain) {
         brownNoise = (brownNoise + whiteNoise * 0.04) / 1.04;
         samples[index] = brownNoise * 4;
+      } else if (isBrown) {
+        brownNoise = (brownNoise + whiteNoise * 0.025) / 1.025;
+        samples[index] = Math.max(-1, Math.min(1, brownNoise * 5.2));
+      } else if (isForest) {
+        // Gentle pink-tinted breeze spectrum for woodland ambience
+        pinkB0 = 0.997 * pinkB0 + whiteNoise * 0.03;
+        pinkB1 = 0.985 * pinkB1 + whiteNoise * 0.04;
+        samples[index] = Math.max(-1, Math.min(1, (pinkB0 + pinkB1) * 1.9));
       } else {
         samples[index] = whiteNoise;
       }
@@ -114,17 +126,24 @@ export class AmbientEngine {
     source.buffer = buffer;
     source.loop = true;
     const filter = context.createBiquadFilter();
-    filter.type = rain ? 'bandpass' : 'lowpass';
-    filter.frequency.value = rain ? 950 : 6500;
+    filter.type = isRain || isForest ? 'bandpass' : 'lowpass';
+    filter.frequency.value = isRain ? 950 : isForest ? 620 : isBrown ? 380 : 6500;
     source.connect(filter);
     this.effects.push(filter);
 
-    if (rain) {
+    if (isRain) {
       const swell = context.createGain();
       swell.gain.value = 0.85;
       filter.connect(swell).connect(output);
       this.effects.push(swell);
       this.modulate(swell.gain, 0.31, 0.15);
+    } else if (isForest) {
+      const breeze = context.createGain();
+      breeze.gain.value = 0.72;
+      filter.connect(breeze).connect(output);
+      this.effects.push(breeze);
+      this.modulate(filter.frequency, 0.11, 140);
+      this.modulate(breeze.gain, 0.18, 0.22);
     } else {
       filter.connect(output);
     }

@@ -293,3 +293,135 @@ describe('Project task routes', () => {
     }
   });
 });
+
+describe('Project milestone routes & single-lookup taskStats summary', () => {
+  const ownerId = new Types.ObjectId('000000000000000000000001');
+  const otherUserId = new Types.ObjectId('000000000000000000000002');
+  let server: Server;
+  let baseUrl: string;
+  let projectId: string;
+  let foreignProjectId: string;
+
+  beforeAll(async () => {
+    const app = express();
+    app.use(express.json());
+    app.use('/api/projects', projectsRoutes);
+    app.use(errorHandler);
+    await new Promise<void>((resolve, reject) => {
+      server = app.listen(0, '127.0.0.1', () => resolve());
+      server.once('error', reject);
+    });
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/projects`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close(error => (error ? reject(error) : resolve()));
+    });
+  });
+
+  beforeEach(async () => {
+    await Project.deleteMany({});
+    await ProjectTask.deleteMany({});
+
+    const [ownedProject, foreignProject] = await Project.create([
+      { userId: ownerId, name: 'Milestone Host' },
+      { userId: otherUserId, name: 'Foreign Host' },
+    ]);
+    projectId = ownedProject._id.toString();
+    foreignProjectId = foreignProject._id.toString();
+  });
+
+  it('creates, completes (with linked task counts), reopens, and deletes milestones over HTTP', async () => {
+    const headers = { Authorization: 'Bearer test-owner', 'Content-Type': 'application/json' };
+
+    const createRes = await fetch(`${baseUrl}/${projectId}/milestones`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        title: 'Beta Release',
+        description: 'Ship initial public beta',
+        dueDate: '2026-12-20',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json();
+    const milestoneId: string = created.data.id;
+    expect(created.data).toMatchObject({
+      title: 'Beta Release',
+      description: 'Ship initial public beta',
+      status: 'pending',
+      completedAt: null,
+    });
+    expect(created.data.dueDate).toContain('2026-12-20');
+
+    // Attach tasks referencing this milestone and verify linked counts + taskStats
+    await ProjectTask.create([
+      { projectId: new Types.ObjectId(projectId), milestoneId, title: 'T1', status: 'done', priority: 'high' },
+      { projectId: new Types.ObjectId(projectId), milestoneId, title: 'T2', status: 'todo', priority: 'medium' },
+    ]);
+
+    const completeRes = await fetch(`${baseUrl}/${projectId}/milestones/${milestoneId}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'completed' }),
+    });
+    expect(completeRes.status).toBe(200);
+    const completed = await completeRes.json();
+    expect(completed.data.status).toBe('completed');
+    expect(completed.data.completedAt).not.toBeNull();
+    expect(completed.data.taskCount).toBe(2);
+    expect(completed.data.completedTaskCount).toBe(1);
+
+    const detailRes = await fetch(`${baseUrl}/${projectId}`, { headers: { Authorization: 'Bearer test-owner' } });
+    expect(detailRes.status).toBe(200);
+    const detailJson = await detailRes.json();
+    expect(detailJson.data.taskStats).toEqual({ total: 2, done: 1 });
+    expect(detailJson.data.milestones[0]).toMatchObject({
+      id: milestoneId,
+      status: 'completed',
+      taskCount: 2,
+      completedTaskCount: 1,
+    });
+
+    const reopenRes = await fetch(`${baseUrl}/${projectId}/milestones/${milestoneId}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'in_progress' }),
+    });
+    expect(reopenRes.status).toBe(200);
+    expect((await reopenRes.json()).data.completedAt).toBeNull();
+
+    const listRes = await fetch(baseUrl, { headers: { Authorization: 'Bearer test-owner' } });
+    expect(listRes.status).toBe(200);
+    const listJson = await listRes.json();
+    expect(listJson.data.projects[0].taskStats).toEqual({ total: 2, done: 1 });
+
+    // Cross-user isolation
+    const foreignMut = await fetch(`${baseUrl}/${foreignProjectId}/milestones/${milestoneId}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'completed' }),
+    });
+    expect(foreignMut.status).toBe(404);
+
+    // Delete cleans up milestoneId references on tasks
+    const deleteRes = await fetch(`${baseUrl}/${projectId}/milestones/${milestoneId}`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer test-owner' },
+    });
+    expect(deleteRes.status).toBe(200);
+    const tasksAfterDelete = await ProjectTask.find({ projectId: new Types.ObjectId(projectId) }).lean();
+    expect(tasksAfterDelete).toHaveLength(2);
+    expect(tasksAfterDelete.every(t => t.milestoneId === null)).toBe(true);
+  });
+
+  it('requires authentication for milestone mutations', async () => {
+    const res = await fetch(`${baseUrl}/${projectId}/milestones`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Unauthorized' }),
+    });
+    expect(res.status).toBe(401);
+  });
+});

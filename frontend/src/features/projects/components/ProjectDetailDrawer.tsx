@@ -1,8 +1,5 @@
 // ============================================================================
-// ProjectDetailDrawer.tsx — Slide-out drawer for project details & task board
-// ============================================================================
-// Features: DnD kanban (via @dnd-kit), inline task creation, task detail editor,
-// milestone timeline, and project overview with real metrics.
+// ProjectDetailDrawer.tsx — Slide-out drawer for project details, tasks & milestones
 // ============================================================================
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -28,9 +25,18 @@ import { useProjectDetail } from '../../../hooks/useProjectsData';
 import { useDialogFocus } from '../../../components/ui/useDialogFocus';
 import { createProjectTask, updateProjectTask } from '../../../services/projectsService';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
+import { ProjectFormModal } from './ProjectFormModal';
 import { ActivityFeed } from './ActivityFeed';
 import { useUIStore } from '../../../store/uiStore';
-import type { ProjectTaskVM, ProjectDetailVM } from '../../../types/vm.types';
+import { getProjectStatusMeta } from '../utils/projectProgress';
+import type { ProjectTaskVM, ProjectDetailVM, ProjectMilestoneVM } from '../../../types/vm.types';
+import type {
+  ApiProject,
+  ApiProjectMilestoneCreatePayload,
+  ApiProjectMilestoneUpdatePayload,
+  ApiProjectTask,
+  ApiProjectUpdatePayload,
+} from '../../../types/api.types';
 
 /* ─── Types ─── */
 type TaskColumn = 'todo' | 'in_progress' | 'review' | 'done';
@@ -41,19 +47,26 @@ interface ProjectDetailDrawerProps {
   onClose: () => void;
 }
 
+const QUICK_STATUSES: { value: ApiProject['status']; label: string }[] = [
+  { value: 'planning', label: 'Planning' },
+  { value: 'in_progress', label: 'In Progress' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'on_hold', label: 'On Hold' },
+];
+
 /* ─── Column Config ─── */
 const COLUMNS: { key: TaskColumn; label: string; color: string; bgColor: string; icon: IconName }[] = [
-  { key: 'todo', label: 'To Do', color: 'text-gray-500', bgColor: 'bg-gray-100', icon: 'circle' },
-  { key: 'in_progress', label: 'In Progress', color: 'text-blue-600', bgColor: 'bg-blue-50', icon: 'clock' },
-  { key: 'review', label: 'Review', color: 'text-amber-600', bgColor: 'bg-amber-50', icon: 'eye' },
-  { key: 'done', label: 'Done', color: 'text-emerald-600', bgColor: 'bg-emerald-50', icon: 'check-circle' },
+  { key: 'todo', label: 'To Do', color: 'text-gray-500 dark:text-slate-400', bgColor: 'bg-gray-100 dark:bg-white/10', icon: 'circle' },
+  { key: 'in_progress', label: 'In Progress', color: 'text-blue-600 dark:text-blue-400', bgColor: 'bg-blue-50 dark:bg-blue-500/15', icon: 'clock' },
+  { key: 'review', label: 'Review', color: 'text-amber-600 dark:text-amber-400', bgColor: 'bg-amber-50 dark:bg-amber-500/15', icon: 'eye' },
+  { key: 'done', label: 'Done', color: 'text-emerald-600 dark:text-emerald-400', bgColor: 'bg-emerald-50 dark:bg-emerald-500/15', icon: 'check-circle' },
 ];
 
 const PRIORITY_CONFIG: Record<string, { color: string; bg: string }> = {
-  critical: { color: 'text-red-600', bg: 'bg-red-50 border-red-200' },
-  high: { color: 'text-orange-600', bg: 'bg-orange-50 border-orange-200' },
-  medium: { color: 'text-amber-600', bg: 'bg-amber-50 border-amber-200' },
-  low: { color: 'text-gray-500', bg: 'bg-gray-50 border-gray-200' },
+  critical: { color: 'text-red-600 dark:text-red-300', bg: 'bg-red-50 dark:bg-red-500/15 border-red-200 dark:border-red-500/30' },
+  high: { color: 'text-orange-600 dark:text-orange-300', bg: 'bg-orange-50 dark:bg-orange-500/15 border-orange-200 dark:border-orange-500/30' },
+  medium: { color: 'text-amber-600 dark:text-amber-300', bg: 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30' },
+  low: { color: 'text-gray-500 dark:text-slate-300', bg: 'bg-gray-50 dark:bg-white/[0.06] border-gray-200 dark:border-white/10' },
 };
 
 /* ─── Helper: normalize status label → column key ─── */
@@ -73,6 +86,7 @@ const InlineTaskCreator: React.FC<{
 }> = ({ projectId, status, onCreated }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [title, setTitle] = useState('');
+  const [priority, setPriority] = useState<'low' | 'medium' | 'high'>('medium');
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -88,13 +102,14 @@ const InlineTaskCreator: React.FC<{
         title: title.trim(),
         description: '',
         status,
-        priority: 'medium',
+        priority,
         labels: [],
         dueDate: null,
         assigneeId: null,
         milestoneId: null,
       });
       setTitle('');
+      setPriority('medium');
       setIsOpen(false);
       onCreated();
     } catch {
@@ -105,15 +120,21 @@ const InlineTaskCreator: React.FC<{
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') handleSubmit();
-    if (e.key === 'Escape') { e.stopPropagation(); setIsOpen(false); setTitle(''); }
+    if (e.key === 'Enter') void handleSubmit();
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      setIsOpen(false);
+      setTitle('');
+      setPriority('medium');
+    }
   };
 
   if (!isOpen) {
     return (
       <button
+        type="button"
         onClick={() => setIsOpen(true)}
-        className="w-full py-2 text-[12px] font-medium text-dt-textMuted hover:text-dt-primary border border-dashed border-gray-200 hover:border-dt-primary/30 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+        className="w-full py-2 text-[12px] font-medium text-dt-textMuted dark:text-slate-400 hover:text-dt-primary dark:hover:text-violet-300 border border-dashed border-gray-200 dark:border-white/10 hover:border-dt-primary/30 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5"
       >
         <Icon name="plus" size={12} />
         Add task
@@ -122,30 +143,50 @@ const InlineTaskCreator: React.FC<{
   }
 
   return (
-    <div className="border border-dt-primary/20 rounded-lg p-2 bg-white shadow-sm">
+    <div className="border border-dt-primary/25 dark:border-violet-500/30 rounded-lg p-2.5 bg-white dark:bg-[#1B1B24] shadow-sm space-y-2">
       <input
         ref={inputRef}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder="Task title..."
-        className="w-full text-[13px] font-medium text-dt-text bg-transparent outline-none placeholder:text-dt-textMuted"
+        className="w-full text-[13px] font-medium text-dt-text dark:text-slate-100 bg-transparent outline-none placeholder:text-dt-textMuted dark:placeholder:text-slate-500"
         disabled={saving}
       />
-      <div className="flex items-center justify-end gap-1.5 mt-2">
-        <button
-          onClick={() => { setIsOpen(false); setTitle(''); }}
-          className="px-2.5 py-1 text-[11px] font-medium text-dt-textSecondary hover:text-dt-text rounded-md hover:bg-gray-100 transition-colors"
+      <div className="flex items-center justify-between gap-2">
+        <select
+          aria-label="New task priority"
+          value={priority}
+          onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high')}
+          disabled={saving}
+          className="text-[11px] font-semibold text-dt-textSecondary dark:text-slate-200 bg-gray-50 dark:bg-white/[0.06] border border-gray-200 dark:border-white/10 rounded-md px-2 py-1 outline-none cursor-pointer"
         >
-          Cancel
-        </button>
-        <button
-          onClick={handleSubmit}
-          disabled={!title.trim() || saving}
-          className="px-2.5 py-1 text-[11px] font-semibold text-white bg-dt-primary rounded-md hover:bg-dt-primary/90 disabled:opacity-40 transition-colors"
-        >
-          {saving ? '...' : 'Add'}
-        </button>
+          <option value="low">Low</option>
+          <option value="medium">Med</option>
+          <option value="high">High</option>
+        </select>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen(false);
+              setTitle('');
+              setPriority('medium');
+            }}
+            className="px-2 py-1 text-[11px] font-medium text-dt-textSecondary dark:text-slate-300 hover:text-dt-text rounded-md hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSubmit()}
+            disabled={!title.trim() || saving}
+            className="px-2.5 py-1 text-[11px] font-semibold text-white bg-dt-primary dark:bg-violet-600 rounded-md hover:bg-dt-primary/90 dark:hover:bg-violet-500 disabled:opacity-40 transition-colors cursor-pointer"
+          >
+            {saving ? '...' : 'Add'}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -181,29 +222,48 @@ const SortableTaskCard: React.FC<{
       {...listeners}
       onClick={() => onEdit(task)}
       className={[
-        'bg-white border border-gray-200 rounded-xl p-3 cursor-grab active:cursor-grabbing',
-        'hover:border-dt-primary/20 hover:shadow-sm transition-all duration-150 group/task',
+        'bg-white dark:bg-[#16161D] border border-gray-200 dark:border-white/10 rounded-xl p-3 cursor-grab active:cursor-grabbing',
+        'hover:border-dt-primary/25 dark:hover:border-violet-400/30 hover:shadow-sm transition-all duration-150 group/task',
         isDragging ? 'shadow-lg ring-2 ring-dt-primary/20' : '',
       ].join(' ')}
     >
-      <p className="text-[13px] font-medium text-dt-text leading-snug line-clamp-2 mb-2">
-        <button type="button" onClick={(event) => { event.stopPropagation(); onEdit(task); }} onKeyDown={(event) => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation(); }} className="text-left focus-visible:outline-2 focus-visible:outline-dt-primary">
+      <p className="text-[13px] font-medium text-dt-text dark:text-slate-100 leading-snug line-clamp-2 mb-2">
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onEdit(task);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
+          }}
+          className="text-left focus-visible:outline-2 focus-visible:outline-dt-primary"
+        >
           {task.title}
         </button>
       </p>
 
       <div className="flex items-center gap-2 flex-wrap">
-        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${priority.bg} ${priority.color}`}>
+        <span
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${priority.bg} ${priority.color}`}
+        >
           <Icon name={task.priorityIcon as IconName} size={9} />
           {task.priorityLabel}
         </span>
         {task.dueDate && (
-          <span className={`text-[10px] font-medium ${task.isOverdue ? 'text-red-500' : 'text-dt-textMuted'}`}>
+          <span
+            className={`text-[10px] font-medium ${
+              task.isOverdue ? 'text-red-500 dark:text-rose-400' : 'text-dt-textMuted dark:text-slate-400'
+            }`}
+          >
             {task.dueDate}
           </span>
         )}
         {task.labels.slice(0, 2).map((label) => (
-          <span key={label} className="px-1.5 py-0.5 rounded text-[9px] font-medium text-dt-textSecondary bg-gray-100">
+          <span
+            key={label}
+            className="px-1.5 py-0.5 rounded text-[9px] font-medium text-dt-textSecondary dark:text-slate-300 bg-gray-100 dark:bg-white/[0.08]"
+          >
             {label}
           </span>
         ))}
@@ -216,11 +276,13 @@ const SortableTaskCard: React.FC<{
 const TaskCardOverlay: React.FC<{ task: ProjectTaskVM }> = ({ task }) => {
   const priority = PRIORITY_CONFIG[task.priorityLabel.toLowerCase()] || PRIORITY_CONFIG.medium;
   return (
-    <div className="bg-white border border-dt-primary/30 rounded-xl p-3 shadow-xl ring-2 ring-dt-primary/10 rotate-[2deg] scale-105 w-[160px]">
-      <p className="text-[13px] font-medium text-dt-text leading-snug line-clamp-2 mb-2">
+    <div className="bg-white dark:bg-[#1B1B24] border border-dt-primary/30 rounded-xl p-3 shadow-xl ring-2 ring-dt-primary/10 rotate-[2deg] scale-105 w-[160px]">
+      <p className="text-[13px] font-medium text-dt-text dark:text-slate-100 leading-snug line-clamp-2 mb-2">
         {task.title}
       </p>
-      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${priority.bg} ${priority.color}`}>
+      <span
+        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${priority.bg} ${priority.color}`}
+      >
         {task.priorityLabel}
       </span>
     </div>
@@ -242,20 +304,20 @@ const DroppableColumn: React.FC<{
 
   return (
     <div ref={setNodeRef} className="flex flex-col gap-2">
-      {/* Column header */}
       <div className="flex items-center gap-2 mb-1">
         <div className={`w-5 h-5 rounded-md ${column.bgColor} flex items-center justify-center`}>
           <Icon name={column.icon} size={11} className={column.color} />
         </div>
-        <span className="text-[11px] font-bold text-dt-text uppercase tracking-wider">{column.label}</span>
-        <span className="text-[11px] font-medium text-dt-textMuted ml-auto tabular-nums">
+        <span className="text-[11px] font-bold text-dt-text dark:text-slate-200 uppercase tracking-wider">
+          {column.label}
+        </span>
+        <span className="text-[11px] font-medium text-dt-textMuted dark:text-slate-400 ml-auto tabular-nums">
           {tasks.length}
         </span>
       </div>
 
-      {/* Tasks */}
       <SortableContext
-        items={tasks.map(t => t.id)}
+        items={tasks.map((t) => t.id)}
         strategy={verticalListSortingStrategy}
         id={column.key}
       >
@@ -266,26 +328,23 @@ const DroppableColumn: React.FC<{
         </div>
       </SortableContext>
 
-      {/* Inline add */}
       <InlineTaskCreator projectId={projectId} status={column.key} onCreated={onRefresh} />
     </div>
   );
 };
 
-/* ─── Task Board (DnD Kanban) ─── */
+/* ─── Task Board (DnD Kanban) + Non-Stacked In-Drawer Task Editor ─── */
 const TaskBoard: React.FC<{
   tasks: ProjectTaskVM[];
   projectId: string;
+  editingTask: ProjectTaskVM | null;
+  onSelectTask: (task: ProjectTaskVM | null) => void;
   onRefresh: () => void;
-}> = ({ tasks, projectId, onRefresh }) => {
+}> = ({ tasks, projectId, editingTask, onSelectTask, onRefresh }) => {
   const [activeTask, setActiveTask] = useState<ProjectTaskVM | null>(null);
-  const [editingTask, setEditingTask] = useState<ProjectTaskVM | null>(null);
-  
-  // Local state to keep track of tasks during optimistic updates
   const [localTasks, setLocalTasks] = useState<ProjectTaskVM[]>(tasks);
   const addToast = useUIStore((s) => s.addToast);
 
-  // Sync localTasks when tasks prop changes
   useEffect(() => {
     setLocalTasks(tasks);
   }, [tasks]);
@@ -298,7 +357,10 @@ const TaskBoard: React.FC<{
 
   const groupedTasks = useMemo(() => {
     const groups: Record<TaskColumn, ProjectTaskVM[]> = {
-      todo: [], in_progress: [], review: [], done: [],
+      todo: [],
+      in_progress: [],
+      review: [],
+      done: [],
     };
     for (const task of localTasks) {
       const col = toColumnKey(task.statusLabel);
@@ -320,20 +382,13 @@ const TaskBoard: React.FC<{
     const draggedTask = active.data.current?.task as ProjectTaskVM | undefined;
     if (!draggedTask) return;
 
-    // Determine target column
     let targetColumn: TaskColumn | null = null;
-
-    // Dropped on a column directly
     if (over.data.current?.type === 'column') {
       targetColumn = over.data.current.column as TaskColumn;
-    }
-    // Dropped on another task — find which column it belongs to
-    else if (over.data.current?.task) {
+    } else if (over.data.current?.task) {
       const overTask = over.data.current.task as ProjectTaskVM;
       targetColumn = toColumnKey(overTask.statusLabel);
-    }
-    // Dropped on a sortable context (column id)
-    else if (typeof over.id === 'string' && over.id.startsWith('column-')) {
+    } else if (typeof over.id === 'string' && over.id.startsWith('column-')) {
       targetColumn = over.id.replace('column-', '') as TaskColumn;
     }
 
@@ -342,24 +397,19 @@ const TaskBoard: React.FC<{
     const currentColumn = toColumnKey(draggedTask.statusLabel);
     if (currentColumn === targetColumn) return;
 
-    // Optimistic: update local tasks immediately
     const previousTasks = [...localTasks];
-    
-    // Map column key to appropriate display label and color
     const labelMapping: Record<TaskColumn, string> = {
       todo: 'Todo',
       in_progress: 'In progress',
       review: 'Review',
       done: 'Done',
     };
-    
     const colorMapping: Record<TaskColumn, string> = {
       todo: '#6B7280',
       in_progress: '#3B82F6',
       review: '#8B5CF6',
       done: '#10B981',
     };
-
     const iconMapping: Record<TaskColumn, string> = {
       todo: 'circle',
       in_progress: 'clock',
@@ -367,25 +417,25 @@ const TaskBoard: React.FC<{
       done: 'check-circle',
     };
 
-    const updatedTasks = localTasks.map((t) => {
-      if (t.id === draggedTask.id) {
-        return {
-          ...t,
-          statusLabel: labelMapping[targetColumn!],
-          statusColor: colorMapping[targetColumn!],
-          statusIcon: iconMapping[targetColumn!],
-        };
-      }
-      return t;
-    });
-
-    setLocalTasks(updatedTasks);
+    setLocalTasks(
+      localTasks.map((t) =>
+        t.id === draggedTask.id
+          ? {
+              ...t,
+              statusLabel: labelMapping[targetColumn!],
+              statusColor: colorMapping[targetColumn!],
+              statusIcon: iconMapping[targetColumn!],
+            }
+          : t
+      )
+    );
 
     try {
-      await updateProjectTask(projectId, draggedTask.id, { status: targetColumn as any });
-      onRefresh(); // Trigger parent refetch to sync official server state
-    } catch (err) {
-      // Revert to pre-drag state
+      await updateProjectTask(projectId, draggedTask.id, {
+        status: targetColumn as ApiProjectTask['status'],
+      });
+      onRefresh();
+    } catch {
       setLocalTasks(previousTasks);
       addToast({
         type: 'error',
@@ -396,159 +446,435 @@ const TaskBoard: React.FC<{
     }
   };
 
-  return (
-    <>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCorners}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
-      >
-        <div className="flex overflow-x-auto lg:grid lg:grid-cols-4 gap-4 pb-4 scrollbar-none snap-x snap-mandatory [-webkit-overflow-scrolling:touch]">
-          {COLUMNS.map((col) => (
-            <div key={col.key} className="min-w-[270px] sm:min-w-[310px] lg:min-w-0 snap-align-start shrink-0">
-              <DroppableColumn
-                column={col}
-                tasks={groupedTasks[col.key]}
-                projectId={projectId}
-                onRefresh={onRefresh}
-                onEditTask={setEditingTask}
-              />
-            </div>
-          ))}
-        </div>
-
-        <DragOverlay dropAnimation={null}>
-          {activeTask && <TaskCardOverlay task={activeTask} />}
-        </DragOverlay>
-      </DndContext>
-
-      {/* Task Detail Editor */}
+  if (editingTask) {
+    return (
       <TaskDetailDrawer
+        variant="inline"
         task={editingTask}
         projectId={projectId}
-        onClose={() => setEditingTask(null)}
+        onClose={() => onSelectTask(null)}
         onUpdated={onRefresh}
       />
-    </>
-  );
-};
-
-/* ─── Milestone Timeline ─── */
-const MilestoneTimeline: React.FC<{ detail: ProjectDetailVM }> = ({ detail }) => {
-  if (detail.milestones.length === 0) {
-    return (
-      <div className="text-center py-12">
-        <Icon name="flag" size={32} className="text-dt-textMuted/30 mx-auto mb-3" />
-        <p className="text-sm font-medium text-dt-textMuted">No milestones defined</p>
-        <p className="text-xs text-dt-textMuted/60 mt-1">Add milestones to track project progress</p>
-      </div>
     );
   }
 
   return (
-    <div className="relative">
-      <div className="absolute left-5 top-0 bottom-0 w-0.5 bg-gray-200" />
-      <div className="space-y-6">
-        {detail.milestones.map((milestone, i) => {
-          const isCompleted = milestone.statusLabel === 'Completed';
-          const isCurrent = !isCompleted && i === detail.milestones.findIndex(m => m.statusLabel !== 'Completed');
-
-          return (
-            <div key={milestone.id} className="relative flex gap-4 pl-2">
-              <div className={`relative z-10 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${
-                isCompleted ? 'border-emerald-500 bg-emerald-500' :
-                isCurrent ? 'border-dt-primary bg-white' :
-                'border-gray-300 bg-white'
-              }`}>
-                {isCompleted && <Icon name="check" size={12} className="text-white" />}
-                {isCurrent && <div className="w-2 h-2 rounded-full bg-dt-primary animate-pulse" />}
-              </div>
-
-              <div className="flex-1 pb-2">
-                <div className="flex items-center gap-2">
-                  <h4 className="text-[14px] font-semibold text-dt-text">{milestone.title}</h4>
-                  {milestone.isOverdue && (
-                    <span className="text-[9px] font-bold text-red-500 uppercase tracking-wider">Overdue</span>
-                  )}
-                </div>
-                {milestone.description && (
-                  <p className="text-[12px] text-dt-textSecondary mt-0.5 leading-relaxed">{milestone.description}</p>
-                )}
-                <div className="flex items-center gap-3 mt-2">
-                  <span className="text-[11px] font-medium text-dt-textMuted">{milestone.progressLabel}</span>
-                  {milestone.dueDate && (
-                    <span className={`text-[11px] font-medium ${milestone.isOverdue ? 'text-red-500' : 'text-dt-textMuted'}`}>
-                      Due {milestone.dueDate}
-                    </span>
-                  )}
-                </div>
-                <div className="h-1 w-full max-w-[200px] bg-gray-100 rounded-full overflow-hidden mt-2">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      isCompleted ? 'bg-emerald-500' : 'bg-dt-primary'
-                    }`}
-                    style={{ width: `${milestone.progress}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          );
-        })}
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCorners}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+    >
+      <div className="flex overflow-x-auto lg:grid lg:grid-cols-4 gap-4 pb-4 scrollbar-none snap-x snap-mandatory [-webkit-overflow-scrolling:touch]">
+        {COLUMNS.map((col) => (
+          <div key={col.key} className="min-w-[260px] sm:min-w-[300px] lg:min-w-0 snap-align-start shrink-0">
+            <DroppableColumn
+              column={col}
+              tasks={groupedTasks[col.key]}
+              projectId={projectId}
+              onRefresh={onRefresh}
+              onEditTask={(t) => onSelectTask(t)}
+            />
+          </div>
+        ))}
       </div>
+
+      <DragOverlay dropAnimation={null}>
+        {activeTask && <TaskCardOverlay task={activeTask} />}
+      </DragOverlay>
+    </DndContext>
+  );
+};
+
+/* ─── Interactive Milestone Timeline & CRUD ─── */
+const MilestoneTimeline: React.FC<{
+  detail: ProjectDetailVM;
+  onCreateMilestone: (payload: ApiProjectMilestoneCreatePayload) => Promise<void>;
+  onUpdateMilestone: (milestoneId: string, payload: ApiProjectMilestoneUpdatePayload) => Promise<void>;
+  onDeleteMilestone: (milestoneId: string) => Promise<void>;
+}> = ({ detail, onCreateMilestone, onUpdateMilestone, onDeleteMilestone }) => {
+  const [formOpen, setFormOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [description, setDescription] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [milestoneError, setMilestoneError] = useState<string | null>(null);
+
+  const completedCount = detail.milestones.filter((m) => m.status === 'completed').length;
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || submitting) return;
+    setSubmitting(true);
+    setMilestoneError(null);
+    try {
+      await onCreateMilestone({
+        title: title.trim(),
+        description: description.trim(),
+        dueDate: dueDate ? `${dueDate}T00:00:00.000Z` : null,
+      });
+      setTitle('');
+      setDueDate('');
+      setDescription('');
+      setFormOpen(false);
+    } catch (err) {
+      const msg =
+        err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : 'Failed to create milestone.';
+      setMilestoneError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggle = async (milestone: ProjectMilestoneVM) => {
+    if (busyId) return;
+    setBusyId(milestone.id);
+    setMilestoneError(null);
+    try {
+      await onUpdateMilestone(milestone.id, {
+        status: milestone.status === 'completed' ? 'pending' : 'completed',
+      });
+    } catch {
+      setMilestoneError('Failed to update milestone status.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (milestoneId: string) => {
+    if (busyId) return;
+    setBusyId(milestoneId);
+    setMilestoneError(null);
+    try {
+      await onDeleteMilestone(milestoneId);
+    } catch {
+      setMilestoneError('Failed to delete milestone.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-dt-textMuted dark:text-slate-400">
+            Milestones
+          </h3>
+          <span className="rounded-md bg-gray-100 dark:bg-white/[0.08] px-2 py-0.5 text-[11px] font-semibold text-dt-textSecondary dark:text-slate-300 tabular-nums">
+            {completedCount}/{detail.milestones.length} completed
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFormOpen((v) => !v);
+            setMilestoneError(null);
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-dt-primary dark:bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-dt-primary/90 dark:hover:bg-violet-500 transition-colors cursor-pointer"
+        >
+          <Icon name={formOpen ? 'x-mark' : 'plus'} size={13} />
+          {formOpen ? 'Close Form' : '+ Add Milestone'}
+        </button>
+      </div>
+
+      {milestoneError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 dark:border-rose-500/30 bg-red-50 dark:bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-red-700 dark:text-rose-300"
+        >
+          {milestoneError}
+        </div>
+      )}
+
+      {/* Inline Milestone Creation Form */}
+      {formOpen && (
+        <form
+          onSubmit={handleCreate}
+          data-testid="milestone-create-form"
+          className="rounded-xl border border-dt-primary/25 dark:border-violet-500/30 bg-gray-50/70 dark:bg-white/[0.04] p-4 space-y-3"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="milestone-title-input"
+                className="text-[11px] font-semibold text-dt-text dark:text-slate-200 mb-1 block"
+              >
+                Title
+              </label>
+              <input
+                id="milestone-title-input"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. v1.0 Public Launch"
+                required
+                className="dt-input w-full dark:bg-[#191922] dark:border-white/10 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="milestone-due-input"
+                className="text-[11px] font-semibold text-dt-text dark:text-slate-200 mb-1 block"
+              >
+                Due Date
+              </label>
+              <input
+                id="milestone-due-input"
+                type="date"
+                aria-label="Milestone due date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="dt-input w-full dark:bg-[#191922] dark:border-white/10 dark:text-slate-100"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="milestone-desc-input"
+              className="text-[11px] font-semibold text-dt-text dark:text-slate-200 mb-1 block"
+            >
+              Description
+            </label>
+            <textarea
+              id="milestone-desc-input"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              placeholder="Deliverables, scope, or acceptance criteria..."
+              className="dt-input w-full resize-none dark:bg-[#191922] dark:border-white/10 dark:text-slate-100"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setFormOpen(false)}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-dt-textSecondary dark:text-slate-300 hover:bg-gray-200/70 dark:hover:bg-white/10 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!title.trim() || submitting}
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-dt-primary dark:bg-violet-600 hover:bg-dt-primary/90 dark:hover:bg-violet-500 disabled:opacity-40 cursor-pointer"
+            >
+              {submitting ? 'Creating…' : 'Create Milestone'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Milestones List or Empty State */}
+      {detail.milestones.length === 0 ? (
+        <div className="text-center py-10 rounded-xl border border-dashed border-gray-200 dark:border-white/10">
+          <Icon name="flag" size={28} className="text-dt-textMuted/40 mx-auto mb-2.5" />
+          <p className="text-sm font-medium text-dt-textMuted dark:text-slate-300">
+            No milestones yet
+          </p>
+          <p className="text-xs text-dt-textMuted/70 dark:text-slate-400 mt-1">
+            Add milestones to organize releases and track project delivery.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {detail.milestones.map((milestone) => {
+            const isCompleted = milestone.status === 'completed';
+            const isBusy = busyId === milestone.id;
+
+            return (
+              <div
+                key={milestone.id}
+                className={[
+                  'rounded-xl border p-4 transition-colors',
+                  isCompleted
+                    ? 'border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/30 dark:bg-emerald-500/[0.06]'
+                    : 'border-gray-200 dark:border-white/10 bg-white dark:bg-[#16161D]',
+                ].join(' ')}
+              >
+                <div className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={isCompleted}
+                    disabled={isBusy}
+                    onChange={() => void handleToggle(milestone)}
+                    aria-label={`Mark ${milestone.title} completed`}
+                    className="mt-1 h-4 w-4 rounded border-gray-300 dark:border-white/20 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                  />
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap min-w-0">
+                        <h4
+                          className={`text-[14px] font-semibold ${
+                            isCompleted
+                              ? 'line-through text-dt-textMuted dark:text-slate-400'
+                              : 'text-dt-text dark:text-slate-100'
+                          }`}
+                        >
+                          {milestone.title}
+                        </h4>
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
+                            isCompleted
+                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30'
+                              : 'text-indigo-700 bg-indigo-50 border-indigo-200 dark:text-indigo-300 dark:bg-indigo-500/15 dark:border-indigo-500/30'
+                          }`}
+                        >
+                          {milestone.statusLabel}
+                        </span>
+                        {milestone.isOverdue && (
+                          <span className="text-[10px] font-bold text-red-600 dark:text-rose-400 uppercase tracking-wider">
+                            Overdue
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleDelete(milestone.id)}
+                        aria-label={`Delete milestone ${milestone.title}`}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 disabled:opacity-40 transition-colors cursor-pointer shrink-0"
+                      >
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </div>
+
+                    {milestone.description && (
+                      <p className="text-xs text-dt-textSecondary dark:text-slate-300 mt-1 leading-relaxed">
+                        {milestone.description}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3 mt-2.5">
+                      <span className="text-[11px] font-medium text-dt-textMuted dark:text-slate-400">
+                        {milestone.progressLabel}
+                      </span>
+                      {milestone.dueDate && (
+                        <span
+                          className={`text-[11px] font-medium ${
+                            milestone.isOverdue
+                              ? 'text-red-600 dark:text-rose-400'
+                              : 'text-dt-textMuted dark:text-slate-400'
+                          }`}
+                        >
+                          Due {milestone.dueDate}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="h-1.5 w-full max-w-[240px] bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden mt-2">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          isCompleted ? 'bg-emerald-500' : 'bg-dt-primary'
+                        }`}
+                        style={{ width: `${milestone.progress}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };
 
 /* ─── Overview Tab ─── */
 const OverviewTab: React.FC<{ detail: ProjectDetailVM }> = ({ detail }) => {
-  const statusColors: Record<string, string> = {
-    planning: 'text-indigo-600 bg-indigo-50 border-indigo-200',
-    in_progress: 'text-dt-primary bg-dt-mutedPurple border-dt-primary/20',
-    completed: 'text-emerald-600 bg-emerald-50 border-emerald-200',
-    on_hold: 'text-amber-600 bg-amber-50 border-amber-200',
-  };
+  const statusMeta = getProjectStatusMeta(detail.status);
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3 flex-wrap">
-        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider border ${statusColors[detail.status] || 'text-gray-600 bg-gray-50 border-gray-200'}`}>
-          {detail.status.replace(/_/g, ' ')}
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider border ${statusMeta.badgeClasses}`}
+        >
+          {statusMeta.label}
         </span>
-        <span className="text-[11px] text-dt-textMuted">Created {detail.createdFormatted}</span>
-        <span className="text-[11px] text-dt-textMuted">Updated {detail.updatedFormatted}</span>
+        <span className="text-[11px] text-dt-textMuted dark:text-slate-400">
+          Created {detail.createdFormatted}
+        </span>
+        <span className="text-[11px] text-dt-textMuted dark:text-slate-400">
+          Updated {detail.updatedFormatted}
+        </span>
       </div>
 
       {detail.description && (
         <div>
-          <h4 className="text-[11px] font-bold text-dt-textMuted uppercase tracking-wider mb-2">Description</h4>
-          <p className="text-[14px] text-dt-textSecondary leading-relaxed">{detail.description}</p>
+          <h4 className="text-[11px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider mb-2">
+            Description
+          </h4>
+          <p className="text-[14px] text-dt-textSecondary dark:text-slate-200 leading-relaxed">
+            {detail.description}
+          </p>
         </div>
       )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: 'Stars', value: detail.stars, icon: 'star' as IconName, color: 'text-amber-500' },
-          { label: 'Forks', value: detail.forks, icon: 'git-branch' as IconName, color: 'text-dt-primary' },
+          { label: 'Forks', value: detail.forks, icon: 'git-branch' as IconName, color: 'text-dt-primary dark:text-violet-400' },
           { label: 'Commits', value: detail.totalCommits, icon: 'git-commit' as IconName, color: 'text-emerald-500' },
           { label: 'Issues', value: detail.openIssues, icon: 'exclamation-circle' as IconName, color: 'text-rose-500' },
-        ].map(m => (
-          <div key={m.label} className="flex flex-col gap-1.5 p-3 rounded-xl bg-gray-50/80 border border-gray-100">
+        ].map((m) => (
+          <div
+            key={m.label}
+            className="flex flex-col gap-1.5 p-3 rounded-xl bg-gray-50/80 dark:bg-white/[0.04] border border-gray-100 dark:border-white/[0.06]"
+          >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold text-dt-textMuted uppercase tracking-wider">{m.label}</span>
+              <span className="text-[10px] font-semibold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider">
+                {m.label}
+              </span>
               <Icon name={m.icon} size={12} className={m.color} />
             </div>
-            <span className="text-[16px] font-bold text-dt-text tabular-nums">{m.value}</span>
+            <span className="text-[16px] font-bold text-dt-text dark:text-slate-100 tabular-nums">
+              {m.value}
+            </span>
           </div>
         ))}
       </div>
 
+      {detail.tasksProgress && (
+        <div className="rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-white/[0.03] p-4">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-xs font-semibold text-dt-text dark:text-slate-200">
+              Task Completion
+            </span>
+            <span className="text-xs font-bold text-dt-primary dark:text-violet-300 tabular-nums">
+              {detail.tasksProgress.completed}/{detail.tasksProgress.total} done ({detail.tasksProgress.percent}%)
+            </span>
+          </div>
+          <div className="h-2 w-full bg-gray-200 dark:bg-white/10 rounded-full overflow-hidden">
+            <div
+              className="h-full rounded-full bg-dt-primary transition-all duration-500"
+              style={{ width: `${detail.tasksProgress.percent}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       {detail.techStack.length > 0 && (
         <div>
-          <h4 className="text-[11px] font-bold text-dt-textMuted uppercase tracking-wider mb-2">Tech Stack</h4>
+          <h4 className="text-[11px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider mb-2">
+            Tech Stack
+          </h4>
           <div className="flex flex-wrap gap-1.5">
-            {detail.techStack.map(tag => (
-              <span key={tag} className="px-2.5 py-1 rounded-md bg-gray-50 border border-gray-150 text-[11px] font-semibold text-dt-textSecondary">
+            {detail.techStack.map((tag) => (
+              <span
+                key={tag}
+                className="px-2.5 py-1 rounded-md bg-gray-50 dark:bg-white/[0.06] border border-gray-200/70 dark:border-white/10 text-[11px] font-semibold text-dt-textSecondary dark:text-slate-200"
+              >
                 {tag}
               </span>
             ))}
@@ -556,17 +882,25 @@ const OverviewTab: React.FC<{ detail: ProjectDetailVM }> = ({ detail }) => {
         </div>
       )}
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         {detail.repoUrl && (
-          <a href={detail.repoUrl} target="_blank" rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-gray-50 hover:bg-gray-100 border border-gray-200 text-[12px] font-semibold text-dt-textSecondary hover:text-dt-text transition-all">
+          <a
+            href={detail.repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-gray-50 dark:bg-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-[12px] font-semibold text-dt-textSecondary dark:text-slate-200 hover:text-dt-text transition-all"
+          >
             <Icon name="github" size={14} />
             Repository
           </a>
         )}
         {detail.liveUrl && (
-          <a href={detail.liveUrl} target="_blank" rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-dt-primary/5 hover:bg-dt-primary/10 border border-dt-primary/10 text-[12px] font-semibold text-dt-primary transition-all">
+          <a
+            href={detail.liveUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-dt-primary/5 dark:bg-violet-500/15 hover:bg-dt-primary/10 dark:hover:bg-violet-500/25 border border-dt-primary/15 dark:border-violet-500/30 text-[12px] font-semibold text-dt-primary dark:text-violet-300 transition-all"
+          >
             <Icon name="external-link" size={14} />
             Live Site
           </a>
@@ -582,71 +916,126 @@ function isGitHubRepository(repoUrl: string | null | undefined): boolean {
     const url = new URL(repoUrl);
     const [owner, repo, ...rest] = url.pathname.split('/').filter(Boolean);
     const name = repo?.replace(/\.git$/i, '');
-    return url.origin === 'https://github.com' && !url.username && !url.password &&
-      !url.search && !url.hash && rest.length === 0 && Boolean(owner && /^[A-Za-z0-9-]{1,39}$/.test(owner) &&
-        name && /^[A-Za-z0-9._-]+$/.test(name) && name !== '.' && name !== '..');
+    return (
+      url.origin === 'https://github.com' &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      rest.length === 0 &&
+      Boolean(
+        owner &&
+          /^[A-Za-z0-9-]{1,39}$/.test(owner) &&
+          name &&
+          /^[A-Za-z0-9._-]+$/.test(name) &&
+          name !== '.' &&
+          name !== '..'
+      )
+    );
   } catch {
     return false;
   }
 }
 
-function RepositorySyncAction({ onSync, refreshing, refreshError }: {
-  onSync: () => Promise<void>;
-  refreshing: boolean;
-  refreshError: string | null;
-}) {
-  const [syncing, setSyncing] = useState(false);
-  const [synced, setSynced] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const inFlight = useRef(false);
-
-  async function handleSync() {
-    if (inFlight.current || refreshing) return;
-    inFlight.current = true;
-    setSyncing(true);
-    setSynced(false);
-    setError(null);
-    try {
-      await onSync();
-      setSynced(true);
-    } catch (cause) {
-      const message = cause && typeof cause === 'object' && 'message' in cause && typeof cause.message === 'string'
-        ? cause.message : 'GitHub repository sync failed.';
-      setError(message);
-    } finally {
-      inFlight.current = false;
-      setSyncing(false);
-    }
-  }
-
-  return (
-    <div className="px-6 pb-3">
-      <button
-        type="button"
-        disabled={syncing || refreshing}
-        onClick={() => void handleSync()}
-        className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-dt-text disabled:opacity-60"
-      >
-        <Icon name="github" size={14} />
-        {syncing ? 'Syncing from GitHub…' : refreshing ? 'Refreshing project…' : 'Sync from GitHub'}
-      </button>
-      {error && <p role="alert" className="mt-2 text-xs text-red-700">{error} Check the repository link and try again.</p>}
-      {synced && !refreshing && (refreshError
-        ? <p role="alert" className="mt-2 text-xs text-red-700">GitHub sync completed, but the project details could not reload. Reopen the project to try again.</p>
-        : <p role="status" className="mt-2 text-xs text-dt-textSecondary">GitHub metrics refreshed.</p>)}
-    </div>
-  );
-}
-
 /* ─── Main Drawer Component ─── */
-export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({ projectId, onClose }) => {
-  const { data: detail, status, error, refresh, syncRepository } = useProjectDetail(projectId);
-  const [activeTab, setActiveTab] = useState<DrawerTab>('overview');
-  const drawerRef = useDialogFocus<HTMLDivElement>(onClose);
+export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
+  projectId,
+  onClose,
+}) => {
+  const {
+    data: detail,
+    status,
+    error,
+    refresh,
+    syncRepository,
+    updateProjectDetails,
+    deleteCurrentProject,
+    createMilestone,
+    updateMilestone,
+    deleteMilestone,
+  } = useProjectDetail(projectId);
 
-  const handleBackdropClick = useCallback((e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) onClose();
-  }, [onClose]);
+  const [activeTab, setActiveTab] = useState<DrawerTab>('overview');
+  const [editingTask, setEditingTask] = useState<ProjectTaskVM | null>(null);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingProject, setDeletingProject] = useState(false);
+  const [statusUpdating, setStatusUpdating] = useState(false);
+
+  const [syncingRepo, setSyncingRepo] = useState(false);
+  const [repoSynced, setRepoSynced] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const syncInFlightRef = useRef(false);
+
+  const handleEscapeOrClose = useCallback(() => {
+    if (editModalOpen) {
+      setEditModalOpen(false);
+      return;
+    }
+    onClose();
+  }, [editModalOpen, onClose]);
+
+  const drawerRef = useDialogFocus<HTMLDivElement>(handleEscapeOrClose);
+
+  useEffect(() => {
+    setEditingTask(null);
+    setConfirmDeleteOpen(false);
+    setSyncingRepo(false);
+    setRepoSynced(false);
+    setSyncError(null);
+  }, [projectId]);
+
+  const handleBackdropClick = useCallback(
+    (e: React.MouseEvent) => {
+      if (e.target === e.currentTarget) onClose();
+    },
+    [onClose]
+  );
+
+  const handleSync = async () => {
+    if (syncInFlightRef.current || status === 'loading') return;
+    syncInFlightRef.current = true;
+    setSyncingRepo(true);
+    setRepoSynced(false);
+    setSyncError(null);
+    try {
+      await syncRepository();
+      setRepoSynced(true);
+    } catch (cause) {
+      const message =
+        cause && typeof cause === 'object' && 'message' in cause && typeof cause.message === 'string'
+          ? cause.message
+          : 'GitHub repository sync failed.';
+      setSyncError(message);
+    } finally {
+      syncInFlightRef.current = false;
+      setSyncingRepo(false);
+    }
+  };
+
+  const handleQuickStatusChange = async (nextStatus: ApiProject['status']) => {
+    if (!detail || detail.status === nextStatus || statusUpdating) return;
+    setStatusUpdating(true);
+    try {
+      await updateProjectDetails({ status: nextStatus });
+    } catch {
+      // handled
+    } finally {
+      setStatusUpdating(false);
+    }
+  };
+
+  const handleDeleteProject = async () => {
+    if (deletingProject) return;
+    setDeletingProject(true);
+    try {
+      await deleteCurrentProject();
+      setConfirmDeleteOpen(false);
+      onClose();
+    } catch {
+      setDeletingProject(false);
+    }
+  };
 
   const tabs: { key: DrawerTab; label: string; icon: IconName }[] = [
     { key: 'overview', label: 'Overview', icon: 'chart-bar' },
@@ -654,6 +1043,9 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({ projec
     { key: 'milestones', label: 'Milestones', icon: 'flag' },
     { key: 'activity', label: 'Activity', icon: 'clock' },
   ];
+
+  const isRefreshing = status === 'loading';
+  const refreshError = status === 'error' ? error : null;
 
   return (
     <AnimatePresence>
@@ -664,7 +1056,7 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({ projec
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-40 bg-black/20 backdrop-blur-[2px]"
+            className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px]"
             onClick={handleBackdropClick}
           />
 
@@ -682,7 +1074,7 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({ projec
                 onClose();
               }
             }}
-            className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-[720px] bg-white border-l border-gray-200 shadow-2xl flex flex-col overflow-hidden"
+            className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-[740px] bg-white dark:bg-[#121216] border-l border-gray-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
             role="dialog"
             aria-modal="true"
             aria-label={detail ? `Project: ${detail.name}` : 'Project details'}
@@ -695,64 +1087,217 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({ projec
 
             {detail && (
               <>
-                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-                  <div className="min-w-0">
-                    <h2 className="text-[20px] font-bold text-dt-text tracking-tight truncate">{detail.name}</h2>
-                    <p className="text-[12px] text-dt-textMuted mt-0.5">
-                      {detail.language && <span>{detail.language} • </span>}
-                      Last commit {detail.lastCommit || 'never'}
-                    </p>
+                {/* Streamlined Drawer Header */}
+                <div className="px-6 py-4 border-b border-gray-100 dark:border-white/10 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="text-[20px] font-bold text-dt-text dark:text-slate-100 tracking-tight truncate">
+                        {detail.name}
+                      </h2>
+                      <p className="text-[12px] text-dt-textMuted dark:text-slate-400 mt-0.5">
+                        {detail.language && <span>{detail.language} • </span>}
+                        Last commit {detail.lastCommit || 'never'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                      {isGitHubRepository(detail.repoUrl) && (
+                        <button
+                          type="button"
+                          disabled={syncingRepo || isRefreshing}
+                          onClick={() => void handleSync()}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/10 px-3 py-1.5 text-xs font-semibold text-dt-text dark:text-slate-200 disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                          <Icon name="github" size={13} />
+                          {syncingRepo
+                            ? 'Syncing from GitHub…'
+                            : isRefreshing
+                            ? 'Refreshing project…'
+                            : 'Sync from GitHub'}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setEditModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-white/[0.06] hover:bg-gray-50 dark:hover:bg-white/10 px-3 py-1.5 text-xs font-semibold text-dt-text dark:text-slate-200 transition-colors cursor-pointer"
+                      >
+                        <Icon name="edit" size={13} />
+                        Edit Project
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteOpen((v) => !v)}
+                        aria-label="Delete current project"
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 dark:border-rose-500/30 bg-red-50/70 dark:bg-rose-500/10 hover:bg-red-100 dark:hover:bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-red-600 dark:text-rose-300 transition-colors cursor-pointer"
+                      >
+                        <Icon name="trash" size={13} />
+                        Delete
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="w-8 h-8 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                        aria-label="Close drawer"
+                      >
+                        <Icon name="x-mark" size={18} className="text-dt-textSecondary dark:text-slate-300" />
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    onClick={onClose}
-                    className="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0"
-                    aria-label="Close drawer"
-                  >
-                    <Icon name="x-mark" size={18} className="text-dt-textSecondary" />
-                  </button>
+
+                  {/* Inline Status Quick-Switcher */}
+                  <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Quick status switcher">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-dt-textMuted dark:text-slate-400 mr-1">
+                      Status:
+                    </span>
+                    {QUICK_STATUSES.map((opt) => {
+                      const active = detail.status === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={statusUpdating}
+                          aria-pressed={active}
+                          onClick={() => void handleQuickStatusChange(opt.value)}
+                          className={[
+                            'px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer disabled:opacity-60',
+                            active
+                              ? 'bg-dt-primary dark:bg-violet-600 text-white border-dt-primary dark:border-violet-500'
+                              : 'bg-gray-50 dark:bg-white/[0.04] text-dt-textSecondary dark:text-slate-300 border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20',
+                          ].join(' ')}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Sync / Delete Feedback Strip */}
+                  {syncError && (
+                    <p role="alert" className="text-xs text-red-700 dark:text-rose-400">
+                      {syncError} Check the repository link and try again.
+                    </p>
+                  )}
+                  {repoSynced &&
+                    !isRefreshing &&
+                    (refreshError ? (
+                      <p role="alert" className="text-xs text-red-700 dark:text-rose-400">
+                        GitHub sync completed, but the project details could not reload. Reopen the project to try again.
+                      </p>
+                    ) : (
+                      <p role="status" className="text-xs text-dt-textSecondary dark:text-slate-300">
+                        GitHub metrics refreshed.
+                      </p>
+                    ))}
+
+                  {confirmDeleteOpen && (
+                    <div className="rounded-xl border border-red-200 dark:border-rose-500/30 bg-red-50 dark:bg-rose-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-red-700 dark:text-rose-300">
+                        Permanently delete "{detail.name}" and all tasks?
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={deletingProject}
+                          onClick={() => setConfirmDeleteOpen(false)}
+                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-dt-textSecondary dark:text-slate-300 hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          Keep Project
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingProject}
+                          onClick={() => void handleDeleteProject()}
+                          className="px-3 py-1 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                        >
+                          {deletingProject ? 'Deleting…' : 'Confirm Delete'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {isGitHubRepository(detail.repoUrl) && (
-                  <RepositorySyncAction
-                    key={detail.id}
-                    onSync={syncRepository}
-                    refreshing={status === 'loading'}
-                    refreshError={status === 'error' ? error : null}
-                  />
-                )}
-
-                <div className="flex items-center gap-1 px-6 py-2 border-b border-gray-100">
-                  {tabs.map(tab => (
+                {/* Navigation Tabs */}
+                <div className="flex items-center gap-1 px-6 py-2 border-b border-gray-100 dark:border-white/10 overflow-x-auto">
+                  {tabs.map((tab) => (
                     <button
                       key={tab.key}
-                      onClick={() => setActiveTab(tab.key)}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(tab.key);
+                        setEditingTask(null);
+                      }}
                       className={[
-                        'relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-[12px] font-semibold transition-all duration-200',
+                        'relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-[12px] font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap',
                         activeTab === tab.key
-                          ? 'text-dt-primary bg-dt-primary/5'
-                          : 'text-dt-textSecondary hover:text-dt-text hover:bg-gray-50',
+                          ? 'text-dt-primary dark:text-violet-300 bg-dt-primary/8 dark:bg-violet-500/15'
+                          : 'text-dt-textSecondary dark:text-slate-300 hover:text-dt-text dark:hover:text-white hover:bg-gray-50 dark:hover:bg-white/[0.04]',
                       ].join(' ')}
                     >
                       <Icon name={tab.icon} size={14} />
                       {tab.label}
                       {tab.key === 'tasks' && detail.tasks.length > 0 && (
-                        <span className="ml-1 text-[10px] font-bold text-dt-textMuted tabular-nums">{detail.tasks.length}</span>
+                        <span className="ml-1 text-[10px] font-bold text-dt-textMuted dark:text-slate-400 tabular-nums">
+                          {detail.tasks.length}
+                        </span>
+                      )}
+                      {tab.key === 'milestones' && detail.milestones.length > 0 && (
+                        <span className="ml-1 text-[10px] font-bold text-dt-textMuted dark:text-slate-400 tabular-nums">
+                          {detail.milestones.length}
+                        </span>
                       )}
                     </button>
                   ))}
                 </div>
 
+                {/* Tab Body */}
                 <div className="flex-1 overflow-y-auto px-6 py-5">
                   {activeTab === 'overview' && <OverviewTab detail={detail} />}
                   {activeTab === 'tasks' && (
-                    <TaskBoard tasks={detail.tasks} projectId={detail.id} onRefresh={refresh} />
+                    <TaskBoard
+                      tasks={detail.tasks}
+                      projectId={detail.id}
+                      editingTask={editingTask}
+                      onSelectTask={setEditingTask}
+                      onRefresh={refresh}
+                    />
                   )}
-                  {activeTab === 'milestones' && <MilestoneTimeline detail={detail} />}
+                  {activeTab === 'milestones' && (
+                    <MilestoneTimeline
+                      detail={detail}
+                      onCreateMilestone={createMilestone}
+                      onUpdateMilestone={updateMilestone}
+                      onDeleteMilestone={deleteMilestone}
+                    />
+                  )}
                   {activeTab === 'activity' && <ActivityFeed detail={detail} />}
                 </div>
               </>
             )}
           </motion.div>
+
+          {/* Edit Project Modal launched directly from Drawer Header */}
+          {detail && (
+            <ProjectFormModal
+              open={editModalOpen}
+              mode="edit"
+              initialValues={{
+                name: detail.name,
+                description: detail.description,
+                repoUrl: detail.repoUrl ?? '',
+                liveUrl: detail.liveUrl ?? '',
+                techStack: [...detail.techStack],
+                status: detail.status as ApiProject['status'],
+                visibility: detail.visibility as ApiProject['visibility'],
+              }}
+              onClose={() => setEditModalOpen(false)}
+              onSubmit={async (payload) => {
+                await updateProjectDetails(payload as ApiProjectUpdatePayload);
+              }}
+            />
+          )}
         </>
       )}
     </AnimatePresence>
