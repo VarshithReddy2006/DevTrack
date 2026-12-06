@@ -75,7 +75,7 @@ export function reconcileDsaEvidence(
     const metadata = { category, difficulty, priority };
     const timeTaken = problem.timeTaken ?? null;
     const group = groups.get(key);
-    const manualSolved = manual && problem.status === 'solved';
+    const manualSolved = manual && status === 'solved';
     const syncedSolved = accepted || (!manual && status === 'solved');
     if (!group) {
       groups.set(key, { platform: identity.platform, status, metadata, manualSolved, syncedSolved, timeTaken });
@@ -158,7 +158,10 @@ export function reconcileDsaEvidence(
     const solvedCount = difficulties.reduce((sum, difficulty) => sum + solved[difficulty], 0);
     const totalProblems = difficulties.reduce((sum, difficulty) => sum + total[difficulty], 0);
     return {
-      topicName, totalProblems, solvedCount, solveRate: Math.round(solvedCount / totalProblems * 100),
+      topicName,
+      totalProblems,
+      solvedCount,
+      solveRate: totalProblems > 0 ? Math.round((solvedCount / totalProblems) * 100) : 0,
       easyCount: total.easy, easySolved: solved.easy, mediumCount: total.medium, mediumSolved: solved.medium,
       hardCount: total.hard, hardSolved: solved.hard, unknownCount: total.unknown, unknownSolved: solved.unknown,
     };
@@ -178,6 +181,9 @@ export function reconcileDsaEvidence(
 }
 
 export async function reconcileUserDsaSummary(userId: string) {
+  if (!Types.ObjectId.isValid(userId)) {
+    throw Object.assign(new Error('Invalid userId for DSA reconciliation'), { statusCode: 400 });
+  }
   const owner = new Types.ObjectId(userId);
   const [problems, accepted, stats, profiles] = await Promise.all([
     DsaProblem.find({ userId: owner })
