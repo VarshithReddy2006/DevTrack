@@ -115,7 +115,7 @@ describe("PlacementRadarPanel interactive controls", () => {
     // Clicking vertex 1 (algorithms) highlights its row and auto-expands all 5 topic chips
     const points = screen.getAllByTestId("spider-point");
     fireEvent.click(points[1]!);
-    expect(screen.getByTestId("radar-axis-row-algorithms")).toHaveClass("bg-indigo-50/75");
+    expect(screen.getByTestId("radar-axis-row-algorithms")).toHaveClass("bg-teal-50/75");
     expect(screen.getByRole("link", { name: "bit: 40/100" })).toBeInTheDocument();
 
     // Weak vs strong clickable DSA evidence chips & axis CTAs

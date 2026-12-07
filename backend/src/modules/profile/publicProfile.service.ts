@@ -185,7 +185,7 @@ export class PublicProfileService {
       version: SNAPSHOT_VERSION,
       identity: {
         displayName: user.displayName || user.username,
-        avatarUrl: null,
+        avatarUrl: user.avatarUrl ?? null,
         joinedAt: user.joinedAt,
         timezone: user.timezone || 'UTC',
         level: xp?.currentLevel || 1,

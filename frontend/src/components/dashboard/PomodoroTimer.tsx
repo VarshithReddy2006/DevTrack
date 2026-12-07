@@ -32,12 +32,12 @@ import {
 const AUTO_BREAK_STORAGE_KEY = 'devtrack:focus-autobreak-v1';
 
 export const SESSION_MODES = [
-  { id: 'deep_work', label: 'Deep Work', color: 'text-violet-600 dark:text-violet-300', bg: 'bg-violet-500', hoverBg: 'hover:bg-violet-600', stroke: '#8b5cf6', dur: 90 },
-  { id: 'backend', label: 'Backend Build', color: 'text-blue-600 dark:text-blue-300', bg: 'bg-blue-500', hoverBg: 'hover:bg-blue-600', stroke: '#3b82f6', dur: 50 },
-  { id: 'dsa', label: 'DSA Sprint', color: 'text-emerald-600 dark:text-emerald-300', bg: 'bg-emerald-500', hoverBg: 'hover:bg-emerald-600', stroke: '#10b981', dur: 45 },
-  { id: 'debug', label: 'Debugging', color: 'text-amber-600 dark:text-amber-300', bg: 'bg-amber-500', hoverBg: 'hover:bg-amber-600', stroke: '#f59e0b', dur: 25 },
-  { id: 'learn', label: 'Learning', color: 'text-rose-600 dark:text-rose-300', bg: 'bg-rose-500', hoverBg: 'hover:bg-rose-600', stroke: '#f43f5e', dur: 60 },
-  { id: 'arch', label: 'Architecture', color: 'text-cyan-600 dark:text-cyan-300', bg: 'bg-cyan-500', hoverBg: 'hover:bg-cyan-600', stroke: '#06b6d4', dur: 120 },
+  { id: 'deep_work', label: 'Deep Work', color: 'text-[#0F766E] dark:text-[#10B981]', bg: 'bg-[#0F766E] dark:bg-[#10B981]', hoverBg: 'hover:bg-[#0D645D] dark:hover:bg-[#059669]', stroke: '#0F766E', dur: 90 },
+  { id: 'backend', label: 'Backend Build', color: 'text-[#111315] dark:text-zinc-200', bg: 'bg-[#111315] dark:bg-zinc-200', hoverBg: 'hover:bg-[#1E2226]', stroke: '#111315', dur: 50 },
+  { id: 'dsa', label: 'DSA Sprint', color: 'text-emerald-700 dark:text-emerald-300', bg: 'bg-emerald-600', hoverBg: 'hover:bg-emerald-700', stroke: '#10b981', dur: 45 },
+  { id: 'debug', label: 'Debugging', color: 'text-amber-700 dark:text-amber-300', bg: 'bg-amber-600', hoverBg: 'hover:bg-amber-700', stroke: '#D97706', dur: 25 },
+  { id: 'learn', label: 'Learning', color: 'text-teal-700 dark:text-teal-300', bg: 'bg-teal-600', hoverBg: 'hover:bg-teal-700', stroke: '#0D9488', dur: 60 },
+  { id: 'arch', label: 'Architecture', color: 'text-slate-700 dark:text-slate-300', bg: 'bg-slate-700', hoverBg: 'hover:bg-slate-800', stroke: '#334155', dur: 120 },
 ];
 
 export const DURATION_PRESETS = [15, 25, 45, 60, 90] as const;
@@ -587,8 +587,8 @@ export const PomodoroTimer = ({
   return (
     <>
       <div
-        className={`bg-white/80 dark:bg-[#121216]/95 backdrop-blur-2xl rounded-[32px] p-6 sm:p-8 relative overflow-hidden flex flex-col items-center transition-all duration-500 w-full shadow-sm border border-slate-200/80 dark:border-white/10 ${
-          status === 'running' ? 'ring-2 ring-violet-300/60 dark:ring-violet-500/35' : ''
+        className={`bg-white/95 dark:bg-[#121216]/95 backdrop-blur-2xl rounded-[32px] p-6 sm:p-8 relative overflow-hidden flex flex-col items-center transition-all duration-300 w-full shadow-sm border border-[#E5E3DC] dark:border-white/10 ${
+          status === 'running' ? 'ring-2 ring-[#0F766E]/35 dark:ring-[#10B981]/35' : ''
         }`}
       >
         {/* Top Phase & Auto Break Bar */}
@@ -598,7 +598,7 @@ export const PomodoroTimer = ({
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider border ${
                 phase === 'break'
                   ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  : 'border-violet-200 dark:border-violet-500/30 bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                  : 'border-[#0F766E]/25 dark:border-[#10B981]/30 bg-[#ECFDF5] dark:bg-[#10B981]/15 text-[#0F766E] dark:text-[#10B981]'
               }`}
             >
               {phase === 'break' ? <Coffee size={13} /> : null}
@@ -766,8 +766,8 @@ export const PomodoroTimer = ({
                 onClick={() => updateIdleDuration(mins)}
                 className={`rounded-full px-3 py-1 text-xs font-bold border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                   isActivePreset
-                    ? 'bg-slate-900 dark:bg-violet-600 text-white border-slate-900 dark:border-violet-500'
-                    : 'bg-white dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20'
+                    ? 'bg-[#111315] dark:bg-[#10B981] text-white dark:text-[#052E16] border-[#111315] dark:border-[#10B981]'
+                    : 'bg-[#F6F5F1] dark:bg-white/[0.04] text-[#5A5E66] dark:text-slate-300 border-[#E5E3DC] dark:border-white/10 hover:border-[#0F766E]/40 dark:hover:border-white/20'
                 }`}
               >
                 {mins}m

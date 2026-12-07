@@ -10,6 +10,13 @@ const clerk = vi.hoisted(() => {
     matches: false, media, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(), onchange: null,
   }));
+  if (typeof window.IntersectionObserver === 'undefined') {
+    (window as unknown as Record<string, unknown>).IntersectionObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
   return { signedIn: false, interviewEnabled: false, jobTargetsEnabled: false, editorEnabled: false, originalMatchMedia };
 });
 
@@ -144,5 +151,16 @@ describe('AppRouter', () => {
     clerk.signedIn = true; clerk.editorEnabled = true;
     renderAt('/resume/editor');
     expect(await screen.findByRole('heading', { name: 'Resume bullet editor' })).toBeTruthy();
+  });
+
+  it.each([
+    ['/about', /Sequence Over Noise/i],
+    ['/blog', /Essays on structured mastery/i],
+    ['/careers', /Senior Full-Stack Product Engineer/i],
+    ['/docs', /Operating inside/i],
+    ['/privacy', /Clear stewardship of your/i],
+  ])('renders public editorial route %s while signed out', async (path, textMatch) => {
+    renderAt(path);
+    expect(await screen.findByText(textMatch)).toBeTruthy();
   });
 });

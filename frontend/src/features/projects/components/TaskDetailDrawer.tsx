@@ -250,7 +250,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                   className={[
                     'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer',
                     selected
-                      ? 'bg-dt-primary/10 dark:bg-violet-500/20 border-dt-primary/30 dark:border-violet-400/40 text-dt-text dark:text-white'
+                      ? 'bg-dt-primary/10 dark:bg-emerald-500/20 border-dt-primary/30 dark:border-emerald-400/40 text-dt-text dark:text-white'
                       : 'bg-gray-50 dark:bg-white/[0.04] border-gray-200 dark:border-white/10 text-dt-textSecondary dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-white/10',
                   ].join(' ')}
                 >
@@ -283,7 +283,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                     className={[
                       'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer',
                       selected
-                        ? 'bg-dt-primary/10 dark:bg-violet-500/20 border-dt-primary/30 dark:border-violet-400/40 text-dt-text dark:text-white'
+                        ? 'bg-dt-primary/10 dark:bg-emerald-500/20 border-dt-primary/30 dark:border-emerald-400/40 text-dt-text dark:text-white'
                         : 'bg-gray-50 dark:bg-white/[0.04] border-gray-200 dark:border-white/10 text-dt-textSecondary dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-white/10',
                     ].join(' ')}
                   >
@@ -310,7 +310,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                     setDueDate('');
                     markDirty();
                   }}
-                  className="text-[10px] font-semibold text-dt-primary dark:text-violet-300 hover:underline cursor-pointer"
+                  className="text-[10px] font-semibold text-dt-primary dark:text-emerald-300 hover:underline cursor-pointer"
                 >
                   Clear
                 </button>
@@ -465,7 +465,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
               type="button"
               onClick={() => void handleSave()}
               disabled={saving || !dirty || !title.trim()}
-              className="px-5 py-2 rounded-lg text-xs font-semibold text-white bg-dt-primary hover:bg-dt-primary/90 dark:bg-violet-600 dark:hover:bg-violet-500 disabled:opacity-40 transition-colors cursor-pointer"
+              className="px-5 py-2 rounded-lg text-xs font-semibold text-white bg-dt-primary hover:bg-dt-primary/90 dark:bg-[#10B981] dark:text-[#052E16] dark:hover:bg-[#059669] disabled:opacity-40 transition-colors cursor-pointer"
             >
               {saving ? 'Saving…' : 'Save Changes'}
             </button>

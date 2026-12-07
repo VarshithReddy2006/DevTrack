@@ -11,6 +11,7 @@
 export interface ProfileData {
   fullName: string;
   email: string;
+  avatarUrl: string;
   role: string;
   bio: string;
   location: string;
@@ -34,6 +35,7 @@ export interface ProfileData {
 export const DEFAULT_PROFILE: ProfileData = {
   fullName: '',
   email: '',
+  avatarUrl: '',
   role: 'Full Stack Developer',
   bio: '',
   location: '',

@@ -40,7 +40,7 @@ export const MomentumTimeline: React.FC<Props> = ({ history }) => {
                   className={cn(
                     'w-full rounded-t-[4px] transition-all duration-300',
                     day.active
-                      ? 'bg-violet-400 hover:bg-violet-500 shadow-[0_0_10px_rgba(139,92,246,0.2)]'
+                      ? 'bg-emerald-400 hover:bg-emerald-500 shadow-[0_0_10px_rgba(139,92,246,0.2)]'
                       : 'bg-slate-200/50 hover:bg-slate-300/50'
                   )}
                   style={{ height: `${height}%` }}
@@ -51,7 +51,7 @@ export const MomentumTimeline: React.FC<Props> = ({ history }) => {
                   <div className="bg-slate-800 text-white text-[10px] font-bold py-1 px-2 rounded whitespace-nowrap shadow-xl">
                     {new Date(day.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                     <br />
-                    <span className="text-violet-300">{day.count} activities</span>
+                    <span className="text-emerald-300">{day.count} activities</span>
                   </div>
                 </div>
               </motion.div>
@@ -63,7 +63,7 @@ export const MomentumTimeline: React.FC<Props> = ({ history }) => {
           <span>30 Days Ago</span>
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1"><div className="w-2 h-2 rounded bg-slate-200" /> Rest</span>
-            <span className="flex items-center gap-1"><div className="w-2 h-2 rounded bg-violet-400" /> Active</span>
+            <span className="flex items-center gap-1"><div className="w-2 h-2 rounded bg-emerald-400" /> Active</span>
           </div>
           <span>Today</span>
         </div>

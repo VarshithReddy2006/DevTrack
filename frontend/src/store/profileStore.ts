@@ -19,6 +19,7 @@ import {
 } from '../services/profileService';
 import type { ApiPlatformStats, ApiUserProfile, ApiProfileUpdatePayload } from '../types/api.types';
 import { type GithubDashboardStats } from '../services/dashboardService';
+import { useUserStore } from './userStore';
 
 // ---------------------------------------------------------------------------
 // HELPERS
@@ -103,6 +104,7 @@ function mapApiToProfileData(api: ApiUserProfile): ProfileData {
   return {
     fullName: api.displayName,
     email: api.email,
+    avatarUrl: api.avatarUrl || '',
     role: api.roleTitle || 'Full Stack Developer',
     bio: api.bio || '',
     location: api.location || '',
@@ -122,6 +124,7 @@ function mapProfileDataToApi(data: ProfileData): ApiProfileUpdatePayload {
   return {
     displayName: data.fullName,
     bio: data.bio,
+    avatarUrl: (data.avatarUrl || '').trim() || null,
     roleTitle: data.role,
     location: data.location,
     techStack: data.techStack,
@@ -264,17 +267,22 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
     try {
       const response = await getProfileApi();
       const apiProfile = response.data.data as ApiUserProfile;
+      const mapped = mapApiToProfileData(apiProfile);
       // A delayed load must not discard edits made after it started.
       set((state) =>
         state.profile === startedWith
           ? {
-              profile: mapApiToProfileData(apiProfile),
+              profile: mapped,
               isDirty: false,
               saveError: null,
               isLoading: false,
             }
           : { isLoading: false }
       );
+      useUserStore.getState().updateUser({
+        avatarUrl: mapped.avatarUrl || null,
+        displayName: mapped.fullName || undefined,
+      });
     } catch (error) {
       console.error('Failed to fetch profile:', error);
       set({ isLoading: false });
@@ -345,6 +353,10 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
         isSaving: false,
         saveError: null,
       }));
+      useUserStore.getState().updateUser({
+        avatarUrl: (savedProfile.avatarUrl || '').trim() || null,
+        displayName: savedProfile.fullName || undefined,
+      });
       // A saved or cleared handle changes which platforms are connected.
       const { useDashboardStore } = await import('./dashboardStore');
       useDashboardStore.getState().invalidate();
@@ -363,6 +375,13 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
       profile: { ...state.profile, [field]: value },
       isDirty: true,
     }));
+    if (field === 'avatarUrl') {
+      useUserStore.getState().updateUser({
+        avatarUrl: typeof value === 'string' && value.trim() ? value.trim() : null,
+      });
+    } else if (field === 'fullName' && typeof value === 'string' && value.trim()) {
+      useUserStore.getState().updateUser({ displayName: value.trim() });
+    }
   },
 
   // ─── Tech stack tags ────────────────────────────────────────────────

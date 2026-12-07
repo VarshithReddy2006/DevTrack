@@ -79,9 +79,9 @@ export const ImprovementCenterSection: React.FC = () => {
       case 'ats': return 'bg-rose-50 text-rose-600 border-rose-100';
       case 'credibility': return 'bg-amber-50 text-amber-600 border-amber-100';
       case 'semantic':
-      case 'infrastructure': return 'bg-indigo-50 text-indigo-600 border-indigo-100';
+      case 'infrastructure': return 'bg-teal-50 text-teal-600 border-teal-100';
       case 'role_alignment': return 'bg-blue-50 text-blue-600 border-blue-100';
-      default: return 'bg-violet-50 text-violet-600 border-violet-100';
+      default: return 'bg-emerald-50 text-emerald-600 border-emerald-100';
     }
   };
 

@@ -257,7 +257,7 @@ const CareerDiscoveryForm: React.FC<{
               type="button"
               onClick={() => setTrackMode('role')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                trackMode === 'role' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                trackMode === 'role' ? 'bg-white text-teal-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Role Track
@@ -266,7 +266,7 @@ const CareerDiscoveryForm: React.FC<{
               type="button"
               onClick={() => setTrackMode('jobTarget')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                trackMode === 'jobTarget' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                trackMode === 'jobTarget' ? 'bg-white text-teal-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Briefcase size={12} />
@@ -284,7 +284,7 @@ const CareerDiscoveryForm: React.FC<{
               <select
                 value={selectedJobTargetId}
                 onChange={(e) => setSelectedJobTargetId(e.target.value)}
-                className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500"
               >
                 {jobTargets.map((jt) => (
                   <option key={jt.id} value={jt.id}>
@@ -299,7 +299,7 @@ const CareerDiscoveryForm: React.FC<{
               <select
                 value={targetRole}
                 onChange={(e) => setTargetRole(e.target.value)}
-                className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500"
               >
                 {roleNames.map((role) => (
                   <option key={role} value={role}>{role}</option>
@@ -313,7 +313,7 @@ const CareerDiscoveryForm: React.FC<{
             <select
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
-              className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500"
             >
               <option value="Internship">Internship</option>
               <option value="First Job">First Job</option>
@@ -335,7 +335,7 @@ const CareerDiscoveryForm: React.FC<{
                   onClick={() => setExperienceLevel(level)}
                   className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                     experienceLevel === level
-                      ? 'bg-indigo-600 text-white shadow-xs'
+                      ? 'bg-teal-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -360,7 +360,7 @@ const CareerDiscoveryForm: React.FC<{
                   onClick={() => setWeeklyHours(opt.value)}
                   className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors tabular-nums whitespace-nowrap ${
                     weeklyHours === opt.value
-                      ? 'bg-indigo-600 text-white shadow-xs'
+                      ? 'bg-teal-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -381,7 +381,7 @@ const CareerDiscoveryForm: React.FC<{
                 onClick={() => setTargetDeadlineWeeks(wks)}
                 className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors tabular-nums whitespace-nowrap cursor-pointer ${
                   targetDeadlineWeeks === wks
-                    ? 'bg-indigo-600 text-white shadow-xs'
+                    ? 'bg-teal-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -404,7 +404,7 @@ const CareerDiscoveryForm: React.FC<{
                     onClick={() => setPreferredDomain(track.id)}
                     className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-indigo-600 text-white shadow-xs'
+                        ? 'bg-teal-600 text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -453,7 +453,7 @@ const CareerDiscoveryForm: React.FC<{
                               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                                 active
                                   ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                                  : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-slate-900'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:border-teal-200 hover:text-slate-900'
                               }`}
                             >
                               <span className="text-[10px] font-bold text-slate-400 tabular-nums">{stepCounter}.</span>
@@ -490,7 +490,7 @@ const CareerDiscoveryForm: React.FC<{
           <button
             type="submit"
             disabled={isSubmitting}
-            className="flex-1 py-2.5 px-6 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-semibold rounded-xl shadow-xs transition-colors text-sm whitespace-nowrap"
+            className="flex-1 py-2.5 px-6 bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white font-semibold rounded-xl shadow-xs transition-colors text-sm whitespace-nowrap"
           >
             {isSubmitting ? 'Generating Roadmap...' : 'Generate Personalized Roadmap'}
           </button>
@@ -533,21 +533,21 @@ const FeedbackWidget: React.FC = () => {
         <span className="text-sm font-semibold text-slate-700">Was this roadmap helpful?</span>
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { icon: '👍', label: 'Yes' },
-            { icon: '🙂', label: 'Somewhat' },
-            { icon: '👎', label: 'Needs Work' },
+            { value: 'yes', dotClass: 'bg-[#10B981]', label: 'Yes' },
+            { value: 'somewhat', dotClass: 'bg-amber-500', label: 'Somewhat' },
+            { value: 'needs_work', dotClass: 'bg-rose-500', label: 'Needs Work' },
           ].map((r) => (
             <button
               key={r.label}
               type="button"
-              onClick={() => setRating(r.icon)}
+              onClick={() => setRating(r.value)}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                rating === r.icon
-                  ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
-                  : 'border-slate-200 bg-slate-50/60 text-slate-700 hover:bg-slate-100'
+                rating === r.value
+                  ? 'border-[#0F766E] bg-[#ECFDF5] text-[#0F766E] dark:border-[#10B981]/50 dark:bg-[#10B981]/15 dark:text-[#10B981]'
+                  : 'border-[#E5E3DC] bg-[#F6F5F1] text-[#5A5E66] hover:bg-[#ECEAE2] dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300'
               }`}
             >
-              <span>{r.icon}</span>
+              <span className={`w-1.5 h-1.5 rounded-full ${r.dotClass}`} aria-hidden="true" />
               <span>{r.label}</span>
             </button>
           ))}
@@ -563,7 +563,7 @@ const FeedbackWidget: React.FC = () => {
           <textarea
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none min-h-[84px]"
+            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-teal-500 outline-none min-h-[84px]"
             placeholder="Tell us what you liked or what is missing..."
           />
           <div className="flex justify-end">
@@ -571,7 +571,7 @@ const FeedbackWidget: React.FC = () => {
               type="button"
               onClick={handleSubmit}
               disabled={isSubmitting}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 whitespace-nowrap"
+              className="px-4 py-2 bg-teal-600 text-white rounded-xl text-xs font-semibold hover:bg-teal-700 disabled:opacity-50 whitespace-nowrap"
             >
               {isSubmitting ? 'Submitting...' : 'Submit Feedback'}
             </button>
@@ -758,7 +758,7 @@ const RoadmapIntelligencePage: React.FC = () => {
             <button
               type="button"
               onClick={() => refetch()}
-              className="mt-2 px-6 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold shadow-xs hover:bg-indigo-700 transition-colors"
+              className="mt-2 px-6 py-2.5 rounded-xl bg-teal-600 text-white font-semibold shadow-xs hover:bg-teal-700 transition-colors"
             >
               Retry
             </button>
@@ -770,8 +770,8 @@ const RoadmapIntelligencePage: React.FC = () => {
 
   if (noRoleSelected || isEditing) {
     return (
-      <div className="min-h-screen bg-slate-50/50 relative overflow-x-hidden">
-        <div className="absolute top-0 inset-x-0 h-[500px] bg-gradient-to-b from-indigo-50/80 via-white to-transparent -z-10 pointer-events-none" />
+      <div className="min-h-screen bg-[#F6F5F1] dark:bg-[#09090B] relative overflow-x-hidden">
+        <div className="absolute top-0 inset-x-0 h-[500px] bg-gradient-to-b from-[#ECEAE2]/70 via-[#F6F5F1] to-transparent dark:from-emerald-950/20 dark:via-[#09090B] dark:to-transparent -z-10 pointer-events-none" />
         <div className="max-w-[1400px] mx-auto w-full pb-24 px-4 md:px-8 min-w-0">
           <div className="pt-6 pb-2">
             <WorkspaceHeader
@@ -957,8 +957,8 @@ const RoadmapIntelligencePage: React.FC = () => {
     );
 
   return (
-    <div className="min-h-screen bg-slate-50/50 relative overflow-x-hidden">
-      <div className="absolute top-0 inset-x-0 h-[500px] bg-gradient-to-b from-indigo-50/80 via-white to-transparent -z-10 pointer-events-none" />
+    <div className="min-h-screen bg-[#F6F5F1] dark:bg-[#09090B] relative overflow-x-hidden">
+      <div className="absolute top-0 inset-x-0 h-[500px] bg-gradient-to-b from-[#ECEAE2]/70 via-[#F6F5F1] to-transparent dark:from-emerald-950/20 dark:via-[#09090B] dark:to-transparent -z-10 pointer-events-none" />
 
       <div className="max-w-[1400px] mx-auto w-full pb-24 px-4 md:px-8 min-w-0">
         <div className="pt-6 pb-2 flex flex-col md:flex-row md:items-center justify-between gap-4 min-w-0">
@@ -972,7 +972,7 @@ const RoadmapIntelligencePage: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsEditing(true)}
-            className="mb-4 md:mb-8 px-4 py-2.5 bg-white border border-slate-200/80 hover:border-indigo-300 hover:text-indigo-600 text-slate-600 font-semibold rounded-xl text-xs inline-flex items-center gap-1.5 shadow-xs transition-colors w-fit whitespace-nowrap cursor-pointer"
+            className="mb-4 md:mb-8 px-4 py-2.5 bg-white border border-slate-200/80 hover:border-teal-300 hover:text-teal-600 text-slate-600 font-semibold rounded-xl text-xs inline-flex items-center gap-1.5 shadow-xs transition-colors w-fit whitespace-nowrap cursor-pointer"
           >
             <RefreshCcw size={14} /> Reset & Learn Something Else
           </button>
@@ -981,7 +981,7 @@ const RoadmapIntelligencePage: React.FC = () => {
         <div className="flex flex-col gap-6 mt-4 min-w-0">
           {/* ─── Progress Overview (Hero) ─── */}
           <div className="relative overflow-hidden rounded-2xl bg-white border border-slate-200/80 p-6 md:p-8 shadow-xs">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-50 rounded-full blur-[80px] -mr-20 -mt-20 opacity-80 pointer-events-none" />
+            <div className="absolute top-0 right-0 w-64 h-64 bg-teal-50 rounded-full blur-[80px] -mr-20 -mt-20 opacity-80 pointer-events-none" />
 
             <div className="relative z-10 flex flex-col md:flex-row items-center gap-8 min-w-0">
               <div className="shrink-0">
@@ -991,7 +991,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 mb-2">
                   <h3 className="text-2xl font-bold text-slate-900 tracking-tight">Total Progress</h3>
                   {roadmap.targetRole && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-700">
                       <Target size={12} />
                       Target: {roadmap.targetRole} · {roadmap.weeklyHours || 10} hrs/wk
                     </span>
@@ -1031,7 +1031,7 @@ const RoadmapIntelligencePage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-xs min-w-0">
               <div className="flex items-center gap-2 mb-3">
-                <div className="p-2 bg-indigo-50 rounded-lg text-indigo-600">
+                <div className="p-2 bg-teal-50 rounded-lg text-teal-600">
                   <Target size={16} />
                 </div>
                 <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Current Stage</h3>
@@ -1041,7 +1041,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                 {['Foundation', 'Intermediate', 'Advanced'].map((s) => (
                   <div
                     key={s}
-                    className={`h-1.5 flex-1 rounded-full ${s === roadmap.currentStage ? 'bg-indigo-500' : 'bg-slate-200'}`}
+                    className={`h-1.5 flex-1 rounded-full ${s === roadmap.currentStage ? 'bg-teal-500' : 'bg-slate-200'}`}
                     title={s}
                   />
                 ))}
@@ -1058,7 +1058,7 @@ const RoadmapIntelligencePage: React.FC = () => {
               <div className="text-xl font-bold text-slate-900 tracking-tight mb-2 truncate">
                 {activeSkill || 'All Covered'}
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+              <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700">
                 <Star size={11} /> Active Focus
               </span>
             </div>
@@ -1096,7 +1096,7 @@ const RoadmapIntelligencePage: React.FC = () => {
           <section className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs min-w-0">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600">
+                <div className="p-2 rounded-lg bg-teal-50 border border-teal-100 text-teal-600">
                   <Layers size={16} />
                 </div>
                 <div>
@@ -1116,7 +1116,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                     onChange={(e) => setSkillSearch(e.target.value)}
                     placeholder="Filter skills..."
                     aria-label="Filter skills"
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 pl-8 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-44"
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 pl-8 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 w-44"
                   />
                 </div>
 
@@ -1135,7 +1135,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                       onClick={() => setSkillFilter(tab.id)}
                       className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                         skillFilter === tab.id
-                          ? 'bg-white text-indigo-700 shadow-xs'
+                          ? 'bg-white text-teal-700 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -1240,9 +1240,9 @@ const RoadmapIntelligencePage: React.FC = () => {
                           togglingSkills[item.skill] ? 'opacity-50' : ''
                         } ${
                           isSelected
-                            ? 'border-indigo-400 bg-indigo-100/70 text-indigo-900 ring-2 ring-indigo-200'
+                            ? 'border-teal-400 bg-teal-100/70 text-teal-900 ring-2 ring-teal-200'
                             : isPriority
-                              ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/60'
+                              ? 'border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100/60'
                               : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/60'
                         }`}
                       >
@@ -1255,7 +1255,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                           disabled={togglingSkills[item.skill]}
                           onChange={() => void handleSkillToggle(item.skill, true)}
                           aria-label={`Mark ${item.skill} complete`}
-                          className={`${isPriority ? 'accent-indigo-600' : 'accent-amber-600'} cursor-pointer w-3.5 h-3.5`}
+                          className={`${isPriority ? 'accent-[#0F766E]' : 'accent-amber-600'} cursor-pointer w-3.5 h-3.5`}
                         />
                         <button
                           type="button"
@@ -1265,7 +1265,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                           {item.skill}
                         </button>
                         {isPriority && (
-                          <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
+                          <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-teal-700 border border-teal-200">
                             Priority
                           </span>
                         )}
@@ -1294,7 +1294,7 @@ const RoadmapIntelligencePage: React.FC = () => {
           <section className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 mb-5 border-b border-slate-100">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="p-2 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 shrink-0">
+                <div className="p-2 rounded-lg bg-teal-50 border border-teal-100 text-teal-600 shrink-0">
                   <Sparkles size={16} />
                 </div>
                 <div className="min-w-0">
@@ -1311,7 +1311,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                   <select
                     value={deadlineWeeks}
                     onChange={(e) => setDeadlineWeeks(Number(e.target.value))}
-                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
                   >
                     {[4, 8, 12, 16, 20].map((wks) => (
                       <option key={wks} value={wks}>{wks} wks</option>
@@ -1323,7 +1323,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                   type="button"
                   onClick={() => void handleGenerateMilestones()}
                   disabled={generatingMilestones}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <RefreshCcw size={13} className={generatingMilestones ? 'animate-spin' : ''} />
                   {generatingMilestones
@@ -1380,7 +1380,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                   type="button"
                   onClick={() => void handleGenerateMilestones()}
                   disabled={generatingMilestones}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   <Sparkles size={13} />
                   {generatingMilestones ? 'Generating...' : 'Generate 2-Week Sprint Plan'}
@@ -1412,16 +1412,16 @@ const RoadmapIntelligencePage: React.FC = () => {
                         onClick={() => void handleSelectSkill(s)}
                         className={`text-left rounded-2xl p-4 border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                           isActive
-                            ? 'border-indigo-400 bg-indigo-50/60 ring-2 ring-indigo-100 shadow-xs'
-                            : 'border-slate-200/80 bg-white hover:border-indigo-200 hover:bg-slate-50/50'
+                            ? 'border-teal-400 bg-teal-50/60 ring-2 ring-teal-100 shadow-xs'
+                            : 'border-slate-200/80 bg-white hover:border-teal-200 hover:bg-slate-50/50'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 w-full">
                           <span
                             className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
                               isActive
-                                ? 'bg-indigo-600 text-white'
-                                : 'bg-indigo-50 border border-indigo-100 text-indigo-600'
+                                ? 'bg-teal-600 text-white'
+                                : 'bg-teal-50 border border-teal-100 text-teal-600'
                             }`}
                           >
                             {idx + 1}
@@ -1447,17 +1447,17 @@ const RoadmapIntelligencePage: React.FC = () => {
               </div>
             </div>
 
-            <div className="lg:col-span-4 rounded-2xl bg-gradient-to-br from-indigo-600 to-indigo-800 text-white p-6 shadow-md relative overflow-hidden min-w-0 flex flex-col justify-between">
+            <div className="lg:col-span-4 rounded-2xl bg-gradient-to-br from-[#111315] to-[#0F2A26] text-white p-6 shadow-md relative overflow-hidden min-w-0 flex flex-col justify-between border border-emerald-500/20">
               <div className="absolute top-0 right-0 w-48 h-48 bg-white rounded-full blur-[70px] -mr-20 -mt-20 opacity-10 pointer-events-none" />
               <div className="relative z-10">
-                <div className="flex items-center gap-2 mb-3 text-indigo-100">
+                <div className="flex items-center gap-2 mb-3 text-teal-100">
                   <Star size={15} fill="currentColor" />
                   <h3 className="text-[11px] font-bold uppercase tracking-widest">Highest Impact Skill</h3>
                 </div>
                 <div className="text-2xl font-black tracking-tight leading-tight mb-2">
                   {roadmap.highestImpactSkill || 'Track Complete'}
                 </div>
-                <p className="text-xs text-indigo-100/90 leading-relaxed">
+                <p className="text-xs text-teal-100/90 leading-relaxed">
                   Mastering this skill currently unlocks the largest readiness gain for your target role.
                 </p>
               </div>
@@ -1482,7 +1482,7 @@ const RoadmapIntelligencePage: React.FC = () => {
             >
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
                 <div className="flex items-center gap-3 min-w-0">
-                  <BookOpen className="text-indigo-600 shrink-0" size={20} />
+                  <BookOpen className="text-teal-600 shrink-0" size={20} />
                   <h3 className="text-lg font-bold tracking-tight text-slate-900 flex items-center flex-wrap gap-2.5">
                     Learning Resource: {activeResource?.skill || activeSkill}
                     {activeResource?.isFallback && (
@@ -1510,14 +1510,14 @@ const RoadmapIntelligencePage: React.FC = () => {
                       <p className="text-sm text-slate-700 leading-relaxed">{activeResource.whyLearn}</p>
                     </div>
 
-                    <div className="bg-indigo-50/70 border border-indigo-100 rounded-2xl p-5 space-y-3">
+                    <div className="bg-teal-50/70 border border-teal-100 rounded-2xl p-5 space-y-3">
                       <div className="flex items-center gap-2">
-                        <Target className="text-indigo-600" size={17} />
-                        <h4 className="text-sm font-bold text-indigo-950">Practice Project</h4>
+                        <Target className="text-teal-600" size={17} />
+                        <h4 className="text-sm font-bold text-teal-950">Practice Project</h4>
                       </div>
                       <div>
-                        <p className="text-sm font-bold text-indigo-900">{activeResource.practiceProject.title}</p>
-                        <p className="text-xs text-indigo-800/80 mt-1 leading-relaxed">
+                        <p className="text-sm font-bold text-teal-900">{activeResource.practiceProject.title}</p>
+                        <p className="text-xs text-teal-800/80 mt-1 leading-relaxed">
                           {activeResource.practiceProject.description}
                         </p>
                       </div>
@@ -1525,7 +1525,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-2 pt-2">
                         {renderNavAction(
                           focusPath,
-                          'inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors whitespace-nowrap',
+                          'inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 transition-colors whitespace-nowrap',
                           <>
                             <Clock size={13} aria-hidden="true" />
                             Start 25m Focus Block
@@ -1533,7 +1533,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                         )}
                         {renderNavAction(
                           projectDraftUrl,
-                          'inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition-colors whitespace-nowrap',
+                          'inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-white px-3.5 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50 transition-colors whitespace-nowrap',
                           <>
                             <FolderPlus size={13} aria-hidden="true" />
                             Create in Projects
@@ -1563,7 +1563,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                             className={`flex items-center justify-between gap-3 p-3 rounded-xl border transition-colors ${
                               isDone
                                 ? 'border-emerald-200 bg-emerald-50/40'
-                                : 'border-slate-200 bg-white hover:border-indigo-300'
+                                : 'border-slate-200 bg-white hover:border-teal-300'
                             }`}
                           >
                             <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -1599,7 +1599,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                                 }}
                                 className="min-w-0 flex-1 group"
                               >
-                                <p className={`text-sm font-semibold truncate group-hover:text-indigo-700 ${isDone ? 'line-through text-slate-500' : 'text-slate-800'}`}>
+                                <p className={`text-sm font-semibold truncate group-hover:text-teal-700 ${isDone ? 'line-through text-slate-500' : 'text-slate-800'}`}>
                                   {res.title}
                                 </p>
                                 <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
@@ -1616,7 +1616,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                               target="_blank"
                               rel="noreferrer"
                               aria-label={`Open ${res.title}`}
-                              className="text-slate-400 hover:text-indigo-600 shrink-0 p-1"
+                              className="text-slate-400 hover:text-teal-600 shrink-0 p-1"
                             >
                               <ArrowRight size={15} />
                             </a>

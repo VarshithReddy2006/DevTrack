@@ -79,7 +79,7 @@ const ReadyToSyncNotice: React.FC<{
       <button
         type="button"
         onClick={onSyncAll}
-        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 transition-colors cursor-pointer"
+        className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 transition-colors cursor-pointer"
       >
         <RefreshCw size={12} aria-hidden="true" />
         Sync Platforms
@@ -100,7 +100,7 @@ function ExternalHandleLink({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300 transition-colors"
+      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-teal-600 dark:text-slate-400 dark:hover:text-teal-300 transition-colors"
     >
       <span>@{handle}</span>
       <ArrowUpRight size={11} aria-hidden="true" />
@@ -130,7 +130,7 @@ export const LeetCodeStatsCard: React.FC<
             <div className="text-sm font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
               LeetCode
               {state.loading && (
-                <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+                <span className="text-[10px] font-semibold text-teal-600 dark:text-teal-300">
                   Syncing…
                 </span>
               )}
@@ -218,7 +218,7 @@ export const CodeforcesStatsCard: React.FC<
             <div className="text-sm font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
               Codeforces
               {state.loading && (
-                <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+                <span className="text-[10px] font-semibold text-teal-600 dark:text-teal-300">
                   Syncing…
                 </span>
               )}
@@ -307,7 +307,7 @@ export const CodeChefStatsCard: React.FC<
             <div className="text-sm font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
               CodeChef
               {state.loading && (
-                <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+                <span className="text-[10px] font-semibold text-teal-600 dark:text-teal-300">
                   Syncing…
                 </span>
               )}
@@ -390,7 +390,7 @@ export const GithubStatsCard: React.FC<
             <div className="text-sm font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
               GitHub
               {state.loading && (
-                <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+                <span className="text-[10px] font-semibold text-teal-600 dark:text-teal-300">
                   Syncing…
                 </span>
               )}

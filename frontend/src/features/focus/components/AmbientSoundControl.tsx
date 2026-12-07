@@ -165,7 +165,7 @@ export function AmbientSoundControl({
             type="button"
             aria-pressed={preset === value}
             onClick={() => select(value)}
-            className="rounded-full px-3 py-1.5 text-xs font-semibold border border-transparent text-slate-600 dark:text-slate-300 hover:bg-violet-50 dark:hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-violet-600 aria-pressed:bg-violet-100 dark:aria-pressed:bg-violet-500/25 aria-pressed:text-violet-800 dark:aria-pressed:text-violet-200 dark:aria-pressed:border-violet-500/40 transition-colors cursor-pointer"
+            className="rounded-full px-3 py-1.5 text-xs font-semibold border border-transparent text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-emerald-600 aria-pressed:bg-emerald-100 dark:aria-pressed:bg-emerald-500/25 aria-pressed:text-emerald-800 dark:aria-pressed:text-emerald-200 dark:aria-pressed:border-emerald-500/40 transition-colors cursor-pointer"
           >
             {label}
           </button>
@@ -185,7 +185,7 @@ export function AmbientSoundControl({
               setVolume(next);
               engine.current?.setVolume(next);
             }}
-            className="w-24 cursor-pointer accent-violet-600 dark:accent-violet-400"
+            className="w-24 cursor-pointer accent-emerald-600 dark:accent-emerald-400"
           />
         </label>
 
@@ -229,9 +229,9 @@ export function AmbientSoundControl({
               type="button"
               onClick={onToggleMute}
               aria-pressed={muted}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/10 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-[#F6F5F1] dark:hover:bg-white/10 cursor-pointer"
             >
-              {muted ? <VolumeX size={13} className="text-rose-500" /> : <Volume2 size={13} className="text-violet-500" />}
+              {muted ? <VolumeX size={13} className="text-rose-500" /> : <Volume2 size={13} className="text-emerald-500" />}
               {muted ? 'Unmute (M)' : 'Mute (M)'}
             </button>
           )}
@@ -242,7 +242,7 @@ export function AmbientSoundControl({
               aria-pressed={sfxEnabled}
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                 sfxEnabled
-                  ? 'border-violet-200 dark:border-violet-500/30 bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-200'
+                  ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-200'
                   : 'border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] text-slate-500 dark:text-slate-400'
               }`}
             >
@@ -268,7 +268,7 @@ export function AmbientSoundControl({
             <button
               type="button"
               onClick={onTestSound}
-              className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              className="rounded-lg border border-slate-200 dark:border-white/10 bg-[#F6F5F1] dark:bg-white/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
             >
               Test Sound
             </button>
@@ -280,7 +280,7 @@ export function AmbientSoundControl({
               aria-pressed={desktopNotify}
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                 desktopNotify
-                  ? 'border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-200'
+                  ? 'border-teal-200 dark:border-teal-500/30 bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-200'
                   : 'border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] text-slate-500 dark:text-slate-400'
               }`}
             >

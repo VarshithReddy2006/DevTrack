@@ -38,7 +38,7 @@ export const FocusTodayCompact: React.FC<FocusTodayCompactProps> = ({
   }, [externalSummary, refreshKey, attempt]);
 
   return (
-    <header className="w-full bg-white/90 dark:bg-[#121217] border border-zinc-200 dark:border-zinc-800/80 rounded-3xl px-5 py-4 sm:px-6 shadow-sm">
+    <header className="w-full bg-white/90 dark:bg-[#121216] border border-zinc-200 dark:border-zinc-800/80 rounded-3xl px-5 py-4 sm:px-6 shadow-sm">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Left: Focus Studio Heading + Compact Today Stats */}
         <div className="flex flex-wrap items-center gap-4 sm:gap-5">
@@ -70,7 +70,7 @@ export const FocusTodayCompact: React.FC<FocusTodayCompactProps> = ({
                 <CheckCircle className="w-3.5 h-3.5 text-emerald-500" />
                 {summary.completedSessionsToday} sprints completed
               </span>
-              <span className="flex items-center gap-1 text-orange-500 font-semibold">
+              <span className="flex items-center gap-1 text-[#0F766E] dark:text-[#10B981] font-semibold">
                 <Flame className="w-3.5 h-3.5" />
                 {summary.currentStreak} day streak
               </span>
@@ -96,7 +96,7 @@ export const FocusTodayCompact: React.FC<FocusTodayCompactProps> = ({
               type="button"
               onClick={onToggleZen}
               aria-pressed={zenActive}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-violet-50 hover:bg-violet-100 dark:bg-violet-500/15 dark:hover:bg-violet-500/25 text-violet-700 dark:text-violet-200 font-semibold text-xs sm:text-sm transition-colors border border-violet-200/80 dark:border-violet-500/30 cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-200 font-semibold text-xs sm:text-sm transition-colors border border-emerald-200/80 dark:border-emerald-500/30 cursor-pointer"
             >
               <Maximize2 className="w-4 h-4" />
               <span>Zen Mode (F)</span>

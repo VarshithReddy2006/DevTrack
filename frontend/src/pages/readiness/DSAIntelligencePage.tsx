@@ -62,20 +62,20 @@ const ALGORITHM_KEYS = [
 const TIER_BADGE_CLASSES: Record<TopicTier, string> = {
   Mastery: 'text-emerald-700 bg-emerald-50 border-emerald-200',
   Advanced: 'text-sky-700 bg-sky-50 border-sky-200',
-  Proficient: 'text-indigo-700 bg-indigo-50 border-indigo-200',
+  Proficient: 'text-teal-700 bg-teal-50 border-teal-200',
   Novice: 'text-amber-700 bg-amber-50 border-amber-200',
 };
 
 function barFillClass(mastery: number): string {
   if (mastery >= 70) return 'bg-emerald-500';
-  if (mastery >= 40) return 'bg-indigo-500';
+  if (mastery >= 40) return 'bg-teal-500';
   if (mastery > 0) return 'bg-amber-500';
   return 'bg-slate-300';
 }
 
 function badgeTextClass(mastery: number): string {
   if (mastery >= 70) return 'text-emerald-700 bg-emerald-50 border-emerald-200';
-  if (mastery >= 40) return 'text-indigo-700 bg-indigo-50 border-indigo-200';
+  if (mastery >= 40) return 'text-teal-700 bg-teal-50 border-teal-200';
   if (mastery > 0) return 'text-amber-700 bg-amber-50 border-amber-200';
   return 'text-slate-500 bg-slate-50 border-slate-200';
 }
@@ -224,8 +224,8 @@ const CategoryBreakdownCard: React.FC<{
     <section className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs flex flex-col min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-2 mb-5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
-            <Layers size={16} className="text-indigo-600" />
+          <div className="w-8 h-8 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center shrink-0">
+            <Layers size={16} className="text-teal-600" />
           </div>
           <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900">{title}</h2>
@@ -402,7 +402,7 @@ const DSAIntelligencePage: React.FC = () => {
             <button
               type="button"
               onClick={() => syncMutation.mutate()}
-              className="px-5 py-2.5 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700 transition-colors"
+              className="px-5 py-2.5 bg-teal-600 text-white text-sm font-semibold rounded-xl hover:bg-teal-700 transition-colors"
             >
               Retry Connection
             </button>
@@ -474,8 +474,8 @@ const DSAIntelligencePage: React.FC = () => {
       value: data.readinessScore,
       suffix: '%',
       helper: 'Problem volume, difficulty mix & topic depth',
-      icon: <Target className="w-4 h-4 text-indigo-600" />,
-      iconBg: 'bg-indigo-50 border-indigo-100',
+      icon: <Target className="w-4 h-4 text-teal-600" />,
+      iconBg: 'bg-teal-50 border-teal-100',
     },
     {
       label: 'Consistency',
@@ -522,7 +522,7 @@ const DSAIntelligencePage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50/40 text-slate-900 pb-28 md:pb-24 overflow-x-hidden">
+    <div className="min-h-screen bg-[#F6F5F1] dark:bg-[#09090B] text-slate-900 pb-28 md:pb-24 overflow-x-hidden">
       {inRouter && <DsaQuerySync onQueryChange={handleQuerySync} />}
       <div className="max-w-[1400px] mx-auto w-full px-4 md:px-6 pt-4 flex flex-col gap-6 min-w-0">
         {/* Header */}
@@ -530,8 +530,8 @@ const DSAIntelligencePage: React.FC = () => {
           <div>
             {backLink}
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
-                <Code2 className="w-5 h-5 text-indigo-600" />
+              <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center shrink-0">
+                <Code2 className="w-5 h-5 text-teal-600" />
               </div>
               <div>
                 <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">DSA Intelligence</h1>
@@ -551,14 +551,14 @@ const DSAIntelligencePage: React.FC = () => {
               onClick={() => setPdfModalOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 cursor-pointer"
             >
-              <FileText size={14} aria-hidden="true" className="text-indigo-600" />
+              <FileText size={14} aria-hidden="true" className="text-teal-600" />
               View DSA PDF
             </button>
             <button
               type="button"
               disabled={downloadingPdf}
               onClick={() => void handleDownloadDsaPdf()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-teal-700 disabled:opacity-60 cursor-pointer"
             >
               {downloadingPdf ? (
                 <Loader2 size={14} aria-hidden="true" className="animate-spin" />
@@ -624,7 +624,7 @@ const DSAIntelligencePage: React.FC = () => {
             onClick={() => setActiveTab('patterns')}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
               activeTab === 'patterns'
-                ? 'bg-indigo-600 text-white shadow-2xs'
+                ? 'bg-teal-600 text-white shadow-2xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -644,10 +644,10 @@ const DSAIntelligencePage: React.FC = () => {
           <>
             {/* Empty State Sync Callout */}
             {isZeroState && (
-              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex items-start sm:items-center gap-3.5">
-                  <div className="shrink-0 rounded-xl bg-indigo-100 p-2.5">
-                    <Cpu className="w-5 h-5 text-indigo-600" />
+                  <div className="shrink-0 rounded-xl bg-teal-100 p-2.5">
+                    <Cpu className="w-5 h-5 text-teal-600" />
                   </div>
                   <div>
                     <h2 className="text-sm font-bold text-slate-900">No DSA practice telemetry synced yet</h2>
@@ -660,7 +660,7 @@ const DSAIntelligencePage: React.FC = () => {
               type="button"
               onClick={() => syncMutation.mutate()}
               disabled={isSyncing}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:opacity-70"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-teal-700 disabled:opacity-70"
             >
               {isSyncing && <RefreshCw size={15} aria-hidden="true" className="motion-safe:animate-spin" />}
               {isSyncing ? 'Syncing…' : 'Sync Data'}
@@ -730,7 +730,7 @@ const DSAIntelligencePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowAllStrong((prev) => !prev)}
-                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 px-2.5 py-1 rounded-lg hover:bg-indigo-50 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+                    className="text-xs font-semibold text-teal-600 hover:text-teal-800 px-2.5 py-1 rounded-lg hover:bg-teal-50 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     {showAllStrong ? 'Show top 6' : `Show all (${strongTopics.length})`}
                   </button>
@@ -819,8 +819,8 @@ const DSAIntelligencePage: React.FC = () => {
           <section className="lg:col-span-7 rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-indigo-50 border border-indigo-100">
-                  <Zap size={16} className="text-indigo-600" />
+                <div className="p-2 rounded-lg bg-teal-50 border border-teal-100">
+                  <Zap size={16} className="text-teal-600" />
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-slate-900">Recommended Next Topics</h2>
@@ -830,7 +830,7 @@ const DSAIntelligencePage: React.FC = () => {
                 </div>
               </div>
               {data.nextTopics && data.nextTopics.length > 0 && (
-                <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-md">
+                <span className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md">
                   {data.nextTopics.length} High-Leverage Targets
                 </span>
               )}
@@ -856,17 +856,17 @@ const DSAIntelligencePage: React.FC = () => {
                   return (
                     <article
                       key={topic}
-                      className="rounded-xl border border-indigo-100 bg-gradient-to-br from-indigo-50/40 via-white to-slate-50/60 p-4 flex flex-col justify-between gap-3.5 hover:border-indigo-200 transition-colors"
+                      className="rounded-xl border border-teal-100 bg-gradient-to-br from-[#ECFDF5]/60 via-white to-[#F6F5F1] dark:from-[#12221E]/60 dark:via-[#121216] dark:to-[#18181D] p-4 flex flex-col justify-between gap-3.5 hover:border-teal-200 transition-colors"
                     >
                       <div className="space-y-2.5 min-w-0">
                         <div className="flex flex-col gap-2 min-w-0">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                            <span className="w-6 h-6 rounded-full bg-teal-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
                               {i + 1}
                             </span>
                             <h3 className="text-sm font-bold text-slate-900 leading-snug break-words">{topicLabel}</h3>
                           </div>
-                          <span className="inline-flex w-fit text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700">
+                          <span className="inline-flex w-fit text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-md border border-teal-200 bg-teal-50 text-teal-700">
                             {priorityLabel}
                           </span>
                         </div>
@@ -891,7 +891,7 @@ const DSAIntelligencePage: React.FC = () => {
                           href={problemUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex flex-1 min-w-[120px] items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
+                          className="inline-flex flex-1 min-w-[120px] items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-700 transition-colors"
                         >
                           Solve Problem
                           <ArrowUpRight size={13} aria-hidden="true" />
@@ -901,7 +901,7 @@ const DSAIntelligencePage: React.FC = () => {
                             to={focusPath}
                             className="inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
                           >
-                            <Clock size={13} aria-hidden="true" className="text-indigo-600" />
+                            <Clock size={13} aria-hidden="true" className="text-teal-600" />
                             Start 25m Focus Block
                           </Link>
                         ) : (
@@ -909,14 +909,14 @@ const DSAIntelligencePage: React.FC = () => {
                             href={focusPath}
                             className="inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
                           >
-                            <Clock size={13} aria-hidden="true" className="text-indigo-600" />
+                            <Clock size={13} aria-hidden="true" className="text-teal-600" />
                             Start 25m Focus Block
                           </a>
                         )}
                         <button
                           type="button"
                           onClick={() => handleReviewPattern(topic)}
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-100 transition-colors cursor-pointer"
                         >
                           Review Pattern
                           <ArrowRight size={12} aria-hidden="true" />

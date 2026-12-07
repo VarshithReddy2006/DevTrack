@@ -19,6 +19,7 @@ import { extractGithubHandle, useProfileStore } from '../store/profileStore';
 import { useUIStore } from '../store/uiStore';
 import { useLogout } from '../hooks/useLogout';
 import { useDashboardData } from '../hooks/useDashboardData';
+import { useUserStore } from '../store/userStore';
 import { Icon } from '../components/shared/Icon';
 import { getPublicProfile } from '../services/profileService';
 import '../components/profile/ProfilePage.css';
@@ -86,6 +87,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
   } = useProfileStore();
 
   const { data: dashboard, loading: dashLoading } = useDashboardData();
+  const authUser = useUserStore((s) => s.user);
   const [publicProfile, setPublicProfile] = React.useState<any>(null);
   const [isPublicLoading, setIsPublicLoading] = React.useState(isPublicView);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -128,12 +130,29 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
       return {
         ...DEFAULT_PROFILE,
         fullName: publicProfile.identity?.displayName || publicProfile.username,
+        avatarUrl: publicProfile.identity?.avatarUrl || '',
         bio: '',
         role: publicProfile.identity?.levelName || 'Engineer',
       };
     }
-    return profile;
-  }, [isPublicView, publicProfile, profile]);
+    return {
+      ...profile,
+      avatarUrl: profile.avatarUrl || authUser?.avatarUrl || '',
+    };
+  }, [isPublicView, publicProfile, profile, authUser?.avatarUrl]);
+
+  const handleAvatarChange = React.useCallback(
+    async (dataUrl: string) => {
+      updateField('avatarUrl', dataUrl);
+      await saveProfile();
+    },
+    [updateField, saveProfile]
+  );
+
+  const handleAvatarRemove = React.useCallback(async () => {
+    updateField('avatarUrl', '');
+    await saveProfile();
+  }, [updateField, saveProfile]);
 
   const activeLeetcode = React.useMemo(() => {
     if (isPublicView && publicProfile) {
@@ -313,6 +332,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
           key={section}
           fullName={activeProfile.fullName}
           bio={activeProfile.bio}
+          avatarUrl={activeProfile.avatarUrl}
           totalSolved={totalSolved}
           currentStreak={currentStreak}
           bestRating={bestRating}
@@ -407,6 +427,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
               <ProfileHeader
                 fullName={activeProfile.fullName}
                 bio={activeProfile.bio}
+                avatarUrl={activeProfile.avatarUrl}
                 targetRole={activeProfile.role}
                 totalSolved={totalSolved}
                 currentStreak={currentStreak}
@@ -416,6 +437,8 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
                 syncProgressPercent={syncProgressPercent}
                 lastSyncedAt={lastSyncedAt}
                 onSyncAll={fetchAllPlatforms}
+                onAvatarChange={handleAvatarChange}
+                onAvatarRemove={handleAvatarRemove}
               />
 
               {/* ─── 2. Segmented Tab Bar ─────────────────────────────────── */}
@@ -435,7 +458,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
                       onClick={() => selectTab(tab.id)}
                       className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
                         isActive
-                          ? 'bg-slate-900 text-white shadow-sm dark:bg-indigo-600 dark:text-white'
+                          ? 'bg-slate-900 text-white shadow-sm dark:bg-teal-600 dark:text-white'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100'
                       }`}
                     >
@@ -462,7 +485,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
                         <button
                           type="button"
                           onClick={() => selectTab('platforms')}
-                          className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                          className="text-xs font-semibold text-teal-600 dark:text-teal-400 hover:underline"
                         >
                           Edit Handles
                         </button>
@@ -507,7 +530,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
                       <button
                         type="button"
                         onClick={() => selectTab('platforms')}
-                        className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 dark:bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:opacity-90 transition-opacity"
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 dark:bg-teal-600 px-4 py-2 text-xs font-bold text-white hover:opacity-90 transition-opacity"
                       >
                         <Icon name="plus" size={14} />
                         Connect Platforms
@@ -586,7 +609,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
                               onClick={() => setTheme(option.id)}
                               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer ${
                                 active
-                                  ? 'bg-white text-indigo-700 shadow-2xs border border-indigo-200/80 dark:bg-indigo-600 dark:text-white dark:border-indigo-500'
+                                  ? 'bg-white text-teal-700 shadow-2xs border border-teal-200/80 dark:bg-teal-600 dark:text-white dark:border-teal-500'
                                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white border border-transparent'
                               }`}
                             >
@@ -668,7 +691,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
                     type="button"
                     onClick={saveProfile}
                     disabled={!isDirty || isSaving}
-                    className="rounded-xl bg-slate-900 dark:bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-40 transition-opacity"
+                    className="rounded-xl bg-slate-900 dark:bg-teal-600 px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-40 transition-opacity"
                   >
                     {isSaving ? 'Saving…' : 'Save Changes'}
                   </button>

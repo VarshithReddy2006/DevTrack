@@ -31,9 +31,9 @@ const BOARD_COLUMNS: {
   {
     key: 'planning',
     label: 'Planning',
-    color: 'text-indigo-600 dark:text-indigo-400',
-    bgColor: 'bg-indigo-50 dark:bg-indigo-500/15',
-    borderColor: 'border-indigo-200 dark:border-indigo-500/30',
+    color: 'text-teal-700 dark:text-teal-300',
+    bgColor: 'bg-teal-50 dark:bg-teal-500/15',
+    borderColor: 'border-teal-200 dark:border-teal-500/30',
     icon: 'edit',
   },
   {
@@ -130,7 +130,7 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
                   onClick={() => onOpen(p.id)}
                   className={[
                     'group/board-card bg-white dark:bg-[#16161D] border border-gray-200 dark:border-white/10 rounded-xl p-3.5 cursor-pointer text-left w-full',
-                    'hover:border-dt-primary/30 dark:hover:border-violet-400/30 hover:shadow-sm transition-all duration-200',
+                    'hover:border-dt-primary/30 dark:hover:border-emerald-400/30 hover:shadow-sm transition-all duration-200',
                     isDeleting ? 'pointer-events-none' : '',
                   ].join(' ')}
                 >
@@ -144,7 +144,7 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
                           e.stopPropagation();
                           onOpen(p.id);
                         }}
-                        className="text-left hover:text-dt-primary dark:hover:text-violet-300 focus-visible:outline-2 focus-visible:outline-dt-primary"
+                        className="text-left hover:text-dt-primary dark:hover:text-emerald-300 focus-visible:outline-2 focus-visible:outline-dt-primary"
                       >
                         {p.name}
                       </button>
@@ -228,7 +228,7 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
                             onFocus(p.id);
                           }}
                           aria-label={`Focus on ${p.name}`}
-                          className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-dt-primary dark:text-violet-300 hover:bg-dt-primary/10 dark:hover:bg-violet-500/20 transition-colors cursor-pointer"
+                          className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-dt-primary dark:text-emerald-300 hover:bg-dt-primary/10 dark:hover:bg-emerald-500/20 transition-colors cursor-pointer"
                         >
                           Focus →
                         </button>

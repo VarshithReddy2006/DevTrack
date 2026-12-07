@@ -776,8 +776,8 @@ export const ArchitectureSignalsViewer: React.FC<ArchitectureSignalsViewerProps>
       <div className="flex flex-col gap-4 border-b border-slate-100 pb-5 md:flex-row md:items-start md:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-indigo-600" aria-hidden={true} />
-            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+            <Layers className="h-4 w-4 text-teal-600" aria-hidden={true} />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-teal-600">
               System Design Telemetry
             </span>
           </div>
@@ -795,10 +795,10 @@ export const ArchitectureSignalsViewer: React.FC<ArchitectureSignalsViewerProps>
         <div className="flex flex-wrap items-center gap-2">
           <div
             data-testid="architecture-depth-pill"
-            className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-bold text-indigo-800"
+            className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3.5 py-1.5 text-xs font-bold text-teal-800"
           >
             <span>{tierSummary.label}</span>
-            <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
+            <span className="rounded-full bg-teal-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
               {tierSummary.score}/100
             </span>
           </div>
@@ -816,7 +816,7 @@ export const ArchitectureSignalsViewer: React.FC<ArchitectureSignalsViewerProps>
               target="_blank"
               rel="noopener noreferrer"
               data-testid="architecture-repo-link"
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-teal-300 hover:text-teal-700"
             >
               <span>{repositoryName ? `Evidence: ${repositoryName}` : 'Evidence Repository'}</span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
@@ -920,7 +920,7 @@ export const ArchitectureSignalsViewer: React.FC<ArchitectureSignalsViewerProps>
               <div className="flex flex-wrap items-center justify-center gap-2 shrink-0">
                 <a
                   href="/projects"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-teal-700 transition-colors"
                 >
                   Sync GitHub Repositories
                 </a>
@@ -970,11 +970,11 @@ export const ArchitectureSignalsViewer: React.FC<ArchitectureSignalsViewerProps>
             <div
               data-testid="architecture-node-detail"
               aria-live="polite"
-              className="mt-6 rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 text-sm text-slate-800"
+              className="mt-6 rounded-xl border border-teal-200 bg-teal-50/60 p-4 text-sm text-slate-800"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-indigo-700">
+                  <p className="text-xs font-bold uppercase tracking-wider text-teal-700">
                     Selected Signal Details
                   </p>
                   <h4 className="mt-0.5 font-bold text-slate-900">{selectedNode.name}</h4>
@@ -983,7 +983,7 @@ export const ArchitectureSignalsViewer: React.FC<ArchitectureSignalsViewerProps>
                 <button
                   type="button"
                   onClick={() => setSelectedNodeId(null)}
-                  className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                  className="rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-100 cursor-pointer"
                 >
                   Close
                 </button>
@@ -1027,7 +1027,7 @@ export const ArchitectureSignalsViewer: React.FC<ArchitectureSignalsViewerProps>
                     <div className="mt-2.5 pt-2 border-t border-slate-100 flex justify-end">
                       <a
                         href="/projects"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 transition-colors"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-600 hover:text-teal-800 transition-colors"
                       >
                         Add Evidence →
                       </a>

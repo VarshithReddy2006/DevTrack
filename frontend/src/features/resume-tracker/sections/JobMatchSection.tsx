@@ -42,9 +42,9 @@ export const JobMatchSection: React.FC = () => {
   // Role alignment
   const roles = roleAlignment ? [
     { label: 'Backend Engineer', val: roleAlignment.backend, color: 'from-emerald-500 to-teal-500' },
-    { label: 'Platform Engineer', val: roleAlignment.platform, color: 'from-violet-500 to-indigo-500' },
-    { label: 'DevOps Engineer', val: roleAlignment.devops, color: 'from-blue-500 to-indigo-500' },
-    { label: 'ML Engineer', val: roleAlignment.ml, color: 'from-pink-500 to-rose-500' },
+    { label: 'Platform Engineer', val: roleAlignment.platform, color: 'from-[#0F766E] to-[#10B981]' },
+    { label: 'DevOps Engineer', val: roleAlignment.devops, color: 'from-teal-600 to-emerald-500' },
+    { label: 'ML Engineer', val: roleAlignment.ml, color: 'from-slate-700 to-slate-500' },
     { label: 'Full Stack Engineer', val: roleAlignment.fullstack, color: 'from-teal-500 to-cyan-500' },
   ].filter((r) => r.val != null).sort((a, b) => b.val - a.val) : [];
 

@@ -30,6 +30,7 @@ export { DsaSubmission, type IDsaSubmission } from './dsaSubmission.model.js';
 export { DsaSubmissionArchive, type IDsaSubmissionArchive } from './dsaSubmissionArchive.model.js';
 export { DsaContest, type IDsaContest } from './dsaContest.model.js';
 export { DsaContestParticipation } from './dsaContestParticipation.model.js';
+export { ContestRegistration, type IContestRegistration } from './contestRegistration.model.js';
 export { Project, type IProject, type IProjectContributor, type IProjectMilestone } from './project.model.js';
 export { ProjectTask, type IProjectTask } from './projectTask.model.js';
 export { Mission, type IMission } from './mission.model.js';

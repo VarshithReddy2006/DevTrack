@@ -128,7 +128,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
       <section className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+            <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 border border-teal-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-700">
               <Layers size={11} aria-hidden="true" />
               6 Modules · Parent → Subtopic Flow
             </span>
@@ -150,7 +150,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
             href={STRIVER_A2Z_SHEET_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:border-indigo-300 hover:text-indigo-700 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:border-teal-300 hover:text-teal-700 transition-colors"
           >
             Striver A2Z Sheet
             <ArrowUpRight size={13} aria-hidden="true" />
@@ -159,7 +159,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
             href={STRIVER_SDE_SHEET_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:border-indigo-300 hover:text-indigo-700 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:border-teal-300 hover:text-teal-700 transition-colors"
           >
             Striver SDE Sheet
             <ArrowUpRight size={13} aria-hidden="true" />
@@ -183,7 +183,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
               style={{ borderLeft: `3.5px solid ${mod.stripeColor}` }}
               className={`text-left rounded-xl border p-4 transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                 isSelected
-                  ? 'border-indigo-300 bg-indigo-50/45 shadow-xs ring-1 ring-indigo-200'
+                  ? 'border-teal-300 bg-teal-50/45 shadow-xs ring-1 ring-teal-200'
                   : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
               }`}
             >
@@ -246,7 +246,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
                     aria-current={isCurrent ? 'step' : undefined}
                     className={`w-full text-left rounded-xl border p-3 transition-colors cursor-pointer ${
                       isCurrent
-                        ? 'border-indigo-300 bg-indigo-50/70 text-slate-900'
+                        ? 'border-teal-300 bg-teal-50/70 text-slate-900'
                         : 'border-slate-200/80 bg-slate-50/40 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
                     }`}
                   >
@@ -255,7 +255,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
                         <span
                           className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
                             isCurrent
-                              ? 'bg-indigo-600 text-white'
+                              ? 'bg-teal-600 text-white'
                               : subDone
                                 ? 'bg-emerald-100 text-emerald-700'
                                 : 'bg-slate-200 text-slate-700'
@@ -280,7 +280,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
               href={activeModule.youtubeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-semibold text-indigo-700 hover:border-indigo-300 transition-colors"
+              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-semibold text-teal-700 hover:border-teal-300 transition-colors"
             >
               <span className="truncate">{activeModule.youtubeLabel}</span>
               <ExternalLink size={12} className="shrink-0" aria-hidden="true" />
@@ -317,7 +317,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
               <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 tabular-nums">
                 Time: {activeSubtopic.timeComplexity}
               </span>
-              <span className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-800 tabular-nums">
+              <span className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-teal-800 tabular-nums">
                 Space: {activeSubtopic.spaceComplexity}
               </span>
             </div>
@@ -326,7 +326,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
           {/* Triggers */}
           <div>
             <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
-              <Sparkles size={12} className="text-indigo-600" aria-hidden="true" />
+              <Sparkles size={12} className="text-teal-600" aria-hidden="true" />
               Pattern Recognition Triggers
             </h4>
             <div className="flex flex-wrap gap-1.5">
@@ -345,7 +345,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-1.5">
               <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                <BookOpen size={13} className="text-indigo-600" aria-hidden="true" />
+                <BookOpen size={13} className="text-teal-600" aria-hidden="true" />
                 Internals &amp; Core Invariant
               </h4>
               <p className="text-xs text-slate-700 leading-relaxed">{activeSubtopic.internals}</p>
@@ -368,7 +368,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
           <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-900 text-slate-100">
             <div className="flex items-center justify-between px-4 py-2 bg-slate-800/80 border-b border-slate-700">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-200">
-                <Code2 size={13} className="text-indigo-400" aria-hidden="true" />
+                <Code2 size={13} className="text-teal-400" aria-hidden="true" />
                 Copy-Ready Template
               </span>
               <button
@@ -420,7 +420,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
                         type="checkbox"
                         checked={isChecked}
                         onChange={() => toggleProblem(prob.id)}
-                        className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                        className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
                       />
                       <div className="min-w-0">
                         <span
@@ -446,7 +446,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
                         href={prob.sheetUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 transition-colors"
+                        className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-bold text-teal-700 hover:bg-teal-100 transition-colors"
                       >
                         {prob.sheet}
                         <ArrowUpRight size={11} aria-hidden="true" />
@@ -480,7 +480,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
                     type="button"
                     disabled={isDownloadingPdf}
                     onClick={onDownloadPdf}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 transition-colors cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 transition-colors cursor-pointer disabled:opacity-60"
                   >
                     <Download size={13} aria-hidden="true" />
                     {isDownloadingPdf ? 'Downloading…' : 'Download DSA PDF'}

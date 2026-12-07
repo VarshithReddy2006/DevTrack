@@ -16,7 +16,7 @@ export const ResumeIntelligenceHero: React.FC = () => {
 
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2 py-0.5 rounded bg-[#8B5CF6]/20 text-[#8B5CF6] text-[10px] font-bold uppercase tracking-widest">
+            <span className="px-2 py-0.5 rounded bg-[#0F766E]/20 text-[#0F766E] text-[10px] font-bold uppercase tracking-widest">
               Intelligence Audit Complete
             </span>
           </div>
@@ -57,7 +57,7 @@ export const ResumeIntelligenceHero: React.FC = () => {
               <Activity size={12} /> Maturity
             </span>
             <div className="flex items-end gap-1">
-              <span className="text-xl font-black text-[#8B5CF6] leading-none capitalize">
+              <span className="text-xl font-black text-[#0F766E] leading-none capitalize">
                 {exec.engineeringMaturity}
               </span>
             </div>

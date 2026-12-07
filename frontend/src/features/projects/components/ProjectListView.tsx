@@ -73,7 +73,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                       event.stopPropagation();
                       onOpen(p.id);
                     }}
-                    className="text-left hover:text-dt-primary dark:hover:text-violet-300 focus-visible:outline-2 focus-visible:outline-dt-primary"
+                    className="text-left hover:text-dt-primary dark:hover:text-emerald-300 focus-visible:outline-2 focus-visible:outline-dt-primary"
                   >
                     {p.name}
                   </button>
@@ -161,7 +161,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                       onFocus(p.id);
                     }}
                     aria-label={`Focus on ${p.name}`}
-                    className="px-2 py-1 rounded-md text-[11px] font-semibold text-dt-primary dark:text-violet-300 hover:bg-dt-primary/10 dark:hover:bg-violet-500/20 transition-colors cursor-pointer"
+                    className="px-2 py-1 rounded-md text-[11px] font-semibold text-dt-primary dark:text-emerald-300 hover:bg-dt-primary/10 dark:hover:bg-emerald-500/20 transition-colors cursor-pointer"
                   >
                     Focus →
                   </button>

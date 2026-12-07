@@ -123,7 +123,7 @@ export function PlacementRadarPanel() {
     if (axisKey === "architecture") {
       return renderNavLink(
         "/readiness/concepts/system-design",
-        "inline-flex items-center gap-1 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:underline mt-2",
+        "inline-flex items-center gap-1 text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline mt-2",
         <>
           Start System Design <ArrowRight size={12} aria-hidden="true" />
         </>,
@@ -132,7 +132,7 @@ export function PlacementRadarPanel() {
     if (axisKey === "coreCs") {
       return renderNavLink(
         "/readiness/concepts",
-        "inline-flex items-center gap-1 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:underline mt-2",
+        "inline-flex items-center gap-1 text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline mt-2",
         <>
           Start Core CS <ArrowRight size={12} aria-hidden="true" />
         </>,
@@ -141,7 +141,7 @@ export function PlacementRadarPanel() {
     if (axisKey === "behavioral" && isEnabled(INTERVIEW_STUDIO_FLAG)) {
       return renderNavLink(
         INTERVIEW_STUDIO_PATH,
-        "inline-flex items-center gap-1 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:underline mt-2",
+        "inline-flex items-center gap-1 text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline mt-2",
         <>
           Practice Interview <ArrowRight size={12} aria-hidden="true" />
         </>,
@@ -164,8 +164,8 @@ export function PlacementRadarPanel() {
     >
       <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-4 border-b border-slate-100 dark:border-white/10">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-100 dark:border-indigo-500/25 flex items-center justify-center shrink-0">
-            <Compass size={17} className="text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+          <div className="w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-500/15 border border-teal-100 dark:border-teal-500/25 flex items-center justify-center shrink-0">
+            <Compass size={17} className="text-teal-600 dark:text-teal-300" aria-hidden="true" />
           </div>
           <div className="min-w-0 relative">
             <div className="flex items-center gap-1.5">
@@ -178,7 +178,7 @@ export function PlacementRadarPanel() {
                   onClick={() => setCaveatOpen((prev) => !prev)}
                   aria-expanded={caveatOpen}
                   aria-label="About practice radar methodology"
-                  className="inline-flex items-center justify-center rounded-full p-1 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="inline-flex items-center justify-center rounded-full p-1 text-slate-400 hover:text-teal-600 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-500/15 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                 >
                   <HelpCircle size={15} aria-hidden="true" />
                 </button>
@@ -192,7 +192,7 @@ export function PlacementRadarPanel() {
               <div
                 role="note"
                 data-testid="radar-caveat-popover"
-                className="mt-2 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/90 dark:bg-[#191924] px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 shadow-sm max-w-xl"
+                className="mt-2 rounded-xl border border-teal-200 dark:border-teal-500/30 bg-teal-50/90 dark:bg-[#191924] px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 shadow-sm max-w-xl"
               >
                 <p className="font-medium text-slate-800 dark:text-slate-100">{data.caveat}</p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
@@ -219,9 +219,9 @@ export function PlacementRadarPanel() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setTier(key)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                       active
-                        ? "bg-white dark:bg-[#1E1E28] text-indigo-700 dark:text-indigo-300 shadow-2xs border border-indigo-200/80 dark:border-indigo-500/30"
+                        ? "bg-white dark:bg-[#1E1E28] text-teal-700 dark:text-teal-300 shadow-2xs border border-teal-200/80 dark:border-teal-500/30"
                         : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-transparent"
                     }`}
                   >
@@ -231,7 +231,7 @@ export function PlacementRadarPanel() {
               })}
             </div>
 
-            <span className="inline-flex items-center rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/15 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-200 tabular-nums whitespace-nowrap">
+            <span className="inline-flex items-center rounded-lg border border-teal-200 dark:border-teal-500/30 bg-teal-50 dark:bg-teal-500/15 px-2.5 py-1.5 text-xs font-semibold text-teal-700 dark:text-teal-200 tabular-nums whitespace-nowrap">
               {data.coverage}/5 axes
             </span>
           </div>
@@ -309,7 +309,7 @@ export function PlacementRadarPanel() {
                         data-testid={`radar-axis-row-${a.key}`}
                         onClick={() => handleSelectAxis(isSelected ? null : a.key)}
                         className={`transition-colors align-top cursor-pointer ${
-                          isSelected ? "bg-indigo-50/75 dark:bg-indigo-500/15" : "hover:bg-slate-50/60 dark:hover:bg-white/[0.03]"
+                          isSelected ? "bg-teal-50/75 dark:bg-teal-500/15" : "hover:bg-slate-50/60 dark:hover:bg-white/[0.03]"
                         }`}
                       >
                         <th scope="row" className="px-3 py-3 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
@@ -327,7 +327,7 @@ export function PlacementRadarPanel() {
                                   a.score >= goalTarget
                                     ? "border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                                     : a.score >= 45
-                                      ? "border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                                      ? "border-teal-200 dark:border-teal-500/30 bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300"
                                       : "border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300"
                                 }`}
                               >
@@ -392,7 +392,7 @@ export function PlacementRadarPanel() {
                                       [a.key]: !prev[a.key],
                                     }))
                                   }
-                                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-teal-600 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-500/15 transition-colors cursor-pointer"
                                 >
                                   {isExpanded ? (
                                     <>
@@ -442,7 +442,7 @@ export function PlacementRadarPanel() {
                 {(data.signals.retentionPercent === null || data.signals.reviews7d === 0) &&
                   renderNavLink(
                     "/dsa/revision",
-                    "text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:underline whitespace-nowrap",
+                    "text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline whitespace-nowrap",
                     "Start reviews →",
                     "Review due cards to compute retention",
                   )}

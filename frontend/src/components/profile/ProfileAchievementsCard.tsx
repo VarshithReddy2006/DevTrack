@@ -16,9 +16,9 @@ type AchievementFilter = 'all' | 'unlocked';
 
 const RARITY_STYLES: Record<string, string> = {
   legendary: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300',
-  epic: 'border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-500/40 dark:bg-purple-500/15 dark:text-purple-300',
-  rare: 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300',
-  common: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300',
+  epic: 'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-300',
+  rare: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300',
+  common: 'border-[#E5E3DC] bg-[#F6F5F1] text-[#5A5E66] dark:border-white/15 dark:bg-white/10 dark:text-slate-300',
 };
 
 export const ProfileAchievementsCard: React.FC<ProfileAchievementsCardProps> = React.memo(
@@ -72,7 +72,7 @@ export const ProfileAchievementsCard: React.FC<ProfileAchievementsCardProps> = R
                   onClick={() => setFilter(tab.id)}
                   className={`rounded-lg px-3 py-1 text-xs font-bold transition-colors cursor-pointer ${
                     active
-                      ? 'bg-white text-indigo-700 shadow-2xs dark:bg-slate-800 dark:text-indigo-300'
+                      ? 'bg-white text-teal-700 shadow-2xs dark:bg-slate-800 dark:text-teal-300'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
@@ -108,7 +108,7 @@ export const ProfileAchievementsCard: React.FC<ProfileAchievementsCardProps> = R
                   title={`${badge.name}: ${badge.description}`}
                   className={`rounded-2xl border p-4 transition-colors flex flex-col justify-between gap-2.5 ${
                     badge.isUnlocked
-                      ? 'border-indigo-200/80 bg-indigo-50/35 dark:border-indigo-500/30 dark:bg-indigo-500/10'
+                      ? 'border-teal-200/80 bg-teal-50/35 dark:border-teal-500/30 dark:bg-teal-500/10'
                       : 'border-slate-200/80 bg-slate-50/60 opacity-75 dark:border-white/10 dark:bg-white/[0.03]'
                   }`}
                 >
@@ -118,7 +118,7 @@ export const ProfileAchievementsCard: React.FC<ProfileAchievementsCardProps> = R
                         className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-lg shrink-0 shadow-2xs dark:bg-slate-900 dark:border-white/10"
                         aria-hidden="true"
                       >
-                        {badge.icon || '🏆'}
+                        {badge.icon || <Award size={16} className="text-[#0F766E] dark:text-[#10B981]" />}
                       </span>
                       <div className="min-w-0">
                         <h4 className="text-xs font-extrabold text-slate-900 dark:text-slate-100 leading-snug">

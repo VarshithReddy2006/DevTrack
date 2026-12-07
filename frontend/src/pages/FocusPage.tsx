@@ -138,7 +138,7 @@ const FocusPage: React.FC = () => {
     <ErrorBoundary>
       <div className="flex flex-col gap-6 max-w-[1320px] mx-auto w-full py-6 px-4 lg:px-8 pb-20 relative">
         {/* Subtle calm surface background */}
-        <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10 bg-gradient-to-br from-[#FAFBFD] via-[#F8F9FC] to-[#F5F7FB] dark:from-[#09090B] dark:via-[#0D0D11] dark:to-[#111116]" />
+        <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10 bg-[#F6F5F1] dark:bg-[#09090B]" />
 
         {/* Compact Top Studio Bar */}
         <FocusTodayCompact

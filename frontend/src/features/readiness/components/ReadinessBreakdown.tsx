@@ -11,7 +11,7 @@ export const ReadinessBreakdown: React.FC<Props> = ({ momentum }) => {
     { label: 'Activity Frequency', value: momentum.momentumScore.breakdown.activityFrequency, color: 'bg-emerald-500' },
     { label: 'XP Velocity', value: momentum.momentumScore.breakdown.xpVelocity, color: 'bg-blue-500' },
     { label: 'Streak Health', value: momentum.momentumScore.breakdown.streakHealth, color: 'bg-orange-500' },
-    { label: 'Focus Consistency', value: momentum.momentumScore.breakdown.focusConsistency, color: 'bg-violet-500' },
+    { label: 'Focus Consistency', value: momentum.momentumScore.breakdown.focusConsistency, color: 'bg-emerald-500' },
     { label: 'Problem Diversity', value: momentum.momentumScore.breakdown.problemDiversity, color: 'bg-fuchsia-500' },
   ];
 

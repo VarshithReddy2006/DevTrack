@@ -101,12 +101,12 @@ const PortfolioSettingsPage: React.FC = () => {
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6 px-4 pb-16 md:px-0">
       <header className="flex flex-col gap-2">
-        <Link to="/profile" className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline">
+        <Link to="/profile" className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-teal-700 hover:underline">
           <ArrowLeft size={12} aria-hidden="true" /> Back to profile
         </Link>
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50">
-            <Globe size={18} className="text-indigo-600" aria-hidden="true" />
+            <Globe size={18} className="text-teal-600" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-black tracking-tight text-slate-800">Portfolio Settings</h1>

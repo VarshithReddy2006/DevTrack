@@ -347,7 +347,7 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
                     <button
                       type="button"
                       onClick={() => commitTechInput()}
-                      className="px-2 py-1 rounded-md text-[11px] font-semibold bg-dt-primary/10 text-dt-primary dark:bg-violet-500/20 dark:text-violet-300 hover:bg-dt-primary/20 cursor-pointer"
+                      className="px-2 py-1 rounded-md text-[11px] font-semibold bg-dt-primary/10 text-dt-primary dark:bg-emerald-500/20 dark:text-emerald-300 hover:bg-dt-primary/20 cursor-pointer"
                     >
                       Add
                     </button>
@@ -400,7 +400,7 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
             <button
               type="submit"
               disabled={saving || !form.name.trim()}
-              className="dt-btn dt-btn-primary dt-btn-md px-7 dark:bg-none dark:bg-violet-600 dark:hover:bg-violet-500"
+              className="dt-btn dt-btn-primary dt-btn-md px-7 dark:bg-none dark:bg-[#10B981] dark:text-[#052E16] dark:hover:bg-[#059669]"
             >
               {saving
                 ? isEdit

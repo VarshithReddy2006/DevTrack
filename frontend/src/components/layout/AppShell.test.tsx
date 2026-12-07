@@ -48,7 +48,7 @@ function renderShell() {
 
 function openPalette() {
   renderShell();
-  const opener = screen.getAllByRole('button', { name: /Show my hardest problems/ })[0];
+  const opener = screen.getAllByRole('button', { name: /Jump to concept, project, or sprint/ })[0];
   opener.focus();
   fireEvent.click(opener);
   return { opener, dialog: screen.getByRole('dialog', { name: 'Command palette' }) };
@@ -90,7 +90,7 @@ describe('command palette keyboard behaviour', () => {
 
   it('returns focus to the focused element when opened with Ctrl+K', async () => {
     renderShell();
-    const toggle = screen.getAllByRole('button', { name: /Show my hardest problems/ })[0];
+    const toggle = screen.getAllByRole('button', { name: /Jump to concept, project, or sprint/ })[0];
     toggle.focus();
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     const dialog = screen.getByRole('dialog', { name: 'Command palette' });

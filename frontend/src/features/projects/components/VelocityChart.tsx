@@ -107,7 +107,7 @@ export const VelocityChart: React.FC<VelocityChartProps> = ({ data, className = 
                 width={barWidth - 8}
                 height={Math.max(barHeight, 2)}
                 rx={BAR_RADIUS}
-                fill={isLast ? '#7C5CFC' : '#E2E8F0'}
+                fill={isLast ? '#0F766E' : '#E5E3DC'}
                 initial={{ height: 0, y: CHART_HEIGHT }}
                 animate={{ height: Math.max(barHeight, 2), y }}
                 transition={{ duration: 0.6, delay: i * 0.06, ease: [0.16, 1, 0.3, 1] }}
@@ -150,7 +150,7 @@ export const VelocityChart: React.FC<VelocityChartProps> = ({ data, className = 
               return `${x},${y}`;
             }).join(' ')}
             fill="none"
-            stroke="#7C5CFC"
+            stroke="#0F766E"
             strokeWidth="1.5"
             strokeLinecap="round"
             strokeLinejoin="round"

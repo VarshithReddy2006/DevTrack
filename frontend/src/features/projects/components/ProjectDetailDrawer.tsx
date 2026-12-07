@@ -136,7 +136,7 @@ const InlineTaskCreator: React.FC<{
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="w-full py-2 text-[12px] font-medium text-dt-textMuted dark:text-slate-400 hover:text-dt-primary dark:hover:text-violet-300 border border-dashed border-gray-200 dark:border-white/10 hover:border-dt-primary/30 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+        className="w-full py-2 text-[12px] font-medium text-dt-textMuted dark:text-slate-400 hover:text-dt-primary dark:hover:text-emerald-300 border border-dashed border-gray-200 dark:border-white/10 hover:border-dt-primary/30 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5"
       >
         <Icon name="plus" size={12} />
         Add task
@@ -145,7 +145,7 @@ const InlineTaskCreator: React.FC<{
   }
 
   return (
-    <div className="border border-dt-primary/25 dark:border-violet-500/30 rounded-lg p-2.5 bg-white dark:bg-[#1B1B24] shadow-sm space-y-2">
+    <div className="border border-dt-primary/25 dark:border-emerald-500/30 rounded-lg p-2.5 bg-white dark:bg-[#1B1B24] shadow-sm space-y-2">
       <input
         ref={inputRef}
         value={title}
@@ -184,7 +184,7 @@ const InlineTaskCreator: React.FC<{
             type="button"
             onClick={() => void handleSubmit()}
             disabled={!title.trim() || saving}
-            className="px-2.5 py-1 text-[11px] font-semibold text-white bg-dt-primary dark:bg-violet-600 rounded-md hover:bg-dt-primary/90 dark:hover:bg-violet-500 disabled:opacity-40 transition-colors cursor-pointer"
+            className="px-2.5 py-1 text-[11px] font-semibold text-white bg-dt-primary dark:bg-[#10B981] dark:text-[#052E16] rounded-md hover:bg-dt-primary/90 dark:hover:bg-[#059669] disabled:opacity-40 transition-colors cursor-pointer"
           >
             {saving ? '...' : 'Add'}
           </button>
@@ -225,7 +225,7 @@ const SortableTaskCard: React.FC<{
       onClick={() => onEdit(task)}
       className={[
         'bg-white dark:bg-[#16161D] border border-gray-200 dark:border-white/10 rounded-xl p-3 cursor-grab active:cursor-grabbing',
-        'hover:border-dt-primary/25 dark:hover:border-violet-400/30 hover:shadow-sm transition-all duration-150 group/task',
+        'hover:border-dt-primary/25 dark:hover:border-emerald-400/30 hover:shadow-sm transition-all duration-150 group/task',
         isDragging ? 'shadow-lg ring-2 ring-dt-primary/20' : '',
       ].join(' ')}
     >
@@ -419,7 +419,7 @@ const TaskBoard: React.FC<{
     const colorMapping: Record<TaskColumn, string> = {
       todo: '#6B7280',
       in_progress: '#3B82F6',
-      review: '#8B5CF6',
+      review: '#0F766E',
       done: '#10B981',
     };
     const iconMapping: Record<TaskColumn, string> = {
@@ -594,7 +594,7 @@ const MilestoneTimeline: React.FC<{
             setFormOpen((v) => !v);
             setMilestoneError(null);
           }}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-dt-primary dark:bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-dt-primary/90 dark:hover:bg-violet-500 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-dt-primary dark:bg-[#10B981] dark:text-[#052E16] px-3 py-1.5 text-xs font-semibold text-white hover:bg-dt-primary/90 dark:hover:bg-[#059669] transition-colors cursor-pointer"
         >
           <Icon name={formOpen ? 'x-mark' : 'plus'} size={13} />
           {formOpen ? 'Close Form' : 'Add Milestone'}
@@ -615,7 +615,7 @@ const MilestoneTimeline: React.FC<{
         <form
           onSubmit={handleCreate}
           data-testid="milestone-create-form"
-          className="rounded-xl border border-dt-primary/25 dark:border-violet-500/30 bg-gray-50/70 dark:bg-white/[0.04] p-4 space-y-3"
+          className="rounded-xl border border-dt-primary/25 dark:border-emerald-500/30 bg-gray-50/70 dark:bg-white/[0.04] p-4 space-y-3"
         >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
@@ -682,7 +682,7 @@ const MilestoneTimeline: React.FC<{
             <button
               type="submit"
               disabled={!title.trim() || submitting}
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-dt-primary dark:bg-violet-600 hover:bg-dt-primary/90 dark:hover:bg-violet-500 disabled:opacity-40 cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-dt-primary dark:bg-[#10B981] dark:text-[#052E16] hover:bg-dt-primary/90 dark:hover:bg-[#059669] disabled:opacity-40 cursor-pointer"
             >
               {submitting ? 'Creating…' : 'Create Milestone'}
             </button>
@@ -743,7 +743,7 @@ const MilestoneTimeline: React.FC<{
                           className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
                             isCompleted
                               ? 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30'
-                              : 'text-indigo-700 bg-indigo-50 border-indigo-200 dark:text-indigo-300 dark:bg-indigo-500/15 dark:border-indigo-500/30'
+                              : 'text-teal-700 bg-teal-50 border-teal-200 dark:text-teal-300 dark:bg-teal-500/15 dark:border-teal-500/30'
                           }`}
                         >
                           {milestone.statusLabel}
@@ -859,7 +859,7 @@ const OverviewTab: React.FC<{
               <button
                 type="button"
                 onClick={() => onNavigateTab('tasks')}
-                className="text-[11px] font-semibold text-dt-primary dark:text-violet-300 hover:underline cursor-pointer"
+                className="text-[11px] font-semibold text-dt-primary dark:text-emerald-300 hover:underline cursor-pointer"
               >
                 Open Board →
               </button>
@@ -867,7 +867,7 @@ const OverviewTab: React.FC<{
               <button
                 type="button"
                 onClick={() => onNavigateTab('milestones')}
-                className="text-[11px] font-semibold text-dt-primary dark:text-violet-300 hover:underline cursor-pointer"
+                className="text-[11px] font-semibold text-dt-primary dark:text-emerald-300 hover:underline cursor-pointer"
               >
                 Roadmap →
               </button>
@@ -881,7 +881,7 @@ const OverviewTab: React.FC<{
               <span className="text-xs font-semibold text-dt-text dark:text-slate-200">
                 Task Completion
               </span>
-              <span className="text-xs font-bold text-dt-primary dark:text-violet-300 tabular-nums">
+              <span className="text-xs font-bold text-dt-primary dark:text-emerald-300 tabular-nums">
                 {detail.tasksProgress.completed}/{detail.tasksProgress.total} done ({detail.tasksProgress.percent}%)
               </span>
             </div>
@@ -948,7 +948,7 @@ const OverviewTab: React.FC<{
         <div className="grid grid-cols-2 gap-2.5">
           {[
             { label: 'Stars', value: detail.stars, icon: 'star' as IconName, color: 'text-amber-500' },
-            { label: 'Forks', value: detail.forks, icon: 'git-branch' as IconName, color: 'text-dt-primary dark:text-violet-400' },
+            { label: 'Forks', value: detail.forks, icon: 'git-branch' as IconName, color: 'text-dt-primary dark:text-emerald-400' },
             { label: 'Commits', value: detail.totalCommits, icon: 'git-commit' as IconName, color: 'text-emerald-500' },
             { label: 'Issues', value: detail.openIssues, icon: 'exclamation-circle' as IconName, color: 'text-rose-500' },
           ].map((m) => (
@@ -1008,7 +1008,7 @@ const OverviewTab: React.FC<{
               href={detail.liveUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-dt-primary/5 dark:bg-violet-500/15 hover:bg-dt-primary/10 dark:hover:bg-violet-500/25 border border-dt-primary/15 dark:border-violet-500/30 text-[12px] font-semibold text-dt-primary dark:text-violet-300 transition-all"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-dt-primary/5 dark:bg-emerald-500/15 hover:bg-dt-primary/10 dark:hover:bg-emerald-500/25 border border-dt-primary/15 dark:border-emerald-500/30 text-[12px] font-semibold text-dt-primary dark:text-emerald-300 transition-all"
             >
               <Icon name="external-link" size={14} />
               Live Site
@@ -1235,7 +1235,7 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => onFocusProject(detail.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-dt-primary/25 dark:border-violet-500/30 bg-dt-primary/8 dark:bg-violet-500/15 hover:bg-dt-primary/15 dark:hover:bg-violet-500/25 px-3 py-1.5 text-xs font-semibold text-dt-primary dark:text-violet-300 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-dt-primary/25 dark:border-emerald-500/30 bg-dt-primary/8 dark:bg-emerald-500/15 hover:bg-dt-primary/15 dark:hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-dt-primary dark:text-emerald-300 transition-colors cursor-pointer"
                   >
                     <Icon name="play" size={12} />
                     Focus Sprint
@@ -1307,7 +1307,7 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
                     className={[
                       'px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer disabled:opacity-60',
                       active
-                        ? 'bg-dt-primary dark:bg-violet-600 text-white border-dt-primary dark:border-violet-500'
+                        ? 'bg-dt-primary dark:bg-[#10B981] dark:text-[#052E16] text-white border-dt-primary dark:border-[#10B981]'
                         : 'bg-gray-50 dark:bg-white/[0.04] text-dt-textSecondary dark:text-slate-300 border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20',
                     ].join(' ')}
                   >
@@ -1375,7 +1375,7 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
                 className={[
                   'relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-[12px] font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap',
                   activeTab === tab.key
-                    ? 'text-dt-primary dark:text-violet-300 bg-dt-primary/8 dark:bg-violet-500/15'
+                    ? 'text-dt-primary dark:text-emerald-300 bg-dt-primary/8 dark:bg-emerald-500/15'
                     : 'text-dt-textSecondary dark:text-slate-300 hover:text-dt-text dark:hover:text-white hover:bg-gray-50 dark:hover:bg-white/[0.04]',
                 ].join(' ')}
               >

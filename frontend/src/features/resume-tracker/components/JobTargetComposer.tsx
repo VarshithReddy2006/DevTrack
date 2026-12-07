@@ -50,7 +50,7 @@ export function JobTargetComposer({ userId }: { userId: string }) {
       )}
       <p className="text-sm text-slate-600">Import a job posting link or paste its full description.</p>
       <button type="button" onClick={() => setOpen(true)} disabled={!resumeProfileId}
-        className="rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Add job target</button>
+        className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Add job target</button>
       {open && <JobTargetForm resumeProfileId={resumeProfileId} onClose={() => setOpen(false)} onSubmit={input => mutation.mutateAsync(input, {
         onSuccess: target => {
           setOpen(false);

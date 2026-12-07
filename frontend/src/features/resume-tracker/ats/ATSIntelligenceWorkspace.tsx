@@ -45,7 +45,7 @@ export const ATSIntelligenceWorkspace: React.FC = () => {
       <div className="bg-white/80 backdrop-blur-sm rounded-2xl border border-slate-200 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] p-5">
         {isProcessing ? (
           <div className="flex flex-col items-center justify-center py-6 gap-3">
-            <Loader2 className="w-6 h-6 text-violet-600 animate-spin" />
+            <Loader2 className="w-6 h-6 text-emerald-600 animate-spin" />
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Parsing Structure...</p>
           </div>
         ) : (
@@ -61,7 +61,7 @@ export const ATSIntelligenceWorkspace: React.FC = () => {
             {/* Confidence Scores */}
             <div className="grid grid-cols-2 gap-4">
               <GuidedTooltip content="How confident an average ATS parser is at extracting text cleanly from your layout.">
-                <div className="p-4 bg-white rounded-xl border border-slate-200 flex flex-col gap-1 cursor-help hover:border-violet-300 hover:shadow-[0_4px_14px_-2px_rgba(139,92,246,0.08)] transition-all">
+                <div className="p-4 bg-white rounded-xl border border-slate-200 flex flex-col gap-1 cursor-help hover:border-emerald-300 hover:shadow-[0_4px_14px_-2px_rgba(15,118,110,0.08)] transition-all">
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Parsing Confidence</span>
                   <div className="flex items-end gap-1">
                     <span className="text-2xl font-black text-slate-900 leading-none">

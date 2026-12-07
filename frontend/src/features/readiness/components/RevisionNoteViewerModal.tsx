@@ -172,7 +172,7 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
               type="button"
               disabled={downloading}
               onClick={() => void handleDownload()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-700 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             >
               {downloading ? (
                 <Loader2 size={14} className="animate-spin" aria-hidden="true" />
@@ -185,7 +185,7 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
               type="button"
               onClick={onClose}
               aria-label="Close revision notes modal"
-              className="rounded-xl border border-slate-300/80 bg-white/90 p-2 text-slate-700 hover:bg-white hover:text-slate-900 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="rounded-xl border border-slate-300/80 bg-white/90 p-2 text-slate-700 hover:bg-white hover:text-slate-900 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -206,7 +206,7 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
               onClick={() => setActiveTab('pdf')}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                 activeTab === 'pdf'
-                  ? 'bg-indigo-600 text-white shadow-xs'
+                  ? 'bg-teal-600 text-white shadow-xs'
                   : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
             >
@@ -220,7 +220,7 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
               onClick={() => setActiveTab('notes')}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                 activeTab === 'notes'
-                  ? 'bg-indigo-600 text-white shadow-xs'
+                  ? 'bg-teal-600 text-white shadow-xs'
                   : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
             >
@@ -265,7 +265,7 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
               {/* Module-by-Module Structured Notes */}
               <div className="space-y-4">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                  <Sparkles size={14} className="text-indigo-600" aria-hidden="true" />
+                  <Sparkles size={14} className="text-teal-600" aria-hidden="true" />
                   Module Breakdown ({subject.modules.length} Modules)
                 </h3>
 
@@ -302,8 +302,8 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed">
-                        <div className="rounded-lg border border-indigo-200/80 bg-indigo-50/45 p-3">
-                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-900 mb-1">
+                        <div className="rounded-lg border border-teal-200/80 bg-teal-50/45 p-3">
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-teal-900 mb-1">
                             Core Mental Model
                           </div>
                           <p className="text-slate-700">{mod.coreSummary}</p>
@@ -361,7 +361,7 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
                       href={safeYouTubeHref(link.url)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group rounded-xl border border-slate-200 bg-white p-3.5 hover:border-indigo-300 hover:bg-indigo-50/30 transition-colors flex flex-col justify-between gap-2"
+                      className="group rounded-xl border border-slate-200 bg-white p-3.5 hover:border-teal-300 hover:bg-teal-50/30 transition-colors flex flex-col justify-between gap-2"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
@@ -378,7 +378,7 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
                             {link.moduleFocus}
                           </span>
                         </div>
-                        <div className="text-xs font-bold text-slate-900 group-hover:text-indigo-800 flex items-center gap-1">
+                        <div className="text-xs font-bold text-slate-900 group-hover:text-teal-800 flex items-center gap-1">
                           <span className="flex-1">{link.title}</span>
                           <ArrowUpRight size={13} className="shrink-0" aria-hidden="true" />
                         </div>
@@ -386,7 +386,7 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
                           {link.description}
                         </p>
                       </div>
-                      <div className="text-[10px] font-semibold text-indigo-700">
+                      <div className="text-[10px] font-semibold text-teal-700">
                         {link.channelOrSource}
                       </div>
                     </a>
@@ -398,15 +398,15 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
             </>
           ) : (
             <div className="space-y-3">
-              <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-2.5 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-xl border border-teal-200 bg-teal-50/60 px-4 py-2.5 text-xs text-teal-950 flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-semibold">
-                  <ShieldCheck size={15} className="text-indigo-700 shrink-0" aria-hidden="true" />
+                  <ShieldCheck size={15} className="text-teal-700 shrink-0" aria-hidden="true" />
                   Personalized copy stamped live with your DevTrack account email across every page footer and diagonal watermark.
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleDownload()}
-                  className="text-indigo-700 font-bold hover:underline cursor-pointer"
+                  className="text-teal-700 font-bold hover:underline cursor-pointer"
                 >
                   Save PDF copy
                 </button>
@@ -414,7 +414,7 @@ export const RevisionNoteViewerModal: React.FC<RevisionNoteViewerModalProps> = (
 
               {previewLoading && (
                 <div className="h-[65vh] rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-slate-600">
-                  <Loader2 size={24} className="animate-spin text-indigo-600" aria-hidden="true" />
+                  <Loader2 size={24} className="animate-spin text-teal-600" aria-hidden="true" />
                   <span>Stamping personalized watermark across all {subject.pageCount} pages...</span>
                 </div>
               )}

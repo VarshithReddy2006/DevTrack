@@ -36,7 +36,7 @@ export const MomentumConsistencyAnalytics: React.FC<Props> = ({ data }) => {
           return (
             <div 
               key={i} 
-              className={`rounded-sm ${isActive ? 'bg-indigo-400' : 'bg-slate-100'}`} 
+              className={`rounded-sm ${isActive ? 'bg-teal-400' : 'bg-slate-100'}`} 
             />
           );
         })}

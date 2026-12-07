@@ -34,7 +34,7 @@ describe('MarketBenchmarkingPanel', () => {
     const { container } = render(<MarketBenchmarkingPanel data={data} />);
     expect(screen.getByText('System Design')).toBeTruthy();
 
-    const userBar = container.querySelector('.bg-indigo-500') as HTMLElement;
+    const userBar = container.querySelector('.bg-teal-500') as HTMLElement;
     const avgMarker = container.querySelector('.bg-slate-300') as HTMLElement;
 
     expect(userBar).toBeTruthy();
@@ -62,7 +62,7 @@ describe('MarketBenchmarkingPanel', () => {
 
     const { container } = render(<MarketBenchmarkingPanel data={data} />);
 
-    const userBars = container.querySelectorAll('.bg-indigo-500');
+    const userBars = container.querySelectorAll('.bg-teal-500');
     const avgMarkers = container.querySelectorAll('.bg-slate-300');
 
     // First metric: scaleMax = 250 -> userPercent = 100%, avgPercent = 50%

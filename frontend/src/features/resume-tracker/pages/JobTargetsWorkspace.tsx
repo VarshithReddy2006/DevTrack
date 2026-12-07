@@ -18,7 +18,7 @@ function Targets({ userId }: { userId: string }) {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 text-slate-900 sm:px-8">
       <header className="space-y-2">
-        <Link to="/resume" className="inline-flex items-center gap-1.5 text-sm font-medium text-violet-700 hover:underline">
+        <Link to="/resume" className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 hover:underline">
           <ArrowLeft aria-hidden="true" size={16} /> Resume Intelligence
         </Link>
         <h1 className="text-3xl font-bold tracking-tight">Job targets</h1>
@@ -32,7 +32,7 @@ function Targets({ userId }: { userId: string }) {
           {query.isError && (
             <div className="mt-3 text-sm">
               <p role="alert">Couldn’t load job targets.</p>
-              <button type="button" onClick={() => void query.refetch()} className="text-violet-700 underline">Try again</button>
+              <button type="button" onClick={() => void query.refetch()} className="text-emerald-700 underline">Try again</button>
             </div>
           )}
           {query.data?.length === 0 && <p className="mt-3 text-sm text-slate-600">Your analyzed postings will appear here.</p>}
@@ -41,7 +41,7 @@ function Targets({ userId }: { userId: string }) {
               {query.data.map(target => (
                 <li key={target.id}>
                   <Link to={`/resume/targets/${encodeURIComponent(target.id)}`}
-                    className="flex items-center justify-between gap-3 py-3 text-sm hover:text-violet-700">
+                    className="flex items-center justify-between gap-3 py-3 text-sm hover:text-emerald-700">
                     <span className="min-w-0">
                       <span className="block break-words font-semibold">{target.role || 'Job posting'}</span>
                       <span className="block break-words text-slate-600">

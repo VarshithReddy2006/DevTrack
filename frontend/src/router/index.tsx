@@ -28,6 +28,15 @@ const ReadinessPage = lazy(() => import('../pages/ReadinessPage'));
 const InterviewStudioPage = lazy(() => import('../pages/interview/InterviewStudioPage'));
 const InterviewReviewPage = lazy(() => import('../pages/interview/InterviewReviewPage'));
 
+// Public Editorial & Documentation Workspaces
+const AboutPage = lazy(() => import('../pages/public/AboutPage'));
+const BlogPage = lazy(() => import('../pages/public/BlogPage'));
+const BlogArticlePage = lazy(() => import('../pages/public/BlogArticlePage'));
+const CareersPage = lazy(() => import('../pages/public/CareersPage'));
+const DocsPage = lazy(() => import('../pages/public/DocsPage'));
+const ContactPage = lazy(() => import('../pages/public/ContactPage'));
+const LegalPage = lazy(() => import('../pages/public/LegalPage'));
+
 // Resume Tracker Workspace
 const ResumeEntryWorkspace = lazy(() => import('../features/resume-tracker/pages/ResumeEntryWorkspace').then(module => ({ default: module.ResumeEntryWorkspace })));
 const ResumeEditorWorkspace = lazy(() => import('../features/resume-tracker/pages/ResumeEditorWorkspace').then(module => ({ default: module.ResumeEditorWorkspace })));
@@ -120,6 +129,20 @@ export const AppRouter: React.FC = () => {
           </>
         }
       />
+
+      {/* Public Editorial & Legal Pages */}
+      <Route path="/about" element={<Suspense fallback={<PageFallback />}><AboutPage /></Suspense>} />
+      <Route path="/blog" element={<Suspense fallback={<PageFallback />}><BlogPage /></Suspense>} />
+      <Route path="/blog/:slug" element={<Suspense fallback={<PageFallback />}><BlogArticlePage /></Suspense>} />
+      <Route path="/careers" element={<Suspense fallback={<PageFallback />}><CareersPage /></Suspense>} />
+      <Route path="/contact" element={<Suspense fallback={<PageFallback />}><ContactPage /></Suspense>} />
+      <Route path="/docs" element={<Suspense fallback={<PageFallback />}><DocsPage mode="docs" /></Suspense>} />
+      <Route path="/guides" element={<Suspense fallback={<PageFallback />}><DocsPage mode="guides" /></Suspense>} />
+      <Route path="/architecture" element={<Suspense fallback={<PageFallback />}><DocsPage mode="architecture" /></Suspense>} />
+      <Route path="/privacy" element={<Suspense fallback={<PageFallback />}><LegalPage policyKey="privacy" /></Suspense>} />
+      <Route path="/terms" element={<Suspense fallback={<PageFallback />}><LegalPage policyKey="terms" /></Suspense>} />
+      <Route path="/security" element={<Suspense fallback={<PageFallback />}><LegalPage policyKey="security" /></Suspense>} />
+      <Route path="/cookies" element={<Suspense fallback={<PageFallback />}><LegalPage policyKey="cookies" /></Suspense>} />
 
       {/* Public profile: reachable without signing in, so it lives outside ProtectedLayout */}
       {['/u/:username', '/portfolio/:username'].map(path => (

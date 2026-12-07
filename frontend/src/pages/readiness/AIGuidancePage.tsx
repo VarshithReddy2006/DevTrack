@@ -200,10 +200,10 @@ const AIGuidancePage: React.FC = () => {
   const suggestions = getSuggestedQuestions();
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-slate-50/50 relative flex flex-col">
+    <div className="min-h-[calc(100vh-64px)] bg-[#F6F5F1] dark:bg-[#09090B] relative flex flex-col">
       {inRouter && <PromptQueryPrefill onPrefill={(q) => setInput((prev) => prev || q)} />}
       {/* Soft background glow */}
-      <div className="absolute top-0 inset-x-0 h-[600px] bg-gradient-to-b from-indigo-50/80 via-white to-transparent pointer-events-none" />
+      <div className="absolute top-0 inset-x-0 h-[600px] bg-gradient-to-b from-[#ECEAE2]/70 via-[#F6F5F1] to-transparent dark:from-emerald-950/20 dark:via-[#09090B] dark:to-transparent pointer-events-none" />
       
       <div className="max-w-[1200px] mx-auto w-full pb-12 px-4 md:px-8 flex flex-col flex-1 relative z-10">
         <div className="pt-6 pb-6 flex justify-between items-center">
@@ -212,7 +212,7 @@ const AIGuidancePage: React.FC = () => {
             title="AI Career Copilot"
             coreQuestion="What should I do next based on my DevTrack data?"
             icon={<MessageSquare size={24} />}
-            accentColor="#EC4899"
+            accentColor="#0F766E"
           />
           {messages.length > 0 && (
             <button
@@ -234,9 +234,9 @@ const AIGuidancePage: React.FC = () => {
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center max-w-2xl mx-auto py-12">
                 <div className="relative mb-8">
-                  <div className="absolute inset-0 bg-gradient-to-br from-indigo-500 to-pink-500 rounded-3xl blur-[40px] opacity-20 animate-pulse" />
-                  <div className="w-24 h-24 bg-gradient-to-br from-indigo-50 to-pink-50 border border-white rounded-3xl flex items-center justify-center shadow-lg relative z-10">
-                    <Sparkles size={40} className="text-pink-500" />
+                  <div className="absolute inset-0 bg-gradient-to-br from-[#0F766E] to-[#10B981] rounded-3xl blur-[40px] opacity-20 animate-pulse" />
+                  <div className="w-24 h-24 bg-gradient-to-br from-[#ECFDF5] to-[#F0FDFA] dark:from-[#12221E] dark:to-[#131C1B] border border-white rounded-3xl flex items-center justify-center shadow-lg relative z-10">
+                    <Sparkles size={40} className="text-teal-500" />
                   </div>
                 </div>
                 <h3 className="text-3xl font-bold text-slate-800 mb-4 tracking-tight">Welcome to your Copilot</h3>
@@ -250,9 +250,9 @@ const AIGuidancePage: React.FC = () => {
                       <button
                         key={idx}
                         onClick={() => handleSend(q)}
-                        className="p-4 text-left bg-white/80 backdrop-blur-sm border border-slate-200/60 rounded-2xl text-sm font-semibold text-slate-700 hover:border-pink-300 hover:shadow-md hover:-translate-y-0.5 transition-all group"
+                        className="p-4 text-left bg-white/80 backdrop-blur-sm border border-slate-200/60 rounded-2xl text-sm font-semibold text-slate-700 hover:border-teal-300 hover:shadow-md hover:-translate-y-0.5 transition-all group"
                       >
-                        <span className="group-hover:text-pink-600 transition-colors">{q}</span>
+                        <span className="group-hover:text-teal-600 transition-colors">{q}</span>
                         <div className="mt-2 text-[11px] font-medium text-slate-400">Click to ask &rarr;</div>
                       </button>
                     ))}
@@ -277,9 +277,9 @@ const AIGuidancePage: React.FC = () => {
                             <User size={18} className="text-slate-600" />
                           </div>
                         ) : (
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-50 to-pink-50 border border-pink-100 flex items-center justify-center shadow-sm relative">
-                            <Bot size={18} className="text-pink-500 relative z-10" />
-                            <div className="absolute inset-0 bg-pink-400 rounded-full blur-[10px] opacity-20" />
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#ECFDF5] to-[#F0FDFA] dark:from-[#12221E] dark:to-[#131C1B] border border-teal-100 flex items-center justify-center shadow-sm relative">
+                            <Bot size={18} className="text-teal-500 relative z-10" />
+                            <div className="absolute inset-0 bg-emerald-400 rounded-full blur-[10px] opacity-20" />
                           </div>
                         )}
                       </div>
@@ -325,13 +325,13 @@ const AIGuidancePage: React.FC = () => {
                     className="flex gap-5 max-w-4xl mx-auto w-full"
                   >
                     <div className="shrink-0 pt-1">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-50 to-pink-50 border border-pink-100 flex items-center justify-center shadow-sm relative">
-                        <Bot size={18} className="text-pink-500 relative z-10" />
-                        <div className="absolute inset-0 bg-pink-400 rounded-full blur-[10px] opacity-20 animate-pulse" />
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#ECFDF5] to-[#F0FDFA] dark:from-[#12221E] dark:to-[#131C1B] border border-teal-100 flex items-center justify-center shadow-sm relative">
+                        <Bot size={18} className="text-teal-500 relative z-10" />
+                        <div className="absolute inset-0 bg-emerald-400 rounded-full blur-[10px] opacity-20 animate-pulse" />
                       </div>
                     </div>
                     <div className="px-6 py-4 rounded-3xl rounded-tl-sm bg-white/80 backdrop-blur-md border border-slate-100 shadow-sm flex items-center gap-3">
-                      <Loader2 size={18} className="text-pink-500 animate-spin" />
+                      <Loader2 size={18} className="text-teal-500 animate-spin" />
                       <span className="text-[15px] text-slate-500 font-medium animate-pulse">DevTrack AI is analyzing your profile...</span>
                     </div>
                   </motion.div>
@@ -344,7 +344,7 @@ const AIGuidancePage: React.FC = () => {
           {/* ─── Input Area ─── */}
           <div className="p-6 md:px-10 md:pb-8 md:pt-4 bg-white/50 backdrop-blur-lg border-t border-slate-100/50">
             <div className="max-w-4xl mx-auto">
-              <div className="relative flex items-end gap-3 bg-white rounded-3xl p-2 shadow-[0_2px_12px_rgb(0,0,0,0.04)] border border-slate-200/80 focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-100/50 transition-all">
+              <div className="relative flex items-end gap-3 bg-white rounded-3xl p-2 shadow-[0_2px_12px_rgb(0,0,0,0.04)] border border-slate-200/80 focus-within:border-teal-300 focus-within:ring-4 focus-within:ring-teal-100/50 transition-all">
                 <textarea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
@@ -361,7 +361,7 @@ const AIGuidancePage: React.FC = () => {
                 <button
                   onClick={() => handleSend(input)}
                   disabled={!input.trim() || isTyping}
-                  className="shrink-0 w-14 h-14 bg-gradient-to-br from-indigo-600 to-pink-500 hover:from-indigo-700 hover:to-pink-600 disabled:from-slate-200 disabled:to-slate-200 disabled:text-slate-400 text-white rounded-2xl flex items-center justify-center transition-all shadow-md disabled:shadow-none mb-0.5 mr-0.5"
+                  className="shrink-0 w-14 h-14 bg-gradient-to-br bg-[#0F766E] hover:bg-[#0D645D] dark:bg-[#10B981] dark:hover:bg-[#059669] dark:text-[#052E16] disabled:from-slate-200 disabled:to-slate-200 disabled:text-slate-400 text-white rounded-2xl flex items-center justify-center transition-all shadow-md disabled:shadow-none mb-0.5 mr-0.5"
                 >
                   <Send size={22} className={input.trim() && !isTyping ? "translate-x-0.5 -translate-y-0.5 transition-transform" : ""} />
                 </button>

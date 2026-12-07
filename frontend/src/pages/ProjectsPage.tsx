@@ -96,7 +96,7 @@ const ProjectCard: React.FC<{
       }}
       className={[
         'group/card bg-white dark:bg-[#16161D] border border-gray-200/80 dark:border-white/10 rounded-2xl overflow-hidden cursor-pointer flex flex-col justify-between',
-        'hover:border-dt-primary/30 dark:hover:border-violet-400/30 hover:shadow-[0_12px_40px_rgba(124,92,252,0.08)]',
+        'hover:border-dt-primary/35 dark:hover:border-emerald-400/35 hover:shadow-[0_12px_40px_rgba(15,118,110,0.08)]',
         'transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]',
         isDeleting ? 'opacity-40 scale-[0.98] pointer-events-none' : '',
       ].join(' ')}
@@ -129,7 +129,7 @@ const ProjectCard: React.FC<{
               )}
             </div>
             <div className="min-w-0">
-              <h3 className="text-[17px] font-bold text-dt-text dark:text-slate-100 tracking-tight leading-snug truncate group-hover/card:text-dt-primary dark:group-hover/card:text-violet-300 transition-colors duration-200">
+              <h3 className="text-[17px] font-bold text-dt-text dark:text-slate-100 tracking-tight leading-snug truncate group-hover/card:text-dt-primary dark:group-hover/card:text-emerald-300 transition-colors duration-200">
                 <button
                   type="button"
                   data-project-open
@@ -186,7 +186,7 @@ const ProjectCard: React.FC<{
               label: 'Progress',
               value: `${progress}%`,
               icon: 'activity' as IconName,
-              color: 'text-dt-primary dark:text-violet-400',
+              color: 'text-dt-primary dark:text-emerald-400',
             },
             ...(p.repoUrl || p.starsCount > 0 || p.openIssues !== '0'
               ? [
@@ -320,7 +320,7 @@ const ProjectCard: React.FC<{
               onFocus(p.id);
             }}
             aria-label={`Focus on ${p.name}`}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-dt-primary/8 dark:bg-violet-500/15 hover:bg-dt-primary/15 dark:hover:bg-violet-500/25 border border-dt-primary/15 dark:border-violet-500/25 text-[11px] font-semibold text-dt-primary dark:text-violet-300 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-dt-primary/8 dark:bg-emerald-500/15 hover:bg-dt-primary/15 dark:hover:bg-emerald-500/25 border border-dt-primary/15 dark:border-emerald-500/25 text-[11px] font-semibold text-dt-primary dark:text-emerald-300 transition-colors cursor-pointer"
           >
             Focus →
           </button>
@@ -652,7 +652,7 @@ const ProjectsPage: React.FC = () => {
       <button
         type="button"
         onClick={() => setShowCreate(true)}
-        className="dt-btn dt-btn-primary dt-btn-md px-5 gap-2 whitespace-nowrap shrink-0 dark:bg-none dark:bg-violet-600 dark:hover:bg-violet-500 dark:border dark:border-violet-400/30"
+        className="dt-btn dt-btn-primary dt-btn-md px-5 gap-2 whitespace-nowrap shrink-0 dark:bg-none dark:bg-[#10B981] dark:text-[#052E16] dark:hover:bg-[#059669] dark:border dark:border-emerald-400/30"
       >
         <Icon name="plus" size={14} className="text-white" />
         New Project
@@ -736,7 +736,7 @@ const ProjectsPage: React.FC = () => {
                     {[
                       { label: 'Projects', value: String(metricsSummary.total), icon: 'folder' as IconName, iconBg: 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200', accent: 'text-dt-text dark:text-slate-100' },
                       { label: 'Active', value: String(metricsSummary.active), icon: 'play' as IconName, iconBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400', accent: 'text-emerald-600 dark:text-emerald-400' },
-                      { label: 'Open Tasks', value: String(metricsSummary.openTasks), icon: 'clipboard-document-list' as IconName, iconBg: 'bg-violet-500/10 text-dt-primary dark:text-violet-400', accent: 'text-dt-primary dark:text-violet-400' },
+                      { label: 'Open Tasks', value: String(metricsSummary.openTasks), icon: 'clipboard-document-list' as IconName, iconBg: 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-dt-primary dark:text-emerald-400', accent: 'text-dt-primary dark:text-emerald-400' },
                       { label: 'Total Stars', value: metricsSummary.totalStars, icon: 'star' as IconName, iconBg: 'bg-amber-500/10 text-amber-500', accent: 'text-amber-600 dark:text-amber-400' },
                     ].map((stat) => (
                       <div
@@ -835,7 +835,7 @@ const ProjectsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setTechFilter(null)}
-                      className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-dt-primary dark:text-violet-300 bg-dt-primary/5 dark:bg-violet-500/15 border border-dt-primary/10 dark:border-violet-500/30 hover:bg-dt-primary/10 transition-colors cursor-pointer"
+                      className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-dt-primary dark:text-emerald-300 bg-dt-primary/5 dark:bg-emerald-500/15 border border-dt-primary/10 dark:border-emerald-500/30 hover:bg-dt-primary/10 transition-colors cursor-pointer"
                     >
                       Clear
                     </button>
@@ -848,7 +848,7 @@ const ProjectsPage: React.FC = () => {
                       className={[
                         'px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all cursor-pointer',
                         techFilter === tag
-                          ? 'text-dt-primary dark:text-violet-300 bg-dt-primary/10 dark:bg-violet-500/20 border-dt-primary/20 dark:border-violet-500/40'
+                          ? 'text-dt-primary dark:text-emerald-300 bg-dt-primary/10 dark:bg-emerald-500/20 border-dt-primary/20 dark:border-emerald-500/40'
                           : 'text-dt-textSecondary dark:text-slate-300 bg-gray-50 dark:bg-white/[0.05] border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20',
                       ].join(' ')}
                     >
@@ -873,7 +873,7 @@ const ProjectsPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setShowCreate(true)}
-                        className="dt-btn dt-btn-primary dt-btn-md px-6 gap-2 mt-4 dark:bg-none dark:bg-violet-600 dark:hover:bg-violet-500 dark:border dark:border-violet-400/30"
+                        className="dt-btn dt-btn-primary dt-btn-md px-6 gap-2 mt-4 dark:bg-none dark:bg-[#10B981] dark:text-[#052E16] dark:hover:bg-[#059669] dark:border dark:border-emerald-400/30"
                       >
                         <Icon name="plus" size={16} className="text-white" />
                         Create Project

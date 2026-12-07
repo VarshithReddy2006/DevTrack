@@ -1,6 +1,9 @@
 import { Router } from 'express';
-import { asyncHandler, authMiddleware } from '../../middleware/index.js';
+import { Types } from 'mongoose';
+import { z } from 'zod';
+import { asyncHandler, authMiddleware, validateBody } from '../../middleware/index.js';
 import type { AuthenticatedRequest } from '../../middleware/auth.js';
+import { ContestRegistration } from '../../db/models/contestRegistration.model.js';
 import { commonErrors, successResponse } from '../../shared/response.js';
 import { contestRefreshService } from './contests/contestRefresh.service.js';
 import type { ContestPlatform } from './contests/ContestSource.js';
@@ -20,14 +23,81 @@ router.get(
   authMiddleware,
   asyncHandler(async (req, res) => {
     const platformParam = typeof req.query.platform === 'string' ? req.query.platform : undefined;
+    const forceRefresh = req.query.refresh === 'true';
 
     if (platformParam && !supportedPlatforms.includes(platformParam as ContestPlatform)) {
       commonErrors.badRequest(res, `Unsupported contest platform. Supported: ${supportedPlatforms.join(', ')}`);
       return;
     }
 
-    const contests = await contestRefreshService.getUpcomingContests(platformParam as ContestPlatform | undefined);
-    successResponse(res, contests, 'Upcoming contests retrieved');
+    const contests = await contestRefreshService.getUpcomingContests(
+      platformParam as ContestPlatform | undefined,
+      forceRefresh
+    );
+
+    const userId = (req as AuthenticatedRequest).user?.id;
+    let registrationMap = new Map<string, boolean>();
+    if (userId && Types.ObjectId.isValid(userId)) {
+      const registrations = await ContestRegistration.find({
+        userId: new Types.ObjectId(userId),
+        registered: true,
+      })
+        .select('platform externalId')
+        .lean();
+      registrationMap = new Map(
+        registrations.map((r) => [`${r.platform}:${r.externalId}`, true])
+      );
+    }
+
+    const enriched = contests.map((c) => ({
+      ...c,
+      registered: registrationMap.get(`${c.platform}:${c.externalId}`) ?? false,
+    }));
+
+    successResponse(res, enriched, 'Upcoming contests retrieved');
+  })
+);
+
+router.patch(
+  '/:platform/:externalId/registration',
+  authMiddleware,
+  validateBody(z.object({ registered: z.boolean() })),
+  asyncHandler(async (req, res) => {
+    const platform = String(req.params.platform || '') as ContestPlatform;
+    const externalId = decodeURIComponent(String(req.params.externalId || '')).trim();
+    const userId = (req as AuthenticatedRequest).user!.id;
+
+    if (!supportedPlatforms.includes(platform) || !externalId) {
+      commonErrors.badRequest(res, 'Invalid contest platform or identifier');
+      return;
+    }
+
+    const registered = Boolean(req.body.registered);
+    const updated = await ContestRegistration.findOneAndUpdate(
+      {
+        userId: new Types.ObjectId(userId),
+        platform,
+        externalId,
+      },
+      {
+        $set: {
+          registered,
+          registeredAt: registered ? new Date() : null,
+        },
+      },
+      { upsert: true, new: true }
+    ).lean();
+
+    successResponse(
+      res,
+      {
+        platform,
+        externalId,
+        registered: Boolean(updated?.registered),
+        registeredAt: updated?.registeredAt ?? null,
+      },
+      registered ? 'Contest marked as registered' : 'Contest marked as not registered'
+    );
   })
 );
 

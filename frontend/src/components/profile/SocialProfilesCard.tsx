@@ -104,14 +104,14 @@ export const SocialProfilesCard: React.FC<SocialProfilesCardProps> = React.memo(
         {inRouter ? (
           <Link
             to="/profile/portfolio"
-            className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-bold text-teal-600 dark:text-teal-400 hover:underline shrink-0"
           >
             Manage <ArrowUpRight size={13} aria-hidden="true" />
           </Link>
         ) : (
           <a
             href="/profile/portfolio"
-            className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-bold text-teal-600 dark:text-teal-400 hover:underline shrink-0"
           >
             Manage <ArrowUpRight size={13} aria-hidden="true" />
           </a>

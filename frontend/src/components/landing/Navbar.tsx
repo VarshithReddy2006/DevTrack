@@ -1,138 +1,148 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
-import { ThemeToggle } from '../shared/ThemeToggle';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { BrandMark } from './BrandMark';
+
+interface NavItem {
+  label: string;
+  to: string;
+  hashId?: string;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { label: 'Path', to: '/#path', hashId: 'path' },
+  { label: 'Studio', to: '/#loop', hashId: 'loop' },
+  { label: 'Journal', to: '/blog' },
+  { label: 'Careers', to: '/careers' },
+];
 
 export const Navbar: React.FC = () => {
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 30);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
+    const onScroll = () => setScrolled(window.scrollY > 20);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const navItems = [
-    { label: 'Features', href: '#features' },
-    { label: 'Dashboard', href: '#preview' },
-    { label: 'Pricing', href: '#pricing' },
-  ];
+  const handleNavClick = (item: NavItem) => {
+    setMobileOpen(false);
+    if (item.hashId) {
+      if (location.pathname !== '/') {
+        navigate('/');
+        setTimeout(() => {
+          document.getElementById(item.hashId!)?.scrollIntoView({ behavior: 'smooth' });
+        }, 80);
+      } else {
+        document.getElementById(item.hashId)?.scrollIntoView({ behavior: 'smooth' });
+      }
+      return;
+    }
+    navigate(item.to);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
-    <>
-      <motion.nav
-        initial={{ y: -100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-        className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[95%] max-w-5xl transition-all duration-500 ${isScrolled
-            ? 'top-3'
-            : 'top-6'
-          }`}
+    <header className="fixed top-4 inset-x-0 z-50 px-4 sm:px-6 pointer-events-none">
+      <div
+        className={`mx-auto max-w-5xl pointer-events-auto transition-all duration-300 rounded-full border ${
+          scrolled
+            ? 'bg-white/92 border-[rgba(17,19,21,0.12)] shadow-[0_14px_40px_-18px_rgba(17,19,21,0.16)] backdrop-blur-xl'
+            : 'bg-white/80 border-[rgba(17,19,21,0.08)] shadow-[0_8px_24px_-16px_rgba(17,19,21,0.08)] backdrop-blur-md'
+        }`}
       >
-        <motion.div
-          className={`flex items-center justify-between px-6 py-3 rounded-full transition-all duration-500 ${isScrolled
-              ? 'bg-dt-bg/80 backdrop-blur-2xl border border-dt-primary/10 shadow-dt-glow shadow-dt-primary/10'
-              : 'bg-dt-bg/60 backdrop-blur-xl border border-dt-primary/5'
-            }`}
-        >
-          {/* Logo */}
-          <motion.div
-            className="flex items-center gap-3 cursor-pointer"
-            onClick={() => navigate('/')}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
+        <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
+          <Link
+            to="/"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="flex items-center gap-2.5 text-[#111315] hover:opacity-85 transition-opacity"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-dt-primary to-dt-secondary flex items-center justify-center shadow-lg shadow-dt-primary/25 ring-1 ring-white/10">
-              <svg className="w-4 h-4 text-white drop-shadow-sm" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
-              </svg>
-            </div>
-            <span className="text-lg font-bold text-dt-text tracking-tight">DevTrack</span>
-          </motion.div>
+            <BrandMark size={28} />
+            <span className="font-semibold tracking-tight text-[15px]">DevTrack</span>
+          </Link>
 
-          {/* Desktop Nav */}
-          <div className="hidden md:flex items-center gap-1">
-            {navItems.map((item) => (
-              <motion.a
-                key={item.label}
-                href={item.href}
-                className="px-4 py-2 text-sm font-bold text-dt-textSecondary hover:text-dt-primary transition-colors rounded-full hover:bg-dt-primary/5 relative"
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                {item.label}
-              </motion.a>
-            ))}
-            <div className="ml-4 flex items-center gap-3">
-              <ThemeToggle />
-              <motion.button
-                onClick={() => navigate('/login')}
-                className="px-4 py-2 text-sm font-bold text-dt-textSecondary hover:text-dt-text transition-colors"
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                Sign In
-              </motion.button>
-              <motion.button
-                onClick={() => navigate('/login')}
-                whileHover={{ y: -2, boxShadow: '0 12px 40px rgba(124, 92, 252, 0.4)' }}
-                whileTap={{ scale: 0.98 }}
-                className="px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-dt-primary to-dt-secondary rounded-full shadow-lg shadow-dt-primary/20 transition-all duration-200 bg-[length:200%_auto] hover:bg-[position:100%_0]"
-              >
-                Get Started
-              </motion.button>
-            </div>
+          <nav className="hidden md:flex items-center gap-7" aria-label="Primary navigation">
+            {NAV_ITEMS.map((item) => {
+              const active = !item.hashId && (location.pathname === item.to || location.pathname.startsWith(`${item.to}/`));
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => handleNavClick(item)}
+                  className={`text-[13px] font-medium tracking-[-0.01em] transition-colors cursor-pointer ${
+                    active ? 'text-[#0F766E]' : 'text-[#5A5E66] hover:text-[#111315]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="hidden md:flex items-center gap-3">
+            <Link
+              to="/login"
+              className="px-3.5 py-1.5 text-[13px] font-medium text-[#111315] hover:text-[#0F766E] transition-colors"
+            >
+              Sign In
+            </Link>
+            <Link
+              to="/signup"
+              className="sd-gradient-bg inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium text-white shadow-[0_8px_20px_-8px_rgba(15,118,110,0.65)] hover:opacity-95 transition-opacity"
+            >
+              <span>Enter Studio</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
 
-          {/* Mobile Menu Button */}
           <button
-            className="md:hidden p-2 text-dt-textSecondary hover:text-dt-text transition-colors"
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="md:hidden p-2 rounded-full text-[#111315] hover:bg-black/5 transition-colors"
           >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              {isMobileMenuOpen ? (
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-              ) : (
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 6h16M4 12h16M4 18h16" />
-              )}
-            </svg>
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
-        </motion.div>
+        </div>
+      </div>
 
-        {/* Mobile Menu */}
-        <AnimatePresence>
-          {isMobileMenuOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0, y: -10 }}
-              animate={{ opacity: 1, height: 'auto', y: 0 }}
-              exit={{ opacity: 0, height: 0, y: -10 }}
-              className="md:hidden mt-2 p-4 rounded-2xl bg-dt-bg/90 backdrop-blur-xl border border-dt-primary/10 shadow-dt-glow"
-            >
-              <div className="flex flex-col gap-2">
-                {navItems.map((item) => (
-                  <a
-                    key={item.label}
-                    href={item.href}
-                    className="px-4 py-2 text-sm font-bold text-dt-textSecondary"
-                    onClick={() => setIsMobileMenuOpen(false)}
-                  >
-                    {item.label}
-                  </a>
-                ))}
-                <motion.button
-                  onClick={() => { setIsMobileMenuOpen(false); navigate('/login'); }}
-                  whileTap={{ scale: 0.98 }}
-                  className="w-full py-3 mt-2 text-sm font-bold text-white bg-gradient-to-r from-dt-primary to-dt-secondary rounded-full shadow-sm"
-                >
-                  Get Started
-                </motion.button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.nav>
-    </>
+      {mobileOpen && (
+        <div className="md:hidden mx-auto max-w-5xl mt-2 pointer-events-auto rounded-3xl bg-white/95 backdrop-blur-xl border border-[rgba(17,19,21,0.1)] p-5 shadow-xl">
+          <div className="flex flex-col gap-3">
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => handleNavClick(item)}
+                className="text-left px-3 py-2 rounded-xl text-[15px] font-medium text-[#111315] hover:bg-black/[0.04]"
+              >
+                {item.label}
+              </button>
+            ))}
+            <div className="pt-3 mt-1 border-t border-[rgba(17,19,21,0.08)] flex flex-col gap-2.5">
+              <Link
+                to="/login"
+                onClick={() => setMobileOpen(false)}
+                className="w-full py-2.5 text-center rounded-full border border-[rgba(17,19,21,0.14)] text-[14px] font-medium text-[#111315]"
+              >
+                Sign In
+              </Link>
+              <Link
+                to="/signup"
+                onClick={() => setMobileOpen(false)}
+                className="w-full py-2.5 text-center rounded-full sd-gradient-bg text-[14px] font-medium text-white"
+              >
+                Enter Studio
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+    </header>
   );
 };
+
+export default Navbar;

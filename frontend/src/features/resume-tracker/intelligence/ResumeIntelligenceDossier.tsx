@@ -88,7 +88,7 @@ export const ResumeIntelligenceDossier: React.FC = () => {
   if (loading || generating) {
     return (
       <div className="w-full min-h-[400px] bg-slate-900 border border-slate-800 rounded-2xl flex flex-col items-center justify-center p-6 gap-3">
-        <RefreshCw className="w-8 h-8 text-purple-500 animate-spin" />
+        <RefreshCw className="w-8 h-8 text-teal-500 animate-spin" />
         <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">
           {generating ? 'Compiling 14-Section Dossier Telemetry...' : 'Retrieving Engineering Signals...'}
         </p>
@@ -104,7 +104,7 @@ export const ResumeIntelligenceDossier: React.FC = () => {
         <p className="text-xs mt-1 mb-4">{error || 'Please trigger the initial assessment to parse repository models.'}</p>
         <button
           onClick={handleGenerate}
-          className="px-4 py-2 bg-purple-600 hover:bg-purple-700 transition-colors text-xs font-black text-white rounded-xl shadow-lg"
+          className="px-4 py-2 bg-teal-600 hover:bg-teal-700 transition-colors text-xs font-black text-white rounded-xl shadow-lg"
         >
           GENERATE DOSSIER
         </button>
@@ -117,8 +117,8 @@ export const ResumeIntelligenceDossier: React.FC = () => {
       {/* Dossier Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-purple-950/50 border border-purple-800/40 rounded-xl">
-            <Shield size={20} className="text-purple-400" />
+          <div className="p-2 bg-teal-950/50 border border-teal-800/40 rounded-xl">
+            <Shield size={20} className="text-teal-400" />
           </div>
           <div>
             <h2 className="text-sm font-black uppercase tracking-widest text-slate-100">ENGINEERING DOSSIER — SECURE LEVEL II AUDIT</h2>
@@ -128,7 +128,7 @@ export const ResumeIntelligenceDossier: React.FC = () => {
         <button 
           onClick={handleExportPDF}
           disabled={exporting}
-          className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 transition-all rounded-xl text-xs font-black text-white shadow-lg shrink-0"
+          className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r bg-[#0F766E] hover:bg-[#0D645D] transition-all rounded-xl text-xs font-black text-white shadow-lg shrink-0"
         >
           <Download size={14} />
           {exporting ? 'EXPORTING…' : 'EXPORT DOSSIER → PDF'}
@@ -141,17 +141,17 @@ export const ResumeIntelligenceDossier: React.FC = () => {
         <div className="md:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
-              <Award size={14} className="text-purple-400" />
+              <Award size={14} className="text-teal-400" />
               <h3 className="text-[11px] font-black tracking-widest text-slate-400 uppercase">1. Executive Dossier Summary</h3>
             </div>
-            <p className="text-xs font-semibold text-slate-300 leading-relaxed italic border-l-2 border-purple-500 pl-3 bg-purple-950/10 py-3 rounded-r-xl">
+            <p className="text-xs font-semibold text-slate-300 leading-relaxed italic border-l-2 border-teal-500 pl-3 bg-teal-950/10 py-3 rounded-r-xl">
               "{report.executiveSummary.narrative}"
             </p>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-2">
             <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800/80">
               <span className="text-[9px] text-slate-500 uppercase font-black block">Maturity Rank</span>
-              <span className="text-xs font-black uppercase text-purple-400 mt-1 block">{report.executiveSummary.engineeringMaturity}</span>
+              <span className="text-xs font-black uppercase text-teal-400 mt-1 block">{report.executiveSummary.engineeringMaturity}</span>
             </div>
             <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800/80">
               <span className="text-[9px] text-slate-500 uppercase font-black block">ATS Survival</span>
@@ -163,7 +163,7 @@ export const ResumeIntelligenceDossier: React.FC = () => {
             </div>
             <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800/80">
               <span className="text-[9px] text-slate-500 uppercase font-black block">Infra Score</span>
-              <span className="text-xs font-black uppercase text-indigo-400 mt-1 block">{report.executiveSummary.infrastructureMaturity}</span>
+              <span className="text-xs font-black uppercase text-teal-400 mt-1 block">{report.executiveSummary.infrastructureMaturity}</span>
             </div>
           </div>
         </div>
@@ -174,13 +174,13 @@ export const ResumeIntelligenceDossier: React.FC = () => {
           <div className="relative w-32 h-32 flex items-center justify-center mt-2">
             <svg className="w-full h-full transform -rotate-90">
               <circle cx="64" cy="64" r="50" stroke="#1E293B" strokeWidth="8" fill="transparent" />
-              <circle cx="64" cy="64" r="50" stroke="url(#purpleGradient)" strokeWidth="8" fill="transparent"
+              <circle cx="64" cy="64" r="50" stroke="url(#emeraldTealGradient)" strokeWidth="8" fill="transparent"
                       strokeDasharray={2 * Math.PI * 50} strokeDashoffset={2 * Math.PI * 50 * (1 - report.executiveSummary.operationalReadiness / 100)}
                       strokeLinecap="round" />
               <defs>
-                <linearGradient id="purpleGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#8B5CF6" />
-                  <stop offset="100%" stopColor="#6366F1" />
+                <linearGradient id="emeraldTealGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#0F766E" />
+                  <stop offset="100%" stopColor="#0F766E" />
                 </linearGradient>
               </defs>
             </svg>
@@ -228,16 +228,16 @@ export const ResumeIntelligenceDossier: React.FC = () => {
         {/* Semantic Role Alignment */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col gap-4">
           <div className="flex items-center gap-2">
-            <Cpu size={14} className="text-indigo-400" />
+            <Cpu size={14} className="text-teal-400" />
             <h3 className="text-[11px] font-black tracking-widest text-slate-400 uppercase">3. Semantic Role Alignment Profile</h3>
           </div>
 
           <div className="flex flex-col gap-3">
             {[
               { label: 'Backend Engineer', val: report.roleAlignment.backend, color: 'from-emerald-600 to-teal-500' },
-              { label: 'Platform Engineer', val: report.roleAlignment.platform, color: 'from-purple-600 to-indigo-500' },
-              { label: 'DevOps Engineer', val: report.roleAlignment.devops, color: 'from-blue-600 to-indigo-500' },
-              { label: 'ML Engineer', val: report.roleAlignment.ml, color: 'from-pink-600 to-rose-500' },
+              { label: 'Platform Engineer', val: report.roleAlignment.platform, color: 'from-[#0F766E] to-[#10B981]' },
+              { label: 'DevOps Engineer', val: report.roleAlignment.devops, color: 'from-teal-600 to-emerald-500' },
+              { label: 'ML Engineer', val: report.roleAlignment.ml, color: 'from-slate-700 to-slate-500' },
               { label: 'Full Stack Engineer', val: report.roleAlignment.fullstack, color: 'from-teal-600 to-cyan-500' }
             ].map(r => (
               <div key={r.label} className="flex flex-col gap-1">
@@ -331,7 +331,7 @@ export const ResumeIntelligenceDossier: React.FC = () => {
       {/* Infrastructure Telemetry */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col gap-4">
         <div className="flex items-center gap-2">
-          <Layers size={14} className="text-indigo-400" />
+          <Layers size={14} className="text-teal-400" />
           <h3 className="text-[11px] font-black tracking-widest text-slate-400 uppercase">6. Infrastructure Maturity & Obs. Telemetry</h3>
         </div>
 
@@ -358,7 +358,7 @@ export const ResumeIntelligenceDossier: React.FC = () => {
           <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Detected Infra Core Modules</span>
           <div className="flex flex-wrap gap-2">
             {report.infrastructureMaturity.detectedTechnologies.map((tech: string, i: number) => (
-              <span key={i} className="px-2.5 py-1 bg-slate-950 border border-slate-800 text-[10px] font-mono text-purple-400 rounded-md">{tech}</span>
+              <span key={i} className="px-2.5 py-1 bg-slate-950 border border-slate-800 text-[10px] font-mono text-teal-400 rounded-md">{tech}</span>
             ))}
             {report.infrastructureMaturity.detectedTechnologies.length === 0 && (
               <span className="text-xs text-slate-500">No modern infrastructure (Docker, K8s, Grafana) found in project descriptions.</span>
@@ -407,7 +407,7 @@ export const ResumeIntelligenceDossier: React.FC = () => {
           {report.recommendations.map((rec: any, idx: number) => (
             <div key={idx} className="p-4 bg-slate-950 border border-slate-850 rounded-xl flex flex-col gap-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black text-purple-400 uppercase tracking-widest bg-purple-950/50 px-2 py-0.5 rounded border border-purple-900/40">{rec.category}</span>
+                <span className="text-[10px] font-black text-teal-400 uppercase tracking-widest bg-teal-950/50 px-2 py-0.5 rounded border border-teal-900/40">{rec.category}</span>
                 <span className="text-[10px] font-bold text-slate-500">Dependency: {rec.progressionDependency}</span>
               </div>
               <h4 className="text-xs font-black text-slate-200 leading-normal">{rec.suggestion}</h4>
@@ -432,7 +432,7 @@ export const ResumeIntelligenceDossier: React.FC = () => {
             </div>
             <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-center">
               <span className="text-[9px] text-slate-500 font-bold block uppercase">Infra Modules added</span>
-              <span className="text-lg font-black text-purple-400 mt-1 block">+{report.evolution.infraDelta} Modules</span>
+              <span className="text-lg font-black text-teal-400 mt-1 block">+{report.evolution.infraDelta} Modules</span>
             </div>
           </div>
           <div className="flex flex-col gap-1 mt-1">
@@ -445,12 +445,12 @@ export const ResumeIntelligenceDossier: React.FC = () => {
       )}
 
       {/* Verdict Panel */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 border-l-4 border-l-purple-500">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 border-l-4 border-l-teal-500">
         <div className="flex items-center gap-2 mb-2">
-          <Award size={16} className="text-purple-400 animate-pulse" />
+          <Award size={16} className="text-teal-400 animate-pulse" />
           <h3 className="text-[11px] font-black tracking-widest text-slate-100 uppercase">10. Secure Intelligence Verdict</h3>
         </div>
-        <p className="text-xs font-semibold text-slate-300 leading-relaxed italic bg-purple-950/10 p-3 rounded-xl">
+        <p className="text-xs font-semibold text-slate-300 leading-relaxed italic bg-teal-950/10 p-3 rounded-xl">
           "{report.finalVerdict}"
         </p>
       </div>

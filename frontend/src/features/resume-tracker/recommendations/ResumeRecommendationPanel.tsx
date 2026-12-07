@@ -60,8 +60,8 @@ export const ResumeRecommendationPanel: React.FC = () => {
       case 'ats': return <ShieldAlert size={16} className="text-rose-500" />;
       case 'credibility': return <CheckCircle size={16} className="text-amber-500" />;
       case 'infrastructure':
-      case 'semantic': return <Cpu size={16} className="text-indigo-500" />;
-      default: return <Lightbulb size={16} className="text-violet-500" />;
+      case 'semantic': return <Cpu size={16} className="text-teal-500" />;
+      default: return <Lightbulb size={16} className="text-emerald-500" />;
     }
   };
 
@@ -70,8 +70,8 @@ export const ResumeRecommendationPanel: React.FC = () => {
       case 'ats': return 'bg-rose-50 border-rose-200 text-rose-700 shadow-sm';
       case 'credibility': return 'bg-amber-50 border-amber-200 text-amber-700 shadow-sm';
       case 'semantic':
-      case 'infrastructure': return 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm';
-      default: return 'bg-violet-50 border-violet-200 text-violet-700 shadow-sm';
+      case 'infrastructure': return 'bg-teal-50 border-teal-200 text-teal-700 shadow-sm';
+      default: return 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-sm';
     }
   };
 
@@ -79,11 +79,11 @@ export const ResumeRecommendationPanel: React.FC = () => {
     <div className="w-full flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Lightbulb size={16} className="text-violet-600" />
+          <Lightbulb size={16} className="text-emerald-600" />
           <h2 className="text-[13px] font-black uppercase tracking-widest text-slate-900">Engineering Analysis Guidance</h2>
         </div>
         <button type="button" onClick={() => void refreshIntelligence()} disabled={isProcessing || isLoading || isRefreshing}
-          className="rounded-lg border border-violet-200 px-3 py-1.5 text-xs font-semibold text-violet-700 disabled:opacity-50">
+          className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700 disabled:opacity-50">
           {isRefreshing ? 'Refreshing...' : 'Refresh insights'}
         </button>
       </div>
@@ -93,17 +93,17 @@ export const ResumeRecommendationPanel: React.FC = () => {
       <div className="bg-white/80 backdrop-blur-sm rounded-2xl border border-slate-200 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] p-6 min-h-[200px] relative overflow-hidden">
         {isProcessing || isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-5 relative group h-full">
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-fuchsia-50/50 to-transparent animate-pulse pointer-events-none" />
+            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-emerald-50/50 to-transparent animate-pulse pointer-events-none" />
             <motion.div 
               animate={{ rotate: 360 }}
               transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-              className="relative z-10 w-16 h-16 rounded-2xl bg-gradient-to-br from-fuchsia-100 to-violet-100 border border-fuchsia-200 shadow-inner flex items-center justify-center"
+              className="relative z-10 w-16 h-16 rounded-2xl bg-gradient-to-br from-[#ECFDF5] to-[#D1FAE5] border border-emerald-200 shadow-inner flex items-center justify-center"
             >
-              <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-fuchsia-400 to-violet-400 opacity-20 blur-md" />
-              <Loader2 className="w-8 h-8 text-fuchsia-600 relative z-10" />
+              <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-[#0F766E] to-[#10B981] opacity-20 blur-md" />
+              <Loader2 className="w-8 h-8 text-[#0F766E] relative z-10" />
             </motion.div>
             <div className="relative z-10 flex flex-col items-center gap-1.5 text-center">
-              <p className="text-[11px] font-black uppercase tracking-widest bg-clip-text text-transparent bg-gradient-to-r from-fuchsia-600 to-violet-600">
+              <p className="text-[11px] font-black uppercase tracking-widest bg-clip-text text-transparent bg-gradient-to-r from-[#0F766E] to-[#10B981]">
                 {isProcessing ? 'Synthesizing Intelligence...' : 'Retrieving Engineering Insights...'}
               </p>
             </div>
@@ -125,8 +125,8 @@ export const ResumeRecommendationPanel: React.FC = () => {
                   whileHover={{ y: -4 }}
                   className="flex flex-col gap-3 p-6 rounded-2xl bg-white/60 backdrop-blur-md border border-slate-200 shadow-[0_4px_14px_-2px_rgba(0,0,0,0.05)] relative overflow-hidden group cursor-default"
                 >
-                  <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-fuchsia-400 to-violet-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                  <div className="absolute -right-4 -top-4 w-24 h-24 bg-violet-400/5 rounded-full blur-xl group-hover:bg-violet-400/10 transition-colors duration-500" />
+                  <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#0F766E] to-[#10B981] opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                  <div className="absolute -right-4 -top-4 w-24 h-24 bg-emerald-400/5 rounded-full blur-xl group-hover:bg-emerald-400/10 transition-colors duration-500" />
 
                   <div className="flex items-center justify-between relative z-10">
                     <div className="flex items-center gap-2">
@@ -154,7 +154,7 @@ export const ResumeRecommendationPanel: React.FC = () => {
                         {rec.evidenceReferences.map((evidence, i) => {
                           if (evidence.startsWith('similarity_score_')) {
                             const score = evidence.split('_').pop();
-                            return <li key={i} className="text-indigo-600 font-semibold">Cosine Similarity: {score} (below 0.65 threshold)</li>;
+                            return <li key={i} className="text-teal-600 font-semibold">Cosine Similarity: {score} (below 0.65 threshold)</li>;
                           }
                           return <li key={i}>{evidence}</li>;
                         })}
@@ -163,7 +163,7 @@ export const ResumeRecommendationPanel: React.FC = () => {
                   )}
 
                   <div className="flex items-center justify-between mt-auto pt-4 border-t border-slate-100 relative z-10">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Confidence Score: <span className="text-violet-600">{rec.confidence}%</span></span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Confidence Score: <span className="text-emerald-600">{rec.confidence}%</span></span>
                   </div>
                 </motion.div>
               ))}

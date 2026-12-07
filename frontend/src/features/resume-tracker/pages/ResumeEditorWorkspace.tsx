@@ -59,7 +59,7 @@ function Editor({ userId, profile, variants: initialVariants }: { userId: string
 
   return <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-8 text-slate-900 sm:px-8">
     <header className="space-y-2">
-      <Link to="/resume" className="text-sm font-medium text-violet-700 underline">Back to Resume Intelligence</Link>
+      <Link to="/resume" className="text-sm font-medium text-emerald-700 underline">Back to Resume Intelligence</Link>
       <h1 className="text-3xl font-bold tracking-tight">Resume bullet editor</h1>
       <p className="text-sm text-slate-600">Revise your wording, compare changes and save a separate variant.</p>
     </header>
@@ -69,7 +69,7 @@ function Editor({ userId, profile, variants: initialVariants }: { userId: string
       </select></label>
       <span className="pb-2 text-sm text-slate-600">{editor.dirty ? 'Unsaved changes' : 'No unsaved changes'}</span>
       <button type="button" disabled={!selectedVariant || saving || restoring} onClick={() => setHistoryOpen(true)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Revision History</button>
-      <button ref={saveButton} type="button" disabled={!editor.dirty || Boolean(editor.error) || scoring || saving || restoring} onClick={() => { setSaveError(null); setDialogOpen(true); }} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save as variant</button>
+      <button ref={saveButton} type="button" disabled={!editor.dirty || Boolean(editor.error) || scoring || saving || restoring} onClick={() => { setSaveError(null); setDialogOpen(true); }} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save as variant</button>
     </div>
     {!selectedVariant && <p className="text-sm text-slate-600">Select a saved variant to view its revision history.</p>}
     {notice && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900">{notice}</p>}

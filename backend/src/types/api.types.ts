@@ -667,6 +667,7 @@ export interface ApiSettingsResponse {
 export interface ApiProfileUpdatePayload {
   displayName?: string;
   bio?: string;
+  avatarUrl?: string | null;
   timezone?: string;
   roleTitle?: string | null;
   location?: string | null;

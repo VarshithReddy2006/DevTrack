@@ -1,26 +1,27 @@
 @import "tailwindcss";
 @import "./styles/gamification-tokens.css";
+@import "./styles/studio-daylight.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 
 @theme {
   /* ─── BASE COLORS ─── */
-  --color-dt-bg: #F6F4F1;
+  --color-dt-bg: #F6F5F1;
   --color-dt-surface: #FFFFFF;
-  --color-dt-elevated: #FCFBFF;
-  --color-dt-mutedPurple: #F4F1FF;
+  --color-dt-elevated: #FBFBFA;
+  --color-dt-mutedPurple: #ECFDF5;
 
   /* ─── TEXT COLORS ─── */
-  --color-dt-text: #0F172A;
-  --color-dt-textSecondary: #64748B;
+  --color-dt-text: #111315;
+  --color-dt-textSecondary: #5A5E66;
   --color-dt-textMuted: #94A3B8;
   --color-dt-textDisabled: #CBD5E1;
 
   /* ─── BRAND COLORS ─── */
-  --color-dt-primary: #7C5CFC;
-  --color-dt-secondary: #A78BFA;
-  --color-dt-lavender: #C4B5FD;
-  --color-dt-primaryHover: #6D4FF2;
+  --color-dt-primary: #0F766E;
+  --color-dt-secondary: #10B981;
+  --color-dt-lavender: #6EE7B7;
+  --color-dt-primaryHover: #0D645D;
 
   /* ─── SEMANTIC COLORS ─── */
   --color-dt-success: #22C55E;
@@ -29,18 +30,18 @@
   --color-dt-info: #3B82F6;
 
   /* ─── SHADOWS (Elite Depth System) ─── */
-  --shadow-dt-card: 0 4px 24px rgba(124, 92, 252, 0.06);
-  --shadow-dt-card-hover: 0 8px 32px rgba(124, 92, 252, 0.12);
-  --shadow-dt-glow: 0 0 32px rgba(124, 92, 252, 0.1);
-  --shadow-dt-floating: 0 12px 48px rgba(124, 92, 252, 0.14);
+  --shadow-dt-card: 0 4px 24px rgba(15, 118, 110, 0.06);
+  --shadow-dt-card-hover: 0 8px 32px rgba(15, 118, 110, 0.12);
+  --shadow-dt-glow: 0 0 32px rgba(15, 118, 110, 0.1);
+  --shadow-dt-floating: 0 12px 48px rgba(15, 118, 110, 0.14);
 
   /* ─── BACKGROUNDS ─── */
-  --background-image-dt-primary-gradient: linear-gradient(135deg, #7C5CFC 0%, #A78BFA 100%);
-  --background-image-dt-hero-glow: radial-gradient(circle at top, rgba(124, 92, 252, 0.18), transparent 60%);
-  --background-image-dt-section-glow: linear-gradient(180deg, rgba(124, 92, 252, 0.06), transparent);
-  --background-image-dt-atmosphere: radial-gradient(circle at top left, rgba(124, 92, 252, 0.03), transparent 30%),
-    radial-gradient(circle at bottom right, rgba(167, 139, 250, 0.02), transparent 40%),
-    #F8F6F3;
+  --background-image-dt-primary-gradient: linear-gradient(135deg, #0F766E 0%, #10B981 100%);
+  --background-image-dt-hero-glow: radial-gradient(circle at top, rgba(15, 118, 110, 0.18), transparent 60%);
+  --background-image-dt-section-glow: linear-gradient(180deg, rgba(15, 118, 110, 0.06), transparent);
+  --background-image-dt-atmosphere: radial-gradient(circle at top left, rgba(15, 118, 110, 0.03), transparent 30%),
+    radial-gradient(circle at bottom right, rgba(16, 185, 129, 0.02), transparent 40%),
+    #F6F5F1;
 
   /* ─── UNIFIED SPACING SCALE (Elite Compression) ─── */
   --spacing-dt-xs: 4px;
@@ -230,14 +231,14 @@
     background-color: rgba(255, 255, 255, 0.94);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(124, 92, 252, 0.06);
+    border: 1px solid rgba(15, 118, 110, 0.06);
     border-radius: 28px;
   }
 
   /* ─── LEVEL 3: Interactive Floating Cards ─── */
   .dt-card {
     background-color: #FFFFFF;
-    border: 1px solid rgba(124, 92, 252, 0.08);
+    border: 1px solid rgba(15, 118, 110, 0.08);
     border-radius: 24px;
     box-shadow: var(--shadow-dt-card);
     transition: all 400ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -246,7 +247,7 @@
   .dt-card:hover {
     box-shadow: var(--shadow-dt-card-hover);
     transform: translateY(-4px) scale(1.005);
-    border-color: rgba(124, 92, 252, 0.15);
+    border-color: rgba(15, 118, 110, 0.15);
   }
 
   .dt-card--floating {
@@ -311,13 +312,13 @@
   /* Unified card base */
   .dt-card-base {
     background-color: #FFFFFF;
-    border: 1px solid rgba(124, 92, 252, 0.08);
+    border: 1px solid rgba(15, 118, 110, 0.08);
     border-radius: 24px;
     transition: all var(--transition-dt-slow);
   }
 
   .dt-card-base:hover {
-    border-color: rgba(124, 92, 252, 0.15);
+    border-color: rgba(15, 118, 110, 0.15);
   }
 
   /* Card density variants */
@@ -400,7 +401,7 @@
 
   /* Button variants */
   .dt-btn-primary {
-    background: var(--background-image-dt-primary-gradient, linear-gradient(135deg, #7C5CFC 0%, #A78BFA 100%));
+    background: var(--background-image-dt-primary-gradient, linear-gradient(135deg, #0F766E 0%, #10B981 100%));
     color: white;
     font-weight: 700;
     box-shadow: 0 4px 16px rgba(109, 79, 242, 0.25);
@@ -419,14 +420,14 @@
   .dt-btn-secondary {
     background: rgba(255, 255, 255, 0.9);
     color: var(--color-dt-text);
-    border-color: rgba(124, 92, 252, 0.12);
+    border-color: rgba(15, 118, 110, 0.12);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   }
 
   .dt-btn-secondary:hover {
     background: white;
-    border-color: rgba(124, 92, 252, 0.25);
-    box-shadow: 0 4px 16px rgba(124, 92, 252, 0.1);
+    border-color: rgba(15, 118, 110, 0.25);
+    box-shadow: 0 4px 16px rgba(15, 118, 110, 0.1);
     transform: translateY(-1px);
   }
 
@@ -440,7 +441,7 @@
   }
 
   .dt-btn-ghost:hover {
-    background: rgba(124, 92, 252, 0.06);
+    background: rgba(15, 118, 110, 0.06);
     color: var(--color-dt-text);
   }
 
@@ -486,7 +487,7 @@
   .dt-input {
     background: rgba(255, 255, 255, 0.7);
     backdrop-filter: blur(20px);
-    border: 1px solid rgba(124, 92, 252, 0.08);
+    border: 1px solid rgba(15, 118, 110, 0.08);
     border-radius: 12px;
     padding: 10px 14px;
     font-size: 14px;
@@ -503,8 +504,8 @@
 
   .dt-input:focus {
     background-color: white;
-    border-color: rgba(124, 92, 252, 0.25);
-    box-shadow: 0 0 0 3px rgba(124, 92, 252, 0.1), 0 8px 30px rgba(124, 92, 252, 0.08);
+    border-color: rgba(15, 118, 110, 0.25);
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1), 0 8px 30px rgba(15, 118, 110, 0.08);
   }
 
   .dt-input:disabled {
@@ -576,9 +577,9 @@
   }
 
   .dt-badge-primary {
-    background: rgba(124, 92, 252, 0.1);
+    background: rgba(15, 118, 110, 0.1);
     color: var(--color-dt-primary);
-    border: 1px solid rgba(124, 92, 252, 0.15);
+    border: 1px solid rgba(15, 118, 110, 0.15);
   }
 
   .dt-badge-success {
@@ -608,9 +609,9 @@
   /* ─── LEVEL 7: UNIFIED SKELETON SYSTEM ─── */
   .dt-skeleton {
     background: linear-gradient(90deg,
-        rgba(124, 92, 252, 0.04) 25%,
-        rgba(124, 92, 252, 0.08) 50%,
-        rgba(124, 92, 252, 0.04) 75%);
+        rgba(15, 118, 110, 0.04) 25%,
+        rgba(15, 118, 110, 0.08) 50%,
+        rgba(15, 118, 110, 0.04) 75%);
     background-size: 200% 100%;
     animation: dtShimmer 1.8s ease-in-out infinite;
     border-radius: 8px;
@@ -632,18 +633,18 @@
 
   .dt-skeleton-card {
     border-radius: 20px;
-    border: 1px solid rgba(124, 92, 252, 0.06);
+    border: 1px solid rgba(15, 118, 110, 0.06);
     background: rgba(255, 255, 255, 0.6);
   }
 
   .dt-skeleton-table-row {
     height: 48px;
-    border-bottom: 1px solid rgba(124, 92, 252, 0.04);
+    border-bottom: 1px solid rgba(15, 118, 110, 0.04);
   }
 
   .dt-skeleton-table-header {
     height: 40px;
-    border-bottom: 1px solid rgba(124, 92, 252, 0.08);
+    border-bottom: 1px solid rgba(15, 118, 110, 0.08);
   }
 
   /* ─── LEVEL 8: UNIFIED EMPTY STATE SYSTEM ─── */
@@ -656,15 +657,15 @@
     text-align: center;
     border-radius: 24px;
     background: rgba(255, 255, 255, 0.5);
-    border: 1px dashed rgba(124, 92, 252, 0.1);
+    border: 1px dashed rgba(15, 118, 110, 0.1);
   }
 
   .dt-empty-icon {
     width: 64px;
     height: 64px;
     border-radius: 20px;
-    background: rgba(124, 92, 252, 0.06);
-    border: 1px solid rgba(124, 92, 252, 0.1);
+    background: rgba(15, 118, 110, 0.06);
+    border: 1px solid rgba(15, 118, 110, 0.1);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -693,7 +694,7 @@
   /* ─── LEVEL 9: UNIFIED TABLE SYSTEM ─── */
   .dt-table-container {
     background: #FFFFFF;
-    border: 1px solid rgba(124, 92, 252, 0.08);
+    border: 1px solid rgba(15, 118, 110, 0.08);
     border-radius: 20px;
     overflow: hidden;
   }
@@ -702,15 +703,15 @@
     display: flex;
     align-items: center;
     padding: 16px 20px;
-    border-bottom: 1px solid rgba(124, 92, 252, 0.08);
-    background: rgba(124, 92, 252, 0.02);
+    border-bottom: 1px solid rgba(15, 118, 110, 0.08);
+    background: rgba(15, 118, 110, 0.02);
   }
 
   .dt-table-row {
     display: flex;
     align-items: center;
     padding: 14px 20px;
-    border-bottom: 1px solid rgba(124, 92, 252, 0.04);
+    border-bottom: 1px solid rgba(15, 118, 110, 0.04);
     transition: background var(--transition-dt-fast);
   }
 
@@ -719,7 +720,7 @@
   }
 
   .dt-table-row:hover {
-    background: rgba(124, 92, 252, 0.02);
+    background: rgba(15, 118, 110, 0.02);
   }
 
   .dt-table-cell {
@@ -880,11 +881,11 @@
 
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(124, 92, 252, 0.15);
+    box-shadow: 0 0 0 0 rgba(15, 118, 110, 0.15);
   }
 
   50% {
-    box-shadow: 0 0 0 12px rgba(124, 92, 252, 0);
+    box-shadow: 0 0 0 12px rgba(15, 118, 110, 0);
   }
 }
 
@@ -972,20 +973,20 @@ html.dark,
   --color-dt-bg: #09090B;
   --color-dt-surface: #121216;
   --color-dt-elevated: #18181D;
-  --color-dt-mutedPurple: #1A162B;
+  --color-dt-mutedPurple: #0F221F;
 
   --color-dt-text: #F8FAFC;
   --color-dt-textSecondary: #94A3B8;
   --color-dt-textMuted: #64748B;
   --color-dt-textDisabled: #334155;
 
-  --background-image-dt-atmosphere: radial-gradient(circle at top left, rgba(124, 92, 252, 0.09), transparent 40%),
-    radial-gradient(circle at bottom right, rgba(167, 139, 250, 0.05), transparent 45%),
+  --background-image-dt-atmosphere: radial-gradient(circle at top left, rgba(15, 118, 110, 0.09), transparent 40%),
+    radial-gradient(circle at bottom right, rgba(16, 185, 129, 0.05), transparent 45%),
     #09090B;
 
   --shadow-dt-card: 0 4px 24px rgba(0, 0, 0, 0.4);
-  --shadow-dt-card-hover: 0 8px 32px rgba(139, 92, 246, 0.18);
-  --shadow-dt-glow: 0 0 32px rgba(139, 92, 246, 0.22);
+  --shadow-dt-card-hover: 0 8px 32px rgba(16, 185, 129, 0.18);
+  --shadow-dt-glow: 0 0 32px rgba(16, 185, 129, 0.22);
   --shadow-dt-floating: 0 12px 48px rgba(0, 0, 0, 0.6);
 }
 
@@ -1046,8 +1047,8 @@ html.dark body {
 
 .dark .dt-card:hover,
 .dark .dt-card-base:hover {
-  border-color: rgba(139, 92, 246, 0.3);
-  box-shadow: 0 8px 32px rgba(139, 92, 246, 0.16);
+  border-color: rgba(16, 185, 129, 0.3);
+  box-shadow: 0 8px 32px rgba(16, 185, 129, 0.16);
 }
 
 .dark .dt-glass {
@@ -1056,7 +1057,7 @@ html.dark body {
 }
 
 .dark .dt-btn-primary {
-  background: linear-gradient(135deg, #6D4FF2 0%, #7C5CFC 100%);
+  background: linear-gradient(135deg, #0D645D 0%, #0F766E 100%);
   color: #FFFFFF;
 }
 
@@ -1068,7 +1069,7 @@ html.dark body {
 
 .dark .dt-input:focus:not([class*="dark:bg-"]) {
   background-color: #1A1A22;
-  border-color: #8B5CF6;
+  border-color: #10B981;
 }
 
 /* Dark mode overrides for common card backgrounds */
@@ -1100,7 +1101,7 @@ html.dark body {
 .dark .bg-\[\#F6F8FB\]:not([class*="dark:bg-"]),
 .dark .bg-\[\#FAFBFD\]:not([class*="dark:bg-"]),
 .dark .bg-\[\#F8F9FC\]:not([class*="dark:bg-"]),
-.dark .bg-\[\#F8F6F3\]:not([class*="dark:bg-"]),
+.dark .bg-\[\#F6F5F1\]:not([class*="dark:bg-"]),
 .dark .bg-\[\#F6F4F1\]:not([class*="dark:bg-"]) {
   background-color: #09090B;
 }
@@ -1162,7 +1163,7 @@ html.dark body {
 .dark .bg-violet-50\/60:not([class*="dark:bg-"]),
 .dark .bg-violet-50\/80:not([class*="dark:bg-"]),
 .dark .bg-violet-50\/90:not([class*="dark:bg-"]) {
-  background-color: rgba(139, 92, 246, 0.14);
+  background-color: rgba(16, 185, 129, 0.14);
 }
 
 .dark .bg-amber-50:not([class*="dark:bg-"]),
@@ -1360,7 +1361,7 @@ html.dark body {
 .dark .text-violet-700:not([class*="dark:text-"]),
 .dark .text-violet-800:not([class*="dark:text-"]),
 .dark .text-violet-900:not([class*="dark:text-"]) {
-  color: #C4B5FD;
+  color: #6EE7B7;
 }
 
 .dark .text-indigo-700:not([class*="dark:text-"]),
@@ -1413,8 +1414,8 @@ html.dark body {
 .dark input:focus,
 .dark select:focus,
 .dark textarea:focus {
-  border-color: #8B5CF6;
-  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.2);
+  border-color: #10B981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
 }
 
 .dark input::placeholder,

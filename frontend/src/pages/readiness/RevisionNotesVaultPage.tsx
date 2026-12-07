@@ -105,7 +105,7 @@ const RevisionNotesVaultPage: React.FC = () => {
       <header className="space-y-2 pb-5 border-b border-slate-200">
         <Link
           to="/readiness/concepts"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-700 transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-700 transition-colors"
         >
           <ArrowLeft size={14} aria-hidden="true" />
           All Subjects
@@ -119,8 +119,8 @@ const RevisionNotesVaultPage: React.FC = () => {
       </header>
 
       {/* Subtle Watermark Confirmation Banner */}
-      <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 px-4 py-3 text-xs text-slate-800 flex items-center gap-2.5">
-        <ShieldCheck size={16} className="text-indigo-700 shrink-0" aria-hidden="true" />
+      <div className="rounded-xl border border-teal-200 bg-teal-50/50 px-4 py-3 text-xs text-slate-800 flex items-center gap-2.5">
+        <ShieldCheck size={16} className="text-teal-700 shrink-0" aria-hidden="true" />
         <span>
           Every View &amp; Download stamps your signed-in DevTrack account email across every page header, diagonal watermark, and running footer.
         </span>
@@ -178,7 +178,7 @@ const RevisionNotesVaultPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setModalSubject(subject)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                   >
                     <FileText size={14} aria-hidden="true" />
                     View Notes &amp; PDF
@@ -188,7 +188,7 @@ const RevisionNotesVaultPage: React.FC = () => {
                     type="button"
                     disabled={Boolean(downloadingSlug)}
                     onClick={() => void handleDownload(subject)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-700 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                   >
                     {isBusy ? (
                       <Loader2 size={14} className="animate-spin" aria-hidden="true" />
@@ -211,7 +211,7 @@ const RevisionNotesVaultPage: React.FC = () => {
                       href={safeYouTubeHref(link.url)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-indigo-700 hover:underline"
+                      className="inline-flex items-center gap-1 font-medium text-teal-700 hover:underline"
                     >
                       <span>{formatCuratedLinkLabel(link)}</span>
                       <ArrowUpRight size={12} className="shrink-0" aria-hidden="true" />

@@ -82,9 +82,9 @@ const CATEGORY_STYLE: Record<
   { badge: string; iconBg: string; borderSelected: string; label: string }
 > = {
   databases: {
-    badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    iconBg: 'bg-indigo-50 text-indigo-600 border-indigo-100',
-    borderSelected: 'border-indigo-500 ring-2 ring-indigo-500/20',
+    badge: 'bg-teal-50 text-teal-700 border-teal-200',
+    iconBg: 'bg-teal-50 text-teal-600 border-teal-100',
+    borderSelected: 'border-teal-500 ring-2 ring-teal-500/20',
     label: 'Database',
   },
   queues: {
@@ -106,9 +106,9 @@ const CATEGORY_STYLE: Record<
     label: 'Infrastructure',
   },
   observability: {
-    badge: 'bg-violet-50 text-violet-800 border-violet-200',
-    iconBg: 'bg-violet-50 text-violet-600 border-violet-100',
-    borderSelected: 'border-violet-500 ring-2 ring-violet-500/20',
+    badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-100',
+    borderSelected: 'border-emerald-500 ring-2 ring-emerald-500/20',
     label: 'Observability',
   },
 };
@@ -212,7 +212,7 @@ export const TopologyNodeCard: React.FC<TopologyNodeCardProps> = ({
               href={safeRepoUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-700"
+              className="inline-flex shrink-0 items-center gap-1 font-semibold text-teal-600 hover:text-teal-700"
             >
               Repo
               <ExternalLink className="h-3 w-3" aria-hidden={true} />

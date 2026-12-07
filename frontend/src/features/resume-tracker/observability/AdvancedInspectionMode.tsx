@@ -15,7 +15,7 @@ export const AdvancedInspectionMode: React.FC = () => {
         className="w-full flex items-center justify-between p-4 bg-slate-950 border border-slate-800 rounded-xl text-slate-500 hover:text-slate-300 transition-colors"
       >
         <div className="flex items-center gap-2">
-          <Terminal size={14} className="text-[#8B5CF6]" />
+          <Terminal size={14} className="text-[#0F766E]" />
           <span className="text-[11px] font-mono uppercase tracking-widest">Toggle Advanced Telemetry</span>
         </div>
         {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -30,7 +30,7 @@ export const AdvancedInspectionMode: React.FC = () => {
           <div className="space-y-1.5">
             <p><span className="text-slate-600">Session ID:</span> {currentSession.sessionId}</p>
             <p><span className="text-slate-600">Target File:</span> {currentSession.fileInfo.fileName} ({currentSession.fileInfo.fileSize}b)</p>
-            <p><span className="text-slate-600">Active State:</span> <span className="text-[#8B5CF6]">{currentSession.status}</span></p>
+            <p><span className="text-slate-600">Active State:</span> <span className="text-[#0F766E]">{currentSession.status}</span></p>
           </div>
           <div className="mt-6">
             <p className="text-slate-600 mb-2 uppercase tracking-widest text-[10px] font-bold">Pipeline Diagnostics:</p>
