@@ -576,6 +576,8 @@ export class FocusEngine {
 
     const qualityScore = Math.min(100, Math.max(0, Math.round(score)));
 
+    const user = await User.findById(session.userId).select('timezone').session(dbSession).lean();
+
     // Serialize decisions with legacy XP workers that may still settle this day's prior sessions.
     await UserXp.updateOne({ userId: session.userId }, { $inc: { focusReservationVersion: 1 } }, { session: dbSession });
 
@@ -603,7 +605,7 @@ export class FocusEngine {
         userId: String(session.userId), sessionId: String(session._id), reason: analysis.reason,
       });
     } else {
-      const prior = await readFocusXpForDay(session.userId, completedAt, dbSession);
+      const prior = await readFocusXpForDay(session.userId, completedAt, dbSession, resolveTimezone(user?.timezone));
       decision = decideFocusXp({
         plannedSec: session.$isDefault('plannedSec') ? session.plannedDurationMinutes * 60 : session.plannedSec,
         activeSec: computeActiveSec(activeDurationMs),
@@ -630,7 +632,6 @@ export class FocusEngine {
     );
     if (!completed) throw new Error('Focus session disappeared during completion');
 
-    const user = await User.findById(session.userId).select('timezone').session(dbSession).lean();
     const payload = focusSessionCompletedV1Schema.parse({
       sessionId: String(completed._id),
       plannedDurationMinutes: session.plannedDurationMinutes,

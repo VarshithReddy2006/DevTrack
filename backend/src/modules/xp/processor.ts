@@ -6,7 +6,7 @@ import { writeOutboxEvent } from '../../shared/events/outbox.js';
 // All XP awards MUST flow through this module — no direct UserXp writes elsewhere.
 
 import { Types, type ClientSession } from 'mongoose';
-import { UserXp, XpTransaction, UserAnalytics, Mission, FocusSession, type IUserXp, type IXpTransaction } from '../../db/models/index.js';
+import { UserXp, XpTransaction, UserAnalytics, Mission, FocusSession, User, type IUserXp, type IXpTransaction } from '../../db/models/index.js';
 import { eventBus } from '../../shared/sse/index.js';
 import { logger } from '../../shared/logger.js';
 import {
@@ -22,7 +22,7 @@ import { getMissionCompletionContext } from '../missions/missionCompletionContex
 import { cacheManager } from '../../shared/cache/cacheManager.js';
 import { unifiedRuntimeStateService } from '../runtime-state/unifiedRuntimeState.service.js';
 import { computeActiveSec, decideFocusXp } from '../activity/focusXpDecision.js';
-import { ensureUserXp, readFocusXpForDay } from './focusXpLedger.js';
+import { ensureUserXp, focusCompletionDay, readFocusXpForDay } from './focusXpLedger.js';
 import { enqueueLeagueScore } from '../leagues/workers/leagueScore.worker.js';
 
 export interface XpEventPayload {
@@ -173,12 +173,13 @@ async function applyXpEvent(payload: XpEventPayload, missionReward?: number): Pr
 
       xpAwarded = 0;
       if (focus && focus.completedAt) {
-        const completionDay = focus.completedAt.toISOString().slice(0, 10);
+        const owner = await User.findById(userObjId).select('timezone').session(session).lean();
+        const completionDay = focusCompletionDay(focus.completedAt, owner?.timezone).day;
         if (!legacySessionId) {
           xpAwarded = focus.xp?.amount ?? 0;
         } else if (!focus.xp) {
           // Prefixed jobs already in Redis settle through the legacy ledger.
-          const prior = await readFocusXpForDay(userObjId, focus.completedAt, session);
+          const prior = await readFocusXpForDay(userObjId, focus.completedAt, session, owner?.timezone);
           xpAwarded = decideFocusXp({
             plannedSec: focus.plannedDurationMinutes * 60,
             activeSec: computeActiveSec(focus.activeDurationMs),
