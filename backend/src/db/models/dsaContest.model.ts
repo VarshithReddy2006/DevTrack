@@ -30,6 +30,7 @@ export interface IDsaContest extends Document {
   alertEmitted?: boolean;
   fetchedAt?: Date | null;
   ratingSyncCheckpoint?: IDsaContestRatingSyncCheckpoint | null;
+  ratingSyncedAt?: Date | null;
   createdAt: Date;
 }
 
@@ -89,6 +90,10 @@ const dsaContestSchema = new Schema<IDsaContest>(
       default: false,
     },
     fetchedAt: {
+      type: Date,
+      default: null,
+    },
+    ratingSyncedAt: {
       type: Date,
       default: null,
     },
