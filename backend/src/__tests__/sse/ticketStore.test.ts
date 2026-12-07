@@ -45,7 +45,7 @@ vi.mock('../../services/auth/ClerkUserSyncService.js', () => ({
   syncClerkUser: vi.fn(),
 }));
 
-import { createHandshakeTicket, consumeHandshakeTicket } from '../../shared/sse/ticketStore.js';
+import { createHandshakeTicket, consumeHandshakeTicket, MAX_MEMORY_TICKETS } from '../../shared/sse/ticketStore.js';
 import { logger } from '../../shared/logger.js';
 import { sseHandshake } from '../../modules/auth/auth.controller.js';
 import type { AuthenticatedRequest } from '../../middleware/auth.js';
@@ -151,6 +151,46 @@ describe('handshake ticket store, memory fallback', () => {
   });
 });
 
+describe('ticketStore hardening (#908)', () => {
+  beforeEach(() => {
+    store.clear();
+    redis.status = 'ready';
+    redis.getdel.mockClear();
+    redis.setex.mockClear();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('validates userId on createHandshakeTicket and ticket on consumeHandshakeTicket', async () => {
+    await expect(createHandshakeTicket('')).rejects.toThrow('Invalid userId');
+    await expect(createHandshakeTicket('   ')).rejects.toThrow('Invalid userId');
+
+    expect(await consumeHandshakeTicket('')).toBeNull();
+    expect(await consumeHandshakeTicket('   ')).toBeNull();
+    expect(await consumeHandshakeTicket('x'.repeat(129))).toBeNull();
+    expect(redis.getdel).not.toHaveBeenCalled();
+  });
+
+  it('bounds the in-memory fallback cache to MAX_MEMORY_TICKETS', async () => {
+    redis.status = 'end';
+    const first = await createHandshakeTicket('user-oldest');
+    for (let i = 0; i < MAX_MEMORY_TICKETS; i++) {
+      await createHandshakeTicket(`user-${i}`);
+    }
+    expect(await consumeHandshakeTicket(first)).toBeNull();
+    const newest = await createHandshakeTicket('user-newest');
+    expect(await consumeHandshakeTicket(newest)).toBe('user-newest');
+  });
+
+  it('times out stalled Redis writes and reads without hanging', async () => {
+    redis.setex.mockImplementationOnce(() => new Promise<string>(() => undefined));
+    const ticket = await createHandshakeTicket('user-timeout', { redisTimeoutMs: 20 });
+    expect(ticket).toBeTruthy();
+
+    redis.getdel.mockImplementationOnce(() => new Promise<string | null>(() => undefined));
+    expect(await consumeHandshakeTicket(ticket, { redisTimeoutMs: 20 })).toBe('user-timeout');
+  });
+});
+
 describe('ticket log redaction', () => {
   beforeEach(() => {
     store.clear();
@@ -178,5 +218,45 @@ describe('ticket log redaction', () => {
     await consumeHandshakeTicket(ticket);
     expect(spies[1]).toHaveBeenCalled();
     expect(loggedText(spies)).not.toContain(ticket);
+  });
+});
+
+describe('ticketStore hardening (#908)', () => {
+  beforeEach(() => {
+    store.clear();
+    redis.status = 'ready';
+    redis.getdel.mockClear();
+    redis.setex.mockClear();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('validates userId on createHandshakeTicket and ticket on consumeHandshakeTicket', async () => {
+    await expect(createHandshakeTicket('')).rejects.toThrow('Invalid userId');
+    await expect(createHandshakeTicket('   ')).rejects.toThrow('Invalid userId');
+
+    expect(await consumeHandshakeTicket('')).toBeNull();
+    expect(await consumeHandshakeTicket('   ')).toBeNull();
+    expect(await consumeHandshakeTicket('x'.repeat(129))).toBeNull();
+    expect(redis.getdel).not.toHaveBeenCalled();
+  });
+
+  it('bounds the in-memory fallback cache to MAX_MEMORY_TICKETS', async () => {
+    redis.status = 'end';
+    const first = await createHandshakeTicket('user-oldest');
+    for (let i = 0; i < MAX_MEMORY_TICKETS; i++) {
+      await createHandshakeTicket(`user-${i}`);
+    }
+    expect(await consumeHandshakeTicket(first)).toBeNull();
+    const newest = await createHandshakeTicket('user-newest');
+    expect(await consumeHandshakeTicket(newest)).toBe('user-newest');
+  });
+
+  it('times out stalled Redis writes and reads without hanging', async () => {
+    redis.setex.mockImplementationOnce(() => new Promise<string>(() => undefined));
+    const ticket = await createHandshakeTicket('user-timeout', { redisTimeoutMs: 20 });
+    expect(ticket).toBeTruthy();
+
+    redis.getdel.mockImplementationOnce(() => new Promise<string | null>(() => undefined));
+    expect(await consumeHandshakeTicket(ticket, { redisTimeoutMs: 20 })).toBe('user-timeout');
   });
 });
