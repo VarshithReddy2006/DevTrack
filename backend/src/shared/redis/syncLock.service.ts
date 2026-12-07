@@ -26,6 +26,8 @@ export async function acquireSchedulerLockHandle(
     return await acquireDistributedLock('platform_sync_scheduler', {
       lockKey: SCHEDULER_LOCK_KEY,
       ttlMs,
+      // The sweep can outlast the TTL, so keep extending it until the lock is released.
+      autoRenew: true,
       fallbackOnRedisUnavailable: false,
     });
   } catch (err) {
