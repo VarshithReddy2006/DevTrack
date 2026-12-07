@@ -26,6 +26,7 @@ export { DailyActivity, type IDailyActivity } from './dailyActivity.model.js';
 export { DsaProblem, type IDsaProblem } from './dsaProblem.model.js';
 export { DSAProfile, DSAProfile as DsaProfile, type IDSAProfile } from './dsaProfile.model.js';
 export { DsaTopicProgress, type IDsaTopicProgress } from './dsaTopicProgress.model.js';
+export { UserTopicMastery, type IUserTopicMastery } from './userTopicMastery.model.js';
 export { DsaSubmission, type IDsaSubmission } from './dsaSubmission.model.js';
 export { DsaSubmissionArchive, type IDsaSubmissionArchive } from './dsaSubmissionArchive.model.js';
 export { DsaContest, type IDsaContest } from './dsaContest.model.js';

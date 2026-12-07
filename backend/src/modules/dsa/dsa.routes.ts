@@ -57,6 +57,7 @@ router.get('/dashboard', authMiddleware, asyncHandler(controller.getDashboard));
 router.get('/heatmap', authMiddleware, asyncHandler(controller.getHeatmap));
 router.get('/submissions', authMiddleware, asyncHandler(controller.getSubmissions));
 router.get('/contests', authMiddleware, asyncHandler(controller.getContests));
+router.get('/recommendations', authMiddleware, asyncHandler(controller.getRecommendedProblems));
 router.get('/topics', authMiddleware, asyncHandler(controller.getTopicAnalytics));
 
 export default router;

@@ -2,6 +2,7 @@
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../../middleware/auth.js';
 import * as service from './dsa.service.js';
+import { getRecommendations } from './recommendation/topicMastery.service.js';
 import { successResponse, commonErrors, deleteResponse, mutationResponse } from '../../shared/response.js';
 
 export async function getProblems(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -117,4 +118,8 @@ export async function getTopicAnalytics(req: AuthenticatedRequest, res: Response
 export async function getDistribution(req: AuthenticatedRequest, res: Response): Promise<void> {
   const data = await service.getProblemDistribution(req.user!.id);
   successResponse(res, data, 'Problem distribution retrieved successfully');
+}
+export async function getRecommendedProblems(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const data = await getRecommendations(req.user!.id, 3);
+  successResponse(res, { recommendations: data }, 'Recommendations retrieved successfully');
 }

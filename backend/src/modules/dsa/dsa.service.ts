@@ -9,6 +9,7 @@ import { getUserTimezone } from '../../shared/userTimezone.js';
 import { dsaProblemIdentity } from './dsa-problem-identity.js';
 import { reconcileUserDsaSummary } from './dsa-reconciliation.js';
 import { isReservedPlatformTopic } from './dsa.constants.js';
+import { recordAttempt } from './recommendation/topicMastery.service.js';
 import type {
   ApiDsaListResponse,
   ApiDsaProblem,
@@ -392,7 +393,7 @@ export async function updateProblem(
   const problemObjId = new Types.ObjectId(problemId);
 
   const existing = await DsaProblem.findOne({ _id: problemObjId, userId: userObjId })
-    .select('category')
+    .select('category status')
     .lean();
   if (!existing) return null;
 
@@ -400,6 +401,15 @@ export async function updateProblem(
 
   if (problem) {
     await cacheManager.invalidateDashboard(userId);
+
+    // Feed the BKT model once per status transition, so re-sending the same status is a no-op.
+    if ((payload.status === 'solved' || payload.status === 'attempted') && payload.status !== existing.status) {
+      try {
+        await recordAttempt(userId, problem.category, payload.status === 'solved');
+      } catch (err) {
+        logger.warn('Failed to update topic mastery', { userId, problemId, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
 
     const categoriesToReconcile = new Set<string>();
     if (payload.status !== undefined || (problem.category && problem.category !== existing.category)) {
