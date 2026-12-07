@@ -25,13 +25,14 @@ export function mountApiRoutes(app: IRouter, routes: Router): void {
       || (req.method === 'PATCH' && /^\/readiness\/roadmap\/milestones\/[^/]+\/tasks\/[^/]+\/?$/i.test(req.path));
     const search = (req.method === 'GET' || req.method === 'HEAD') && /^\/search\/?$/i.test(req.path);
     const interview = /^\/interview\/[^/]+\/(audio(\/(chunk|status))?|webrtc\/signal)\/?$/i.test(req.path);
+    const dsaRecommendations = (req.method === 'GET' || req.method === 'HEAD') && /^\/dsa\/recommendations\/?$/i.test(req.path);
     const privacy = /^\/privacy(\/.*)?$/i.test(req.path);
     const antiGamingReview = ((req.method === 'GET' || req.method === 'HEAD') && /^\/ops\/anti-gaming\/(flagged|[^/]+\/breakdown)\/?$/i.test(req.path))
       || (req.method === 'POST' && /^\/ops\/anti-gaming\/[^/]+\/action\/?$/i.test(req.path));
     const outboxDlq = ((req.method === 'GET' || req.method === 'HEAD') && /^\/ops\/outbox\/dlq(\/[^/]+)?\/?$/i.test(req.path))
       || (req.method === 'POST' && /^\/ops\/outbox\/dlq\/(retry|[^/]+\/retry)\/?$/i.test(req.path))
       || ((req.method === 'PATCH' || req.method === 'DELETE') && /^\/ops\/outbox\/dlq\/[^/]+\/?$/i.test(req.path));
-    return quests || revision || history || restore || save || bulletSuggest || diffScore || pushKey || pushSubscription || portfolio || customDomain || readinessScore || readinessZkp || roadmap || search || interview || privacy || antiGamingReview || outboxDlq ? routes(req, res, next) : next();
+    return quests || revision || history || restore || save || bulletSuggest || diffScore || pushKey || pushSubscription || portfolio || customDomain || readinessScore || readinessZkp || roadmap || search || interview || dsaRecommendations || privacy || antiGamingReview || outboxDlq ? routes(req, res, next) : next();
   });
   // Handle versioned requests first so /api does not run their middleware twice.
   app.use(API_BASE_PATH, routes);
