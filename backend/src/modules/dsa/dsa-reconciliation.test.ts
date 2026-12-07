@@ -4,7 +4,7 @@ import { DsaProblem, DsaSubmission, DsaTopicProgress, PlatformStats } from '../.
 import { DSAProfile } from '../../db/models/dsaProfile.model.js';
 import { persistSubmissions } from '../platform-sync/sync.persistence.js';
 import { dsaProblemIdentity } from './dsa-problem-identity.js';
-import { reconcileDsaEvidence } from './dsa-reconciliation.js';
+import { reconcileDsaEvidence, reconcileUserDsaSummary } from './dsa-reconciliation.js';
 import { createProblem, getDashboard, getStats, getTopicAnalytics, updateProblem } from './dsa.service.js';
 
 describe('canonical DSA problem identity', () => {
@@ -87,4 +87,24 @@ it('reconciles the dashboard, stats and topic analytics across all sources', asy
   expect(analytics.topics.reduce((sum, topic) => sum + topic.solvedCount, 0)).toBe(10);
   expect(analytics.topics.find(topic => topic.topicName === 'Arrays')).toMatchObject({ solvedCount: 1 });
   expect(analytics.topics.find(topic => topic.topicName === 'Math')).toMatchObject({ solvedCount: 1 });
+});
+
+describe('reconcileDsaEvidence and reconcileUserDsaSummary edge cases (#909)', () => {
+  it('counts manual problems solved via acceptedProblemIds in provenance.manualSolved', () => {
+    const result = reconcileDsaEvidence(
+      [{ _id: 'm1', platform: 'other', externalId: 'manual:m1', category: 'DP', difficulty: 'medium', status: 'attempted' }],
+      new Set(['m1']),
+      [],
+    );
+    expect(result.totals.solved).toBe(1);
+    expect(result.provenance.manualSolved).toBe(1);
+    expect(result.topics[0]?.solveRate).toBe(100);
+  });
+
+  it('rejects invalid userId with a 400 validation error instead of BSONError', async () => {
+    await expect(reconcileUserDsaSummary('not-an-object-id')).rejects.toMatchObject({
+      message: 'Invalid userId for DSA reconciliation',
+      statusCode: 400,
+    });
+  });
 });
