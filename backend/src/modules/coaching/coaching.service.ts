@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { FocusSession } from '../../db/models/focusSession.model.js';
 import { createLocalHourReader, localDateString } from '../../shared/date.js';
 import { getUserTimezone } from '../../shared/userTimezone.js';
@@ -6,10 +7,17 @@ const ABANDONMENT_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 const EMOTIONAL_STATE_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 export class CoachingService {
+  private static assertValidUserId(userId: string): void {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw Object.assign(new Error('Invalid userId for coaching analysis'), { statusCode: 400 });
+    }
+  }
+
   /**
    * Generates heuristic coaching insights based on user focus history.
    */
   static async generateCoachingInsights(userId: string) {
+    this.assertValidUserId(userId);
     const sessions = await FocusSession.find({ userId, status: 'completed' })
       .sort({ startedAt: -1 })
       .limit(20)
@@ -25,18 +33,24 @@ export class CoachingService {
     const qualityByDuration: Record<number, { score: number, count: number }> = {};
     for (const session of sessions) {
       const dur = session.plannedDurationMinutes;
-      if (!qualityByDuration[dur]) qualityByDuration[dur] = { score: 0, count: 0 };
-      qualityByDuration[dur].score += session.focusQualityScore || 0;
-      qualityByDuration[dur].count += 1;
+      if (typeof dur !== 'number' || !Number.isFinite(dur) || dur <= 0) {
+        continue;
+      }
+      const bucket = Math.round(dur);
+      if (!qualityByDuration[bucket]) qualityByDuration[bucket] = { score: 0, count: 0 };
+      qualityByDuration[bucket].score += session.focusQualityScore || 0;
+      qualityByDuration[bucket].count += 1;
     }
 
     let bestDuration = 0;
     let maxAvgQuality = -1;
     for (const dur in qualityByDuration) {
+      const parsedDur = Number(dur);
+      if (!Number.isFinite(parsedDur) || parsedDur <= 0) continue;
       const avg = qualityByDuration[dur].score / qualityByDuration[dur].count;
       if (avg > maxAvgQuality && qualityByDuration[dur].count > 1) {
         maxAvgQuality = avg;
-        bestDuration = parseInt(dur);
+        bestDuration = parsedDur;
       }
     }
 
@@ -69,12 +83,12 @@ export class CoachingService {
    * Detects emotional state based on recent activity.
    */
   static async detectEmotionalState(userId: string) {
+    this.assertValidUserId(userId);
     const recentSessions = await FocusSession.find({
       userId,
       startedAt: { $gte: new Date(Date.now() - EMOTIONAL_STATE_WINDOW_MS) },
     })
       .sort({ startedAt: -1 })
-      .limit(10)
       .lean();
 
     const abandonedCount = recentSessions.filter(s => s.status === 'abandoned').length;

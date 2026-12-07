@@ -34,11 +34,22 @@ export const VerifiedProjectIngestionService = {
 
     const stats = projectId ? null : await PlatformStats.findOne({ userId, platformName: 'github' })
       .select('username rawData.repository_urls').lean();
+    if (projectId && !links.some(link => parseGitHubRepositoryUrl(link.repoUrl))) {
+      await VerifiedProject.updateMany(
+        { userId, projectId },
+        { $unset: { projectId: '', 'provenance.linkedRepoUrl': '' } },
+      );
+    }
     const urls = stats?.rawData?.repository_urls;
     if (!links.length && (!Array.isArray(urls) || !urls.length)) return;
 
     const contributor = await getGitHubContributor(userId);
-    if (contributor && Array.isArray(urls) && stats?.username.toLowerCase() === contributor.username.toLowerCase()) {
+    if (
+      contributor
+      && Array.isArray(urls)
+      && typeof stats?.username === 'string'
+      && stats.username.toLowerCase() === contributor.username.toLowerCase()
+    ) {
       for (const url of urls) {
         if (typeof url === 'string') links.push({ repoUrl: url });
       }
@@ -95,6 +106,13 @@ export const VerifiedProjectIngestionService = {
     const checkedAt = new Date();
     const isVerified = Boolean(evidence.contributorId && !evidence.isFork && !evidence.isArchived);
     if (link.projectId && !await Project.exists({ _id: link.projectId, userId, repoUrl: link.repoUrl })) return;
+
+    if (link.projectId) {
+      await VerifiedProject.updateMany(
+        { userId, projectId: link.projectId, githubRepoId: { $ne: evidence.githubRepoId } },
+        { $unset: { projectId: '', 'provenance.linkedRepoUrl': '' } },
+      );
+    }
 
     const evidenceUpdate = {
       repoFullName: evidence.repoFullName.toLowerCase(),

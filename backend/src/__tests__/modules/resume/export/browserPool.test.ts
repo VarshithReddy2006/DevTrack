@@ -366,4 +366,44 @@ describe('BrowserPool', () => {
     await vi.waitFor(() => expect(harness.browsers[0].closed).toBe(true));
     expect(process.listenerCount('SIGTERM')).toBe(initialSigtermCount);
   });
+
+  it('releases the concurrency slot when browser.close throws synchronously during recycling', async () => {
+    const harness = createFakeBrowserHarness();
+    const pool = createPool(harness, {
+      maxConcurrency: 1,
+      maxRendersPerBrowser: 1,
+    });
+
+    await pool.withPage(async page => {
+      harness.browsers[0].close = () => {
+        throw new Error('sync close failure');
+      };
+      expect(page).toBeDefined();
+    });
+
+    expect(pool.getStats().activeRenders).toBe(0);
+    const nextResult = await pool.withPage(async () => 'next-render');
+    expect(nextResult).toBe('next-render');
+    expect(harness.browsers).toHaveLength(2);
+  });
+
+  it('releases the concurrency slot when browser.close hangs past closeTimeoutMs during recycling', async () => {
+    const harness = createFakeBrowserHarness();
+    const pool = createPool(harness, {
+      maxConcurrency: 1,
+      maxRendersPerBrowser: 1,
+      closeTimeoutMs: 25,
+      acquireTimeoutMs: 250,
+    });
+
+    const firstPage = await pool.acquirePage();
+    harness.browsers[0].close = () => new Promise<void>(() => undefined);
+
+    const queuedPromise = pool.withPage(async () => 'unblocked');
+    await pool.releasePage(firstPage);
+
+    expect(await queuedPromise).toBe('unblocked');
+    expect(pool.getStats().activeRenders).toBe(0);
+    expect(harness.browsers).toHaveLength(2);
+  });
 });
