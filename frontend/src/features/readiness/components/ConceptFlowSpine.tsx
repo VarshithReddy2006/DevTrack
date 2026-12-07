@@ -60,7 +60,7 @@ export const ConceptFlowSpine: React.FC<ConceptFlowSpineProps> = ({
           id="mobile-concept-step"
           value={activeConceptId}
           onChange={(e) => onSelectConcept(e.target.value)}
-          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
         >
           {groups.map((group) => (
             <optgroup key={group.moduleKey} label={group.moduleTitle}>
@@ -93,7 +93,7 @@ export const ConceptFlowSpine: React.FC<ConceptFlowSpineProps> = ({
                         type="button"
                         onClick={() => onSelectConcept(concept.id)}
                         aria-current={isActive ? 'step' : undefined}
-                        className={`group w-full text-left py-1.5 px-2 rounded-lg text-xs transition-colors flex items-start gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                        className={`group w-full text-left py-1.5 px-2 rounded-lg text-xs transition-colors flex items-start gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                           isActive
                             ? 'bg-slate-100 font-bold text-slate-900'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -142,12 +142,12 @@ export const ConceptFlowSpine: React.FC<ConceptFlowSpineProps> = ({
                     href={safeYouTubeHref(link.url)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group flex items-start justify-between gap-2 text-xs text-slate-700 hover:text-indigo-700 transition-colors"
+                    className="group flex items-start justify-between gap-2 text-xs text-slate-700 hover:text-teal-700 transition-colors"
                   >
                     <span className="font-medium leading-snug">{formatCuratedLinkLabel(link)}</span>
                     <ArrowUpRight
                       size={13}
-                      className="text-slate-400 group-hover:text-indigo-600 shrink-0 mt-0.5"
+                      className="text-slate-400 group-hover:text-teal-600 shrink-0 mt-0.5"
                       aria-hidden="true"
                     />
                   </a>

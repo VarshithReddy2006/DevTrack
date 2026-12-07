@@ -132,8 +132,8 @@ export const AnalysisHeader: React.FC<AnalysisHeaderProps> = ({ onOpenDiagnostic
               />
               <defs>
                 <linearGradient id="atsGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#7C5CFC" />
-                  <stop offset="100%" stopColor="#A78BFA" />
+                  <stop offset="0%" stopColor="#0F766E" />
+                  <stop offset="100%" stopColor="#10B981" />
                 </linearGradient>
               </defs>
             </svg>

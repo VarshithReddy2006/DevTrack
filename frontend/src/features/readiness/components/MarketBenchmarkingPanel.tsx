@@ -50,7 +50,7 @@ export const MarketBenchmarkingPanel: React.FC<Props> = ({ data }) => {
                 </span>
               </div>
               <div className="relative w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-indigo-500" style={{ width: `${userPercent}%` }} />
+                <div className="h-full bg-teal-500" style={{ width: `${userPercent}%` }} />
                 <div
                   className="absolute top-0 bottom-0 w-1 bg-slate-300"
                   style={{ left: `calc(${avgPercent}% - 2px)` }}

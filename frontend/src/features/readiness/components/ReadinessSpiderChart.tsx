@@ -109,7 +109,7 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
           return (
             <g
               key={d.key}
-              className={isHighlighted ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-300'}
+              className={isHighlighted ? 'text-teal-600 dark:text-teal-300' : 'text-slate-600 dark:text-slate-300'}
             >
               <line
                 x1={center}
@@ -152,8 +152,8 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
         <polygon
           data-testid="spider-candidate"
           points={polygonPoints(scores, radius, center)}
-          fill="rgb(99 102 241 / 0.2)"
-          stroke="rgb(99 102 241)"
+          fill="rgb(15 118 110 / 0.18)"
+          stroke="rgb(15 118 110)"
           strokeWidth={2}
         />
 
@@ -168,8 +168,8 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
                   cx={p.x}
                   cy={p.y}
                   r={10}
-                  fill="rgb(99 102 241 / 0.15)"
-                  stroke="rgb(79 70 229)"
+                  fill="rgb(16 185 129 / 0.16)"
+                  stroke="rgb(15 118 110)"
                   strokeWidth={1.5}
                 />
               )}
@@ -178,7 +178,7 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
                 cx={p.x}
                 cy={p.y}
                 r={isActive ? 6 : 4}
-                className={`cursor-pointer focus:outline-none ${isSelected ? 'fill-indigo-700 dark:fill-indigo-300' : 'fill-indigo-500 dark:fill-indigo-400'}`}
+                className={`cursor-pointer focus:outline-none ${isSelected ? 'fill-[#0F766E] dark:fill-emerald-300' : 'fill-[#10B981] dark:fill-emerald-400'}`}
                 tabIndex={0}
                 aria-label={`${d.label}: ${d.unavailable ? 'Unknown' : Math.round(clamp(d.score)) + ' of 100'}`}
                 onMouseEnter={() => setHoveredIndex(i)}
@@ -204,7 +204,7 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
 
       <figcaption className="mt-2 flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-300">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-indigo-500 dark:bg-indigo-400" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-[#0F766E] dark:bg-emerald-400" aria-hidden="true" />
           <span>Candidate</span>
         </span>
         <span className="inline-flex items-center gap-1.5">

@@ -8,7 +8,7 @@ export const ContextualIntelligenceRail: React.FC = () => {
       
       {/* Fancy Header */}
       <div className="hidden xl:flex items-center gap-2 mb-2">
-        <div className="h-4 w-1 rounded-full bg-gradient-to-b from-fuchsia-500 to-violet-600" />
+        <div className="h-4 w-1 rounded-full bg-gradient-to-b from-[#0F766E] to-[#10B981]" />
         <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-800">Intelligence Rail</h2>
       </div>
 
@@ -49,12 +49,12 @@ export const ContextualIntelligenceRail: React.FC = () => {
       {/* Optimization Priority (Pink/Purple) */}
       <motion.div 
         whileHover={{ y: -2 }}
-        className="flex flex-col gap-3 p-5 bg-gradient-to-br from-fuchsia-50/80 to-violet-50/80 backdrop-blur-xl rounded-2xl border border-fuchsia-200/60 shadow-[0_4px_20px_-4px_rgba(217,70,239,0.12)] relative overflow-hidden group cursor-default"
+        className="flex flex-col gap-3 p-5 bg-gradient-to-br from-[#ECFDF5]/80 to-[#F6F5F1] backdrop-blur-xl rounded-2xl border border-emerald-200/70 shadow-[0_4px_20px_-4px_rgba(16,185,129,0.12)] relative overflow-hidden group cursor-default"
       >
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-fuchsia-500 to-violet-500 opacity-80 group-hover:opacity-100 transition-opacity duration-300" />
-        <div className="absolute -bottom-8 -right-8 w-32 h-32 bg-gradient-to-br from-fuchsia-400/20 to-violet-400/20 rounded-full blur-2xl group-hover:scale-125 transition-transform duration-700 pointer-events-none" />
+        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#0F766E] to-[#10B981] opacity-80 group-hover:opacity-100 transition-opacity duration-300" />
+        <div className="absolute -bottom-8 -right-8 w-32 h-32 bg-gradient-to-br from-emerald-400/20 to-teal-400/20 rounded-full blur-2xl group-hover:scale-125 transition-transform duration-700 pointer-events-none" />
 
-        <h3 className="text-[10px] font-bold text-fuchsia-700 uppercase tracking-widest flex items-center gap-1.5 relative z-10">
+        <h3 className="text-[10px] font-bold text-[#0F766E] uppercase tracking-widest flex items-center gap-1.5 relative z-10">
           <Cpu size={14} />
           Optimization Priority
         </h3>

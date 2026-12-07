@@ -13,7 +13,7 @@ import {
 } from 'pdf-lib';
 
 export interface RevisionSourceMapping {
-  slug: 'oops-lld' | 'operating-systems' | 'dbms-sql' | 'computer-networks' | 'system-design';
+  slug: 'oops-lld' | 'operating-systems' | 'dbms-sql' | 'computer-networks' | 'system-design' | 'dsa';
   sourceFilename: string;
   baseFilename: string;
   title: string;
@@ -49,6 +49,12 @@ export const REVISION_SOURCE_MAPPINGS: RevisionSourceMapping[] = [
     sourceFilename: 'DevTrack-System-Design-Revision-Notes.pdf',
     baseFilename: 'system-design.pdf',
     title: 'System Design Revision Notes',
+  },
+  {
+    slug: 'dsa',
+    sourceFilename: 'DevTrack-DSA-Revision-Notes.pdf',
+    baseFilename: 'dsa.pdf',
+    title: 'Data Structures & Algorithms Revision Notes',
   },
 ];
 
@@ -100,10 +106,27 @@ function sanitizeSkiaContentStream(rawStreamText: string): {
     }
   );
 
+  // 3) Remove individual WinAnsi `<YOUR_EMAIL_ID>` BT..ET text blocks safely (ASCII or hex-encoded)
+  const yourEmailHex = '594F55525F454D41494C5F4944';
+  cleaned = cleaned.replace(/\bBT\b[\s\S]*?\bET\b/g, (block) => {
+    if (block.includes('YOUR_EMAIL_ID')) return '';
+    const hexTokens = block.match(/<[0-9A-Fa-f\s]+>/g);
+    if (hexTokens?.some((h) => h.replace(/\s+/g, '').toUpperCase().includes(yourEmailHex))) {
+      return '';
+    }
+    return block;
+  });
+
   return { cleaned, pillCoords };
 }
 
 function isWatermarkXObjectStream(decompressed: string): boolean {
+  if (
+    decompressed.includes('YOUR_EMAIL_ID') ||
+    decompressed.toUpperCase().includes('594F55525F454D41494C5F4944')
+  ) {
+    return true;
+  }
   return (
     decompressed.includes('<001F>') &&
     decompressed.includes('<0021>') &&

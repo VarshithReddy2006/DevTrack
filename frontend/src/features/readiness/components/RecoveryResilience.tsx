@@ -46,13 +46,13 @@ export const RecoveryResilience: React.FC<Props> = ({ retention, burnoutRisk }) 
         )}
 
         {hasComeback && (
-          <div className="bg-violet-50/80 border border-violet-100 rounded-2xl p-4 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-full bg-violet-100 text-violet-600 flex items-center justify-center shrink-0">
+          <div className="bg-emerald-50/80 border border-emerald-100 rounded-2xl p-4 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
               <RefreshCcw size={16} />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-violet-800 tracking-tight mb-1">Comeback Activated</h4>
-              <p className="text-xs text-violet-600/80 font-medium leading-relaxed">
+              <h4 className="text-sm font-bold text-emerald-800 tracking-tight mb-1">Comeback Activated</h4>
+              <p className="text-xs text-emerald-600/80 font-medium leading-relaxed">
                 {retention.comebackReward?.message || "You've successfully returned from a break. Resilience is more important than perfect streaks."}
               </p>
             </div>

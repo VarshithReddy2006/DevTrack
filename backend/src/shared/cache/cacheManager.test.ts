@@ -31,6 +31,16 @@ it('coalesces ten simultaneous cold and expired reads into one load per batch', 
   expect(cacheManager.getReadStats().inFlight).toBe(0);
 });
 
+it('expires generation keys for 24 hours after invalidation', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+  await cacheManager.invalidateDashboard('owner');
+
+  const generation = entries.get(`${key}:generation`);
+  expect(generation).toBeDefined();
+  expect(generation!.expires! - Date.now()).toBe(24 * 60 * 60 * 1000);
+});
+
 it('keeps users isolated and reloads only the invalidated dashboard', async () => {
   const otherKey = CACHE_KEYS.dashboard('other');
   const load = vi.fn(async () => 'owner');
@@ -65,14 +75,14 @@ it('detaches an invalidated load without letting its cleanup remove a newer load
   expect(await cacheManager.getOrSet(key, async () => 'wrong')).toBe('fresh');
 });
 
-it('rejects a stale cache fill when another process advances the Redis generation', async () => {
+it('rejects a stale cache fill after the generation expires', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
   const old = deferred<string>();
   const started = deferred<void>();
   const read = cacheManager.getOrSet(key, () => { started.resolve(); return old.promise; });
   await started.promise;
-  // Simulate a worker invalidation without touching this API's in-flight map.
-  entries.set(`${key}:generation`, { value: '1' });
-  entries.delete(key);
+  await cacheManager.invalidateDashboard('owner');
+  vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
   old.resolve('stale');
   await read;
   expect(entries.has(key)).toBe(false);

@@ -10,9 +10,20 @@ import { z } from 'zod';
 
 const router = Router();
 
+const SAFE_AVATAR_URL_RE = /^(https?:\/\/\S+|data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+)$/i;
+
 const profileUpdateSchema = z.object({
   displayName: z.string().min(1).max(100).optional(),
   bio: z.string().max(500).optional(),
+  avatarUrl: z
+    .string()
+    .trim()
+    .max(1_500_000)
+    .refine((val) => val === '' || SAFE_AVATAR_URL_RE.test(val), {
+      message: 'Avatar must be a valid image URL or uploaded PNG/JPEG/WebP/GIF image',
+    })
+    .nullable()
+    .optional(),
   timezone: z.string().optional(),
   roleTitle: z.string().max(100).nullable().optional(),
   location: z.string().trim().max(100).nullable().optional(),

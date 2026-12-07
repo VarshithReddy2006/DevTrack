@@ -14,7 +14,7 @@ interface Props {
 }
 
 const typeConfig: Record<string, { icon: React.ReactNode; color: string; bg: string }> = {
-  achievement: { icon: <Sparkles size={12} />, color: 'text-indigo-500', bg: 'bg-indigo-50' },
+  achievement: { icon: <Sparkles size={12} />, color: 'text-teal-500', bg: 'bg-teal-50' },
   progress: { icon: <CheckCircle size={12} />, color: 'text-emerald-500', bg: 'bg-emerald-50' },
   infrastructure: { icon: <Server size={12} />, color: 'text-cyan-500', bg: 'bg-cyan-50' },
   default: { icon: <Zap size={12} />, color: 'text-amber-500', bg: 'bg-amber-50' },
@@ -29,12 +29,12 @@ export const EvolutionPreviewPanel: React.FC<Props> = ({ milestones }) => {
       className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs"
     >
       <div className="flex items-center gap-2.5 mb-4">
-        <div className="w-8 h-8 rounded-xl bg-indigo-50 flex items-center justify-center">
-          <Zap size={14} className="text-indigo-500" />
+        <div className="w-8 h-8 rounded-xl bg-teal-50 flex items-center justify-center">
+          <Zap size={14} className="text-teal-500" />
         </div>
         <div>
           <h3 className="text-sm font-bold text-slate-800">Engineering Evolution</h3>
-          <p className="text-[10px] font-medium text-indigo-500 uppercase tracking-wider">Recent progression</p>
+          <p className="text-[10px] font-medium text-teal-500 uppercase tracking-wider">Recent progression</p>
         </div>
       </div>
 

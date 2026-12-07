@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 type RecognitionResult = { isFinal: boolean; 0?: { transcript: string } };
 type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResult> };
@@ -24,6 +24,10 @@ export function useSpeechDictation(onTranscript: (text: string) => void) {
   const browser = typeof window === 'undefined' ? undefined : window as SpeechWindow;
   const Recognition = browser?.SpeechRecognition ?? browser?.webkitSpeechRecognition;
   const active = useRef<Recognition | null>(null);
+  const onTranscriptRef = useRef(onTranscript);
+  useLayoutEffect(() => {
+    onTranscriptRef.current = onTranscript;
+  }, [onTranscript]);
   const [isListening, setListening] = useState(false);
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState('');
@@ -82,7 +86,7 @@ export function useSpeechDictation(onTranscript: (text: string) => void) {
           const transcript = result.isFinal ? result[0]?.transcript.trim() : undefined;
           if (transcript) phrases.push(transcript);
         }
-        if (phrases.length) onTranscript(phrases.join(' '));
+        if (phrases.length) onTranscriptRef.current(phrases.join(' '));
       };
 
       active.current = recognition;

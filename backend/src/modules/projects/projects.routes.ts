@@ -61,6 +61,31 @@ const projectListQuerySchema = z.object({
 
 const projectIdParamsSchema = z.object({ id: objectIdSchema });
 const taskParamsSchema = z.object({ id: objectIdSchema, taskId: objectIdSchema });
+const milestoneParamsSchema = z.object({
+  id: objectIdSchema,
+  milestoneId: z.string().trim().min(1).max(120),
+});
+
+const milestoneDueDateSchema = z
+  .string()
+  .trim()
+  .refine((val) => !Number.isNaN(Date.parse(val)), { message: 'Invalid milestone dueDate' })
+  .nullable()
+  .optional();
+
+const milestoneCreateSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(2000).optional(),
+  dueDate: milestoneDueDateSchema,
+});
+
+const milestoneUpdateSchema = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().trim().max(2000).optional(),
+  status: z.enum(['pending', 'in_progress', 'completed']).optional(),
+  dueDate: milestoneDueDateSchema,
+});
+
 const taskQuerySchema = z.object({
   priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
   status: z.enum(['todo', 'in_progress', 'review', 'done']).optional(),
@@ -79,6 +104,9 @@ router.get('/:id/tasks/overdue', authMiddleware, validateParams(projectIdParamsS
 router.post('/:id/tasks', authMiddleware, validateParams(projectIdParamsSchema), validateBody(taskCreateSchema), asyncHandler(controller.createProjectTask));
 router.patch('/:id/tasks/:taskId', authMiddleware, validateParams(taskParamsSchema), validateBody(taskUpdateSchema), asyncHandler(controller.updateProjectTask));
 router.delete('/:id/tasks/:taskId', authMiddleware, validateParams(taskParamsSchema), asyncHandler(controller.deleteProjectTask));
+router.post('/:id/milestones', authMiddleware, validateParams(projectIdParamsSchema), validateBody(milestoneCreateSchema), asyncHandler(controller.createProjectMilestone));
+router.patch('/:id/milestones/:milestoneId', authMiddleware, validateParams(milestoneParamsSchema), validateBody(milestoneUpdateSchema), asyncHandler(controller.updateProjectMilestone));
+router.delete('/:id/milestones/:milestoneId', authMiddleware, validateParams(milestoneParamsSchema), asyncHandler(controller.deleteProjectMilestone));
 router.post('/:id/sync', authMiddleware, validateParams(projectIdParamsSchema), asyncHandler(controller.syncProject));
 
 export default router;

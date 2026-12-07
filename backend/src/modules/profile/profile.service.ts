@@ -2,6 +2,7 @@
 import { invalidateCacheTag, portfolioTag } from '../../shared/redis/cacheTags.js';
 import { Types } from 'mongoose';
 import { User, UserProfile, ConnectedPlatform, PlatformStats } from '../../db/models/index.js';
+import { PublicProfile } from '../../db/models/publicProfile.model.js';
 import { PLATFORMS } from '../../config/constants.js';
 import {
   SYNC_PLATFORMS, applySavedHandle, connectPlatformAccount, mirrorHandleToProfile, mirrorHandleToSettings,
@@ -49,8 +50,16 @@ export async function updateProfile(userId: string, payload: ApiProfileUpdatePay
   // Update user fields
   if (payload.displayName !== undefined) user.displayName = payload.displayName;
   if (payload.bio !== undefined) user.bio = payload.bio;
+  if (payload.avatarUrl !== undefined) user.avatarUrl = payload.avatarUrl?.trim() || null;
   if (payload.timezone !== undefined) user.timezone = payload.timezone;
   await user.save();
+
+  if (payload.avatarUrl !== undefined || payload.displayName !== undefined) {
+    const publicPatch: Record<string, unknown> = {};
+    if (payload.avatarUrl !== undefined) publicPatch['snapshot.identity.avatarUrl'] = user.avatarUrl ?? null;
+    if (payload.displayName !== undefined) publicPatch['snapshot.identity.displayName'] = user.displayName;
+    await PublicProfile.updateOne({ userId: user._id }, { $set: publicPatch });
+  }
 
   // Update profile fields
   const profileUpdate: any = {};

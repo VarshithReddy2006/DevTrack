@@ -1,283 +1,103 @@
 import React from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageShell } from '../components/layout/PageShell';
 import { Icon, type IconName } from '../components/shared/Icon';
 import { NetworkErrorPanel } from '../components/shared/NetworkErrorPanel';
 import { EmptyState } from '../components/shared/EmptyState';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
-import { useDialogFocus } from '../components/ui/useDialogFocus';
 import { useProjectsData } from '../hooks/useProjectsData';
 import { ProjectDetailDrawer } from '../features/projects/components/ProjectDetailDrawer';
 import { ProjectListView } from '../features/projects/components/ProjectListView';
+import {
+  ProjectFormModal,
+  type ProjectFormValues,
+} from '../features/projects/components/ProjectFormModal';
+import {
+  computeProjectProgress,
+  getProjectStatusMeta,
+  isActiveProjectStatus,
+} from '../features/projects/utils/projectProgress';
+import { formatNumber } from '../utils/formatters';
 import githubLogo from '../assets/logos/github.png';
 import { motion } from 'framer-motion';
 import type { ProjectCardVM } from '../types/vm.types';
-import type { ApiProjectCreatePayload } from '../types/api.types';
+import type {
+  ApiProject,
+  ApiProjectCreatePayload,
+  ApiProjectUpdatePayload,
+} from '../types/api.types';
 
 const ProjectBoardView = React.lazy(() =>
-  import('../features/projects/components/ProjectBoardView').then((m) => ({ default: m.ProjectBoardView }))
+  import('../features/projects/components/ProjectBoardView').then((m) => ({
+    default: m.ProjectBoardView,
+  }))
 );
 
 /* ─── Types ─── */
-type ProjectFilter = 'All' | 'Active' | 'Completed';
+type ProjectFilter = 'All' | 'Active' | 'Completed' | 'On Hold';
+type ProjectSort = 'updatedAt' | 'stars' | 'progress' | 'name';
 type ViewMode = 'grid' | 'list' | 'board';
 
-/* ─── Helpers ─── */
-const FILTERS: ProjectFilter[] = ['All', 'Active', 'Completed'];
+const FILTERS: ProjectFilter[] = ['All', 'Active', 'Completed', 'On Hold'];
 
-function statusConfig(status: string): { label: string; color: string; bg: string; dot: string } {
-  switch (status) {
-    case 'completed':
-      return { label: 'Completed', color: 'text-emerald-600', bg: 'bg-emerald-50 border-emerald-200', dot: 'bg-emerald-500' };
-    case 'in_progress':
-      return { label: 'In Progress', color: 'text-dt-primary', bg: 'bg-dt-mutedPurple border-dt-primary/20', dot: 'bg-dt-primary' };
-    case 'planning':
-      return { label: 'Planning', color: 'text-indigo-600', bg: 'bg-indigo-50 border-indigo-200', dot: 'bg-indigo-500' };
-    case 'on_hold':
-      return { label: 'On Hold', color: 'text-amber-600', bg: 'bg-amber-50 border-amber-200', dot: 'bg-amber-500' };
-    default:
-      return { label: status, color: 'text-dt-textSecondary', bg: 'bg-gray-50 border-gray-200', dot: 'bg-gray-400' };
-  }
-}
+export { ProjectFormModal };
 
-function progressBarGradient(status: string): string {
-  switch (status) {
-    case 'completed':
-      return 'from-emerald-500 to-emerald-400';
-    case 'in_progress':
-      return 'from-dt-primary to-dt-secondary';
-    case 'planning':
-      return 'from-indigo-500 to-indigo-400';
-    default:
-      return 'from-gray-400 to-gray-300';
-  }
-}
-
-function isActiveStatus(status: string): boolean {
-  return status === 'in_progress' || status === 'planning';
-}
-
-function statusProgress(card: ProjectCardVM): number {
-  if (card.status === 'completed') return 100;
-  if (card.milestonesProgress) return card.milestonesProgress.percent;
-  if (card.status === 'planning') return 10;
-  if (card.status === 'in_progress') return 50;
-  return 0;
-}
-
-/* ─── Create Project Modal ─── */
 export const CreateProjectModal: React.FC<{
   open: boolean;
   onClose: () => void;
   onCreate: (payload: ApiProjectCreatePayload) => Promise<void>;
   initialDraft?: { name?: string; description?: string; techStack?: string };
 }> = ({ open, onClose, onCreate, initialDraft }) => {
-  const dialogRef = useDialogFocus<HTMLDivElement>(onClose);
-  const titleId = React.useId();
-  const descriptionId = React.useId();
-  const [form, setForm] = React.useState({
-    name: '',
-    description: '',
-    repoUrl: '',
-    liveUrl: '',
-    techStack: '',
-    status: 'planning' as const,
-    visibility: 'private' as const,
-  });
-  const [saving, setSaving] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!open || !initialDraft) return;
-    if (initialDraft.name || initialDraft.description || initialDraft.techStack) {
-      setForm((prev) => ({
-        ...prev,
-        name: initialDraft.name ?? prev.name,
-        description: initialDraft.description ?? prev.description,
-        techStack: initialDraft.techStack ?? prev.techStack,
-      }));
-    }
-  }, [open, initialDraft]);
-
-  if (!open) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.name.trim()) return;
-    setSaving(true);
-    try {
-      await onCreate({
-        name: form.name.trim(),
-        description: form.description.trim(),
-        repoUrl: form.repoUrl.trim() || undefined,
-        liveUrl: form.liveUrl.trim() || undefined,
-        techStack: form.techStack
+  const initialValues: Partial<ProjectFormValues> | undefined = initialDraft
+    ? {
+        name: initialDraft.name ?? '',
+        description: initialDraft.description ?? '',
+        techStack: (initialDraft.techStack ?? '')
           .split(',')
-          .map((s) => s.trim())
+          .map((t) => t.trim())
           .filter(Boolean),
-        status: form.status,
-        visibility: form.visibility,
-      });
-      onClose();
-      setForm({ name: '', description: '', repoUrl: '', liveUrl: '', techStack: '', status: 'planning', visibility: 'private' });
-    } catch {
-      // Error is handled by the hook
-    } finally {
-      setSaving(false);
-    }
-  };
+      }
+    : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm" onClick={onClose}>
-      <motion.div
-        ref={dialogRef}
-        initial={{ opacity: 0, scale: 0.96, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 10 }}
-        transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-        className="bg-white dark:bg-[#121216] border border-gray-200 dark:border-white/10 rounded-2xl shadow-2xl w-full max-w-lg p-8 mx-4"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        tabIndex={-1}
-      >
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h2 id={titleId} className="text-xl font-bold text-dt-text tracking-tight">New Project</h2>
-            <p id={descriptionId} className="text-sm text-dt-textSecondary mt-1">Set up a new project workspace</p>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close new project dialog" className="w-9 h-9 rounded-lg bg-gray-100 dark:bg-white/[0.06] hover:bg-gray-200 dark:hover:bg-white/10 cursor-pointer transition-colors flex items-center justify-center">
-            <Icon name="x-mark" size={18} className="text-dt-textSecondary" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label className="text-sm font-semibold text-dt-text mb-1.5 block">Project Name</label>
-            <input
-              type="text"
-              data-dialog-initial-focus
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="dt-input w-full"
-              placeholder="My awesome project..."
-              required
-            />
-          </div>
-
-          <div>
-            <label className="text-sm font-semibold text-dt-text mb-1.5 block">Description</label>
-            <textarea
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="dt-input w-full resize-none"
-              rows={3}
-              placeholder="What is this project about?"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="text-sm font-semibold text-dt-text mb-1.5 block">Status</label>
-              <div className="relative">
-                <select
-                  value={form.status}
-                  onChange={(e) => setForm({ ...form, status: e.target.value as typeof form.status })}
-                  className="dt-input dt-select appearance-none w-full cursor-pointer"
-                >
-                  <option value="planning">Planning</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="completed">Completed</option>
-                  <option value="on_hold">On Hold</option>
-                </select>
-              </div>
-            </div>
-            <div>
-              <label className="text-sm font-semibold text-dt-text mb-1.5 block">Visibility</label>
-              <div className="relative">
-                <select
-                  value={form.visibility}
-                  onChange={(e) => setForm({ ...form, visibility: e.target.value as typeof form.visibility })}
-                  className="dt-input dt-select appearance-none w-full cursor-pointer"
-                >
-                  <option value="private">Private</option>
-                  <option value="public">Public</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="text-sm font-semibold text-dt-text mb-1.5 block">Tech Stack</label>
-            <input
-              type="text"
-              value={form.techStack}
-              onChange={(e) => setForm({ ...form, techStack: e.target.value })}
-              className="dt-input w-full"
-              placeholder="React, TypeScript, Node.js..."
-            />
-          </div>
-
-          <div>
-            <label className="text-sm font-semibold text-dt-text mb-1.5 block">Repository URL</label>
-            <input
-              type="url"
-              value={form.repoUrl}
-              onChange={(e) => setForm({ ...form, repoUrl: e.target.value })}
-              className="dt-input w-full"
-              placeholder="https://github.com/..."
-            />
-          </div>
-
-          <div className="flex justify-end gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="dt-btn dt-btn-ghost dt-btn-md px-5"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving || !form.name.trim()}
-              className="dt-btn dt-btn-primary dt-btn-md px-8"
-            >
-              {saving ? 'Creating…' : 'Create Project'}
-            </button>
-          </div>
-        </form>
-      </motion.div>
-    </div>
+    <ProjectFormModal
+      open={open}
+      mode="create"
+      initialValues={initialValues}
+      onClose={onClose}
+      onSubmit={(payload) => onCreate(payload as ApiProjectCreatePayload)}
+    />
   );
 };
 
-/* ─── Project Card (Cleaned Up — Real Data Only) ─── */
+/* ─── Project Card ─── */
 const ProjectCard: React.FC<{
   project: ProjectCardVM;
   index: number;
   onDelete: (id: string) => void;
   onOpen: (id: string) => void;
+  onEdit: (project: ProjectCardVM) => void;
+  onFocus: (id: string) => void;
   isDeleting: boolean;
-}> = React.memo(({ project: p, index, onDelete, onOpen, isDeleting }) => {
-  const progress = statusProgress(p);
-  const status = statusConfig(p.status);
-  const isActive = isActiveStatus(p.status);
+}> = React.memo(({ project: p, index, onDelete, onOpen, onEdit, onFocus, isDeleting }) => {
+  const progress = computeProjectProgress(p);
+  const status = getProjectStatusMeta(p.status);
+  const isActive = isActiveProjectStatus(p.status);
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 24 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-40px' }}
-      transition={{ duration: 0.5, delay: index * 0.08, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.45, delay: Math.min(index, 6) * 0.06, ease: [0.16, 1, 0.3, 1] }}
       onClick={(event) => {
         event.currentTarget.querySelector<HTMLButtonElement>('[data-project-open]')?.focus();
         onOpen(p.id);
       }}
       className={[
-        'group/card bg-white border border-gray-200/80 rounded-2xl overflow-hidden cursor-pointer',
-        'hover:border-dt-primary/25 hover:shadow-[0_12px_40px_rgba(124,92,252,0.08)]',
-        'transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]',
+        'group/card bg-white dark:bg-[#16161D] border border-gray-200/80 dark:border-white/10 rounded-2xl overflow-hidden cursor-pointer flex flex-col justify-between',
+        'hover:border-dt-primary/35 dark:hover:border-emerald-400/35 hover:shadow-[0_12px_40px_rgba(15,118,110,0.08)]',
+        'transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]',
         isDeleting ? 'opacity-40 scale-[0.98] pointer-events-none' : '',
       ].join(' ')}
     >
@@ -286,44 +106,63 @@ const ProjectCard: React.FC<{
         <motion.div
           initial={{ width: 0 }}
           animate={{ width: `${progress}%` }}
-          transition={{ duration: 1, ease: 'circOut', delay: index * 0.1 + 0.3 }}
-          className={`h-full bg-gradient-to-r ${progressBarGradient(p.status)}`}
+          transition={{ duration: 0.8, ease: 'circOut' }}
+          className={`h-full bg-gradient-to-r ${status.gradientClass}`}
         />
       </div>
 
-      <div className="p-6">
-        {/* Header: Icon + Name + Status */}
-        <div className="flex items-start justify-between gap-4 mb-4">
+      <div className="p-6 flex flex-col flex-1">
+        {/* Header: Icon + Name + Quick Actions */}
+        <div className="flex items-start justify-between gap-3 mb-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-xl bg-gray-50 dark:bg-white/[0.06] border border-gray-200 dark:border-white/10 flex items-center justify-center shrink-0 relative overflow-hidden group-hover/card:border-dt-primary/20 transition-colors">
-              <img src={githubLogo} alt="" className="w-5.5 h-5.5 object-contain opacity-70 dark:invert dark:opacity-85 group-hover/card:opacity-100 transition-opacity" />
+              <img
+                src={githubLogo}
+                alt=""
+                className="w-5.5 h-5.5 object-contain opacity-70 dark:invert dark:opacity-85 group-hover/card:opacity-100 transition-opacity"
+              />
               {isActive && (
                 <div className="absolute -bottom-0.5 -right-0.5 flex h-3 w-3">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60"></span>
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border-[1.5px] border-white dark:border-[#121216]"></span>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60" />
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border-[1.5px] border-white dark:border-[#121216]" />
                 </div>
               )}
             </div>
             <div className="min-w-0">
-              <h3 className="text-[17px] font-bold text-dt-text tracking-tight leading-snug truncate group-hover/card:text-dt-primary transition-colors duration-300">
-                <button type="button" data-project-open onClick={(event) => { event.stopPropagation(); onOpen(p.id); }} className="text-left focus-visible:outline-2 focus-visible:outline-dt-primary">
+              <h3 className="text-[17px] font-bold text-dt-text dark:text-slate-100 tracking-tight leading-snug truncate group-hover/card:text-dt-primary dark:group-hover/card:text-emerald-300 transition-colors duration-200">
+                <button
+                  type="button"
+                  data-project-open
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpen(p.id);
+                  }}
+                  className="text-left focus-visible:outline-2 focus-visible:outline-dt-primary"
+                >
                   {p.name}
                 </button>
               </h3>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${status.bg} ${status.color}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`}></span>
+              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${status.badgeClasses}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${status.dotClass}`} />
                   {status.label}
                 </span>
-                <span className="text-[11px] text-dt-textMuted font-medium">{p.updatedAgo}</span>
+                <span className="text-[11px] text-dt-textMuted dark:text-slate-400 font-medium">
+                  {p.updatedAgo}
+                </span>
               </div>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={(e) => { e.stopPropagation(); onDelete(p.id); }}
-            className="w-8 h-8 rounded-lg hover:bg-red-50 dark:hover:bg-rose-500/15 flex items-center justify-center transition-all duration-200 opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 text-gray-400 hover:text-red-500 dark:hover:text-rose-400 shrink-0"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(p.id);
+            }}
+            className="w-8 h-8 rounded-lg hover:bg-red-50 dark:hover:bg-rose-500/15 flex items-center justify-center transition-all duration-200 opacity-75 sm:opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 text-gray-400 hover:text-red-500 dark:hover:text-rose-400 shrink-0 cursor-pointer"
             aria-label={`Delete ${p.name}`}
             title="Delete project"
           >
@@ -332,60 +171,99 @@ const ProjectCard: React.FC<{
         </div>
 
         {/* Description */}
-        <p className="text-[13.5px] text-dt-textSecondary leading-relaxed line-clamp-2 mb-5">
+        <p className="text-[13.5px] text-dt-textSecondary dark:text-slate-300 leading-relaxed line-clamp-2 mb-5">
           {p.description || 'No description provided.'}
         </p>
 
-        {/* Real Metrics Row */}
-        <div className="grid grid-cols-3 gap-3 mb-5">
+        {/* Metrics Strip: Always Progress, plus GitHub Stars/Issues when linked or non-zero */}
+        <div
+          className={`grid ${
+            p.repoUrl || p.starsCount > 0 || p.openIssues !== '0' ? 'grid-cols-3' : 'grid-cols-2'
+          } gap-2.5 mb-4`}
+        >
           {[
             {
               label: 'Progress',
               value: `${progress}%`,
               icon: 'activity' as IconName,
-              color: 'text-dt-primary',
+              color: 'text-dt-primary dark:text-emerald-400',
             },
-            {
-              label: 'Stars',
-              value: p.stars || '0',
-              icon: 'star' as IconName,
-              color: 'text-amber-500',
-            },
-            {
-              label: 'Issues',
-              value: p.openIssues || '0',
-              icon: 'exclamation-circle' as IconName,
-              color: 'text-rose-500',
-            },
+            ...(p.repoUrl || p.starsCount > 0 || p.openIssues !== '0'
+              ? [
+                  {
+                    label: 'Stars',
+                    value: p.stars || '0',
+                    icon: 'star' as IconName,
+                    color: 'text-amber-500',
+                  },
+                  {
+                    label: 'Issues',
+                    value: p.openIssues || '0',
+                    icon: 'exclamation-circle' as IconName,
+                    color: 'text-rose-500',
+                  },
+                ]
+              : [
+                  {
+                    label: 'Updated',
+                    value: p.updatedAgo,
+                    icon: 'clock' as IconName,
+                    color: 'text-emerald-500',
+                  },
+                ]),
           ].map((metric) => (
             <div
               key={metric.label}
-              className="flex flex-col gap-1.5 p-3 rounded-xl bg-gray-50/80 border border-gray-100"
+              className="flex flex-col gap-1 p-2.5 rounded-xl bg-gray-50/80 dark:bg-white/[0.04] border border-gray-100 dark:border-white/[0.06]"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-dt-textMuted uppercase tracking-wider">{metric.label}</span>
+                <span className="text-[10px] font-semibold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider">
+                  {metric.label}
+                </span>
                 <Icon name={metric.icon} size={12} className={metric.color} />
               </div>
-              <span className={`text-[15px] font-bold text-dt-text tracking-tight tabular-nums`}>{metric.value}</span>
+              <span className="text-[14px] font-bold text-dt-text dark:text-slate-100 tracking-tight tabular-nums truncate">
+                {metric.value}
+              </span>
             </div>
           ))}
         </div>
 
-        {/* Progress bar */}
+        {/* Task Progress Bar */}
+        {p.tasksProgress && (
+          <div className="mb-4">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[11px] font-semibold text-dt-textSecondary dark:text-slate-300">
+                Tasks
+              </span>
+              <span className="text-[11px] font-bold text-dt-textSecondary dark:text-slate-300 tabular-nums">
+                {p.tasksProgress.completed}/{p.tasksProgress.total}
+              </span>
+            </div>
+            <div className="h-1.5 w-full bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full bg-gradient-to-r ${status.gradientClass} transition-all duration-500`}
+                style={{ width: `${p.tasksProgress.percent}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Milestone Progress Bar */}
         {p.milestonesProgress && (
-          <div className="mb-5">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-semibold text-dt-textSecondary">Milestones</span>
-              <span className="text-[11px] font-bold text-dt-textSecondary tabular-nums">
+          <div className="mb-4">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[11px] font-semibold text-dt-textSecondary dark:text-slate-300">
+                Milestones
+              </span>
+              <span className="text-[11px] font-bold text-dt-textSecondary dark:text-slate-300 tabular-nums">
                 {p.milestonesProgress.completed}/{p.milestonesProgress.total}
               </span>
             </div>
-            <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${p.milestonesProgress.percent}%` }}
-                transition={{ duration: 1, ease: 'circOut' }}
-                className={`h-full rounded-full bg-gradient-to-r ${progressBarGradient(p.status)}`}
+            <div className="h-1.5 w-full bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full bg-gradient-to-r ${status.gradientClass} transition-all duration-500`}
+                style={{ width: `${p.milestonesProgress.percent}%` }}
               />
             </div>
           </div>
@@ -393,49 +271,89 @@ const ProjectCard: React.FC<{
 
         {/* Tech stack tags */}
         {p.techStack.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 mb-5">
+          <div className="flex flex-wrap gap-1.5 mb-4">
             {p.techStack.slice(0, 5).map((tag) => (
               <span
                 key={tag}
-                className="px-2.5 py-1 rounded-md bg-gray-50 border border-gray-150 text-[11px] font-semibold text-dt-textSecondary tracking-wide"
+                className="px-2.5 py-0.5 rounded-md bg-gray-50 dark:bg-white/[0.06] border border-gray-200/70 dark:border-white/10 text-[11px] font-semibold text-dt-textSecondary dark:text-slate-300 tracking-wide"
               >
                 {tag}
               </span>
             ))}
             {p.techStack.length > 5 && (
-              <span className="px-2.5 py-1 rounded-md bg-gray-50 border border-gray-150 text-[11px] font-semibold text-dt-textMuted">
+              <span className="px-2.5 py-0.5 rounded-md bg-gray-50 dark:bg-white/[0.06] border border-gray-200/70 dark:border-white/10 text-[11px] font-semibold text-dt-textMuted dark:text-slate-400">
                 +{p.techStack.length - 5}
               </span>
             )}
           </div>
         )}
 
-        {/* Footer: Links */}
-        <div className="flex items-center gap-2 pt-4 border-t border-gray-100">
+        {/* Footer: Card Quick Actions & External Links */}
+        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3.5 border-t border-gray-100 dark:border-white/10">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen(p.id);
+            }}
+            aria-label={`Open ${p.name}`}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-50 dark:bg-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-[11px] font-semibold text-dt-textSecondary dark:text-slate-200 transition-colors cursor-pointer"
+          >
+            Open
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit(p);
+            }}
+            aria-label={`Edit ${p.name}`}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-50 dark:bg-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-[11px] font-semibold text-dt-textSecondary dark:text-slate-200 transition-colors cursor-pointer"
+          >
+            <Icon name="edit" size={12} />
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onFocus(p.id);
+            }}
+            aria-label={`Focus on ${p.name}`}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-dt-primary/8 dark:bg-emerald-500/15 hover:bg-dt-primary/15 dark:hover:bg-emerald-500/25 border border-dt-primary/15 dark:border-emerald-500/25 text-[11px] font-semibold text-dt-primary dark:text-emerald-300 transition-colors cursor-pointer"
+          >
+            Focus →
+          </button>
+
+          <div className="flex-1" />
+
           {p.repoUrl && (
             <button
-              onClick={(event) => { event.stopPropagation(); window.open(p.repoUrl!, '_blank'); }}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-gray-50 hover:bg-gray-100 border border-gray-200 text-[12px] font-semibold text-dt-textSecondary hover:text-dt-text transition-all duration-200 group/link"
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                window.open(p.repoUrl!, '_blank', 'noopener,noreferrer');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-50 dark:bg-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-[11px] font-semibold text-dt-textSecondary dark:text-slate-300 transition-colors cursor-pointer"
+              title="Open repository"
             >
-              <Icon name="github" size={14} className="opacity-60 group-hover/link:opacity-100 transition-opacity" />
+              <Icon name="github" size={12} />
               Source
             </button>
           )}
           {p.liveUrl && (
             <button
-              onClick={(event) => { event.stopPropagation(); window.open(p.liveUrl!, '_blank'); }}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-dt-primary/5 hover:bg-dt-primary/10 border border-dt-primary/10 text-[12px] font-semibold text-dt-primary hover:text-dt-primary transition-all duration-200 group/link"
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                window.open(p.liveUrl!, '_blank', 'noopener,noreferrer');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-200 dark:border-emerald-500/30 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors cursor-pointer"
+              title="Open live deployment"
             >
-              <Icon name="external-link" size={14} className="opacity-70 group-hover/link:opacity-100 transition-opacity" />
+              <Icon name="external-link" size={12} />
               Live
             </button>
-          )}
-          <div className="flex-1" />
-          {p.lastCommit && (
-            <span className="text-[11px] text-dt-textMuted font-medium flex items-center gap-1.5">
-              <Icon name="clock" size={12} className="opacity-50" />
-              {p.lastCommit}
-            </span>
           )}
         </div>
       </div>
@@ -445,19 +363,23 @@ const ProjectCard: React.FC<{
 
 /* ─── Main Page Component ─── */
 const ProjectsPage: React.FC = () => {
+  const navigate = useNavigate();
   const {
     data,
     status,
     error,
     refresh,
     createProject,
+    updateProject,
     deleteProject,
   } = useProjectsData();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = React.useState<ProjectFilter>('All');
+  const [sortBy, setSortBy] = React.useState<ProjectSort>('updatedAt');
   const [mounted, setMounted] = React.useState(false);
   const [showCreate, setShowCreate] = React.useState(false);
+  const [editingProject, setEditingProject] = React.useState<ProjectCardVM | null>(null);
   const createRequested = searchParams.get('create') === '1';
   const createOpen = showCreate || createRequested;
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
@@ -471,55 +393,96 @@ const ProjectsPage: React.FC = () => {
   React.useEffect(() => {
     setMounted(true);
     const p = searchParams.get('project');
-    if (p) {
-      setSelectedProjectId(p);
-    }
+    setSelectedProjectId(p || null);
   }, [searchParams]);
 
-  // Keyboard shortcuts: N → new project, G → grid, L → list
+  // Keyboard shortcuts: N → new project, G → grid, L → list, B → board
   React.useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (createOpen || selectedProjectId) return;
+      if (createOpen || editingProject || selectedProjectId) return;
 
-      if (e.key === 'n' || e.key === 'N') { e.preventDefault(); setShowCreate(true); }
-      if (e.key === 'g' || e.key === 'G') { e.preventDefault(); setViewMode('grid'); }
-      if (e.key === 'l' || e.key === 'L') { e.preventDefault(); setViewMode('list'); }
-      if (e.key === 'b' || e.key === 'B') { e.preventDefault(); setViewMode('board'); }
+      if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        setShowCreate(true);
+      }
+      if (e.key === 'g' || e.key === 'G') {
+        e.preventDefault();
+        setViewMode('grid');
+      }
+      if (e.key === 'l' || e.key === 'L') {
+        e.preventDefault();
+        setViewMode('list');
+      }
+      if (e.key === 'b' || e.key === 'B') {
+        e.preventDefault();
+        setViewMode('board');
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [createOpen, selectedProjectId]);
+  }, [createOpen, editingProject, selectedProjectId]);
 
   const projects = React.useMemo(() => data?.projects ?? [], [data]);
+
+  const metricsSummary = React.useMemo(() => {
+    let activeCount = 0;
+    let openTasksCount = 0;
+    let totalStarsCount = 0;
+    for (const p of projects) {
+      if (isActiveProjectStatus(p.status)) activeCount++;
+      openTasksCount += p.tasksProgress?.open ?? 0;
+      totalStarsCount += p.starsCount ?? 0;
+    }
+    return {
+      total: projects.length,
+      active: activeCount,
+      openTasks: openTasksCount,
+      totalStars: formatNumber(totalStarsCount),
+    };
+  }, [projects]);
 
   const filteredProjects = React.useMemo(() => {
     let result = projects;
 
-    // Status filter
     if (filter === 'Completed') result = result.filter((p) => p.status === 'completed');
-    else if (filter === 'Active') result = result.filter((p) => isActiveStatus(p.status));
+    else if (filter === 'Active') result = result.filter((p) => isActiveProjectStatus(p.status));
+    else if (filter === 'On Hold') result = result.filter((p) => p.status === 'on_hold');
 
-    // Tech stack filter
     if (techFilter) {
-      result = result.filter((p) => p.techStack.some(t => t.toLowerCase() === techFilter.toLowerCase()));
-    }
-
-    // Search filter
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
       result = result.filter((p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.description || '').toLowerCase().includes(q) ||
-        p.techStack.some(t => t.toLowerCase().includes(q))
+        p.techStack.some((t) => t.toLowerCase() === techFilter.toLowerCase())
       );
     }
 
-    return result;
-  }, [filter, projects, searchQuery, techFilter]);
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q) ||
+          p.techStack.some((t) => t.toLowerCase().includes(q))
+      );
+    }
 
-  // Unique tech stack tags across all projects
+    const sorted = [...result];
+    sorted.sort((a, b) => {
+      switch (sortBy) {
+        case 'name':
+          return a.name.localeCompare(b.name);
+        case 'stars':
+          return (b.starsCount ?? 0) - (a.starsCount ?? 0);
+        case 'progress':
+          return computeProjectProgress(b) - computeProjectProgress(a);
+        case 'updatedAt':
+        default:
+          return (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0);
+      }
+    });
+    return sorted;
+  }, [filter, projects, searchQuery, sortBy, techFilter]);
+
   const allTechTags = React.useMemo(() => {
     const tags = new Set<string>();
     for (const p of projects) {
@@ -528,10 +491,34 @@ const ProjectsPage: React.FC = () => {
     return Array.from(tags).sort();
   }, [projects]);
 
-  const handleDelete = (id: string) => {
+  const handleDelete = React.useCallback((id: string) => {
     setProjectToDelete(id);
     setDeleteConfirmOpen(true);
-  };
+  }, []);
+
+  const handleOpenProject = React.useCallback(
+    (id: string) => {
+      setSelectedProjectId(id);
+      const next = new URLSearchParams(searchParams);
+      next.set('project', id);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const handleCloseWorkspace = React.useCallback(() => {
+    setSelectedProjectId(null);
+    const next = new URLSearchParams(searchParams);
+    next.delete('project');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  const handleFocus = React.useCallback(
+    (id: string) => {
+      navigate(`/focus?project=${encodeURIComponent(id)}`);
+    },
+    [navigate]
+  );
 
   const handleConfirmDelete = async () => {
     if (!projectToDelete) return;
@@ -547,6 +534,45 @@ const ProjectsPage: React.FC = () => {
       setDeletingId(null);
     }
   };
+
+  const handleCloseModal = () => {
+    setShowCreate(false);
+    setEditingProject(null);
+    if (createRequested) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('create');
+      next.delete('title');
+      next.delete('description');
+      next.delete('tech');
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  const modalInitialValues: Partial<ProjectFormValues> | undefined = React.useMemo(() => {
+    if (editingProject) {
+      return {
+        name: editingProject.name,
+        description: editingProject.description,
+        repoUrl: editingProject.repoUrl ?? '',
+        liveUrl: editingProject.liveUrl ?? '',
+        techStack: [...editingProject.techStack],
+        status: (editingProject.status as ApiProject['status']) || 'planning',
+        visibility: (editingProject.visibility as ApiProject['visibility']) || 'private',
+      };
+    }
+    if (createRequested) {
+      const rawTech = searchParams.get('tech') ?? '';
+      return {
+        name: searchParams.get('title') ?? '',
+        description: searchParams.get('description') ?? '',
+        techStack: rawTech
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean),
+      };
+    }
+    return undefined;
+  }, [editingProject, createRequested, searchParams]);
 
   /* ─── Filter Tabs ─── */
   const filterTabs = (
@@ -584,7 +610,9 @@ const ProjectsPage: React.FC = () => {
           onClick={() => setViewMode('grid')}
           className={[
             'p-1.5 rounded-md transition-all duration-200 cursor-pointer',
-            viewMode === 'grid' ? 'bg-white dark:bg-[#1E1E28] shadow-sm dark:shadow-none text-dt-text dark:text-white' : 'text-dt-textMuted dark:text-slate-300 hover:text-dt-text dark:hover:text-white',
+            viewMode === 'grid'
+              ? 'bg-white dark:bg-[#1E1E28] shadow-sm dark:shadow-none text-dt-text dark:text-white'
+              : 'text-dt-textMuted dark:text-slate-300 hover:text-dt-text dark:hover:text-white',
           ].join(' ')}
           title="Grid view (G)"
           aria-label="Grid view"
@@ -596,7 +624,9 @@ const ProjectsPage: React.FC = () => {
           onClick={() => setViewMode('board')}
           className={[
             'p-1.5 rounded-md transition-all duration-200 cursor-pointer',
-            viewMode === 'board' ? 'bg-white dark:bg-[#1E1E28] shadow-sm dark:shadow-none text-dt-text dark:text-white' : 'text-dt-textMuted dark:text-slate-300 hover:text-dt-text dark:hover:text-white',
+            viewMode === 'board'
+              ? 'bg-white dark:bg-[#1E1E28] shadow-sm dark:shadow-none text-dt-text dark:text-white'
+              : 'text-dt-textMuted dark:text-slate-300 hover:text-dt-text dark:hover:text-white',
           ].join(' ')}
           title="Board view (B)"
           aria-label="Board view"
@@ -608,7 +638,9 @@ const ProjectsPage: React.FC = () => {
           onClick={() => setViewMode('list')}
           className={[
             'p-1.5 rounded-md transition-all duration-200 cursor-pointer',
-            viewMode === 'list' ? 'bg-white dark:bg-[#1E1E28] shadow-sm dark:shadow-none text-dt-text dark:text-white' : 'text-dt-textMuted dark:text-slate-300 hover:text-dt-text dark:hover:text-white',
+            viewMode === 'list'
+              ? 'bg-white dark:bg-[#1E1E28] shadow-sm dark:shadow-none text-dt-text dark:text-white'
+              : 'text-dt-textMuted dark:text-slate-300 hover:text-dt-text dark:hover:text-white',
           ].join(' ')}
           title="List view (L)"
           aria-label="List view"
@@ -620,7 +652,7 @@ const ProjectsPage: React.FC = () => {
       <button
         type="button"
         onClick={() => setShowCreate(true)}
-        className="dt-btn dt-btn-primary dt-btn-md px-5 gap-2 whitespace-nowrap shrink-0 dark:bg-none dark:bg-violet-600 dark:hover:bg-violet-500 dark:border dark:border-violet-400/30"
+        className="dt-btn dt-btn-primary dt-btn-md px-5 gap-2 whitespace-nowrap shrink-0 dark:bg-none dark:bg-[#10B981] dark:text-[#052E16] dark:hover:bg-[#059669] dark:border dark:border-emerald-400/30"
       >
         <Icon name="plus" size={14} className="text-white" />
         New Project
@@ -628,9 +660,9 @@ const ProjectsPage: React.FC = () => {
     </div>
   );
 
-  /* ─── Loading Skeleton ─── */
-  // Show network-aware error panel instead of crashing the entire page
-  const handleRetry = React.useCallback(() => { refresh(); }, [refresh]);
+  const handleRetry = React.useCallback(() => {
+    refresh();
+  }, [refresh]);
 
   if (status === 'error' && error && !data) {
     return <NetworkErrorPanel error={error} onRetry={handleRetry} variant="centered" />;
@@ -638,25 +670,33 @@ const ProjectsPage: React.FC = () => {
 
   if (status === 'loading' && !data) {
     return (
-      <PageShell title="Projects" subtitle="Manage your development workspaces" status="loading" error={null}>
+      <PageShell
+        title="Projects"
+        subtitle="Manage your development workspaces"
+        status="loading"
+        error={null}
+      >
         <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="bg-white border border-gray-200 rounded-2xl p-6 animate-pulse">
+            <div
+              key={i}
+              className="bg-white dark:bg-[#16161D] border border-gray-200 dark:border-white/10 rounded-2xl p-6 animate-pulse"
+            >
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-11 h-11 rounded-xl bg-gray-100" />
+                <div className="w-11 h-11 rounded-xl bg-gray-100 dark:bg-white/10" />
                 <div className="flex-1">
-                  <div className="h-4 bg-gray-100 rounded w-2/3 mb-2" />
-                  <div className="h-3 bg-gray-100 rounded w-1/3" />
+                  <div className="h-4 bg-gray-100 dark:bg-white/10 rounded w-2/3 mb-2" />
+                  <div className="h-3 bg-gray-100 dark:bg-white/10 rounded w-1/3" />
                 </div>
               </div>
-              <div className="h-3 bg-gray-50 rounded w-full mb-2" />
-              <div className="h-3 bg-gray-50 rounded w-4/5 mb-5" />
+              <div className="h-3 bg-gray-50 dark:bg-white/5 rounded w-full mb-2" />
+              <div className="h-3 bg-gray-50 dark:bg-white/5 rounded w-4/5 mb-5" />
               <div className="grid grid-cols-3 gap-3 mb-5">
                 {[1, 2, 3].map((j) => (
-                  <div key={j} className="h-16 bg-gray-50 rounded-xl" />
+                  <div key={j} className="h-16 bg-gray-50 dark:bg-white/5 rounded-xl" />
                 ))}
               </div>
-              <div className="h-1 bg-gray-50 rounded-full" />
+              <div className="h-1 bg-gray-50 dark:bg-white/5 rounded-full" />
             </div>
           ))}
         </div>
@@ -665,173 +705,246 @@ const ProjectsPage: React.FC = () => {
   }
 
   return (
-    <div className={['transition-all duration-700', mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'].join(' ')}>
+    <div
+      className={[
+        'transition-all duration-700',
+        mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3',
+      ].join(' ')}
+    >
       <PageShell
         title="Projects"
         subtitle={<span className="sm:whitespace-nowrap">Manage your development workspaces</span>}
         status={status === 'loading' ? 'success' : status}
         error={error}
-        actions={headerActions}
+        actions={selectedProjectId ? undefined : headerActions}
         onRetry={refresh}
       >
-        <div className="relative z-10 mx-auto w-full max-w-[1400px]">
-          {/* Stats & Search bar */}
-          {projects.length > 0 && (
-            <div className="flex items-center justify-between gap-6 mb-6">
-              <div className="flex items-center gap-6 text-[13px]">
-                <span className="text-dt-textSecondary font-medium">
-                  <span className="font-bold text-dt-text tabular-nums">{filteredProjects.length}</span>{filteredProjects.length !== projects.length ? ` of ${projects.length}` : ''} projects
-                </span>
-                <span className="w-1 h-1 rounded-full bg-gray-300" />
-                <span className="text-dt-textSecondary font-medium">
-                  <span className="font-bold text-emerald-600 tabular-nums">{projects.filter(p => isActiveStatus(p.status)).length}</span> active
-                </span>
-              </div>
-
-              {/* Search */}
-              <div className="relative">
-                <Icon name="magnifying-glass" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-dt-textMuted" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search projects..."
-                  className="w-[220px] pl-8 pr-3 py-2 text-[12px] font-medium text-dt-text bg-gray-50 border border-gray-200 rounded-xl outline-none focus:border-dt-primary/40 focus:bg-white transition-all placeholder:text-dt-textMuted"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-dt-textMuted hover:text-dt-text"
-                  >
-                    <Icon name="x-mark" size={12} />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Tech stack filter pills */}
-          {allTechTags.length > 0 && projects.length > 0 && (
-            <div className="flex items-center gap-1.5 mb-6 flex-wrap">
-              <span className="text-[10px] font-bold text-dt-textMuted uppercase tracking-wider mr-1">Stack:</span>
-              {techFilter && (
-                <button
-                  onClick={() => setTechFilter(null)}
-                  className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-dt-primary bg-dt-primary/5 border border-dt-primary/10 hover:bg-dt-primary/10 transition-colors"
-                >
-                  Clear
-                </button>
-              )}
-              {allTechTags.map(tag => (
-                <button
-                  key={tag}
-                  onClick={() => setTechFilter(techFilter === tag ? null : tag)}
-                  className={[
-                    'px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all',
-                    techFilter === tag
-                      ? 'text-dt-primary bg-dt-primary/10 border-dt-primary/20'
-                      : 'text-dt-textSecondary bg-gray-50 border-gray-200 hover:border-gray-300',
-                  ].join(' ')}
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Empty State */}
-          {filteredProjects.length === 0 ? (
-            <EmptyState
-              title={projects.length === 0 ? 'No projects yet' : 'No matching projects'}
-              description={projects.length === 0 ? 'Create your first project to start tracking your development work.' : 'Try adjusting your filters to find what you\'re looking for.'}
-              icon="folder"
-              action={
-                projects.length === 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowCreate(true)}
-                    className="dt-btn dt-btn-primary dt-btn-md px-6 gap-2 mt-4 dark:bg-none dark:bg-violet-600 dark:hover:bg-violet-500 dark:border dark:border-violet-400/30"
-                  >
-                    <Icon name="plus" size={16} className="text-white" />
-                    Create Project
-                  </button>
-                )
-              }
+        <div className="relative z-10 mx-auto w-full max-w-[1400px] pb-16">
+          {selectedProjectId ? (
+            <ProjectDetailDrawer
+              variant="workspace"
+              projectId={selectedProjectId}
+              onFocusProject={handleFocus}
+              onClose={handleCloseWorkspace}
             />
-          ) : viewMode === 'grid' ? (
-            /* ─── Project Grid ─── */
-            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5 pb-16">
-              {filteredProjects.map((p, index) => (
-                <ProjectCard
-                  key={p.id}
-                  project={p}
-                  index={index}
-                  onDelete={handleDelete}
-                  onOpen={setSelectedProjectId}
-                  isDeleting={deletingId === p.id}
-                />
-              ))}
-            </div>
-          ) : viewMode === 'board' ? (
-            /* ─── Project Board (Kanban) ─── */
-            <React.Suspense fallback={
-              <div className="h-[400px] flex items-center justify-center bg-white border border-gray-200/80 rounded-2xl animate-pulse">
-                <span className="text-xs font-semibold text-dt-textMuted tracking-wider uppercase">Loading Board View…</span>
-              </div>
-            }>
-              <ProjectBoardView
-                projects={filteredProjects}
-                onOpen={setSelectedProjectId}
-                onDelete={handleDelete}
-                deletingId={deletingId}
-              />
-            </React.Suspense>
           ) : (
-            /* ─── Project List ─── */
-            <div className="pb-16">
-              <ProjectListView
-                projects={filteredProjects}
-                onOpen={setSelectedProjectId}
-                onDelete={handleDelete}
-                deletingId={deletingId}
-              />
-            </div>
+            <>
+              {/* Compact Metrics Strip + Search & Sort Toolbar */}
+              {projects.length > 0 && (
+                <div className="space-y-4 mb-6">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {[
+                      { label: 'Projects', value: String(metricsSummary.total), icon: 'folder' as IconName, iconBg: 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200', accent: 'text-dt-text dark:text-slate-100' },
+                      { label: 'Active', value: String(metricsSummary.active), icon: 'play' as IconName, iconBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400', accent: 'text-emerald-600 dark:text-emerald-400' },
+                      { label: 'Open Tasks', value: String(metricsSummary.openTasks), icon: 'clipboard-document-list' as IconName, iconBg: 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-dt-primary dark:text-emerald-400', accent: 'text-dt-primary dark:text-emerald-400' },
+                      { label: 'Total Stars', value: metricsSummary.totalStars, icon: 'star' as IconName, iconBg: 'bg-amber-500/10 text-amber-500', accent: 'text-amber-600 dark:text-amber-400' },
+                    ].map((stat) => (
+                      <div
+                        key={stat.label}
+                        className="rounded-2xl bg-white dark:bg-[#16161D] border border-gray-200/80 dark:border-white/10 px-4 py-3.5 flex items-center justify-between gap-3 shadow-xs"
+                      >
+                        <div>
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-dt-textMuted dark:text-slate-400 block">
+                            {stat.label}
+                          </span>
+                          <span className={`text-xl font-bold tabular-nums mt-0.5 block ${stat.accent}`}>
+                            {stat.value}
+                          </span>
+                        </div>
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${stat.iconBg}`}>
+                          <Icon name={stat.icon} size={16} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 text-[13px]">
+                      <span
+                        data-testid="projects-count-label"
+                        className="text-dt-textSecondary dark:text-slate-300 font-medium"
+                      >
+                        <span className="font-bold text-dt-text dark:text-white tabular-nums">
+                          {filteredProjects.length}
+                        </span>
+                        {filteredProjects.length !== projects.length ? ` of ${projects.length}` : ''}{' '}
+                        {filteredProjects.length === 1 ? 'project' : 'projects'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {/* Sort Selector */}
+                      <div className="flex items-center gap-1.5">
+                        <label
+                          htmlFor="projects-sort-select"
+                          className="text-[11px] font-semibold uppercase tracking-wider text-dt-textMuted dark:text-slate-400"
+                        >
+                          Sort
+                        </label>
+                        <select
+                          id="projects-sort-select"
+                          aria-label="Sort projects"
+                          value={sortBy}
+                          onChange={(e) => setSortBy(e.target.value as ProjectSort)}
+                          className="px-3 py-2 text-[12px] font-semibold text-dt-text dark:text-slate-100 bg-gray-50 dark:bg-[#16161D] border border-gray-200 dark:border-white/10 rounded-xl outline-none focus:border-dt-primary/40 cursor-pointer"
+                        >
+                          <option value="updatedAt">Updated</option>
+                          <option value="stars">Stars</option>
+                          <option value="progress">Progress</option>
+                          <option value="name">Name</option>
+                        </select>
+                      </div>
+
+                      {/* Search */}
+                      <div className="relative">
+                        <Icon
+                          name="magnifying-glass"
+                          size={14}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-dt-textMuted dark:text-slate-400"
+                        />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search projects..."
+                          className="w-[220px] pl-8 pr-7 py-2 text-[12px] font-medium text-dt-text dark:text-slate-100 bg-gray-50 dark:bg-[#16161D] border border-gray-200 dark:border-white/10 rounded-xl outline-none focus:border-dt-primary/40 focus:bg-white dark:focus:bg-[#1B1B24] transition-all placeholder:text-dt-textMuted dark:placeholder:text-slate-500"
+                        />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            aria-label="Clear search"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-dt-textMuted hover:text-dt-text dark:hover:text-white cursor-pointer"
+                          >
+                            <Icon name="x-mark" size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Tech stack filter pills */}
+              {allTechTags.length > 0 && projects.length > 0 && (
+                <div className="flex items-center gap-1.5 mb-6 flex-wrap">
+                  <span className="text-[10px] font-bold text-dt-textMuted dark:text-slate-400 uppercase tracking-wider mr-1">
+                    Stack:
+                  </span>
+                  {techFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setTechFilter(null)}
+                      className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-dt-primary dark:text-emerald-300 bg-dt-primary/5 dark:bg-emerald-500/15 border border-dt-primary/10 dark:border-emerald-500/30 hover:bg-dt-primary/10 transition-colors cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  {allTechTags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setTechFilter(techFilter === tag ? null : tag)}
+                      className={[
+                        'px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all cursor-pointer',
+                        techFilter === tag
+                          ? 'text-dt-primary dark:text-emerald-300 bg-dt-primary/10 dark:bg-emerald-500/20 border-dt-primary/20 dark:border-emerald-500/40'
+                          : 'text-dt-textSecondary dark:text-slate-300 bg-gray-50 dark:bg-white/[0.05] border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20',
+                      ].join(' ')}
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Empty State */}
+              {filteredProjects.length === 0 ? (
+                <EmptyState
+                  title={projects.length === 0 ? 'No projects yet' : 'No matching projects'}
+                  description={
+                    projects.length === 0
+                      ? 'Create your first project to start tracking your development work.'
+                      : "Try adjusting your filters to find what you're looking for."
+                  }
+                  icon="folder"
+                  action={
+                    projects.length === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowCreate(true)}
+                        className="dt-btn dt-btn-primary dt-btn-md px-6 gap-2 mt-4 dark:bg-none dark:bg-[#10B981] dark:text-[#052E16] dark:hover:bg-[#059669] dark:border dark:border-emerald-400/30"
+                      >
+                        <Icon name="plus" size={16} className="text-white" />
+                        Create Project
+                      </button>
+                    )
+                  }
+                />
+              ) : viewMode === 'grid' ? (
+                /* ─── Project Grid ─── */
+                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
+                  {filteredProjects.map((p, index) => (
+                    <ProjectCard
+                      key={p.id}
+                      project={p}
+                      index={index}
+                      onDelete={handleDelete}
+                      onOpen={handleOpenProject}
+                      onEdit={setEditingProject}
+                      onFocus={handleFocus}
+                      isDeleting={deletingId === p.id}
+                    />
+                  ))}
+                </div>
+              ) : viewMode === 'board' ? (
+                /* ─── Project Board (Kanban) ─── */
+                <React.Suspense
+                  fallback={
+                    <div className="h-[400px] flex items-center justify-center bg-white dark:bg-[#16161D] border border-gray-200/80 dark:border-white/10 rounded-2xl animate-pulse">
+                      <span className="text-xs font-semibold text-dt-textMuted dark:text-slate-400 tracking-wider uppercase">
+                        Loading Board View…
+                      </span>
+                    </div>
+                  }
+                >
+                  <ProjectBoardView
+                    projects={filteredProjects}
+                    onOpen={handleOpenProject}
+                    onEdit={setEditingProject}
+                    onFocus={handleFocus}
+                    onDelete={handleDelete}
+                    deletingId={deletingId}
+                  />
+                </React.Suspense>
+              ) : (
+                /* ─── Project List ─── */
+                <ProjectListView
+                  projects={filteredProjects}
+                  onOpen={handleOpenProject}
+                  onEdit={setEditingProject}
+                  onFocus={handleFocus}
+                  onDelete={handleDelete}
+                  deletingId={deletingId}
+                />
+              )}
+            </>
           )}
         </div>
       </PageShell>
 
-      {/* ─── Create Modal ─── */}
-      <CreateProjectModal
-        open={createOpen}
-        initialDraft={
-          createRequested
-            ? {
-                name: searchParams.get('title') ?? undefined,
-                description: searchParams.get('description') ?? undefined,
-                techStack: searchParams.get('tech') ?? undefined,
-              }
-            : undefined
-        }
-        onClose={() => {
-          setShowCreate(false);
-          if (createRequested) {
-            const next = new URLSearchParams(searchParams);
-            next.delete('create');
-            next.delete('title');
-            next.delete('description');
-            next.delete('tech');
-            setSearchParams(next, { replace: true });
+      {/* ─── Create / Edit Modal ─── */}
+      <ProjectFormModal
+        open={createOpen || Boolean(editingProject)}
+        mode={editingProject ? 'edit' : 'create'}
+        initialValues={modalInitialValues}
+        onClose={handleCloseModal}
+        onSubmit={async (payload) => {
+          if (editingProject) {
+            await updateProject(editingProject.id, payload as ApiProjectUpdatePayload);
+          } else {
+            await createProject(payload as ApiProjectCreatePayload);
           }
-        }}
-        onCreate={createProject}
-      />
-
-      {/* ─── Project Detail Drawer ─── */}
-      <ProjectDetailDrawer
-        projectId={selectedProjectId}
-        onClose={() => {
-          setSelectedProjectId(null);
-          setSearchParams(new URLSearchParams());
         }}
       />
 

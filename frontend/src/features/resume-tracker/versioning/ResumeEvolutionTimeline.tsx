@@ -40,8 +40,8 @@ export const ResumeEvolutionTimeline: React.FC = () => {
           {/* Historical Delta (if exists) */}
           {evolution ? (
             <div className="flex items-start gap-4 relative z-10">
-              <div className="w-6 h-6 rounded-full bg-slate-950 border-2 border-indigo-500/50 flex items-center justify-center shrink-0 mt-0.5">
-                <GitCommit size={12} className="text-indigo-500" />
+              <div className="w-6 h-6 rounded-full bg-slate-950 border-2 border-teal-500/50 flex items-center justify-center shrink-0 mt-0.5">
+                <GitCommit size={12} className="text-teal-500" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -52,12 +52,12 @@ export const ResumeEvolutionTimeline: React.FC = () => {
                 </div>
                 <div className="flex flex-col gap-1 mt-2">
                   {evolution.improvements.map((imp: string, idx: number) => (
-                    <p key={idx} className="text-[11px] font-medium text-slate-500 leading-relaxed italic border-l border-indigo-500/30 pl-2">
+                    <p key={idx} className="text-[11px] font-medium text-slate-500 leading-relaxed italic border-l border-teal-500/30 pl-2">
                       {imp}
                     </p>
                   ))}
                   {evolution.infraDelta > 0 && (
-                    <p className="text-[11px] font-bold text-indigo-400 uppercase tracking-widest mt-1">
+                    <p className="text-[11px] font-bold text-teal-400 uppercase tracking-widest mt-1">
                       +{evolution.infraDelta} INFRA MODULES DETECTED
                     </p>
                   )}

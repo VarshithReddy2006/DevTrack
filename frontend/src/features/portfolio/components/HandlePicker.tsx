@@ -32,7 +32,7 @@ export const HandlePicker: React.FC<Props> = ({ value, onChange, serverError, di
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor="portfolio-handle" className="text-sm font-semibold text-slate-800">Public handle</label>
-      <div className="flex items-center overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-200">
+      <div className="flex items-center overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-200">
         <span className="select-none bg-slate-50 px-3 py-2 text-sm text-slate-500">/u/</span>
         <input
           id="portfolio-handle"

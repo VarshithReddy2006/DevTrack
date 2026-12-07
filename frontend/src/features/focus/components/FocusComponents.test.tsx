@@ -78,11 +78,14 @@ describe('FocusResultDialog', () => {
 });
 
 describe('FocusTodayCompact', () => {
-  it('displays today minutes, streak, and opens history on click', () => {
+  it('displays Focus Studio header, today minutes, streak, Zen toggle, and opens history on click', () => {
     const onOpenHistory = vi.fn();
+    const onToggleZen = vi.fn();
     render(
       <FocusTodayCompact
         onOpenHistory={onOpenHistory}
+        onToggleZen={onToggleZen}
+        zenActive={false}
         summary={{
           todayMinutes: 75,
           completedSessionsToday: 3,
@@ -91,10 +94,14 @@ describe('FocusTodayCompact', () => {
       />
     );
 
+    expect(screen.getByRole('heading', { name: 'Focus Studio' })).toBeDefined();
     expect(screen.getByText("Today's Focus")).toBeDefined();
     expect(screen.getByText('75')).toBeDefined();
     expect(screen.getByText('3 sprints completed')).toBeDefined();
     expect(screen.getByText('5 day streak')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Zen Mode \(F\)/i }));
+    expect(onToggleZen).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole('button', { name: /Focus History/i }));
     expect(onOpenHistory).toHaveBeenCalledOnce();

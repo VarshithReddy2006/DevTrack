@@ -118,6 +118,11 @@ const ReadinessPage: React.FC = () => {
   ).length;
   const roadmapProgress =
     roadmapNodes.length > 0 ? Math.round((roadmapCompleted / roadmapNodes.length) * 100) : 0;
+  const overallScore = Math.round(data.dynamicState?.overallScore ?? 0);
+  const weakestTopicLabel = weakRadar.links[0]?.label ?? '';
+  const weakestPrompt = weakestTopicLabel
+    ? `How do I improve my weakest topic (${weakestTopicLabel})?`
+    : 'How should I fix my weakest topic first?';
 
   const domainConfigs = [
     {
@@ -126,10 +131,10 @@ const ReadinessPage: React.FC = () => {
       description: 'Algorithmic maturity analysis',
       route: '/readiness/dsa',
       icon: <Code2 size={18} />,
-      accentColor: '#8B5CF6',
-      gradientFrom: '#F5F3FF',
-      gradientTo: '#EDE9FE',
-      darkCardClass: 'dark:bg-[#151320] dark:border-violet-500/25',
+      accentColor: '#0F766E',
+      gradientFrom: '#ECFDF5',
+      gradientTo: '#D1FAE5',
+      darkCardClass: 'dark:bg-[#101C19] dark:border-emerald-500/25',
       badgeText: `${dsaTotalSolved} solved`,
       progressPercent: dsaConsistency,
       summary:
@@ -138,6 +143,7 @@ const ReadinessPage: React.FC = () => {
           : `${dsaTotalSolved} problems solved · ${dsaConsistency}% consistency`,
       quickLinks: [
         ...weakRadar.links,
+        { label: 'Pattern Flow', to: '/readiness/dsa?tab=patterns' },
         { label: 'Revision Deck', to: '/dsa/revision' },
       ],
       nextAction: dsaAction?.title,
@@ -165,20 +171,20 @@ const ReadinessPage: React.FC = () => {
       description: 'Engineering guidance terminal',
       route: '/readiness/copilot',
       icon: <MessageSquare size={18} />,
-      accentColor: '#EC4899',
-      gradientFrom: '#FDF2F8',
-      gradientTo: '#FCE7F3',
-      darkCardClass: 'dark:bg-[#1C1219] dark:border-pink-500/25',
+      accentColor: '#0D9488',
+      gradientFrom: '#F0FDFA',
+      gradientTo: '#CCFBF1',
+      darkCardClass: 'dark:bg-[#101B1B] dark:border-teal-500/25',
       badgeText: 'Interactive',
       summary: 'Ask why and generate evidence-backed study plans',
       quickLinks: [
         {
-          label: 'Diagnose my score',
-          to: `/readiness/copilot?prompt=${encodeURIComponent('Diagnose my score')}`,
+          label: `Why is my score ${overallScore}?`,
+          to: `/readiness/copilot?q=${encodeURIComponent(`Why is my score ${overallScore}?`)}`,
         },
         {
-          label: 'Build 7-day plan',
-          to: `/readiness/copilot?prompt=${encodeURIComponent('Build 7-day plan')}`,
+          label: 'Fix weakest topic',
+          to: `/readiness/copilot?q=${encodeURIComponent(weakestPrompt)}`,
         },
       ],
     },
@@ -188,11 +194,11 @@ const ReadinessPage: React.FC = () => {
       description: 'Architecture, OOPs/LLD, OS, DBMS, Networks & Revision PDFs',
       route: '/readiness/concepts',
       icon: <Layers size={18} />,
-      accentColor: '#4F46E5',
-      gradientFrom: '#EEF2FF',
-      gradientTo: '#E0E7FF',
-      darkCardClass: 'dark:bg-[#131522] dark:border-indigo-500/25',
-      badgeText: '5 Tracks · 5 PDFs',
+      accentColor: '#0F766E',
+      gradientFrom: '#F6F5F1',
+      gradientTo: '#ECEAE2',
+      darkCardClass: 'dark:bg-[#14171A] dark:border-white/15',
+      badgeText: '5 Tracks · 6 PDFs',
       summary: 'Sequential concept tracks + email-watermarked handbooks',
       quickLinks: [
         { label: 'System Design', to: '/readiness/concepts/system-design' },
@@ -215,12 +221,12 @@ const ReadinessPage: React.FC = () => {
         className="flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-white/[0.06] border border-slate-200 dark:border-white/10 flex items-center justify-center shrink-0">
-            <Target size={18} className="text-indigo-600 dark:text-indigo-400" />
+          <div className="w-10 h-10 rounded-xl bg-[#F6F5F1] dark:bg-white/[0.06] border border-[#E5E3DC] dark:border-white/10 flex items-center justify-center shrink-0">
+            <Target size={18} className="text-[#0F766E] dark:text-[#10B981]" />
           </div>
           <div>
-            <h1 className="text-2xl md:text-3xl font-black tracking-tight text-slate-800 dark:text-slate-100">Readiness Intelligence</h1>
-            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mt-0.5">Engineering Progression Overview</p>
+            <h1 className="text-2xl md:text-3xl font-black tracking-tight text-[#111315] dark:text-slate-100">Readiness Intelligence</h1>
+            <p className="text-[11px] font-bold text-[#5A5E66] dark:text-slate-400 uppercase tracking-wider mt-0.5">Engineering Progression Overview</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -228,14 +234,14 @@ const ReadinessPage: React.FC = () => {
             type="button"
             onClick={() => syncAllMutation.mutate()}
             disabled={syncAllMutation.isPending}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.06] px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/10 disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl border border-[#E5E3DC] dark:border-white/10 bg-white dark:bg-white/[0.06] px-4 py-2 text-sm font-semibold text-[#111315] dark:text-slate-200 hover:bg-[#F6F5F1] dark:hover:bg-white/10 disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw size={15} aria-hidden="true" className={syncAllMutation.isPending ? 'animate-spin' : ''} />
             {syncAllMutation.isPending ? 'Syncing…' : 'Sync Telemetry'}
           </button>
           {isEnabled(INTERVIEW_STUDIO_FLAG) && (
             <Link to={INTERVIEW_STUDIO_PATH}
-              className="inline-flex items-center gap-2 rounded-xl border border-violet-200 dark:border-violet-500/30 bg-white dark:bg-violet-500/15 px-4 py-2 text-sm font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-500/25">
+              className="inline-flex items-center gap-2 rounded-xl border border-[#0F766E]/25 dark:border-[#10B981]/30 bg-white dark:bg-[#10B981]/15 px-4 py-2 text-sm font-semibold text-[#0F766E] dark:text-[#10B981] hover:bg-[#ECFDF5] dark:hover:bg-[#10B981]/25">
               <MessageSquare size={16} aria-hidden="true" /> Practice an interview
             </Link>
           )}
@@ -258,7 +264,7 @@ const ReadinessPage: React.FC = () => {
         {/* 2. INTELLIGENCE WORKSPACES */}
         <div>
           <div className="flex items-center gap-2 mb-4">
-            <Flame size={14} className="text-indigo-500 dark:text-indigo-400" />
+            <Flame size={14} className="text-[#0F766E] dark:text-[#10B981]" />
             <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Intelligence Workspaces</span>
           </div>
           <div

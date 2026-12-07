@@ -3,7 +3,8 @@ export type RevisionSubjectSlug =
   | 'operating-systems'
   | 'dbms-sql'
   | 'computer-networks'
-  | 'system-design';
+  | 'system-design'
+  | 'dsa';
 
 export type RevisionLinkKind = 'verified' | 'search';
 
@@ -1144,6 +1145,213 @@ const REVISION_SUBJECTS_INTERNAL: RevisionSubjectInternal[] = [
       },
     ],
   },
+  {
+    slug: 'dsa',
+    title: 'Data Structures & Algorithms',
+    subtitle: 'Arrays & Sliding Window · Binary Search · Strings & LL · Stacks/Heaps · Trees/Tries · Graphs, Greedy & DP',
+    summary:
+      'Systematic Parent -> Subtopic algorithmic handbook covering rotations, two pointers, sliding windows, prefix sums, monotonic binary search on answer, KMP & LRU Cache, monotonic stacks & two-heaps median, Morris & bitwise XOR tries, Kahn/DSU/Dijkstra graphs, greedy proofs & Striver A2Z/SDE DP templates.',
+    accentHex: '#4F46E5',
+    gradientFrom: '#EEF2FF',
+    gradientTo: '#E0E7FF',
+    level: 'Foundational -> Advanced',
+    estimatedMinutes: 350,
+    pageCount: 25,
+    moduleCount: 6,
+    diagramCount: 12,
+    qaCount: 36,
+    assetFilename: 'dsa.pdf',
+    downloadFilename: 'DevTrack-DSA-Revision-Notes.pdf',
+    workspaceRoute: '/readiness/dsa?tab=patterns',
+    modules: [
+      {
+        moduleOrder: 1,
+        title: 'Module 1: Arrays, Hashing & Subarray Patterns',
+        level: 'Foundational -> Inter.',
+        estimatedMinutes: 55,
+        keyConcepts: [
+          'In-place triple-reverse rotations & Dutch National Flag',
+          'Converging Two Pointers & O(1) write-index compaction',
+          'Fixed & variable amortized O(2N) Sliding Windows',
+          'Prefix Sum + HashMap (arbitrary negatives) & Difference Arrays',
+          'Kadane maximum subarray & Merge Overlapping Intervals',
+        ],
+        coreSummary:
+          'Pairs cache-friendly contiguous scans with monotonic two-pointer windows, HashMap prefix lookbacks for negative offsets, and O(1) range difference sweeps.',
+        formulasOrPatterns:
+          'Prefix HashMap count += freq[sum - k] seeded with {0: 1}; Difference Array diff[L] += v, diff[R + 1] -= v.',
+        pitfallsAndTraps:
+          'Variable Sliding Window fails exact sum == k when arrays contain negative elements; forgetting {0: 1} misses subarrays starting at index 0.',
+        sampleQAs: [
+          'Why does Sliding Window fail on Subarray Sum == K when negative numbers exist?',
+          'Walk through Dutch National Flag 3-way partition invariants cleanly.',
+          'How does Boyer-Moore Majority Voting achieve O(1) extra space?',
+        ],
+      },
+      {
+        moduleOrder: 2,
+        title: 'Module 2: Binary Search & Divide-and-Conquer Sorting',
+        level: 'Inter. -> Advanced',
+        estimatedMinutes: 55,
+        keyConcepts: [
+          'Exact match, lower_bound & upper_bound invariants',
+          'Rotated Sorted Array search (distinct & duplicate shrink)',
+          '2D Matrix O(log(M*N)) flattening vs O(M+N) staircase',
+          'Binary Search on Answer Space (F,F,T,T / T,T,F,F)',
+          'MergeSort inversion batch count & randomized QuickSelect',
+        ],
+        coreSummary:
+          'Transfers binary search from raw index lookup to arbitrary monotonic feasibility predicates while uniting MergeSort inversion counting and partitioning.',
+        formulasOrPatterns:
+          'mid = lo + ((hi - lo) >> 1); MergeSort batch inversions += (mid - i + 1) when L[i] > R[j].',
+        pitfallsAndTraps:
+          'Rotated Search II requires shrinking lo++, hi-- when a[lo] == a[mid] == a[hi]; Reverse Pairs must be swept prior to merging halves.',
+        sampleQAs: [
+          'Why does tracking ans = mid with lo <= hi prevent infinite loops?',
+          'How do you pick bounds for Aggressive Cows vs Allocate Books?',
+          'Explain Median of Two Sorted Arrays in O(log min(N, M)).',
+        ],
+      },
+      {
+        moduleOrder: 3,
+        title: 'Module 3: Strings & Linked Lists',
+        level: 'Inter. -> Advanced',
+        estimatedMinutes: 55,
+        keyConcepts: [
+          'Palindrome expand-around-center & fixed 26-char window anagrams',
+          'KMP Longest Prefix-Suffix (LPS) table & Rabin-Karp hashing',
+          'Dummy head sentinel & Floyd cycle entry proof (L = kC - x)',
+          'Reverse Nodes in k-Group & A->A\' random-pointer unweave',
+          'LRU Cache O(1) get/put via HashMap + Sentinel DLL',
+        ],
+        coreSummary:
+          'Eliminates quadratic string backtracking via KMP failure jumps and O(N^2) list manipulation bugs via sentinel heads, interleaved clones, and DLL O(1) eviction.',
+        formulasOrPatterns:
+          'KMP on mismatch while (j > 0) j = lps[j - 1]; Floyd cycle reset slow = head advances equally to cycle entry.',
+        pitfallsAndTraps:
+          'Evaluating fast->next->next prematurely crashes 1-node lists; LRU put on an existing key at capacity must update without evicting tail->prev.',
+        sampleQAs: [
+          'Prove why resetting slow = head finds the Linked List cycle entry.',
+          'Why does KMP build its LPS array in O(M) worst-case time?',
+          'How does LRU Cache pair HashMap lookups with a Doubly Linked List?',
+        ],
+      },
+      {
+        moduleOrder: 4,
+        title: 'Module 4: Stacks, Queues & Heaps (Priority Queues)',
+        level: 'Inter. -> Advanced',
+        estimatedMinutes: 55,
+        keyConcepts: [
+          'Balanced parentheses & O(1) Min Stack encoded deltas',
+          'Monotonic Stack: Next Greater Element & Largest Rectangle Histogram',
+          'Circular Ring Buffer & Monotonic Deque (Sliding Window Max)',
+          'Binary Heap Floyd O(N) bottom-up heapify siftDown',
+          'Top-K Min-Heap size K, K-Way Merge & Two-Heaps Median',
+        ],
+        coreSummary:
+          'Resolves nearest boundary queries in linear time via monotonic index stacks/deques while bounding streaming Top-K and median maintenance in logarithmic time.',
+        formulasOrPatterns:
+          'Histogram width = st.empty() ? i : i - st.top() - 1; Two-Heaps keep MaxHeap size == MinHeap or +1.',
+        pitfallsAndTraps:
+          'Pushing values instead of indices breaks width & sliding window expiry checks; building Top-K Largest with a Max-Heap wastes O(N) RAM.',
+        sampleQAs: [
+          'Why does bottom-up buildHeap run in O(N) instead of O(N log N)?',
+          'How does Largest Rectangle in Histogram flush remaining stack bars?',
+          'How do Two Heaps maintain an exact streaming median in O(log N)?',
+        ],
+      },
+      {
+        moduleOrder: 5,
+        title: 'Module 5: Recursion, Backtracking, Trees, BSTs & Tries',
+        level: 'Inter. -> Advanced',
+        estimatedMinutes: 60,
+        keyConcepts: [
+          'Sorted duplicate pruning (i > idx && a[i] == a[i-1])',
+          'Tree DFS, Level-Order BFS & Morris O(1) space threading',
+          'Diameter, Max Path Sum (clamp max(0, L/R)) & LCA bubble',
+          'BST range validation (min, max) & 2-swap Inorder recovery',
+          'Prefix Trie & MSB 31-bit Bitwise XOR Maximization Trie',
+        ],
+        coreSummary:
+          'Separates single-branch tree return values from global fork updates, threads O(1) Morris traversal, and accelerates dictionary & bitwise XOR queries to linear bit depth.',
+        formulasOrPatterns:
+          'Tree DP returns node + max(0, L, R) while updating global ans = max(ans, node + max(0,L) + max(0,R)); XOR queries branch MSB 30 -> 0.',
+        pitfallsAndTraps:
+          'Checking only direct children fails BST validation; allowing negative branch weights drags down Max Path Sum totals.',
+        sampleQAs: [
+          'Prove why Morris Inorder runs in O(N) time despite walking predecessor chains.',
+          'How do you recover a BST with two swapped nodes in O(1) extra space?',
+          'Why must a Bitwise XOR Trie traverse bits from MSB 30 down to LSB 0?',
+        ],
+      },
+      {
+        moduleOrder: 6,
+        title: 'Module 6: Graphs, Greedy & Dynamic Programming',
+        level: 'Advanced · High Impact',
+        estimatedMinutes: 70,
+        keyConcepts: [
+          'Multi-source BFS grids, Bipartite & Directed cycle onPath',
+          'Kahn\'s Indegree Topological Sort & DSU rank + path compression',
+          'Dijkstra Min-PQ, 0-1 BFS Deque, Bellman-Ford & Kruskal MST',
+          'Interval end-time Greedy & Exchange Argument verification',
+          '0/1 vs Unbounded 1D Knapsack loop order, LCS/Edit, Stocks & O(N log N) LIS',
+        ],
+        coreSummary:
+          'Routes shortest-path variants across unweighted, 0/1, non-negative, and negative graphs while unifying Greedy proofs and compressed 1D/state-machine DP transitions.',
+        formulasOrPatterns:
+          '0/1 Knapsack loops w = W down to wt[i]; Unbounded loops forward; LIS patience tails use lower_bound(tails, x).',
+        pitfallsAndTraps:
+          'Negative edges break Dijkstra permanently once popped; Coin Change greedy fails non-canonical coin sets like {1, 3, 4} for target 6.',
+        sampleQAs: [
+          'Why does Dijkstra break when negative edge weights exist?',
+          'Why iterate capacity backward in 0/1 Knapsack vs forward in Unbounded Knapsack?',
+          'Does the tails array in O(N log N) LIS hold the actual subsequence elements?',
+        ],
+      },
+    ],
+    curatedLinks: [
+      {
+        title: 'takeUforward — Striver A2Z DSA & SDE Sheet Video Playlists',
+        channelOrSource: 'takeUforward (@takeUforward)',
+        url: 'https://www.youtube.com/@takeUforward',
+        kind: 'verified',
+        moduleFocus: 'Modules 1–6: Complete A2Z Arrays, Binary Search, Trees, Graphs & DP',
+        description: 'Official Striver channel covering full intuition-to-code derivations matching takeuforward.org A2Z & SDE Sheets.',
+      },
+      {
+        title: 'NeetCode — Visual DSA Pattern Walkthroughs',
+        channelOrSource: 'NeetCode (@NeetCode)',
+        url: 'https://www.youtube.com/@NeetCode',
+        kind: 'verified',
+        moduleFocus: 'Modules 1–6: Sliding Window, Graphs, Backtracking & DP Diagrams',
+        description: 'Visual whiteboard explanations emphasizing pattern triggers and optimal interview implementations.',
+      },
+      {
+        title: 'Abdul Bari — Algorithms, Sorting & KMP Recurrences',
+        channelOrSource: 'Abdul Bari (@abdul_bari)',
+        url: 'https://www.youtube.com/@abdul_bari',
+        kind: 'verified',
+        moduleFocus: 'Modules 2, 3 & 6: Divide-and-Conquer, KMP LPS & DP Proofs',
+        description: 'Deep algorithmic proofs spanning recurrence trees, Master Theorem, KMP prefix table & Greedy/DP principles.',
+      },
+      {
+        title: 'William Fiset — Heaps, Union-Find (DSU) & Shortest Paths',
+        channelOrSource: 'William Fiset (@WilliamFiset-videos)',
+        url: 'https://www.youtube.com/@WilliamFiset-videos',
+        kind: 'verified',
+        moduleFocus: 'Modules 4 & 6: Binary Heaps, DSU Path Compression & Graph Algorithms',
+        description: 'High-precision animations and production code breakdowns for Heaps, DSU, Dijkstra, Bellman-Ford & MST.',
+      },
+      {
+        title: 'Search: Striver Binary Search on Answer, Morris & LIS O(N log N)',
+        channelOrSource: 'YouTube Search',
+        url: 'https://www.youtube.com/results?search_query=striver+binary+search+on+answer+morris+traversal+LIS+binary+search',
+        kind: 'search',
+        moduleFocus: 'Modules 2, 5 & 6: High-Yield Interview Proofs',
+        description: 'Curated YouTube search results reviewing F,F,T,T binary search bounds, O(1) Morris threading & LIS tails.',
+      },
+    ],
+  },
 ];
 
 export const REVISION_SUBJECT_SLUGS: ReadonlyArray<RevisionSubjectSlug> = [
@@ -1152,6 +1360,7 @@ export const REVISION_SUBJECT_SLUGS: ReadonlyArray<RevisionSubjectSlug> = [
   'dbms-sql',
   'computer-networks',
   'system-design',
+  'dsa',
 ];
 
 export const REVISION_SUBJECTS_CATALOG: RevisionSubjectEntry[] = REVISION_SUBJECTS_INTERNAL.map(

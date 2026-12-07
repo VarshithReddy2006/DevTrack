@@ -117,10 +117,10 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      className="relative overflow-hidden rounded-[24px] bg-slate-900 text-white shadow-xl"
+      className="relative overflow-hidden rounded-[24px] bg-[#111315] text-white shadow-xl border border-white/10"
     >
       {/* Subtle radial gradient background */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-indigo-500/20 via-slate-900 to-slate-900" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-emerald-500/20 via-[#111315] to-[#111315]" />
       <div className={`absolute inset-0 bg-gradient-to-bl ${momCfg.glow} via-transparent to-transparent opacity-60`} />
 
       <div className="relative z-10 p-6 md:p-8 flex flex-col gap-5">
@@ -132,7 +132,7 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
               onClick={() => setBreakdownOpen((prev) => !prev)}
               aria-expanded={breakdownOpen}
               aria-label="Toggle readiness score breakdown"
-              className="group relative shrink-0 rounded-full p-1 hover:bg-white/5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+              className="group relative shrink-0 rounded-full p-1 hover:bg-white/5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
             >
               <svg width={ringSize} height={ringSize} className="-rotate-90">
                 <circle
@@ -172,7 +172,7 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
             {/* Info & Interactive Pills */}
             <div className="flex-1 text-center md:text-left min-w-0 w-full">
               <div className="flex flex-wrap items-center gap-2 justify-center md:justify-start mb-1">
-                <span className="px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/20">
+                <span className="px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-md bg-teal-500/20 text-teal-300 border border-teal-500/20">
                   Readiness Score
                 </span>
                 {isStale && (
@@ -194,7 +194,7 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
                 </div>
 
                 <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10">
-                  <Target size={12} className="text-indigo-300" aria-hidden="true" />
+                  <Target size={12} className="text-teal-300" aria-hidden="true" />
                   <span className="text-xs font-semibold text-slate-200 tabular-nums">{matchScore}% Match</span>
                 </div>
 
@@ -202,7 +202,7 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
                   type="button"
                   onClick={() => setBreakdownOpen((prev) => !prev)}
                   aria-expanded={breakdownOpen}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
                 >
                   <Shield size={12} className="text-cyan-300" aria-hidden="true" />
                   <span className="text-xs font-semibold text-slate-200 tabular-nums">
@@ -214,7 +214,7 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
                   type="button"
                   onClick={() => setBreakdownOpen((prev) => !prev)}
                   aria-expanded={breakdownOpen}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-500/20 border border-indigo-400/30 hover:bg-indigo-500/30 text-xs font-semibold text-indigo-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-500/20 border border-teal-400/30 hover:bg-teal-500/30 text-xs font-semibold text-teal-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
                 >
                   <span>Score Breakdown</span>
                   {breakdownOpen ? (
@@ -239,14 +239,14 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
             {inRouter ? (
               <Link
                 to={nextCta.to}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-500 hover:bg-teal-400 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
               >
                 {ctaContent}
               </Link>
             ) : (
               <a
                 href={nextCta.to}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-500 hover:bg-teal-400 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
               >
                 {ctaContent}
               </a>

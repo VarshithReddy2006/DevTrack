@@ -277,6 +277,107 @@ export async function runCheckContestStartingSoon(): Promise<number> {
   return emitted;
 }
 
+export async function runRefreshUpcomingContestsWeekly(): Promise<void> {
+  logger.info('[maintenance] Running weekly Sunday upcoming DSA contests refresh');
+  const { contestRefreshService } = await import('../../modules/platform-sync/contests/contestRefresh.service.js');
+  const summary = await contestRefreshService.refreshAllContests();
+  logger.info('[maintenance] Weekly upcoming DSA contests refresh completed', {
+    total: summary.total,
+    success: summary.success,
+    refreshed: summary.refreshed,
+    stale: summary.stale,
+  });
+}
+
+/**
+ * Multi-stage contest reminder sweep:
+ * - Morning-of-day reminder (07:00-09:59 UTC / morning window on the contest day)
+ * - 2-hour pre-start reminder ([110, 130] minutes before startTime)
+ * - 1-hour pre-start reminder ([50, 70] minutes before startTime)
+ */
+export async function runCheckContestReminders(): Promise<{ morning: number; pre2h: number; pre1h: number }> {
+  const now = Date.now();
+  const { DsaContest } = await import('../../db/models/dsaContest.model.js');
+  const { handleContestStartingSoon } = await import('../../modules/notifications/consumers/contestStartingSoon.consumer.js');
+
+  // Sweep contests starting within the next 24 hours
+  const horizonEnd = new Date(now + 24 * 60 * 60 * 1000);
+  const contests = await DsaContest.find({
+    kind: 'scheduled',
+    startTime: { $gte: new Date(now + 45 * 60 * 1000), $lte: horizonEnd },
+  }).lean();
+
+  let morning = 0;
+  let pre2h = 0;
+  let pre1h = 0;
+
+  const nowDate = new Date(now);
+  const utcDateKey = nowDate.toISOString().slice(0, 10);
+  const utcHour = nowDate.getUTCHours();
+
+  for (const contest of contests) {
+    if (!contest.startTime) continue;
+    const contestId = contest._id.toString();
+    const startMs = contest.startTime.getTime();
+    const minsLeft = (startMs - now) / (60 * 1000);
+    const contestDateKey = contest.startTime.toISOString().slice(0, 10);
+    const url = contest.url || `https://${contest.platform}.com`;
+
+    // 1. Morning-of-day reminder (same UTC day, 02:00-10:00 UTC covers IST morning + EU/US early morning)
+    if (contestDateKey === utcDateKey && utcHour >= 2 && utcHour <= 10) {
+      const res = await handleContestStartingSoon({
+        eventId: `contest:morning:${contestId}:${utcDateKey}`,
+        contestId,
+        externalId: contest.externalId ?? undefined,
+        contestName: contest.contestName,
+        platform: contest.platform,
+        startTime: contest.startTime.toISOString(),
+        endTime: contest.endTime ? contest.endTime.toISOString() : undefined,
+        durationSeconds: contest.durationSeconds ?? undefined,
+        url,
+        reminderStage: 'morning',
+      });
+      if (!res.skipped) morning++;
+    }
+
+    // 2. 2-hour pre-contest reminder
+    if (minsLeft >= 110 && minsLeft <= 130) {
+      const res = await handleContestStartingSoon({
+        eventId: `contest:2h:${contestId}`,
+        contestId,
+        externalId: contest.externalId ?? undefined,
+        contestName: contest.contestName,
+        platform: contest.platform,
+        startTime: contest.startTime.toISOString(),
+        endTime: contest.endTime ? contest.endTime.toISOString() : undefined,
+        durationSeconds: contest.durationSeconds ?? undefined,
+        url,
+        reminderStage: '2h',
+      });
+      if (!res.skipped) pre2h++;
+    }
+
+    // 3. 1-hour pre-contest reminder
+    if (minsLeft >= 50 && minsLeft <= 70) {
+      const res = await handleContestStartingSoon({
+        eventId: `contest:1h:${contestId}`,
+        contestId,
+        externalId: contest.externalId ?? undefined,
+        contestName: contest.contestName,
+        platform: contest.platform,
+        startTime: contest.startTime.toISOString(),
+        endTime: contest.endTime ? contest.endTime.toISOString() : undefined,
+        durationSeconds: contest.durationSeconds ?? undefined,
+        url,
+        reminderStage: '1h',
+      });
+      if (!res.skipped) pre1h++;
+    }
+  }
+
+  return { morning, pre2h, pre1h };
+}
+
 // ---------------------------------------------------------------------------
 // Worker
 // ---------------------------------------------------------------------------
@@ -340,6 +441,16 @@ export function startMaintenanceWorker(): Worker<SystemMaintenanceJobData> {
           await withDistributedLock('check_contest_starting_soon', async () => {
             await runCheckContestStartingSoon();
           }, { ttlMs: 2 * 60 * 1000 });
+          break;
+        case 'check_contest_reminders':
+          await withDistributedLock('check_contest_reminders', async () => {
+            await runCheckContestReminders();
+          }, { ttlMs: 5 * 60 * 1000 });
+          break;
+        case 'refresh_upcoming_contests':
+          await withDistributedLock('refresh_upcoming_contests', async () => {
+            await runRefreshUpcomingContestsWeekly();
+          }, { ttlMs: 10 * 60 * 1000 });
           break;
         case 'platform_sync_sweep':
           await runScheduledSync();
@@ -623,6 +734,34 @@ export async function scheduleMaintenanceTasks(): Promise<void> {
     {
       repeat: { pattern: '0 4 * * 0', tz: 'UTC' },
       jobId: 'maintenance-audit-custom-domains',
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 60_000 },
+      removeOnComplete: { count: 5 },
+      removeOnFail: { count: 10 },
+    }
+  );
+
+  // Refresh upcoming DSA contests once weekly every Sunday at 01:00 UTC (06:30 IST).
+  await _queue.add(
+    'refresh-upcoming-contests-weekly',
+    { task: 'refresh_upcoming_contests' },
+    {
+      repeat: { pattern: '0 1 * * 0', tz: 'UTC' },
+      jobId: 'maintenance-refresh-contests-weekly',
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 60_000 },
+      removeOnComplete: { count: 5 },
+      removeOnFail: { count: 10 },
+    }
+  );
+
+  // Sweep morning-of-day and 2h / 1h pre-contest reminders every 15 minutes.
+  await _queue.add(
+    'check-contest-reminders',
+    { task: 'check_contest_reminders' },
+    {
+      repeat: { every: 15 * 60 * 1000 },
+      jobId: 'maintenance-check-contest-reminders',
       removeOnComplete: { count: 5 },
       removeOnFail: { count: 10 },
     }

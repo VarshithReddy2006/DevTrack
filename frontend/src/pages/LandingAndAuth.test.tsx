@@ -1,0 +1,163 @@
+import React from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LandingPage } from './LandingPage';
+import { LoginPage } from './LoginPage';
+import { SignupPage } from './SignupPage';
+import { AboutPage } from './public/AboutPage';
+import { BlogPage } from './public/BlogPage';
+import { BlogArticlePage } from './public/BlogArticlePage';
+import { CareersPage } from './public/CareersPage';
+import { DocsPage } from './public/DocsPage';
+import { ContactPage } from './public/ContactPage';
+import { LegalPage } from './public/LegalPage';
+
+const clerkMock = vi.hoisted(() => ({
+  signInProps: null as Record<string, unknown> | null,
+  signUpProps: null as Record<string, unknown> | null,
+}));
+
+vi.mock('@clerk/clerk-react', () => ({
+  SignIn: (props: Record<string, unknown>) => {
+    clerkMock.signInProps = props;
+    return <div data-testid="clerk-signin">Clerk SignIn</div>;
+  },
+  SignUp: (props: Record<string, unknown>) => {
+    clerkMock.signUpProps = props;
+    return <div data-testid="clerk-signup">Clerk SignUp</div>;
+  },
+}));
+
+const FORBIDDEN_PATTERNS = [
+  /Pricing/i,
+  /Solo Coder/i,
+  /\$9\/mo/i,
+  /\$29\/mo/i,
+  /Start Free/i,
+  /LeetCode/i,
+  /Codeforces/i,
+  /CodeChef/i,
+  /Activity Heatmap/i,
+  /Contribution Activity/i,
+  /akash_dev/i,
+  /sarah_codes/i,
+  /priya_cpp/i,
+  /2,400\+/,
+];
+
+function renderInRouter(ui: React.ReactElement, initialEntry = '/') {
+  return render(<MemoryRouter initialEntries={[initialEntry]}>{ui}</MemoryRouter>);
+}
+
+if (typeof window.IntersectionObserver === 'undefined') {
+  (window as unknown as Record<string, unknown>).IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
+describe('Studio Daylight Landing, Auth & Public Pages', () => {
+  afterEach(() => {
+    cleanup();
+    clerkMock.signInProps = null;
+    clerkMock.signUpProps = null;
+  });
+
+  it('renders the LandingPage in Studio Daylight Guided Path without pricing, heatmaps, or CP tags', async () => {
+    const { container } = renderInRouter(<LandingPage />);
+
+    expect(container.querySelector('.sd-world')).toBeTruthy();
+    expect(screen.getByText(/One path from learning/i)).toBeTruthy();
+
+    // Scene 1: Interactive Hero Flow sequence stepping
+    fireEvent.click(screen.getByRole('button', { name: /02\s*Focus/i }));
+    expect(await screen.findByText(/Deep Focus\./i)).toBeTruthy();
+
+    // Scene 2: 4-Frame Guided Path Storyboard (including Frame 04 Readiness radar SVG)
+    expect(screen.getByText(/Learn cleanly\./i)).toBeTruthy();
+    expect(screen.getByText(/Focus deeply\./i)).toBeTruthy();
+    expect(screen.getByText(/Ship proof\./i)).toBeTruthy();
+    expect(screen.getByText(/Stand out ready\./i)).toBeTruthy();
+    expect(screen.getByLabelText(/Readiness domain radar/i)).toBeTruthy();
+    expect(screen.getByText(/Draft socket pooler spec/i)).toBeTruthy();
+    expect(container.textContent ?? '').not.toMatch(/Minimal micro-goal/i);
+
+    // Scene 3: Connected Loop Reel interactive tab switching
+    fireEvent.click(screen.getByRole('tab', { name: /02\s*Focus Studio/i }));
+    expect(await screen.findByText(/Distraction-free sprint cycles with ambient audio\./i)).toBeTruthy();
+
+    const pageText = container.textContent ?? '';
+    for (const pattern of FORBIDDEN_PATTERNS) {
+      expect(pageText).not.toMatch(pattern);
+    }
+
+    // Zero dead "#" footer links
+    const anchors = Array.from(container.querySelectorAll('a'));
+    for (const anchor of anchors) {
+      expect(anchor.getAttribute('href')).not.toBe('#');
+    }
+  });
+
+  it('renders LoginPage and SignupPage in Light split-screen mode without Clerk dark baseTheme', () => {
+    const { container: loginContainer } = renderInRouter(<LoginPage />, '/login');
+    expect(loginContainer.querySelector('.sd-world')).toBeTruthy();
+    expect(screen.getByTestId('clerk-signin')).toBeTruthy();
+    expect(screen.getByText(/Return to your/i)).toBeTruthy();
+    expect((clerkMock.signInProps?.appearance as Record<string, unknown>)?.baseTheme).toBeUndefined();
+    expect(loginContainer.textContent ?? '').not.toMatch(/LeetCode|Codeforces|Pricing|\$9/i);
+
+    cleanup();
+
+    const { container: signupContainer } = renderInRouter(<SignupPage />, '/signup');
+    expect(signupContainer.querySelector('.sd-world')).toBeTruthy();
+    expect(screen.getByTestId('clerk-signup')).toBeTruthy();
+    expect(screen.getByText(/Create your workspace for/i)).toBeTruthy();
+    expect((clerkMock.signUpProps?.appearance as Record<string, unknown>)?.baseTheme).toBeUndefined();
+  });
+
+  it('renders populated About, Blog + Article, Careers, Docs, Contact, and Legal pages', () => {
+    renderInRouter(<AboutPage />, '/about');
+    expect(screen.getByText(/Sequence Over Noise/i)).toBeTruthy();
+    cleanup();
+
+    renderInRouter(<BlogPage />, '/blog');
+    expect(screen.getByText(/Why Linear Concept Flows Outperform Tutorial Hopping/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Deep Work' }));
+    expect(screen.getByText(/Structuring Deep-Work Sprints for Engineers/i)).toBeTruthy();
+    expect(screen.queryByText(/Why Linear Concept Flows Outperform Tutorial Hopping/i)).toBeNull();
+    cleanup();
+
+    render(
+      <MemoryRouter initialEntries={['/blog/linear-concept-flows-vs-tutorial-hopping']}>
+        <Routes>
+          <Route path="/blog/:slug" element={<BlogArticlePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/The Hidden Tax of Context Switching/i)).toBeTruthy();
+    cleanup();
+
+    renderInRouter(<CareersPage />, '/careers');
+    expect(screen.getByText(/Senior Full-Stack Product Engineer/i)).toBeTruthy();
+    fireEvent.click(screen.getByText(/Curriculum & Systems Architect/i));
+    expect(screen.getByText(/Craft first-principles technical guides/i)).toBeTruthy();
+    cleanup();
+
+    renderInRouter(<DocsPage mode="architecture" />, '/architecture');
+    expect(screen.getByText(/From Mental Model to Career Verification/i)).toBeTruthy();
+    cleanup();
+
+    renderInRouter(<ContactPage />, '/contact');
+    fireEvent.change(screen.getByPlaceholderText('Varshith Reddy'), { target: { value: 'Alex Rivera' } });
+    fireEvent.change(screen.getByPlaceholderText('you@domain.com'), { target: { value: 'alex@example.com' } });
+    fireEvent.change(screen.getByPlaceholderText(/Share context/i), { target: { value: 'Excited to connect.' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send Message/i }));
+    expect(screen.getByText(/Note received, Alex Rivera/i)).toBeTruthy();
+    cleanup();
+
+    renderInRouter(<LegalPage policyKey="privacy" />, '/privacy');
+    expect(screen.getByText(/Clear stewardship of your/i)).toBeTruthy();
+  });
+});

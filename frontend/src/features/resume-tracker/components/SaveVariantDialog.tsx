@@ -20,7 +20,7 @@ export function SaveVariantDialog({ role, setRole, pending, error, returnFocus, 
       <p id="save-variant-description" className="text-sm text-slate-600">Create a separate saved version. Choosing another role can change the keyword score.</p>
       <label className="block space-y-1 text-sm font-medium">Variant role<select autoFocus value={role} onChange={event => setRole(event.target.value as VariantRole)} disabled={pending} className="block w-full rounded-lg border border-slate-300 bg-white p-2">{variantRoles.map(value => <option key={value}>{value}</option>)}</select></label>
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-      <div className="flex justify-end gap-3"><button type="button" onClick={onClose} disabled={pending} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">Cancel</button><button type="submit" disabled={pending} className="rounded-lg bg-violet-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{pending ? 'Saving…' : 'Save variant'}</button></div>
+      <div className="flex justify-end gap-3"><button type="button" onClick={onClose} disabled={pending} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">Cancel</button><button type="submit" disabled={pending} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{pending ? 'Saving…' : 'Save variant'}</button></div>
     </form>
   </dialog>;
 }

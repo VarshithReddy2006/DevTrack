@@ -105,7 +105,7 @@ export const FocusHistoryDrawer: React.FC<FocusHistoryDrawerProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className="w-screen max-w-md bg-white dark:bg-[#121217] border-l border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col text-zinc-900 dark:text-zinc-100"
+            className="w-screen max-w-md bg-white dark:bg-[#121216] border-l border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col text-zinc-900 dark:text-zinc-100"
           >
             {/* Drawer Header */}
             <div className="p-6 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between">
@@ -130,7 +130,7 @@ export const FocusHistoryDrawer: React.FC<FocusHistoryDrawerProps> = ({
                 onClick={() => setFilter('all')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                   filter === 'all'
-                    ? 'bg-zinc-900 text-white dark:bg-violet-600 dark:text-white shadow-sm'
+                    ? 'bg-zinc-900 text-white dark:bg-emerald-600 dark:text-white shadow-sm'
                     : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
               >
@@ -140,7 +140,7 @@ export const FocusHistoryDrawer: React.FC<FocusHistoryDrawerProps> = ({
                 onClick={() => setFilter('completed')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                   filter === 'completed'
-                    ? 'bg-zinc-900 text-white dark:bg-violet-600 dark:text-white shadow-sm'
+                    ? 'bg-zinc-900 text-white dark:bg-emerald-600 dark:text-white shadow-sm'
                     : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
               >

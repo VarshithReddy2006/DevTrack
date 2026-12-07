@@ -16,6 +16,9 @@ import {
   createProject as apiCreateProject,
   updateProject as apiUpdateProject,
   deleteProject as apiDeleteProject,
+  createProjectMilestone as apiCreateProjectMilestone,
+  updateProjectMilestone as apiUpdateProjectMilestone,
+  deleteProjectMilestone as apiDeleteProjectMilestone,
 } from '../services/projectsService';
 import {
   transformProjectsPage,
@@ -27,7 +30,14 @@ import type {
   ProjectDetailVM,
   HookReturn,
 } from '../types/vm.types';
-import type { ApiError, ApiProjectFilters, ApiProjectCreatePayload, ApiProjectUpdatePayload } from '../types/api.types';
+import type {
+  ApiError,
+  ApiProjectFilters,
+  ApiProjectCreatePayload,
+  ApiProjectUpdatePayload,
+  ApiProjectMilestoneCreatePayload,
+  ApiProjectMilestoneUpdatePayload,
+} from '../types/api.types';
 
 const MAX_RETRIES = 1;
 const RETRY_DELAY_MS = 1000;
@@ -167,13 +177,21 @@ export function useProjectsData(): HookReturn<ProjectsPageVM> & {
 
   const handleUpdate = useCallback(async (id: string, payload: ApiProjectUpdatePayload) => {
     await apiUpdateProject(id, payload);
-    useProjectsStore.getState().invalidateList();
+    const store = useProjectsStore.getState();
+    store.invalidateList();
+    if (store.activeProjectId === id) {
+      store.invalidateDetail();
+    }
     await fetchData(true);
   }, [fetchData]);
 
   const handleDelete = useCallback(async (id: string) => {
     await apiDeleteProject(id);
-    useProjectsStore.getState().invalidateList();
+    const store = useProjectsStore.getState();
+    store.invalidateList();
+    if (store.activeProjectId === id) {
+      store.setActiveProject(null);
+    }
     await fetchData(true);
   }, [fetchData]);
 
@@ -199,7 +217,14 @@ export function useProjectsData(): HookReturn<ProjectsPageVM> & {
 
 export function useProjectDetail(
   projectId: string | null
-): HookReturn<ProjectDetailVM> & { syncRepository: () => Promise<void> } {
+): HookReturn<ProjectDetailVM> & {
+  syncRepository: () => Promise<void>;
+  updateProjectDetails: (payload: ApiProjectUpdatePayload) => Promise<void>;
+  deleteCurrentProject: () => Promise<void>;
+  createMilestone: (payload: ApiProjectMilestoneCreatePayload) => Promise<void>;
+  updateMilestone: (milestoneId: string, payload: ApiProjectMilestoneUpdatePayload) => Promise<void>;
+  deleteMilestone: (milestoneId: string) => Promise<void>;
+} {
   const {
     detailData: data,
     detailStatus: status,
@@ -307,6 +332,7 @@ export function useProjectDetail(
 
   const refresh = useCallback(() => {
     retriesRef.current = 0;
+    useProjectsStore.getState().invalidateList();
     void fetchData(true);
   }, [fetchData]);
 
@@ -321,5 +347,67 @@ export function useProjectDetail(
     }
   };
 
-  return { data: activeProjectId === projectId ? data : null, status, error, refresh, syncRepository };
+  const updateProjectDetails = async (payload: ApiProjectUpdatePayload) => {
+    if (!projectId) return;
+    await apiUpdateProject(projectId, payload);
+    useProjectsStore.getState().invalidateList();
+    if (useProjectsStore.getState().activeProjectId === projectId) {
+      retriesRef.current = 0;
+      await fetchDetailRef.current(true);
+    }
+  };
+
+  const deleteCurrentProject = async () => {
+    if (!projectId) return;
+    await apiDeleteProject(projectId);
+    const store = useProjectsStore.getState();
+    store.invalidateList();
+    store.setActiveProject(null);
+  };
+
+  const createMilestone = async (payload: ApiProjectMilestoneCreatePayload) => {
+    if (!projectId) return;
+    await apiCreateProjectMilestone(projectId, payload);
+    useProjectsStore.getState().invalidateList();
+    if (useProjectsStore.getState().activeProjectId === projectId) {
+      retriesRef.current = 0;
+      await fetchDetailRef.current(true);
+    }
+  };
+
+  const updateMilestone = async (
+    milestoneId: string,
+    payload: ApiProjectMilestoneUpdatePayload
+  ) => {
+    if (!projectId) return;
+    await apiUpdateProjectMilestone(projectId, milestoneId, payload);
+    useProjectsStore.getState().invalidateList();
+    if (useProjectsStore.getState().activeProjectId === projectId) {
+      retriesRef.current = 0;
+      await fetchDetailRef.current(true);
+    }
+  };
+
+  const deleteMilestone = async (milestoneId: string) => {
+    if (!projectId) return;
+    await apiDeleteProjectMilestone(projectId, milestoneId);
+    useProjectsStore.getState().invalidateList();
+    if (useProjectsStore.getState().activeProjectId === projectId) {
+      retriesRef.current = 0;
+      await fetchDetailRef.current(true);
+    }
+  };
+
+  return {
+    data: activeProjectId === projectId ? data : null,
+    status,
+    error,
+    refresh,
+    syncRepository,
+    updateProjectDetails,
+    deleteCurrentProject,
+    createMilestone,
+    updateMilestone,
+    deleteMilestone,
+  };
 }

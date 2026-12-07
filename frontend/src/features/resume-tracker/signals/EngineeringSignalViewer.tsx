@@ -39,7 +39,7 @@ export const EngineeringSignalViewer: React.FC = () => {
     <div className="w-full flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Network size={16} className="text-violet-600" />
+          <Network size={16} className="text-emerald-600" />
           <h2 className="text-[13px] font-black uppercase tracking-widest text-slate-900">Engineering Signals</h2>
         </div>
         <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Depth Profiling</span>
@@ -49,19 +49,19 @@ export const EngineeringSignalViewer: React.FC = () => {
         {isProcessing || !report ? (
           <div className="flex flex-col items-center justify-center py-20 gap-5 relative group">
             {/* Fancy Sweeping Background Gradient (using framer motion or tailwind pulse as a fallback) */}
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-fuchsia-50/50 to-transparent animate-pulse pointer-events-none" />
+            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-emerald-50/50 to-transparent animate-pulse pointer-events-none" />
             
             <motion.div 
               animate={{ rotate: 360 }}
               transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-              className="relative z-10 w-16 h-16 rounded-2xl bg-gradient-to-br from-fuchsia-100 to-violet-100 border border-fuchsia-200 shadow-inner flex items-center justify-center"
+              className="relative z-10 w-16 h-16 rounded-2xl bg-gradient-to-br from-[#ECFDF5] to-[#D1FAE5] border border-emerald-200 shadow-inner flex items-center justify-center"
             >
-              <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-fuchsia-400 to-violet-400 opacity-20 blur-md" />
-              <Loader2 className="w-8 h-8 text-fuchsia-600 relative z-10" />
+              <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-[#0F766E] to-[#10B981] opacity-20 blur-md" />
+              <Loader2 className="w-8 h-8 text-[#0F766E] relative z-10" />
             </motion.div>
             
             <div className="relative z-10 flex flex-col items-center gap-1.5 text-center">
-              <p className="text-[11px] font-black uppercase tracking-widest bg-clip-text text-transparent bg-gradient-to-r from-fuchsia-600 to-violet-600">
+              <p className="text-[11px] font-black uppercase tracking-widest bg-clip-text text-transparent bg-gradient-to-r from-[#0F766E] to-[#10B981]">
                 Extracting Technical Maturity...
               </p>
               <p className="text-xs font-medium text-slate-400">
@@ -88,7 +88,7 @@ export const EngineeringSignalViewer: React.FC = () => {
               <div className="h-10 w-px bg-slate-200" />
               <div className="flex-1 pl-4">
                 <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Infra Maturity</span>
-                <p className="text-lg font-black text-violet-600 mt-1">{getInfraRank(infraMaturity?.deploymentMaturity)}</p>
+                <p className="text-lg font-black text-emerald-600 mt-1">{getInfraRank(infraMaturity?.deploymentMaturity)}</p>
               </div>
               <div className="h-10 w-px bg-slate-200" />
               <div className="flex-1 pl-4">
@@ -130,9 +130,9 @@ export const EngineeringSignalViewer: React.FC = () => {
                 ))}
 
                 {tech.map((t: string, idx: number) => (
-                  <div key={`t-${idx}`} className="flex items-start gap-3 p-4 bg-white rounded-xl border border-slate-200 hover:shadow-[0_4px_14px_-2px_rgba(99,102,241,0.08)] transition-all cursor-default">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
-                      <Cloud size={16} className="text-indigo-600" />
+                  <div key={`t-${idx}`} className="flex items-start gap-3 p-4 bg-white rounded-xl border border-slate-200 hover:shadow-[0_4px_14px_-2px_rgba(15, 118, 110,0.08)] transition-all cursor-default">
+                    <div className="w-8 h-8 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center shrink-0">
+                      <Cloud size={16} className="text-teal-600" />
                     </div>
                     <div>
                       <h4 className="text-[12px] font-bold text-slate-900 uppercase tracking-wider">{t}</h4>

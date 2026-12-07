@@ -241,7 +241,7 @@ const ConceptFlowPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/40 pb-20">
+    <div className="min-h-screen bg-[#F6F5F1] dark:bg-[#09090B] pb-20">
       {inRouter && activeConcept && (
         <RouterStepSync
           activeStepId={activeConcept.id}
@@ -259,7 +259,7 @@ const ConceptFlowPage: React.FC = () => {
           <div className="flex items-center gap-3 min-w-0">
             <Link
               to="/readiness/concepts"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-700 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-700 whitespace-nowrap"
             >
               <ArrowLeft size={14} aria-hidden="true" />
               All Subjects
@@ -281,7 +281,7 @@ const ConceptFlowPage: React.FC = () => {
               type="button"
               onClick={() => setPdfModalOpen(true)}
               disabled={!revisionEntry}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             >
               <FileText size={13} aria-hidden="true" />
               View PDF
@@ -291,7 +291,7 @@ const ConceptFlowPage: React.FC = () => {
               type="button"
               onClick={() => void handleDownloadPdf()}
               disabled={downloadingPdf}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             >
               {downloadingPdf ? (
                 <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -371,7 +371,7 @@ const ConceptFlowPage: React.FC = () => {
                         },
                       })
                     }
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                       activeConcept.completed
                         ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                         : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
@@ -439,7 +439,7 @@ const ConceptFlowPage: React.FC = () => {
                       <ol className="space-y-2.5">
                         {activeConcept.architectureFlow.map((step, idx) => (
                           <li key={idx} className="flex items-start gap-3 text-sm text-slate-700 leading-relaxed">
-                            <span className="mt-0.5 text-xs font-extrabold text-indigo-700 tabular-nums shrink-0 w-5">
+                            <span className="mt-0.5 text-xs font-extrabold text-teal-700 tabular-nums shrink-0 w-5">
                               {idx + 1}.
                             </span>
                             <span>{step}</span>
@@ -546,10 +546,10 @@ const ConceptFlowPage: React.FC = () => {
                           href={safeYouTubeHref(yt.url)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="group flex flex-wrap items-center justify-between gap-2 text-sm hover:text-indigo-700"
+                          className="group flex flex-wrap items-center justify-between gap-2 text-sm hover:text-teal-700"
                         >
                           <div className="space-y-0.5 min-w-0">
-                            <div className="font-bold text-slate-900 group-hover:text-indigo-700">
+                            <div className="font-bold text-slate-900 group-hover:text-teal-700">
                               {yt.title}
                             </div>
                             <div className="text-xs text-slate-500">
@@ -557,7 +557,7 @@ const ConceptFlowPage: React.FC = () => {
                               {yt.focus ? ` · ${yt.focus}` : ''}
                             </div>
                           </div>
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 shrink-0">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 shrink-0">
                             Watch <ArrowUpRight size={13} aria-hidden="true" />
                           </span>
                         </a>
@@ -577,7 +577,7 @@ const ConceptFlowPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={toggleRevealAllQa}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 hover:underline cursor-pointer"
                     >
                       {allQaRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
                       {allQaRevealed ? 'Hide All' : 'Reveal All'}
@@ -601,13 +601,13 @@ const ConceptFlowPage: React.FC = () => {
                                   [qa.id]: !prev[qa.id],
                                 }))
                               }
-                              className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:underline shrink-0 cursor-pointer"
+                              className="inline-flex items-center gap-1 text-xs font-bold text-teal-700 hover:underline shrink-0 cursor-pointer"
                             >
                               {revealed ? 'Hide Answer' : 'Show Answer'}
                             </button>
                           </div>
                           {revealed && (
-                            <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line pl-4 border-l-2 border-indigo-200">
+                            <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line pl-4 border-l-2 border-teal-200">
                               {qa.answer}
                             </p>
                           )}
@@ -624,7 +624,7 @@ const ConceptFlowPage: React.FC = () => {
                   type="button"
                   disabled={!hasPrev}
                   onClick={handlePrevious}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                 >
                   <ArrowLeft size={14} aria-hidden="true" />
                   Previous Concept
@@ -638,7 +638,7 @@ const ConceptFlowPage: React.FC = () => {
                   type="button"
                   disabled={updateMutation.isPending}
                   onClick={handleCompleteAndContinue}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white hover:bg-teal-700 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                 >
                   {hasNext ? 'Complete & Continue' : 'Complete & Finish'}
                   <ArrowRight size={14} aria-hidden="true" />

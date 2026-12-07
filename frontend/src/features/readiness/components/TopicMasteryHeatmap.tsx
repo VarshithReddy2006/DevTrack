@@ -12,7 +12,7 @@ export const TopicMasteryHeatmap: React.FC<Props> = ({ topics }) => {
   
   const getHeatmapColor = (rate: number) => {
     if (rate >= 80) return 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700';
-    if (rate >= 50) return 'bg-violet-500/10 border-violet-500/20 text-violet-700';
+    if (rate >= 50) return 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700';
     if (rate >= 30) return 'bg-amber-500/10 border-amber-500/20 text-amber-700';
     return 'bg-rose-500/10 border-rose-500/20 text-rose-700';
   };

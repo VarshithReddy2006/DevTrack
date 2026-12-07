@@ -6,6 +6,8 @@ import { getRedisClient, isRedisConfigured } from '../../../shared/redis/client.
 import { logger } from '../../../shared/logger.js';
 import { sendContestPush } from '../pushNotification.service.js';
 
+export type ContestReminderStage = 'morning' | '2h' | '1h' | '30m';
+
 export interface ContestStartingSoonEvent {
   eventId: string;
   contestId: string;
@@ -16,6 +18,8 @@ export interface ContestStartingSoonEvent {
   endTime?: string;
   durationSeconds?: number;
   url: string;
+  reminderStage?: ContestReminderStage;
+  registered?: boolean;
 }
 
 export interface ContestAlertConsumerResult {
@@ -150,7 +154,30 @@ async function notifyUser(settings: OptedInSettings, event: ContestStartingSoonE
     return false;
   }
 
-  const notifId = `notif_contest_${contestId}_${userId}`;
+  const stage = event.reminderStage ?? '30m';
+  const notifId = stage === '30m'
+    ? `notif_contest_${contestId}_${userId}`
+    : `notif_contest_${stage}_${contestId}_${userId}`;
+
+  const stageTitle =
+    stage === 'morning'
+      ? `Contest Today: ${contestName}`
+      : stage === '2h'
+        ? `Contest in 2 Hours: ${contestName}`
+        : stage === '1h'
+          ? `Contest in 1 Hour: ${contestName}`
+          : `Upcoming Contest: ${contestName}`;
+
+  const regNote = event.registered ? 'Registered: Yes' : 'Status: Check registration';
+  const stageMessage =
+    stage === 'morning'
+      ? `${contestName} on ${platform.toUpperCase()} takes place today. ${regNote}. Open: ${url}`
+      : stage === '2h'
+        ? `${contestName} on ${platform.toUpperCase()} starts in 2 hours. Open: ${url}`
+        : stage === '1h'
+          ? `${contestName} on ${platform.toUpperCase()} starts in 1 hour! Open: ${url}`
+          : `${contestName} on ${platform.toUpperCase()} starts in 30 minutes!`;
+
   const result = await NotificationRecord.updateOne(
     { id: notifId },
     {
@@ -158,13 +185,14 @@ async function notifyUser(settings: OptedInSettings, event: ContestStartingSoonE
         id: notifId,
         userId,
         type: 'contest_alert',
-        title: `Upcoming Contest: ${contestName}`,
-        message: `${contestName} on ${platform.toUpperCase()} starts in 30 minutes!`,
+        title: stageTitle,
+        message: stageMessage,
         data: {
           contestId,
           platform,
           url,
           startTime,
+          reminderStage: stage,
         },
         read: false,
         createdAt: new Date(),

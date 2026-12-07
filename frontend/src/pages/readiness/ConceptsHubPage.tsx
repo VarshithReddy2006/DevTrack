@@ -106,7 +106,7 @@ const ConceptsHubPage: React.FC = () => {
         <div className="space-y-2">
           <Link
             to="/readiness"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-700 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-700 transition-colors"
           >
             <ArrowLeft size={14} aria-hidden="true" />
             Readiness
@@ -130,7 +130,7 @@ const ConceptsHubPage: React.FC = () => {
             mastered
           </span>
           <span className="h-3.5 w-px bg-slate-200" aria-hidden="true" />
-          <span className="text-indigo-700 font-bold">{overallMastery.percent}%</span>
+          <span className="text-teal-700 font-bold">{overallMastery.percent}%</span>
         </div>
       </header>
 
@@ -141,11 +141,11 @@ const ConceptsHubPage: React.FC = () => {
             <Link
               key={card.slug}
               to={`/readiness/concepts/${card.slug}`}
-              className="group bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-5 transition-colors hover:border-slate-300 hover:bg-slate-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="group bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-5 transition-colors hover:border-slate-300 hover:bg-slate-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
               style={{ borderLeft: `3px solid ${card.stripeColor}` }}
             >
               <div className="space-y-2">
-                <h2 className="text-base font-extrabold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                <h2 className="text-base font-extrabold text-slate-900 group-hover:text-teal-700 transition-colors">
                   {card.title}
                 </h2>
                 <p className="text-xs text-slate-600 leading-relaxed">{card.tagline}</p>
@@ -155,7 +155,7 @@ const ConceptsHubPage: React.FC = () => {
                 <span className="font-semibold text-slate-700 tabular-nums">{card.metaLine}</span>
                 <ArrowRight
                   size={14}
-                  className="text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0"
+                  className="text-slate-400 group-hover:text-teal-600 group-hover:translate-x-0.5 transition-all shrink-0"
                   aria-hidden="true"
                 />
               </div>
@@ -165,18 +165,18 @@ const ConceptsHubPage: React.FC = () => {
           {/* 6th Card: Revision Notes & PDFs Vault */}
           <Link
             to="/readiness/concepts/revision-notes"
-            className="group bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-5 transition-colors hover:border-slate-300 hover:bg-slate-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="group bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-5 transition-colors hover:border-slate-300 hover:bg-slate-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             style={{ borderLeft: '3px solid #FBBF24' }}
           >
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-extrabold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                <h2 className="text-base font-extrabold text-slate-900 group-hover:text-teal-700 transition-colors">
                   Revision Notes &amp; PDFs
                 </h2>
                 <FileText size={15} className="text-amber-600 shrink-0" aria-hidden="true" />
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                5 Handbooks · View &amp; Download Email-Watermarked PDFs + Video Links
+                6 Handbooks · View &amp; Download Email-Watermarked PDFs + Video Links
               </p>
             </div>
 
@@ -184,7 +184,7 @@ const ConceptsHubPage: React.FC = () => {
               <span className="font-semibold text-slate-700">Open PDF Vault</span>
               <ArrowRight
                 size={14}
-                className="text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0"
+                className="text-slate-400 group-hover:text-teal-600 group-hover:translate-x-0.5 transition-all shrink-0"
                 aria-hidden="true"
               />
             </div>

@@ -62,7 +62,7 @@ function getTypeStyles(type: string) {
   switch(type) {
     case 'achievement': return 'bg-emerald-50/50 border-emerald-100';
     case 'warning': return 'bg-amber-50/50 border-amber-100';
-    case 'action_needed': return 'bg-indigo-50/50 border-indigo-100';
+    case 'action_needed': return 'bg-teal-50/50 border-teal-100';
     default: return 'bg-slate-50 border-slate-100';
   }
 }

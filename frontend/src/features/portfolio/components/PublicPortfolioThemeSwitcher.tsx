@@ -2,7 +2,7 @@ import React from 'react';
 import { PUBLIC_PORTFOLIO_THEMES, type PublicPortfolioTheme } from '../../../services/publicationService';
 
 const THEME_COPY: Record<PublicPortfolioTheme, { label: string; description: string; swatch: string }> = {
-  'modern-dark': { label: 'Modern Dark', description: 'Indigo accents on a deep, high-contrast surface.', swatch: 'bg-slate-950' },
+  'modern-dark': { label: 'Modern Dark', description: 'Emerald accents on a deep, high-contrast surface.', swatch: 'bg-slate-950' },
   'clean-minimal-light': { label: 'Clean Minimal Light', description: 'Bright surfaces, quiet borders, and generous whitespace.', swatch: 'bg-white' },
   'monokai-hacker': { label: 'Monokai Hacker', description: 'Dark hacker palette with neon green and amber accents.', swatch: 'bg-[#272822]' },
   'terminal-monospace': { label: 'Terminal / Monospace', description: 'Terminal-inspired colors and code-like typography.', swatch: 'bg-black' },
@@ -23,7 +23,7 @@ export const PublicPortfolioThemeSwitcher: React.FC<Props> = ({ value, onChange,
         const copy = THEME_COPY[theme];
         const selected = value === theme;
         return (
-          <label key={theme} className={`flex cursor-pointer gap-3 rounded-xl border p-3 transition ${selected ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200'} ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}>
+          <label key={theme} className={`flex cursor-pointer gap-3 rounded-xl border p-3 transition ${selected ? 'border-teal-500 ring-2 ring-teal-100' : 'border-slate-200'} ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}>
             <input
               type="radio"
               name="portfolio-theme"

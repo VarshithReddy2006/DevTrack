@@ -1,250 +1,412 @@
-import React from 'react';
-import { motion, useInView } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
-import { AnimatedButton } from './AnimatedButton';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  ArrowRight,
+  Award,
+  BookOpen,
+  CheckCircle2,
+  FolderKanban,
+  MousePointer2,
+  Timer,
+} from 'lucide-react';
 
-const fadeInUp = {
-  initial: { opacity: 0, y: 50 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] },
-};
+interface OutcomeFrame {
+  id: 'learn' | 'focus' | 'ship' | 'prove';
+  keyword: string;
+  step: string;
+  label: string;
+  caption: string;
+  statusTag: string;
+}
 
-const staggerContainer = {
-  animate: {
-    transition: {
-      staggerChildren: 0.08,
-      delayChildren: 0.1,
-    },
+const OUTCOME_FRAMES: OutcomeFrame[] = [
+  {
+    id: 'learn',
+    keyword: 'System Fluency.',
+    step: '01',
+    label: 'Learn',
+    caption: 'Linear Concept Flows · Consistent Hashing & Quorum',
+    statusTag: 'Module 03 · Active',
   },
-};
+  {
+    id: 'focus',
+    keyword: 'Deep Focus.',
+    step: '02',
+    label: 'Focus',
+    caption: 'Quiet 50-Minute Sprints · Brown Noise Acoustic Layer',
+    statusTag: 'Zen Timer · 42:15',
+  },
+  {
+    id: 'ship',
+    keyword: 'Shipped Proof.',
+    step: '03',
+    label: 'Ship',
+    caption: 'Milestone-Tracked Builds · Verifiable Repositories',
+    statusTag: '3 / 3 Gates Verified',
+  },
+  {
+    id: 'prove',
+    keyword: 'Career Readiness.',
+    step: '04',
+    label: 'Prove',
+    caption: '5-Axis Readiness & ATS-Calibrated Impact',
+    statusTag: 'ATS Calibrated',
+  },
+];
 
-const floatAnimation = {
-  y: [0, -15, 0],
-  transition: { duration: 4, repeat: Infinity },
+const StageWorkspacePane: React.FC<{ frameId: OutcomeFrame['id']; frameIndex: number }> = ({
+  frameId,
+  frameIndex,
+}) => {
+  if (frameId === 'learn') {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between text-[11px] font-mono text-[#5A5E66]">
+          <span>CONCEPT SPINE · DISTRIBUTED CACHING</span>
+          <span className="text-[#0F766E] font-semibold">STEP 02 / 04</span>
+        </div>
+        <div className="relative rounded-2xl bg-white border border-[rgba(17,19,21,0.08)] p-4 overflow-hidden">
+          <svg viewBox="0 0 360 112" className="w-full h-28" aria-label="Guided engineering topology path">
+            <path d="M 36 56 C 95 56, 105 22, 180 22 C 255 22, 265 56, 324 56" fill="none" stroke="rgba(17,19,21,0.12)" strokeWidth="1.5" />
+            <path d="M 36 56 C 95 56, 105 90, 180 90 C 255 90, 265 56, 324 56" fill="none" stroke="rgba(17,19,21,0.12)" strokeWidth="1.5" />
+            <motion.path
+              d="M 36 56 L 324 56"
+              fill="none"
+              stroke="#0F766E"
+              strokeWidth="2"
+              strokeDasharray="6 6"
+              animate={{ strokeDashoffset: [0, -24] }}
+              transition={{ duration: 1.8, repeat: Infinity, ease: 'linear' }}
+            />
+            <circle r="3.5" fill="#10B981">
+              <animateMotion dur="3s" repeatCount="indefinite" path="M 36 56 C 95 56, 105 22, 180 22 C 255 22, 265 56, 324 56" />
+            </circle>
+            {[36, 132, 228, 324].map((x, idx) => (
+              <g key={x}>
+                {idx === frameIndex && (
+                  <motion.circle
+                    cx={x}
+                    cy={56}
+                    r={13}
+                    fill="none"
+                    stroke="#10B981"
+                    strokeWidth="1.5"
+                    initial={{ scale: 0.7, opacity: 0.85 }}
+                    animate={{ scale: 1.5, opacity: 0 }}
+                    transition={{ duration: 1.3, repeat: Infinity }}
+                  />
+                )}
+                <circle
+                  cx={x}
+                  cy={56}
+                  r={idx === frameIndex ? 7 : 5}
+                  fill={idx <= frameIndex ? '#10B981' : '#FFFFFF'}
+                  stroke="#0F766E"
+                  strokeWidth="2"
+                />
+              </g>
+            ))}
+          </svg>
+        </div>
+        <div className="grid grid-cols-3 gap-2.5 text-[11.5px]">
+          {['Mental Model', 'Architecture SVG', 'Active Recall'].map((item) => (
+            <div key={item} className="rounded-xl bg-white border border-[rgba(17,19,21,0.07)] px-3 py-2 font-medium text-[#111315] flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+              <span className="truncate">{item}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'focus') {
+    return (
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-6 rounded-2xl bg-[#111315] text-white p-5 border border-white/10">
+        <div className="relative w-28 h-28 flex items-center justify-center shrink-0">
+          <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90" aria-hidden="true">
+            <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="6" />
+            <motion.circle
+              cx="60"
+              cy="60"
+              r="48"
+              fill="none"
+              stroke="#10B981"
+              strokeWidth="6"
+              strokeLinecap="round"
+              strokeDasharray="301"
+              initial={{ strokeDashoffset: 180 }}
+              animate={{ strokeDashoffset: 54 }}
+              transition={{ duration: 0.9, ease: 'easeOut' }}
+            />
+          </svg>
+          <div className="absolute flex flex-col items-center">
+            <span className="font-mono text-xl font-semibold">42:15</span>
+            <span className="text-[9px] uppercase tracking-widest text-[#10B981]">Deep Work</span>
+          </div>
+        </div>
+        <div className="flex-1 w-full space-y-3">
+          <div className="flex items-center justify-between text-[11px] font-mono text-white/60">
+            <span>ZEN MODE · BROWN NOISE</span>
+            <span className="text-[#10B981]">ACTIVE</span>
+          </div>
+          <div className="flex items-end gap-1 h-8" aria-hidden="true">
+            {[42, 85, 58, 92, 65, 88, 52, 74, 62, 84].map((h, i) => (
+              <motion.span
+                key={i}
+                animate={{ scaleY: [0.4, 1, 0.5] }}
+                transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.08 }}
+                className="flex-1 rounded-full bg-gradient-to-t from-[#0F766E] to-[#10B981] origin-bottom"
+                style={{ height: `${h}%` }}
+              />
+            ))}
+          </div>
+          <div className="rounded-xl bg-white/[0.06] border border-white/10 px-3 py-2 text-[12px] text-white/85">
+            Goal: Draft socket pooler & backpressure spec
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'ship') {
+    return (
+      <div className="space-y-3.5">
+        <div className="flex items-center justify-between text-[11px] font-mono text-[#5A5E66]">
+          <span>PROJECT WORKSPACE · MILESTONE GATES</span>
+          <span className="text-[#0F766E] font-semibold">100% READY</span>
+        </div>
+        <div className="space-y-2.5">
+          {[
+            { name: 'Event-Driven Telemetry Gateway', phase: 'Architecture Spec', pct: '100%' },
+            { name: 'Distributed Lock Coordinator', phase: 'Integration Suite', pct: '82%' },
+          ].map((proj) => (
+            <div key={proj.name} className="rounded-2xl bg-white border border-[rgba(17,19,21,0.08)] p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="font-semibold text-[#111315]">{proj.name}</span>
+                <span className="font-mono text-[11.5px] font-semibold text-[#0F766E]">{proj.pct}</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-[#F6F5F1] overflow-hidden">
+                <div className="h-full sd-gradient-bg rounded-full" style={{ width: proj.pct }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3.5">
+      <div className="flex items-center justify-between text-[11px] font-mono text-[#5A5E66]">
+        <span>READINESS DIAGNOSTIC · ATS VERIFIED</span>
+        <span className="text-[#0F766E] font-semibold">5 AXES BALANCED</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {['Systems 86', 'LLD 82', 'Concurrency 78', 'Database 88', 'Networking 80'].map((tag) => (
+          <span
+            key={tag}
+            className="px-2.5 py-1 rounded-full bg-white border border-[rgba(17,19,21,0.08)] font-mono text-[11px] font-medium text-[#111315]"
+          >
+            {tag}
+          </span>
+        ))}
+      </div>
+      <div className="rounded-2xl bg-[rgba(15,118,110,0.08)] border border-[rgba(15,118,110,0.28)] p-4 text-[12.5px] text-[#111315] leading-relaxed">
+        “Architected a lease-based lock coordinator bounding tail write contention under replica partitions.”
+      </div>
+    </div>
+  );
 };
 
 export const Hero: React.FC = () => {
-  const navigate = useNavigate();
-  const ref = React.useRef(null);
-  const isInView = useInView(ref, { once: true });
+  const [frameIndex, setFrameIndex] = useState(0);
+  const [autoPlay, setAutoPlay] = useState(true);
+
+  useEffect(() => {
+    if (!autoPlay) return;
+    const timer = window.setInterval(() => {
+      setFrameIndex((prev) => (prev + 1) % OUTCOME_FRAMES.length);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [autoPlay]);
+
+  const active = OUTCOME_FRAMES[frameIndex] ?? OUTCOME_FRAMES[0];
+
+  const selectFrame = (idx: number) => {
+    setAutoPlay(false);
+    setFrameIndex(idx);
+  };
 
   return (
-    <section ref={ref} className="relative min-h-screen flex items-center pt-32 pb-20 overflow-hidden">
-      {/* Background Effects */}
-      <div className="absolute inset-0 bg-dt-bg" />
+    <section className="relative pt-24 pb-12 sm:pt-26 sm:pb-16 overflow-hidden sd-hairline-grid">
+      {/* Breathing Daylight Aurora Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 left-1/2 w-[1080px] h-[540px] sd-horizon-glow sd-aurora-breathe"
+      />
 
-      {/* Radial Gradient Orbs */}
-      <div className="absolute top-0 left-1/4 w-[700px] h-[700px] bg-dt-primary/10 rounded-full blur-[150px]" />
-      <div className="absolute bottom-0 right-1/4 w-[600px] h-[600px] bg-dt-secondary/10 rounded-full blur-[130px]" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[900px] h-[900px] bg-dt-primary/5 rounded-full blur-[180px]" />
+      {/* Slow Counter-Rotating Orbital Arcs */}
+      <motion.svg
+        aria-hidden="true"
+        viewBox="0 0 1000 1000"
+        animate={{ rotate: 360 }}
+        transition={{ duration: 64, repeat: Infinity, ease: 'linear' }}
+        className="pointer-events-none absolute -top-44 left-1/2 -translate-x-1/2 w-[860px] h-[860px] opacity-[0.14]"
+      >
+        <circle cx="500" cy="500" r="350" fill="none" stroke="#0F766E" strokeWidth="1" strokeDasharray="4 10" />
+        <circle cx="500" cy="500" r="450" fill="none" stroke="#111315" strokeWidth="0.75" strokeDasharray="2 14" />
+      </motion.svg>
 
-      {/* Grid Pattern */}
-      <div className="absolute inset-0 bg-[linear-gradient(rgba(124,92,252,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(124,92,252,0.03)_1px,transparent_1px)] bg-[size:60px_60px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_50%,black_40%,transparent_100%)]" />
+      <div className="relative mx-auto max-w-5xl px-6 text-center">
+        <motion.div
+          initial={{ opacity: 0, y: 16, filter: 'blur(6px)' }}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          className="mx-auto max-w-3xl"
+        >
+          <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/90 border border-[rgba(17,19,21,0.09)] text-[11px] font-semibold tracking-[0.16em] uppercase text-[#0F766E] mb-4">
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10B981] opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0F766E]" />
+            </span>
+            <span>THE GUIDED ENGINEERING PATH</span>
+          </span>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-6 w-full">
-        <div className="grid lg:grid-cols-2 gap-16 items-center">
-          {/* Left Content */}
-          <motion.div
-            initial="initial"
-            animate={isInView ? "animate" : "initial"}
-            variants={staggerContainer}
-          >
-            <motion.div variants={fadeInUp} className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-dt-surface border border-dt-primary/10 backdrop-blur-sm mb-6 shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-dt-success animate-pulse shadow-lg shadow-green-400/50" />
-              <span className="text-sm font-medium text-dt-textSecondary">Trusted by 2,400+ developers</span>
+          <h1 className="text-[2.35rem] sm:text-[3.55rem] lg:text-[4.05rem] leading-[1.07] tracking-[-0.032em] font-semibold text-[#111315]">
+            One path from learning <br className="hidden sm:inline" />
+            to{' '}
+            <span className="relative inline-flex items-center px-3.5 py-0.5 rounded-2xl bg-white/90 border border-[rgba(17,19,21,0.08)] shadow-[0_12px_30px_-14px_rgba(15,118,110,0.28)] align-baseline">
+              <AnimatePresence mode="wait">
+                <motion.span
+                  key={active.keyword}
+                  initial={{ opacity: 0, y: 10, filter: 'blur(6px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, y: -10, filter: 'blur(6px)' }}
+                  transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                  className="sd-serif-italic sd-gradient-text font-normal"
+                >
+                  {active.keyword}
+                </motion.span>
+              </AnimatePresence>
+            </span>
+          </h1>
+
+          <p className="mt-4 text-[16px] sm:text-[17.5px] leading-[1.55] text-[#5A5E66] max-w-2xl mx-auto">
+            Structured concepts, quiet focus sprints, milestone builds, and calibrated resumes—in one flow.
+          </p>
+
+          <div className="mt-6 flex items-center justify-center">
+            <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}>
+              <Link
+                to="/signup"
+                className="sd-gradient-bg sd-shimmer-btn inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full text-[14.5px] font-medium text-white shadow-[0_14px_34px_-10px_rgba(15,118,110,0.62)] transition-shadow hover:shadow-[0_18px_40px_-8px_rgba(16,185,129,0.55)]"
+              >
+                <span>Enter the Studio</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
             </motion.div>
+          </div>
+        </motion.div>
 
-            <motion.h1
-              variants={fadeInUp}
-              className="text-5xl md:text-6xl lg:text-7xl font-bold text-dt-text leading-[1.02] tracking-tight mb-6"
-            >
-              Track Your
-              <span className="block mt-3 bg-gradient-to-r from-dt-primary via-dt-primary to-dt-secondary bg-[length:200%_auto] bg-clip-text text-transparent animate-gradient">
-                Developer Growth
+        {/* Elevated Studio Mini-Dashboard Window — Positioned Above the Fold */}
+        <motion.div
+          initial={{ opacity: 0, y: 22, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.6, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+          className="mt-8 sm:mt-10 sd-glass-panel rounded-[26px] overflow-hidden text-left"
+        >
+          {/* Minimal Workspace Title Bar */}
+          <div className="px-5 py-3 border-b border-[rgba(17,19,21,0.07)] bg-white/85 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5" aria-hidden="true">
+                <span className="w-2.5 h-2.5 rounded-full bg-[rgba(17,19,21,0.16)]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[rgba(17,19,21,0.16)]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[rgba(17,19,21,0.16)]" />
+              </div>
+              <span className="hidden sm:inline font-mono text-[11px] font-medium text-[#5A5E66]">
+                DevTrack Studio · {active.caption}
               </span>
-            </motion.h1>
+            </div>
+            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[rgba(15,118,110,0.08)] font-mono text-[11px] font-semibold text-[#0F766E]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+              <span>{active.statusTag}</span>
+            </div>
+          </div>
 
-            <motion.p
-              variants={fadeInUp}
-              className="text-lg md:text-xl text-dt-textSecondary max-w-xl mb-8 leading-relaxed font-medium"
-            >
-              The all-in-one platform for DSA tracking, coding streaks, GitHub insights, and productivity analytics. Level up your coding journey.
-            </motion.p>
-
-            <motion.div variants={fadeInUp} className="flex flex-wrap gap-4">
-              <AnimatedButton
-                onClick={() => navigate('/login')}
-                variant="primary"
-              >
-                Start Free
-              </AnimatedButton>
-              <AnimatedButton
-                onClick={() => document.getElementById('preview')?.scrollIntoView({ behavior: 'smooth' })}
-                variant="secondary"
-              >
-                View Dashboard
-              </AnimatedButton>
-            </motion.div>
-
-            <motion.div variants={fadeInUp} className="flex items-center gap-8 mt-12">
-              <div className="flex -space-x-3">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <motion.div
-                    key={i}
-                    whileHover={{ scale: 1.15, zIndex: 10 }}
-                    className="w-10 h-10 rounded-full bg-gradient-to-br from-dt-primary/5 to-dt-secondary/5 border-2 border-dt-bg ring-1 ring-dt-primary/10 relative z-0"
-                  />
-                ))}
-              </div>
-              <div>
-                <div className="flex items-center gap-1">
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <svg key={i} className="w-4 h-4 text-dt-warning" fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                    </svg>
-                  ))}
-                </div>
-                <span className="text-sm font-medium text-dt-textMuted">4.9/5 from 850+ reviews</span>
-              </div>
-            </motion.div>
-          </motion.div>
-
-          {/* Right - Dashboard Preview */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.85, rotateX: 25 }}
-            animate={isInView ? { opacity: 1, scale: 1, rotateX: 0 } : {}}
-            transition={{ duration: 1, delay: 0.2 }}
-            className="relative hidden lg:block"
-          >
-            <div className="relative">
-              {/* Glow */}
-              <div className="absolute inset-0 bg-gradient-to-r from-dt-primary/20 to-dt-secondary/20 blur-3xl rounded-3xl" />
-
-              {/* Dashboard Mockup */}
-              <motion.div
-                whileHover={{ y: -8 }}
-                transition={{ duration: 0.4 }}
-                className="relative bg-dt-elevated/90 rounded-2xl border border-dt-primary/10 overflow-hidden shadow-2xl backdrop-blur-md"
-              >
-                {/* Window Controls */}
-                <div className="flex items-center gap-2 px-4 py-3 bg-dt-bg/80 border-b border-dt-primary/10 backdrop-blur-md">
-                  <div className="w-3 h-3 rounded-full bg-dt-error/80 shadow-sm" />
-                  <div className="w-3 h-3 rounded-full bg-dt-warning/80 shadow-sm" />
-                  <div className="w-3 h-3 rounded-full bg-dt-success/80 shadow-sm" />
-                  <span className="ml-4 text-xs font-semibold text-dt-textSecondary">DevTrack Dashboard</span>
-                </div>
-
-                {/* Content */}
-                <div className="p-6 space-y-4">
-                  {/* Stats Row */}
-                  <div className="grid grid-cols-3 gap-4">
-                    {[
-                      { label: 'Problems Solved', value: '847', change: '+23', icon: '🧮' },
-                      { label: 'Current Streak', value: '45', suffix: 'days', change: '🔥', icon: '🔥' },
-                      { label: 'GitHub Commits', value: '1,284', change: '+12%', icon: '📊' },
-                    ].map((stat) => (
-                      <motion.div
-                        key={stat.label}
-                        whileHover={{ y: -4, borderColor: 'rgba(124, 92, 252, 0.3)' }}
-                        className="p-4 rounded-xl dt-card bg-dt-surface border border-dt-primary/10 backdrop-blur-sm transition-all duration-200"
-                      >
-                        <div className="flex items-center gap-2 mb-2">
-                          <span>{stat.icon}</span>
-                          <div className="text-[11px] font-bold text-dt-textSecondary uppercase tracking-widest">{stat.label}</div>
-                        </div>
-                        <div className="text-2xl font-extrabold text-dt-text flex items-baseline gap-1 tracking-tight">
-                          {stat.value}
-                          {stat.suffix && <span className="text-sm font-semibold text-dt-textSecondary">{stat.suffix}</span>}
-                        </div>
-                        <div className="text-xs font-bold text-dt-primary mt-1">{stat.change}</div>
-                      </motion.div>
-                    ))}
-                  </div>
-
-                  {/* Heatmap */}
-                  <div className="p-4 rounded-xl dt-card bg-dt-surface border border-dt-primary/10 backdrop-blur-sm">
-                    <div className="text-[11px] font-bold text-dt-textSecondary uppercase tracking-widest mb-3">Contribution Activity</div>
-                    <div className="flex gap-1">
-                      {Array.from({ length: 52 }).map((_, week) => (
-                        <div key={week} className="flex flex-col gap-1">
-                          {Array.from({ length: 7 }).map((_, day) => {
-                            const intensity = Math.random();
-                            return (
-                              <motion.div
-                                key={day}
-                                whileHover={{ scale: 2 }}
-                                className="w-2 h-2 rounded-sm"
-                                style={{
-                                  backgroundColor: intensity > 0.35
-                                    ? `rgba(124, 92, 252, ${Math.min(intensity + 0.2, 0.95)})`
-                                    : 'rgba(124, 92, 252, 0.05)'
-                                }}
-                              />
-                            );
-                          })}
-                        </div>
-                      ))}
+          {/* Mini-Dashboard Interior: Left Navigation Rail + Right Live Stage */}
+          <div className="p-5 sm:p-7 bg-[#FBFBFA] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center relative">
+            {/* Slim Workspace Sidebar Rail */}
+            <div className="lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 gap-2">
+              {OUTCOME_FRAMES.map((item, idx) => {
+                const isActive = idx === frameIndex;
+                return (
+                  <motion.button
+                    key={item.step}
+                    type="button"
+                    whileHover={{ x: 2 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => selectFrame(idx)}
+                    aria-pressed={isActive}
+                    className={`relative rounded-xl px-3.5 py-2.5 border text-left transition-colors cursor-pointer flex items-center justify-between ${
+                      isActive
+                        ? 'bg-white border-[rgba(15,118,110,0.4)] shadow-[0_10px_24px_-16px_rgba(15,118,110,0.45)]'
+                        : 'bg-white/60 border-[rgba(17,19,21,0.07)] hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className={`font-mono text-[11px] ${isActive ? 'text-[#0F766E] font-semibold' : 'text-[#5A5E66]'}`}>
+                        {item.step}
+                      </span>
+                      {item.id === 'learn' && <BookOpen className={`w-3.5 h-3.5 ${isActive ? 'text-[#0F766E]' : 'text-[#5A5E66]'}`} />}
+                      {item.id === 'focus' && <Timer className={`w-3.5 h-3.5 ${isActive ? 'text-[#0F766E]' : 'text-[#5A5E66]'}`} />}
+                      {item.id === 'ship' && <FolderKanban className={`w-3.5 h-3.5 ${isActive ? 'text-[#0F766E]' : 'text-[#5A5E66]'}`} />}
+                      {item.id === 'prove' && <Award className={`w-3.5 h-3.5 ${isActive ? 'text-[#0F766E]' : 'text-[#5A5E66]'}`} />}
+                      <span className="text-[13.5px] font-semibold text-[#111315]">{item.label}</span>
                     </div>
-                  </div>
+                    {isActive && (
+                      <motion.span
+                        layoutId="hero-flow-active-bar"
+                        className="w-1.5 h-4 rounded-full sd-gradient-bg"
+                      />
+                    )}
+                  </motion.button>
+                );
+              })}
+            </div>
 
-                  {/* Activity Feed */}
-                  <div className="space-y-2">
-                    {[
-                      { icon: '💻', text: 'Solved "Binary Tree Inorder Traversal"', time: '2h ago' },
-                      { icon: '📊', text: 'Completed 5 LeetCode medium problems', time: '4h ago' },
-                      { icon: '🔥', text: 'Extended streak to 45 days!', time: '6h ago' },
-                    ].map((item, i) => (
-                      <motion.div
-                        key={i}
-                        whileHover={{ x: 6, backgroundColor: 'rgba(124, 92, 252, 0.05)' }}
-                        className="flex items-center gap-3 p-3 rounded-xl bg-dt-surface border border-dt-primary/5 transition-all duration-200 cursor-pointer shadow-sm"
-                      >
-                        <span>{item.icon}</span>
-                        <span className="text-[13px] font-bold text-dt-text flex-1 tracking-tight">{item.text}</span>
-                        <span className="text-[11px] font-semibold text-dt-textMuted uppercase tracking-wider">{item.time}</span>
-                      </motion.div>
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
+            {/* Active Workspace View */}
+            <div className="lg:col-span-8 relative">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={active.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.22 }}
+                >
+                  <StageWorkspacePane frameId={active.id} frameIndex={frameIndex} />
+                </motion.div>
+              </AnimatePresence>
 
-              {/* Floating Elements */}
+              {/* Animated subtle cursor indicator on step switch */}
               <motion.div
-                animate={floatAnimation}
-                transition={floatAnimation.transition}
-                className="absolute -right-10 top-20 p-4 bg-dt-elevated/90 backdrop-blur-md rounded-xl border border-dt-primary/10 shadow-dt-card-hover"
+                key={`cursor-${frameIndex}`}
+                initial={{ opacity: 0, scale: 0.85, right: 24, bottom: 16 }}
+                animate={{ opacity: [0, 1, 0], scale: [0.9, 1, 0.95], right: 16, bottom: 12 }}
+                transition={{ duration: 1.4 }}
+                aria-hidden="true"
+                className="pointer-events-none absolute text-[#111315]"
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-dt-success/10 border border-dt-success/20 flex items-center justify-center">
-                    <svg className="w-5 h-5 text-dt-success" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                    </svg>
-                  </div>
-                  <div>
-                    <div className="text-[14px] font-bold text-dt-text tracking-tight">Streak: 45 Days</div>
-                    <div className="text-[12px] font-medium text-dt-textSecondary">Longest ever!</div>
-                  </div>
-                </div>
-              </motion.div>
-
-              <motion.div
-                animate={{ y: [0, 12, 0], transition: { duration: 5, repeat: Infinity, ease: "easeInOut", delay: 1 } }}
-                className="absolute -left-8 bottom-24 p-4 bg-dt-elevated/90 backdrop-blur-md rounded-xl border border-dt-primary/10 shadow-dt-card-hover"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-dt-primary/10 border border-dt-primary/20 flex items-center justify-center">
-                    <span className="text-lg">📈</span>
-                  </div>
-                  <div>
-                    <div className="text-[14px] font-bold text-dt-text tracking-tight">+847 Problems</div>
-                    <div className="text-[12px] font-medium text-dt-textSecondary">This year</div>
-                  </div>
-                </div>
+                <MousePointer2 className="w-4 h-4 fill-[#111315]" />
               </motion.div>
             </div>
-          </motion.div>
-        </div>
+          </div>
+        </motion.div>
       </div>
     </section>
   );
 };
+
+export default Hero;

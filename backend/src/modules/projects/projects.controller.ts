@@ -116,6 +116,40 @@ export async function deleteProjectTask(req: AuthenticatedRequest, res: Response
   deleteResponse(res, taskId, 'Task deleted successfully');
 }
 
+export async function createProjectMilestone(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const milestone = await service.createProjectMilestone(req.user!.id, req.params.id as string, req.body);
+  if (!milestone) {
+    commonErrors.notFound(res, 'Project');
+    return;
+  }
+  successResponse(res, milestone, 'Milestone created successfully', 201);
+}
+
+export async function updateProjectMilestone(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const milestone = await service.updateProjectMilestone(
+    req.user!.id,
+    req.params.id as string,
+    req.params.milestoneId as string,
+    req.body
+  );
+  if (!milestone) {
+    commonErrors.notFound(res, 'Milestone');
+    return;
+  }
+  successResponse(res, milestone, 'Milestone updated successfully');
+}
+
+export async function deleteProjectMilestone(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const projectId = req.params.id as string;
+  const milestoneId = req.params.milestoneId as string;
+  const deleted = await service.deleteProjectMilestone(req.user!.id, projectId, milestoneId);
+  if (!deleted) {
+    commonErrors.notFound(res, 'Milestone');
+    return;
+  }
+  deleteResponse(res, milestoneId, 'Milestone deleted successfully');
+}
+
 export async function syncProject(req: AuthenticatedRequest, res: Response): Promise<void> {
   const result = await service.syncProject(req.user!.id, req.params.id as string);
   if (result === 'not_found') {

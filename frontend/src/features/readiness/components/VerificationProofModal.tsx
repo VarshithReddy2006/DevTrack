@@ -203,7 +203,7 @@ export const VerificationProofModal: React.FC<VerificationProofModalProps> = ({
           )}
           {proof.signatureStatus === 'platform_attested' && (
             <span
-              className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800"
+              className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800"
               data-testid="proof-signature-badge"
             >
               <FileCheck2 size={12} aria-hidden="true" /> Platform Attested
@@ -257,7 +257,7 @@ export const VerificationProofModal: React.FC<VerificationProofModalProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleCopyHash()}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                   aria-label="Copy SHA-256 cryptographic hash to clipboard"
                   data-testid="copy-hash-button"
                 >
@@ -317,9 +317,9 @@ export const VerificationProofModal: React.FC<VerificationProofModalProps> = ({
                   href={destination.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                     destination.isPlatformMatch
-                      ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                      ? 'border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100'
                       : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
                   }`}
                   data-testid="platform-proof-link"
@@ -340,7 +340,7 @@ export const VerificationProofModal: React.FC<VerificationProofModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             data-testid="modal-close-button"
           >
             Close

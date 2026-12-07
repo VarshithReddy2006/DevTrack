@@ -22,9 +22,9 @@ function practiceHref(value?: string): string | null {
 }
 
 const TASK_KIND_META: Record<'learn' | 'build' | 'practice' | 'verify', { label: string; className: string }> = {
-  learn: { label: 'Learn', className: 'border-indigo-200 bg-indigo-50 text-indigo-700' },
+  learn: { label: 'Learn', className: 'border-teal-200 bg-teal-50 text-teal-700' },
   build: { label: 'Build', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
-  practice: { label: 'DSA', className: 'border-violet-200 bg-violet-50 text-violet-700' },
+  practice: { label: 'DSA', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
   verify: { label: 'Verify', className: 'border-amber-200 bg-amber-50 text-amber-800' },
 };
 

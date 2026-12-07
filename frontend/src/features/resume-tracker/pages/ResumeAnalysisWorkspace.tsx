@@ -97,8 +97,8 @@ export const ResumeAnalysisWorkspace: React.FC = () => {
         <div className="w-full min-h-[calc(100vh-64px)] bg-[#FAFAFC] text-dt-text">
           
           {/* Ambient background */}
-          <div className="fixed inset-0 bg-[linear-gradient(to_right,#8B5CF60A_1px,transparent_1px),linear-gradient(to_bottom,#8B5CF60A_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none z-0" />
-          <div className="fixed -top-40 -right-40 w-[500px] h-[500px] bg-violet-500/[0.03] rounded-full blur-[100px] pointer-events-none z-0" />
+          <div className="fixed inset-0 bg-[linear-gradient(to_right,#0F766E0A_1px,transparent_1px),linear-gradient(to_bottom,#0F766E0A_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none z-0" />
+          <div className="fixed -top-40 -right-40 w-[500px] h-[500px] bg-emerald-500/[0.03] rounded-full blur-[100px] pointer-events-none z-0" />
 
           <div className="relative z-10 w-full max-w-[960px] mx-auto px-6 lg:px-10 py-8 lg:py-10 flex flex-col gap-6">
             

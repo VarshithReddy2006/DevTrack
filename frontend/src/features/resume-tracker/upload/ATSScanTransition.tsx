@@ -60,13 +60,13 @@ export const ATSScanTransition: React.FC<ATSScanTransitionProps> = ({ sessionId,
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: isUpcoming ? 0.3 : 1, x: 0 }}
                 className={`flex items-center gap-3 text-[12px] uppercase tracking-wider ${
-                  isCurrent ? 'text-[#8B5CF6] font-bold' : isCompleted ? 'text-emerald-500' : 'text-slate-600'
+                  isCurrent ? 'text-[#0F766E] font-bold' : isCompleted ? 'text-emerald-500' : 'text-slate-600'
                 }`}
               >
                 {isCompleted ? (
                   <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
                 ) : isCurrent ? (
-                  <Loader2 size={16} className="animate-spin shrink-0 text-[#8B5CF6]" />
+                  <Loader2 size={16} className="animate-spin shrink-0 text-[#0F766E]" />
                 ) : (
                   <div className="w-4 h-4 rounded-full border border-slate-700 shrink-0" />
                 )}

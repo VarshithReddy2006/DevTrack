@@ -29,7 +29,7 @@ export function MissingKeywords({ keywords }: { keywords: { keyword: string; cat
             {[...terms].map(keyword => (
               <li key={keyword}>
                 <button type="button" aria-label={`Copy ${keyword}`} onClick={() => void copy(keyword)}
-                  className="break-all rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-sm text-violet-800 hover:bg-violet-100">
+                  className="break-all rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-sm text-emerald-800 hover:bg-emerald-100">
                   {keyword}
                 </button>
               </li>
