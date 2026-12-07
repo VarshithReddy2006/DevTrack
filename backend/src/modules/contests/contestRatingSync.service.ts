@@ -229,6 +229,16 @@ async function persistCheckpoint(
   );
 }
 
+/**
+ * Stops the hourly sweep from re-queuing a contest once every linked user was reconciled cleanly.
+ * A contest that still has a participation without a published rating stays eligible, because
+ * providers publish ratings after the standings and the next sweep has to pick them up.
+ */
+async function markRatingSyncComplete(contestId: Types.ObjectId, completedAt: Date): Promise<void> {
+  if (await DsaContestParticipation.exists({ contestId, ratingAfter: null })) return;
+  await DsaContest.updateOne({ _id: contestId }, { $set: { ratingSyncedAt: completedAt } });
+}
+
 async function rescheduleRemainingUsers(contestId: string, delayMs: number): Promise<void> {
   try {
     const queue = getOrCreateQueue(QueueNames.CONTEST_RATING_SYNC);
@@ -623,6 +633,7 @@ export async function syncContestRatings(
   if (rawCheckpoint) {
     await persistCheckpoint(contest._id, null);
   }
+  await markRatingSyncComplete(contest._id, new Date(now()));
   return { changed, failed: 0 };
 }
 
@@ -680,5 +691,6 @@ async function syncCodeforcesContest(
   }
 
   if (failed) throw new Error(`Contest rating synchronization failed for ${failed} users`);
+  await markRatingSyncComplete(contestObjId, observedAt);
   return { changed, failed };
 }

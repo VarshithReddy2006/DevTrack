@@ -19,6 +19,8 @@ export async function enqueueContestRatingSyncs(target: Pick<Queue, 'add'> = que
   for await (const contest of DsaContest.find({
     kind: 'scheduled', platform: { $in: ['codeforces', 'leetcode'] },
     externalId: { $type: 'string' },
+    // Contests whose ratings were fully synced are done; null also matches a missing field.
+    ratingSyncedAt: null,
     endTime: { $lte: new Date(now.getTime() - CONTEST_RATING_DELAY_MS), $gte: new Date(now.getTime() - CONTEST_RATING_LOOKBACK_MS) },
   }).select('_id').cursor()) {
     await target.add('contest-rating-sync', { task: 'sync', contestId: contest._id.toString() }, {
