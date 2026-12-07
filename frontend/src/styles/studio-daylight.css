@@ -20,6 +20,7 @@
 }
 
 .sd-world {
+  color-scheme: light;
   background-color: var(--sd-canvas);
   color: var(--sd-ink);
   font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
