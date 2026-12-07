@@ -80,4 +80,51 @@ describe('Coaching activity windows', () => {
 
     await expect(CoachingService.detectEmotionalState(user.id)).resolves.toBe('burnout_risk');
   });
+
+  it('ignores invalid plannedDurationMinutes values in generateCoachingInsights', async () => {
+    freezeNow();
+    const user = await createUser();
+    await FocusSession.create([
+      {
+        userId: user.id,
+        startedAt: new Date(NOW.getTime() - HOUR),
+        mode: 'deep_work',
+        status: 'completed',
+        plannedDurationMinutes: 0,
+        actualDurationMinutes: 25,
+        focusQualityScore: 95,
+      },
+      {
+        userId: user.id,
+        startedAt: new Date(NOW.getTime() - 2 * HOUR),
+        mode: 'deep_work',
+        status: 'completed',
+        plannedDurationMinutes: -10,
+        actualDurationMinutes: 25,
+        focusQualityScore: 95,
+      },
+    ]);
+
+    const insights = await CoachingService.generateCoachingInsights(user.id);
+    expect(insights.some(line => line.includes('NaN') || line.includes('0-minute') || line.includes('-10-minute'))).toBe(false);
+  });
+
+  it('evaluates all sessions in the 48-hour window without 10-session truncation', async () => {
+    freezeNow();
+    const user = await createUser();
+    // 10 newer completed sessions followed by 3 abandoned sessions still inside the 48h window
+    await createSessions(user.id, 10, 1, 'completed');
+    await createSessions(user.id, 3, 20, 'abandoned');
+
+    await expect(CoachingService.detectEmotionalState(user.id)).resolves.toBe('burnout_risk');
+  });
+
+  it('rejects malformed userId with a 400 validation error', async () => {
+    await expect(CoachingService.generateCoachingInsights('invalid-id')).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    await expect(CoachingService.detectEmotionalState('invalid-id')).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
 });

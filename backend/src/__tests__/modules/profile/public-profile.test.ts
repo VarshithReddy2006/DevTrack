@@ -134,9 +134,16 @@ it('paginates beyond 50 users, retries failures, and writes one audit per user a
   await User.updateOne({ _id: inactive._id }, { lastActiveAt: new Date(0) }, { timestamps: false });
 
   const failedId = users[0]._id;
+  let rejectFailedUser = true;
+  // Audits now run concurrently, so reject by user id rather than by call order.
   const recompute = vi.spyOn(PublicProfileService, 'computeProfile')
-    .mockRejectedValueOnce(new Error('Transient test failure'))
-    .mockResolvedValue({ trustScore: 100, suspicionScore: 0, flags: [] });
+    .mockImplementation(async (userId) => {
+      if (rejectFailedUser && String(userId) === String(failedId)) {
+        rejectFailedUser = false;
+        throw new Error('Transient test failure');
+      }
+      return { trustScore: 100, suspicionScore: 0, flags: [] };
+    });
   try {
     await expect(AntiGamingWorker.startAuditJob(scheduledAt)).rejects.toThrow('1 profiles');
     expect(await ProfileAuditLog.countDocuments()).toBe(51);
