@@ -22,10 +22,37 @@ const fx = vi.hoisted(() => ({
   completeSync: vi.fn(),
   release: vi.fn(async () => undefined),
   failBulk: false,
+  find: vi.fn(),
+  select: vi.fn(),
+  cursorOpts: [] as unknown[],
+  cursorPulled: 0,
+  addBulkSeenPulled: [] as number[],
 }));
 
 vi.mock('../../db/models/index.js', () => ({
-  ConnectedPlatform: { find: () => ({ lean: async () => fx.platforms }) },
+  ConnectedPlatform: {
+    find: (filter: unknown) => {
+      fx.find(filter);
+      // Only a cursor is offered: awaiting the query itself would load every document.
+      const query = {
+        select: (fields: unknown) => {
+          fx.select(fields);
+          return query;
+        },
+        lean: () => query,
+        cursor: (opts: unknown) => {
+          fx.cursorOpts.push(opts);
+          return (async function* () {
+            for (const platform of fx.platforms) {
+              fx.cursorPulled += 1;
+              yield platform;
+            }
+          })();
+        },
+      };
+      return query;
+    },
+  },
 }));
 vi.mock('../../shared/jobs/index.js', () => ({
   getPlatformSyncQueue: () => ({
@@ -33,6 +60,7 @@ vi.mock('../../shared/jobs/index.js', () => ({
     addBulk: async (batch: BulkJob[]) => {
       if (fx.failBulk) throw new Error('redis down');
       fx.batches.push(batch);
+      fx.addBulkSeenPulled.push(fx.cursorPulled);
       return batch.map((job) => {
         const held = fx.dedup.get(job.opts.deduplication.id);
         if (held) return { id: held };
@@ -57,7 +85,7 @@ vi.mock('../../shared/redis/syncLock.service.js', () => ({
   releaseSchedulerLock: fx.release,
 }));
 
-import { runScheduledSync, SYNC_BULK_CHUNK_SIZE } from '../../shared/syncScheduler.js';
+import { runScheduledSync, SYNC_BULK_CHUNK_SIZE, SYNC_CURSOR_BATCH_SIZE } from '../../shared/syncScheduler.js';
 
 const connect = (count: number) =>
   Array.from({ length: count }, (_, i) => ({ userId: `user${i}`, platformName: 'leetcode' }));
@@ -74,10 +102,37 @@ beforeEach(() => {
   fx.batches.length = 0;
   fx.failBulk = false;
   fx.platforms = [];
+  fx.cursorOpts.length = 0;
+  fx.cursorPulled = 0;
+  fx.addBulkSeenPulled.length = 0;
 });
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('runScheduledSync streaming', () => {
+  it('reads only connected platforms through a bounded cursor', async () => {
+    fx.platforms = connect(2);
+    await runScheduledSync();
+    expect(fx.find).toHaveBeenCalledWith({ isConnected: true });
+    expect(fx.select).toHaveBeenCalledWith('userId platformName');
+    expect(fx.cursorOpts).toEqual([{ batchSize: SYNC_CURSOR_BATCH_SIZE }]);
+  });
+
+  it('enqueues each chunk before reading further documents', async () => {
+    fx.platforms = connect(1200);
+    await runScheduledSync();
+    // Chunks are flushed as soon as 500 documents were read, not after the whole collection.
+    expect(fx.addBulkSeenPulled).toEqual([500, 1000, 1200]);
+  });
+
+  it('collapses duplicate rows that land in different chunks via the job id', async () => {
+    fx.platforms = [...connect(500), ...connect(1)];
+    await runScheduledSync();
+    expect(fx.batches.map((b) => b.length)).toEqual([500, 1]);
+    expect(fx.jobs.size).toBe(500);
+  });
 });
 
 describe('runScheduledSync bulk enqueue', () => {

@@ -2,7 +2,6 @@
 // Enqueues one platform-sync job per connected platform. The recurring trigger is a BullMQ
 // repeatable (see shared/jobs/maintenanceWorker.ts), so exactly one instance runs each tick.
 
-import { Types } from 'mongoose';
 import { ConnectedPlatform } from '../db/models/index.js';
 import { syncState } from './syncState.js';
 import { getPlatformSyncQueue } from './jobs/index.js';
@@ -49,6 +48,9 @@ async function releaseLock(): Promise<void> {
 /** Jobs sent to Redis in one addBulk pipeline. */
 export const SYNC_BULK_CHUNK_SIZE = 500;
 
+/** Documents Mongo returns per cursor round trip while streaming connected platforms. */
+export const SYNC_CURSOR_BATCH_SIZE = 500;
+
 /** Spreads retries out so a platform outage is not followed by every job retrying at once. */
 const RETRY_JITTER = 0.5;
 
@@ -94,11 +96,49 @@ async function runScheduledSync(): Promise<void> {
   });
 
   try {
-    const platforms = await ConnectedPlatform.find({
-      isConnected: true,
-    }).lean();
+    const window = syncWindow(startTime);
+    const queue = getPlatformSyncQueue();
+    let heldByEarlierJob = 0;
+    let jobsSubmitted = 0;
 
-    if (platforms.length === 0) {
+    const flush = async (chunk: ReturnType<typeof buildSyncJob>[]): Promise<void> => {
+      const added = await queue.addBulk(chunk);
+      // When an unfinished job holds the deduplication key, BullMQ answers with that job's id.
+      // A repeat within the same window answers with the requested id, so it is not counted here.
+      heldByEarlierJob += added.filter((job, i) => job.id !== chunk[i].opts.jobId).length;
+      jobsSubmitted += chunk.length;
+      logger.debug('[sync-scheduler] Batch enqueued', {
+        event: 'jobs_enqueued',
+        queue: QueueNames.PLATFORM_SYNC,
+        batchSize: chunk.length,
+        requestId: jobId,
+      });
+    };
+
+    // Stream platforms instead of loading the whole collection, so memory stays bounded by the
+    // chunk size. The scheduler lock is renewed in the background while this loop runs.
+    const cursor = ConnectedPlatform.find({ isConnected: true })
+      .select('userId platformName')
+      .lean()
+      .cursor({ batchSize: SYNC_CURSOR_BATCH_SIZE });
+
+    let chunk: ReturnType<typeof buildSyncJob>[] = [];
+    let chunkKeys = new Set<string>();
+    for await (const platform of cursor) {
+      const userId = platform.userId.toString();
+      const pairKey = `${userId}:${platform.platformName}`;
+      if (chunkKeys.has(pairKey)) continue;
+      chunkKeys.add(pairKey);
+      chunk.push(buildSyncJob(userId, platform.platformName, window, jobId));
+      if (chunk.length >= SYNC_BULK_CHUNK_SIZE) {
+        await flush(chunk);
+        chunk = [];
+        chunkKeys = new Set();
+      }
+    }
+    if (chunk.length > 0) await flush(chunk);
+
+    if (jobsSubmitted === 0) {
       logger.info('[sync-scheduler] No connected platforms found', {
         job: 'platform-sync',
         jobId,
@@ -108,51 +148,10 @@ async function runScheduledSync(): Promise<void> {
       return;
     }
 
-    // Group by userId — one sync per user (avoids duplicate work)
-    const userPlatformMap = new Map<string, string[]>();
-    for (const platform of platforms) {
-      const userId = platform.userId.toString();
-      if (!userPlatformMap.has(userId)) {
-        userPlatformMap.set(userId, []);
-      }
-      userPlatformMap.get(userId)!.push(platform.platformName);
-    }
-
-    const totalUsers = userPlatformMap.size;
-
-    logger.info('[sync-scheduler] Users to sync', {
-      job: 'platform-sync',
-      jobId,
-      userCount: totalUsers,
-      platformCount: platforms.length,
-    });
-
-    const window = syncWindow(startTime);
-    const jobs = [...userPlatformMap].flatMap(([userId, platformNames]) =>
-      [...new Set(platformNames)].map((platformName) => buildSyncJob(userId, platformName, window, jobId))
-    );
-
-    const queue = getPlatformSyncQueue();
-    let heldByEarlierJob = 0;
-
-    for (let offset = 0; offset < jobs.length; offset += SYNC_BULK_CHUNK_SIZE) {
-      const chunk = jobs.slice(offset, offset + SYNC_BULK_CHUNK_SIZE);
-      const added = await queue.addBulk(chunk);
-      // When an unfinished job holds the deduplication key, BullMQ answers with that job's id.
-      // A repeat within the same window answers with the requested id, so it is not counted here.
-      heldByEarlierJob += added.filter((job, i) => job.id !== chunk[i].opts.jobId).length;
-      logger.debug('[sync-scheduler] Batch enqueued', {
-        event: 'jobs_enqueued',
-        queue: QueueNames.PLATFORM_SYNC,
-        batchSize: chunk.length,
-        requestId: jobId,
-      });
-    }
-
     logger.info('[sync-scheduler] Scheduled sync complete', {
       job: 'platform-sync',
       jobId,
-      jobsSubmitted: jobs.length,
+      jobsSubmitted,
       jobsHeldByEarlierJob: heldByEarlierJob,
       durationMs: Date.now() - startTime,
     });
