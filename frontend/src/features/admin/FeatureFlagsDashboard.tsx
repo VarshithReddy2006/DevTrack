@@ -18,17 +18,17 @@ function FlagRow({ flag }: { flag: AdminFeatureFlag }) {
     : 'Nobody (switched off)';
 
   return (
-    <li className="space-y-3 rounded-2xl border border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-[#F6F5F1] dark:bg-zinc-900/40 p-4">
+    <li className="space-y-3 rounded-2xl border border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-[#F6F5F1] dark:bg-[#1B222A] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="flex items-center gap-2 text-xs font-bold text-[#111315] dark:text-zinc-200">
+          <h3 className="flex items-center gap-2 text-xs font-bold text-[#111315] dark:text-[#F3F5F7]">
             {flag.name}
-            <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-black uppercase ${flag.enabled ? 'bg-[#ECFDF5] text-[#0F766E] dark:bg-emerald-500/10 dark:text-emerald-400' : 'bg-rose-50 text-rose-600 dark:bg-red-500/10 dark:text-red-400'}`}>
+            <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-black uppercase ${flag.enabled ? 'bg-[#ECFDF5] text-[#0F766E] dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-600 dark:bg-red-500/15 dark:text-red-300'}`}>
               {flag.enabled ? 'Active' : 'Inactive'}
             </span>
           </h3>
-          <p className="mt-0.5 font-mono text-[10px] text-[#5A5E66] dark:text-zinc-500">{flag.key} · v{flag.version}</p>
-          {flag.description && <p className="mt-1 text-[11px] text-[#5A5E66] dark:text-zinc-400">{flag.description}</p>}
+          <p className="mt-0.5 font-mono text-[10px] text-[#5A5E66] dark:text-[#8C98A8]">{flag.key} · v{flag.version}</p>
+          {flag.description && <p className="mt-1 text-[11px] text-[#5A5E66] dark:text-[#A6B0BD]">{flag.description}</p>}
         </div>
         <button
           type="button"
@@ -37,16 +37,16 @@ function FlagRow({ flag }: { flag: AdminFeatureFlag }) {
           aria-label={`${flag.name} enabled`}
           disabled={update.isPending}
           onClick={() => update.mutate({ key: flag.key, changes: { enabled: !flag.enabled } })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E] disabled:opacity-60 ${flag.enabled ? 'bg-[#0F766E] dark:bg-emerald-500' : 'bg-slate-300 dark:bg-zinc-700'}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E] disabled:opacity-60 ${flag.enabled ? 'bg-[#0F766E] dark:bg-[#10B981]' : 'bg-slate-300 dark:bg-slate-600'}`}
         >
           <span aria-hidden="true" className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${flag.enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
         </button>
       </div>
 
-      <div className="space-y-1.5 rounded-xl border border-[rgba(17,19,21,0.06)] dark:border-zinc-900/60 bg-white dark:bg-zinc-950/30 px-3 py-2">
-        <div className="flex items-center justify-between text-[11px] font-bold text-[#5A5E66] dark:text-zinc-500">
+      <div className="space-y-1.5 rounded-xl border border-[rgba(17,19,21,0.06)] dark:border-white/10 bg-white dark:bg-[#14191F] px-3 py-2">
+        <div className="flex items-center justify-between text-[11px] font-bold text-[#5A5E66] dark:text-[#A6B0BD]">
           <span>Rollout</span>
-          <span className="text-[#111315] dark:text-zinc-400">Target: {audience}</span>
+          <span className="text-[#111315] dark:text-[#F3F5F7]">Target: {audience}</span>
         </div>
         <FlagSlider
           value={flag.rolloutPercent}
@@ -72,15 +72,15 @@ export function FeatureFlagsDashboard() {
 
   return (
     <div className="space-y-6">
-      <Card className="border-[rgba(17,19,21,0.08)] dark:border-zinc-800/80 bg-white dark:bg-[#121216]">
-        <CardHeader className="border-b border-[rgba(17,19,21,0.07)] dark:border-zinc-900 pb-3">
-          <CardTitle className="flex items-center gap-2 text-sm font-bold text-[#111315] dark:text-zinc-100">
-            <Sliders size={15} className="text-[#0F766E] dark:text-emerald-400" aria-hidden="true" />
+      <Card className="border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-white dark:bg-[#14191F]">
+        <CardHeader className="border-b border-[rgba(17,19,21,0.07)] dark:border-white/10 pb-3">
+          <CardTitle className="flex items-center gap-2 text-sm font-bold text-[#111315] dark:text-[#F3F5F7]">
+            <Sliders size={15} className="text-[#0F766E] dark:text-[#34D399]" aria-hidden="true" />
             Feature flags
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-4">
-          {flags.isPending && <p role="status" className="py-6 text-center text-xs text-[#5A5E66] dark:text-zinc-500">Loading feature flags…</p>}
+          {flags.isPending && <p role="status" className="py-6 text-center text-xs text-[#5A5E66] dark:text-[#A6B0BD]">Loading feature flags…</p>}
           {flags.isError && (
             <div role="alert" className="py-6 text-center text-xs text-rose-600 dark:text-red-400">
               {errorMessage(flags.error, 'Could not load feature flags.')}
@@ -88,7 +88,7 @@ export function FeatureFlagsDashboard() {
             </div>
           )}
           {flags.isSuccess && flags.data.length === 0 && (
-            <p className="py-6 text-center text-xs text-[#5A5E66] dark:text-zinc-500">No feature flags are stored yet.</p>
+            <p className="py-6 text-center text-xs text-[#5A5E66] dark:text-[#A6B0BD]">No feature flags are stored yet.</p>
           )}
           {flags.isSuccess && flags.data.length > 0 && (
             <ul className="space-y-4" aria-label="Feature flags">
@@ -98,10 +98,10 @@ export function FeatureFlagsDashboard() {
         </CardContent>
       </Card>
 
-      <Card className="border-[rgba(17,19,21,0.08)] dark:border-zinc-800/80 bg-white dark:bg-[#121216]">
-        <CardHeader className="border-b border-[rgba(17,19,21,0.07)] dark:border-zinc-900 pb-3">
-          <CardTitle className="flex items-center gap-2 text-sm font-bold text-[#111315] dark:text-zinc-100">
-            <History size={15} className="text-[#5A5E66] dark:text-zinc-400" aria-hidden="true" />
+      <Card className="border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-white dark:bg-[#14191F]">
+        <CardHeader className="border-b border-[rgba(17,19,21,0.07)] dark:border-white/10 pb-3">
+          <CardTitle className="flex items-center gap-2 text-sm font-bold text-[#111315] dark:text-[#F3F5F7]">
+            <History size={15} className="text-[#5A5E66] dark:text-[#A6B0BD]" aria-hidden="true" />
             Recent changes
           </CardTitle>
         </CardHeader>

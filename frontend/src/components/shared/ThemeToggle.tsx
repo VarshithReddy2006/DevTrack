@@ -61,7 +61,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', showDr
         aria-expanded={menuOpen}
         aria-label={`Toggle color theme. Current theme: ${theme}. Click to switch to ${nextTheme} mode.`}
         title={`Current: ${theme.toUpperCase()} mode (Click to switch to ${nextTheme}, right-click for options)`}
-        className="relative p-2 rounded-full border border-slate-200/80 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 text-slate-600 dark:text-zinc-300 shadow-sm hover:border-[#0F766E]/45 dark:hover:border-[#10B981]/50 hover:bg-[#0F766E]/5 dark:hover:bg-[#10B981]/15 hover:text-[#0F766E] dark:hover:text-[#10B981] transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] cursor-pointer group"
+        className="relative p-2 rounded-full border border-slate-200/80 dark:border-white/12 bg-white/80 dark:bg-[#14191F] text-slate-600 dark:text-[#D5DCE4] shadow-sm hover:border-[#0F766E]/45 dark:hover:border-[#34D399]/50 hover:bg-[#0F766E]/5 dark:hover:bg-[#1B222A] hover:text-[#0F766E] dark:hover:text-[#34D399] transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] cursor-pointer group"
         whileTap={{ scale: 0.92 }}
       >
         <AnimatePresence mode="wait" initial={false}>

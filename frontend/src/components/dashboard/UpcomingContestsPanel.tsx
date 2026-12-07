@@ -43,7 +43,7 @@ const PlatformLogoBadge: React.FC<{ platform: ContestPlatform }> = ({ platform }
   const logoSrc = PLATFORM_LOGOS[platform];
   return (
     <div
-      className="w-9 h-9 rounded-xl border border-[rgba(17,19,21,0.09)] dark:border-white/10 bg-white dark:bg-zinc-900 flex items-center justify-center shrink-0 shadow-2xs p-1.5"
+      className="w-9 h-9 rounded-xl border border-[rgba(17,19,21,0.09)] dark:border-white/12 bg-white dark:bg-[#1B222A] flex items-center justify-center shrink-0 shadow-2xs p-1.5"
       title={PLATFORM_LABELS[platform] || platform}
     >
       {logoSrc ? (
@@ -54,9 +54,9 @@ const PlatformLogoBadge: React.FC<{ platform: ContestPlatform }> = ({ platform }
         />
       ) : (
         /* Crisp AtCoder geometric emblem */
-        <svg viewBox="0 0 24 24" className="w-5 h-5 text-[#111315] dark:text-white" fill="none" aria-label="AtCoder logo">
+        <svg viewBox="0 0 24 24" className="w-5 h-5 text-[#111315] dark:text-[#F3F5F7]" fill="none" aria-label="AtCoder logo">
           <path d="M12 3.5L3.5 19.5h4.2l4.3-8.4 4.3 8.4h4.2L12 3.5z" fill="currentColor" />
-          <path d="M9.4 16.2h5.2l-2.6-4.8-2.6 4.8z" fill="#0F766E" />
+          <path d="M9.4 16.2h5.2l-2.6-4.8-2.6 4.8z" className="fill-[#0F766E] dark:fill-[#34D399]" />
         </svg>
       )}
     </div>
@@ -274,12 +274,12 @@ export const UpcomingContestsPanel: React.FC = () => {
   return (
     <section
       aria-labelledby="dashboard-contests-heading"
-      className="rounded-[24px] bg-white dark:bg-[#121216] border border-[rgba(17,19,21,0.08)] dark:border-white/10 p-6 flex flex-col justify-between shadow-[0_18px_42px_-28px_rgba(17,19,21,0.22)]"
+      className="rounded-[24px] bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.08)] dark:border-white/10 p-6 flex flex-col justify-between shadow-[0_18px_42px_-28px_rgba(17,19,21,0.22)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_18px_42px_-24px_rgba(0,0,0,0.6)]"
     >
       {/* Editorial Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
         <div className="min-w-0">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-[#0F766E] dark:text-[#10B981] whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-[#0F766E] dark:text-[#34D399] whitespace-nowrap">
             <CalendarDays className="w-3.5 h-3.5 shrink-0" />
             <span>
               DSA Contests · {usingWeeklyFallback ? 'Weekly Schedule' : 'Sunday Sync'}
@@ -287,7 +287,7 @@ export const UpcomingContestsPanel: React.FC = () => {
           </span>
           <h2
             id="dashboard-contests-heading"
-            className="mt-1 text-[16.5px] font-semibold tracking-tight text-[#111315] dark:text-white whitespace-nowrap"
+            className="mt-1 text-[16.5px] font-semibold tracking-tight text-[#111315] dark:text-[#F3F5F7] whitespace-nowrap"
           >
             Contest Schedule
           </h2>
@@ -297,7 +297,7 @@ export const UpcomingContestsPanel: React.FC = () => {
           <div
             role="group"
             aria-label="Pre-contest reminder timing"
-            className="inline-flex items-center rounded-full border border-[rgba(17,19,21,0.1)] dark:border-white/10 bg-[#F6F5F1] dark:bg-white/[0.04] p-0.5 text-[11px] font-semibold"
+            className="inline-flex items-center rounded-full border border-[rgba(17,19,21,0.1)] dark:border-white/12 bg-[#F6F5F1] dark:bg-[#1B222A] p-0.5 text-[11px] font-semibold"
           >
             <button
               type="button"
@@ -306,7 +306,7 @@ export const UpcomingContestsPanel: React.FC = () => {
               className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
                 leadMinutes === 120
                   ? 'bg-white dark:bg-[#10B981] text-[#0F766E] dark:text-[#052E16] shadow-2xs'
-                  : 'text-[#5A5E66] dark:text-zinc-400 hover:text-[#111315] dark:hover:text-white'
+                  : 'text-[#5A5E66] dark:text-[#A6B0BD] hover:text-[#111315] dark:hover:text-[#F3F5F7]'
               }`}
             >
               2h before
@@ -318,7 +318,7 @@ export const UpcomingContestsPanel: React.FC = () => {
               className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
                 leadMinutes === 60
                   ? 'bg-white dark:bg-[#10B981] text-[#0F766E] dark:text-[#052E16] shadow-2xs'
-                  : 'text-[#5A5E66] dark:text-zinc-400 hover:text-[#111315] dark:hover:text-white'
+                  : 'text-[#5A5E66] dark:text-[#A6B0BD] hover:text-[#111315] dark:hover:text-[#F3F5F7]'
               }`}
             >
               1h before
@@ -331,8 +331,8 @@ export const UpcomingContestsPanel: React.FC = () => {
               onClick={handleEnableNotifications}
               className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                 notifPermission === 'granted'
-                  ? 'border-[#0F766E]/25 bg-[#ECFDF5] text-[#0F766E] dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                  : 'border-[rgba(17,19,21,0.12)] dark:border-white/10 bg-white dark:bg-zinc-900 text-[#111315] dark:text-zinc-200 hover:border-[#0F766E]/40'
+                  ? 'border-[#0F766E]/25 bg-[#ECFDF5] text-[#0F766E] dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300'
+                  : 'border-[rgba(17,19,21,0.12)] dark:border-white/12 bg-white dark:bg-[#1B222A] text-[#111315] dark:text-[#F3F5F7] hover:border-[#0F766E]/40 dark:hover:border-[#34D399]/40'
               }`}
             >
               {notifPermission === 'granted' ? (
@@ -349,7 +349,7 @@ export const UpcomingContestsPanel: React.FC = () => {
             onClick={() => refreshMutation.mutate()}
             disabled={refreshMutation.isPending || isFetching}
             aria-label="Refresh upcoming contests"
-            className="inline-flex items-center justify-center rounded-full border border-[rgba(17,19,21,0.12)] dark:border-white/10 bg-white dark:bg-zinc-900 w-7 h-7 text-[#5A5E66] dark:text-zinc-300 hover:text-[#0F766E] hover:border-[#0F766E]/40 disabled:opacity-50 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center rounded-full border border-[rgba(17,19,21,0.12)] dark:border-white/12 bg-white dark:bg-[#1B222A] w-7 h-7 text-[#5A5E66] dark:text-[#D5DCE4] hover:text-[#0F766E] dark:hover:text-[#34D399] hover:border-[#0F766E]/40 disabled:opacity-50 transition-colors cursor-pointer"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${refreshMutation.isPending || isFetching ? 'animate-spin' : ''}`}
@@ -365,7 +365,7 @@ export const UpcomingContestsPanel: React.FC = () => {
             {[0, 1, 2].map((idx) => (
               <div
                 key={idx}
-                className="h-14 rounded-xl bg-[#F6F5F1] dark:bg-white/[0.03] animate-pulse"
+                className="h-14 rounded-xl bg-[#F6F5F1] dark:bg-[#1B222A] animate-pulse"
               />
             ))}
           </div>
@@ -382,15 +382,15 @@ export const UpcomingContestsPanel: React.FC = () => {
                   <PlatformLogoBadge platform={contest.platform} />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-[13.5px] font-semibold text-[#111315] dark:text-white truncate">
+                      <h3 className="text-[13.5px] font-semibold text-[#111315] dark:text-[#F3F5F7] truncate">
                         {contest.contestName}
                       </h3>
-                      <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold text-[#0F766E] dark:text-[#10B981]">
+                      <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold text-[#0F766E] dark:text-[#34D399]">
                         <Clock className="w-3 h-3" />
                         <span>{countdown}</span>
                       </span>
                     </div>
-                    <p className="text-[11.5px] text-[#5A5E66] dark:text-zinc-400 mt-0.5 truncate">
+                    <p className="text-[11.5px] text-[#5A5E66] dark:text-[#A6B0BD] mt-0.5 truncate">
                       {PLATFORM_LABELS[contest.platform] || contest.platform} ·{' '}
                       {formatContestDateTime(contest.startTime)}
                     </p>
@@ -412,8 +412,8 @@ export const UpcomingContestsPanel: React.FC = () => {
                     }. Click to toggle.`}
                     className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                       isRegistered
-                        ? 'border-[#0F766E]/30 bg-[#ECFDF5] text-[#0F766E] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300'
-                        : 'border-[rgba(17,19,21,0.1)] bg-[#F6F5F1] text-[#5A5E66] hover:border-[#0F766E]/35 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300'
+                        ? 'border-[#0F766E]/30 bg-[#ECFDF5] text-[#0F766E] dark:border-emerald-400/40 dark:bg-emerald-500/16 dark:text-emerald-300'
+                        : 'border-[rgba(17,19,21,0.1)] bg-[#F6F5F1] text-[#5A5E66] hover:border-[#0F766E]/35 dark:border-white/12 dark:bg-[#1B222A] dark:text-[#D5DCE4] dark:hover:border-[#34D399]/40'
                     }`}
                   >
                     {isRegistered && <CheckCircle2 className="w-3 h-3" />}
@@ -437,16 +437,16 @@ export const UpcomingContestsPanel: React.FC = () => {
       </div>
 
       {/* Footer Metadata Strip */}
-      <div className="pt-3.5 mt-1 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5A5E66] dark:text-zinc-400">
+      <div className="pt-3.5 mt-1 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5A5E66] dark:text-[#A6B0BD]">
         <span>
-          Reminders: <strong className="text-[#111315] dark:text-zinc-200">Morning (8:00 AM)</strong> +{' '}
-          <strong className="text-[#111315] dark:text-zinc-200">
+          Reminders: <strong className="text-[#111315] dark:text-[#F3F5F7]">Morning (8:00 AM)</strong> +{' '}
+          <strong className="text-[#111315] dark:text-[#F3F5F7]">
             {leadMinutes === 120 ? '2 hours' : '1 hour'} before start
           </strong>
         </span>
         <Link
           to="/contests"
-          className="inline-flex items-center gap-1 font-semibold text-[#0F766E] dark:text-[#10B981] hover:opacity-80"
+          className="inline-flex items-center gap-1 font-semibold text-[#0F766E] dark:text-[#34D399] hover:opacity-80"
         >
           <span>Full Calendar</span>
           <ArrowUpRight className="w-3 h-3" />

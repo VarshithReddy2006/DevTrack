@@ -188,7 +188,7 @@ const DashboardPageContent: React.FC = () => {
   if (error) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center bg-white dark:bg-[#121216] border border-[rgba(17,19,21,0.1)] dark:border-white/10 rounded-3xl p-10 shadow-xl max-w-md w-full mx-4">
+        <div className="text-center bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.1)] dark:border-white/10 rounded-3xl p-10 shadow-xl max-w-md w-full mx-4">
           <div className="w-12 h-12 rounded-2xl bg-[rgba(15,118,110,0.1)] text-[#0F766E] dark:text-[#10B981] flex items-center justify-center font-bold mx-auto mb-5">
             !
           </div>
@@ -227,9 +227,9 @@ const DashboardPageContent: React.FC = () => {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.28 }}
-          className="relative overflow-hidden rounded-[28px] bg-white/90 dark:bg-[#121216]/95 border border-[rgba(17,19,21,0.08)] dark:border-white/10 p-6 sm:p-8 shadow-[0_18px_46px_-28px_rgba(17,19,21,0.18)]"
+          className="relative overflow-hidden rounded-[28px] bg-white/90 dark:bg-[#14191F]/95 border border-[rgba(17,19,21,0.08)] dark:border-white/10 p-6 sm:p-8 shadow-[0_18px_46px_-28px_rgba(17,19,21,0.18)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_20px_50px_-28px_rgba(0,0,0,0.7)]"
         >
-          <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.12)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(16,185,129,0.14)_0%,transparent_70%)]" />
+          <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.12)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(52,211,153,0.16)_0%,transparent_70%)]" />
           <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="flex items-start sm:items-center gap-4">
               <Link
@@ -242,18 +242,18 @@ const DashboardPageContent: React.FC = () => {
                   name={fullName}
                   size="lg"
                   shape="rounded"
-                  className="ring-2 ring-white dark:ring-white/10 shadow-sm group-hover:scale-105 transition-transform"
+                  className="ring-2 ring-white dark:ring-white/12 shadow-sm group-hover:scale-105 transition-transform"
                 />
               </Link>
               <div>
-                <p className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#0F766E] dark:text-[#10B981]">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#0F766E] dark:text-[#34D399]">
                   {dateLabel} · ENGINEERING STUDIO
                 </p>
-                <h1 className="mt-1 text-3xl sm:text-[2.35rem] font-semibold tracking-[-0.03em] text-[#111315] dark:text-white leading-tight">
+                <h1 className="mt-1 text-3xl sm:text-[2.35rem] font-semibold tracking-[-0.03em] text-[#111315] dark:text-[#F3F5F7] leading-tight">
                   {salutation},{' '}
                   <span className="sd-serif-italic sd-gradient-text font-normal">{firstName}.</span>
                 </h1>
-                <p className="mt-1 text-[13.5px] text-[#5A5E66] dark:text-zinc-400">
+                <p className="mt-1 text-[13.5px] text-[#5A5E66] dark:text-[#A6B0BD]">
                   Architectural concepts, deep focus blocks, upcoming contests, and shipped builds in one flow.
                 </p>
               </div>
@@ -262,7 +262,7 @@ const DashboardPageContent: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <Link
                 to="/projects?create=1"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F6F5F1] dark:bg-zinc-900 border border-[rgba(17,19,21,0.1)] dark:border-white/10 text-[12.5px] font-semibold text-[#111315] dark:text-zinc-100 hover:border-[#0F766E]/40 transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F6F5F1] dark:bg-[#1B222A] border border-[rgba(17,19,21,0.1)] dark:border-white/12 text-[12.5px] font-semibold text-[#111315] dark:text-[#F3F5F7] hover:border-[#0F766E]/40 dark:hover:border-[#34D399]/40 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>New Project</span>
@@ -280,60 +280,60 @@ const DashboardPageContent: React.FC = () => {
           {/* Hairline-divided editorial telemetry row */}
           <div className="relative mt-6 pt-5 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10 grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-4 lg:divide-x lg:divide-[rgba(17,19,21,0.08)] dark:lg:divide-white/10">
             <Link to="/focus" className="lg:pr-5 group min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-zinc-400">
-                <Timer className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#10B981] shrink-0" />
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#A6B0BD]">
+                <Timer className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#34D399] shrink-0" />
                 <span className="truncate">Focus Today</span>
               </div>
               <div className="mt-1.5 flex items-baseline gap-2 flex-nowrap">
-                <span className="font-mono text-[22px] font-bold tracking-tight text-[#111315] dark:text-white group-hover:text-[#0F766E] dark:group-hover:text-[#10B981] transition-colors whitespace-nowrap">
+                <span className="font-mono text-[22px] font-bold tracking-tight text-[#111315] dark:text-[#F3F5F7] group-hover:text-[#0F766E] dark:group-hover:text-[#34D399] transition-colors whitespace-nowrap">
                   {todayHoursText}
                 </span>
-                <span className="text-[11.5px] text-[#5A5E66] dark:text-zinc-400 whitespace-nowrap truncate">
+                <span className="text-[11.5px] text-[#5A5E66] dark:text-[#A6B0BD] whitespace-nowrap truncate">
                   {focusToday?.completedSessionsToday ?? 0} sprints
                 </span>
               </div>
             </Link>
 
             <Link to="/projects" className="lg:px-5 group min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-zinc-400">
-                <FolderGit2 className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#10B981] shrink-0" />
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#A6B0BD]">
+                <FolderGit2 className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#34D399] shrink-0" />
                 <span className="truncate">Workspaces</span>
               </div>
               <div className="mt-1.5 flex items-baseline gap-2 flex-nowrap">
-                <span className="font-mono text-[22px] font-bold tracking-tight text-[#111315] dark:text-white group-hover:text-[#0F766E] dark:group-hover:text-[#10B981] transition-colors whitespace-nowrap">
+                <span className="font-mono text-[22px] font-bold tracking-tight text-[#111315] dark:text-[#F3F5F7] group-hover:text-[#0F766E] dark:group-hover:text-[#34D399] transition-colors whitespace-nowrap">
                   {projects.length}
                 </span>
-                <span className="text-[11.5px] text-[#5A5E66] dark:text-zinc-400 whitespace-nowrap truncate">
+                <span className="text-[11.5px] text-[#5A5E66] dark:text-[#A6B0BD] whitespace-nowrap truncate">
                   {openTaskCount > 0 ? `${openTaskCount} open` : `${activeProjects.length} active`}
                 </span>
               </div>
             </Link>
 
             <Link to="/readiness/concepts" className="lg:px-5 group min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-zinc-400">
-                <BookOpen className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#10B981] shrink-0" />
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#A6B0BD]">
+                <BookOpen className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#34D399] shrink-0" />
                 <span className="truncate">Concept Spine</span>
               </div>
               <div className="mt-1.5 flex items-baseline gap-2 flex-nowrap">
-                <span className="font-mono text-[22px] font-bold tracking-tight text-[#111315] dark:text-white group-hover:text-[#0F766E] dark:group-hover:text-[#10B981] transition-colors whitespace-nowrap">
+                <span className="font-mono text-[22px] font-bold tracking-tight text-[#111315] dark:text-[#F3F5F7] group-hover:text-[#0F766E] dark:group-hover:text-[#34D399] transition-colors whitespace-nowrap">
                   {conceptStats.total > 0 ? `${conceptStats.completed}/${conceptStats.total}` : '5 Pillars'}
                 </span>
-                <span className="text-[11.5px] text-[#5A5E66] dark:text-zinc-400 whitespace-nowrap truncate">
+                <span className="text-[11.5px] text-[#5A5E66] dark:text-[#A6B0BD] whitespace-nowrap truncate">
                   Core CS
                 </span>
               </div>
             </Link>
 
             <Link to="/readiness" className="lg:pl-5 group min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-zinc-400">
-                <TrendingUp className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#10B981] shrink-0" />
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#A6B0BD]">
+                <TrendingUp className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#34D399] shrink-0" />
                 <span className="truncate">Readiness Index</span>
               </div>
               <div className="mt-1.5 flex items-baseline gap-2 flex-nowrap">
-                <span className="font-mono text-[22px] font-bold tracking-tight text-[#111315] dark:text-white group-hover:text-[#0F766E] dark:group-hover:text-[#10B981] transition-colors whitespace-nowrap">
+                <span className="font-mono text-[22px] font-bold tracking-tight text-[#111315] dark:text-[#F3F5F7] group-hover:text-[#0F766E] dark:group-hover:text-[#34D399] transition-colors whitespace-nowrap">
                   {typeof readinessScore === 'number' ? `${Math.round(readinessScore)}%` : 'Unscored'}
                 </span>
-                <span className="text-[11.5px] text-[#5A5E66] dark:text-zinc-400 whitespace-nowrap truncate">
+                <span className="text-[11.5px] text-[#5A5E66] dark:text-[#A6B0BD] whitespace-nowrap truncate">
                   {roleAlignment?.role || 'View telemetry'}
                 </span>
               </div>
@@ -467,21 +467,21 @@ const DashboardPageContent: React.FC = () => {
           </div>
 
           {/* Right (5 cols): Consolidated Core CS Spine, Builds & Career Proof */}
-          <div className="lg:col-span-5 rounded-[24px] bg-white dark:bg-[#121216] border border-[rgba(17,19,21,0.08)] dark:border-white/10 p-6 space-y-6 shadow-[0_18px_42px_-28px_rgba(17,19,21,0.22)]">
+          <div className="lg:col-span-5 rounded-[24px] bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.08)] dark:border-white/10 p-6 space-y-6 shadow-[0_18px_42px_-28px_rgba(17,19,21,0.22)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_18px_42px_-24px_rgba(0,0,0,0.6)]">
             {/* Core CS & System Design Pillars */}
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#0F766E] dark:text-[#10B981]">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#0F766E] dark:text-[#34D399]">
                     01 · Concept Spine
                   </p>
-                  <h3 className="mt-1 text-[16px] font-semibold text-[#111315] dark:text-white">
+                  <h3 className="mt-1 text-[16px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
                     System &amp; Core CS Mastery
                   </h3>
                 </div>
                 <Link
                   to="/readiness/concepts"
-                  className="text-[12px] font-semibold text-[#0F766E] dark:text-[#10B981] hover:opacity-80"
+                  className="text-[12px] font-semibold text-[#0F766E] dark:text-[#34D399] hover:opacity-80"
                 >
                   Open Flows →
                 </Link>
@@ -493,15 +493,15 @@ const DashboardPageContent: React.FC = () => {
                     to={row.to}
                     className="block group"
                   >
-                    <div className="flex items-center justify-between text-[12.5px] font-medium text-[#111315] dark:text-zinc-200 mb-1">
-                      <span className="group-hover:text-[#0F766E] dark:group-hover:text-[#10B981] transition-colors">
+                    <div className="flex items-center justify-between text-[12.5px] font-medium text-[#111315] dark:text-[#D5DCE4] mb-1">
+                      <span className="group-hover:text-[#0F766E] dark:group-hover:text-[#34D399] transition-colors">
                         {row.label}
                       </span>
-                      <span className="font-mono text-[11px] text-[#0F766E] dark:text-[#10B981]">
+                      <span className="font-mono text-[11px] text-[#0F766E] dark:text-[#34D399]">
                         {row.pct}%
                       </span>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-[#F6F5F1] dark:bg-white/10 overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-[#F6F5F1] dark:bg-[#1B222A] overflow-hidden">
                       <div
                         className="h-full sd-gradient-bg rounded-full transition-all duration-300"
                         style={{ width: `${Math.max(row.pct, 3)}%` }}
@@ -516,16 +516,16 @@ const DashboardPageContent: React.FC = () => {
             <div className="pt-5 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#0F766E] dark:text-[#10B981]">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#0F766E] dark:text-[#34D399]">
                     02 · Active Builds
                   </p>
-                  <h3 className="mt-0.5 text-[15px] font-semibold text-[#111315] dark:text-white">
+                  <h3 className="mt-0.5 text-[15px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
                     Project Workspaces
                   </h3>
                 </div>
                 <Link
                   to="/projects"
-                  className="text-[12px] font-semibold text-[#0F766E] dark:text-[#10B981] hover:opacity-80"
+                  className="text-[12px] font-semibold text-[#0F766E] dark:text-[#34D399] hover:opacity-80"
                 >
                   View Board →
                 </Link>
@@ -536,18 +536,18 @@ const DashboardPageContent: React.FC = () => {
                   {activeProjects.map((proj) => (
                     <div
                       key={proj.id}
-                      className="flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F1] dark:bg-white/[0.04] px-3 py-2 border border-[rgba(17,19,21,0.06)] dark:border-white/10"
+                      className="flex items-center justify-between gap-2 rounded-xl bg-[#F6F5F1] dark:bg-[#1B222A] px-3 py-2 border border-[rgba(17,19,21,0.06)] dark:border-white/10"
                     >
                       <button
                         type="button"
                         onClick={() => navigate(`/projects?project=${proj.id}`)}
-                        className="text-left text-[12.5px] font-semibold text-[#111315] dark:text-white hover:text-[#0F766E] dark:hover:text-[#10B981] truncate"
+                        className="text-left text-[12.5px] font-semibold text-[#111315] dark:text-[#F3F5F7] hover:text-[#0F766E] dark:hover:text-[#34D399] truncate"
                       >
                         {proj.name}
                       </button>
                       <Link
                         to={`/focus?project=${encodeURIComponent(proj.id)}`}
-                        className="shrink-0 text-[11px] font-semibold text-[#0F766E] dark:text-[#10B981] hover:underline"
+                        className="shrink-0 text-[11px] font-semibold text-[#0F766E] dark:text-[#34D399] hover:underline"
                       >
                         Focus →
                       </Link>
@@ -555,8 +555,8 @@ const DashboardPageContent: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F6F5F1] dark:bg-white/[0.04] px-3.5 py-2.5 border border-[rgba(17,19,21,0.06)] dark:border-white/10">
-                  <span className="text-[12px] text-[#5A5E66] dark:text-zinc-400">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F6F5F1] dark:bg-[#1B222A] px-3.5 py-2.5 border border-[rgba(17,19,21,0.06)] dark:border-white/10">
+                  <span className="text-[12px] text-[#5A5E66] dark:text-[#A6B0BD]">
                     Start your first tracked build
                   </span>
                   <Link
@@ -573,7 +573,7 @@ const DashboardPageContent: React.FC = () => {
             {/* GitHub & Resume Proof Compact Strip */}
             <div className="pt-5 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10 flex flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#111315] dark:text-zinc-200">
+                <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#111315] dark:text-[#D5DCE4]">
                   <img
                     src={githubLogo}
                     alt="GitHub"
@@ -588,7 +588,7 @@ const DashboardPageContent: React.FC = () => {
                 {!ghStats && (
                   <Link
                     to="/profile?tab=platforms"
-                    className="text-[11.5px] font-semibold text-[#0F766E] dark:text-[#10B981] hover:underline"
+                    className="text-[11.5px] font-semibold text-[#0F766E] dark:text-[#34D399] hover:underline"
                   >
                     Connect →
                   </Link>
@@ -596,8 +596,8 @@ const DashboardPageContent: React.FC = () => {
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#111315] dark:text-zinc-200">
-                  <FileText className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#10B981]" />
+                <div className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#111315] dark:text-[#D5DCE4]">
+                  <FileText className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#34D399]" />
                   <span>
                     Resume Studio ·{' '}
                     {roleAlignment?.matchScore ? `${Math.round(roleAlignment.matchScore)}% fit` : 'ATS Ready'}
@@ -605,7 +605,7 @@ const DashboardPageContent: React.FC = () => {
                 </div>
                 <Link
                   to="/resume"
-                  className="text-[11.5px] font-semibold text-[#0F766E] dark:text-[#10B981] hover:underline"
+                  className="text-[11.5px] font-semibold text-[#0F766E] dark:text-[#34D399] hover:underline"
                 >
                   Open Studio →
                 </Link>

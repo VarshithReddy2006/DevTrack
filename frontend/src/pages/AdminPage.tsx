@@ -258,7 +258,7 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* ─── Operational Alerts ─── */}
         <div className="lg:col-span-2 space-y-6">
-          <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+          <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
             <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
@@ -300,7 +300,7 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
           </Card>
 
           {/* ─── Cohort Segmentation Analysis ─── */}
-          <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+          <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
             <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <Users size={15} className="text-emerald-400" />
@@ -338,7 +338,7 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
 
         {/* ─── Retention Diagnostic Stats ─── */}
         <div className="space-y-6">
-          <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+          <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
             <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <Activity size={15} className="text-purple-400" />
@@ -437,7 +437,7 @@ const KillSwitchesTab: React.FC<KillSwitchesTabProps> = ({
       {/* ─── Individual Kill Switches ─── */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {data.switches?.map((s: any) => (
-          <Card key={s.id} className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+          <Card key={s.id} className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
             <CardContent className="pt-4 flex flex-col justify-between h-full gap-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -536,28 +536,28 @@ const SystemTab: React.FC<SystemTabProps> = ({
       {/* Real-time Diagnostics Grid (2x2 spacious layout) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* AI Provider Latency */}
-        <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+        <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
           <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
-            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-white">
-              <Zap size={15} className="text-[#0F766E] dark:text-emerald-400 shrink-0" />
+            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-[#F3F5F7]">
+              <Zap size={15} className="text-[#0F766E] dark:text-[#34D399] shrink-0" />
               AI Latencies (Avg)
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 space-y-3 text-xs">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">Primary LLM (Gemini):</span>
-              <span className="font-bold text-[#0F766E] dark:text-emerald-400 font-mono whitespace-nowrap">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Primary LLM (Gemini):</span>
+              <span className="font-bold text-[#0F766E] dark:text-[#34D399] font-mono whitespace-nowrap">
                 {formatLatency(aiLatency.gemini)}
               </span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">Fallback LLM (OpenAI):</span>
-              <span className="font-bold text-[#111315] dark:text-zinc-200 font-mono whitespace-nowrap">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Fallback LLM (OpenAI):</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">
                 {formatLatency(aiLatency.openai)}
               </span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">Active Routing:</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Active Routing:</span>
               <Badge variant="success" className="px-2 py-0.5 text-[10px] whitespace-nowrap">
                 Deterministic
               </Badge>
@@ -566,74 +566,74 @@ const SystemTab: React.FC<SystemTabProps> = ({
         </Card>
 
         {/* SSE State */}
-        <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+        <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
           <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
-            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-white">
-              <Radio size={15} className="text-[#0F766E] dark:text-teal-400 shrink-0" />
+            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-[#F3F5F7]">
+              <Radio size={15} className="text-[#0F766E] dark:text-[#34D399] shrink-0" />
               Real-time SSE Status
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 space-y-3 text-xs">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">SSE Hook:</span>
-              <span className="font-bold text-[#111315] dark:text-zinc-200 capitalize whitespace-nowrap">{sseStatus}</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">SSE Hook:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] capitalize whitespace-nowrap">{sseStatus}</span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">SSE Store:</span>
-              <span className="font-bold text-[#111315] dark:text-zinc-200 capitalize whitespace-nowrap">{connectionStatus}</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">SSE Store:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] capitalize whitespace-nowrap">{connectionStatus}</span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">Active Connections:</span>
-              <span className="font-bold text-[#111315] dark:text-zinc-200 font-mono whitespace-nowrap">{sseData.activeConnections || 0}</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Active Connections:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">{sseData.activeConnections || 0}</span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">Total Dispatch Events:</span>
-              <span className="font-bold text-[#111315] dark:text-zinc-200 font-mono whitespace-nowrap">{sseData.eventsPublished || 0}</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Total Dispatch Events:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">{sseData.eventsPublished || 0}</span>
             </div>
           </CardContent>
         </Card>
 
         {/* Worker Diagnostics */}
-        <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+        <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
           <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
-            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-white">
+            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-[#F3F5F7]">
               <Zap size={15} className="text-amber-500 shrink-0" />
               XP Pacing Workers
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 space-y-3 text-xs">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">XP Processor:</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">XP Processor:</span>
               <Badge variant={workerData.running ? 'success' : 'warning'} className="px-2 py-0.5 text-[10px] whitespace-nowrap">
                 {workerData.running ? 'Running' : 'Stopped'}
               </Badge>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">Processed Jobs:</span>
-              <span className="font-bold text-[#111315] dark:text-zinc-200 font-mono whitespace-nowrap">{workerData.processed || 0}</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Processed Jobs:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">{workerData.processed || 0}</span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">Awarded Events:</span>
-              <span className="font-bold text-[#111315] dark:text-zinc-200 font-mono whitespace-nowrap">{workerData.awarded || 0}</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Awarded Events:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">{workerData.awarded || 0}</span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-zinc-400">Deduped Duplicates:</span>
-              <span className="font-bold font-mono text-[#0F766E] dark:text-emerald-400 whitespace-nowrap">{workerData.duplicates || 0}</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Deduped Duplicates:</span>
+              <span className="font-bold font-mono text-[#0F766E] dark:text-[#34D399] whitespace-nowrap">{workerData.duplicates || 0}</span>
             </div>
           </CardContent>
         </Card>
 
         {/* Queue Statuses */}
-        <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+        <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
           <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
-            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-white">
-              <Server size={15} className="text-[#0F766E] dark:text-[#10B981] shrink-0" />
+            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-[#F3F5F7]">
+              <Server size={15} className="text-[#0F766E] dark:text-[#34D399] shrink-0" />
               Queue Monitors
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 space-y-3.5">
             {queueData.length === 0 ? (
-              <p className="text-xs text-[#5A5E66] dark:text-zinc-400 text-center py-6">
+              <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD] text-center py-6">
                 {metrics ? 'No active job queues registered.' : 'Ops metrics offline — connect backend to inspect queues.'}
               </p>
             ) : (
@@ -670,7 +670,7 @@ const SystemTab: React.FC<SystemTabProps> = ({
       </div>
 
       {/* Telemetry Logger */}
-      <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+      <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
         <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
           <CardTitle className="text-sm font-bold flex items-center gap-2">
             <Activity size={15} className="text-zinc-400" />
@@ -699,7 +699,7 @@ const SystemTab: React.FC<SystemTabProps> = ({
 
   // ─── UTILS & SMALL SUB-COMPONENTS ─── */
 const TabLoader = () => (
-  <div className="flex flex-col items-center justify-center py-20 text-center rounded-2xl bg-white dark:bg-[#121216] border border-[rgba(17,19,21,0.08)] dark:border-white/10">
+  <div className="flex flex-col items-center justify-center py-20 text-center rounded-2xl bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.08)] dark:border-white/10">
     <RefreshCw size={22} className="text-[#0F766E] dark:text-[#10B981] animate-spin mb-3" />
     <p className="text-xs text-[#5A5E66] dark:text-zinc-400 font-bold tracking-widest uppercase">
       Loading Diagnostics…
@@ -708,7 +708,7 @@ const TabLoader = () => (
 );
 
 const TabError = ({ error }: { error: string }) => (
-  <div className="flex items-start gap-3 rounded-2xl bg-white dark:bg-[#121216] border border-[rgba(17,19,21,0.09)] dark:border-white/10 p-5 shadow-xs max-w-xl">
+  <div className="flex items-start gap-3 rounded-2xl bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.09)] dark:border-white/10 p-5 shadow-xs max-w-xl">
     <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 flex items-center justify-center shrink-0">
       <AlertCircle className="text-amber-600 dark:text-amber-400" size={16} />
     </div>
@@ -742,7 +742,7 @@ const CacheHealthTab = () => {
         <HealthMetricCard label="Memory Used" value={data.memoryUsed} status="healthy" />
       </div>
 
-      <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+      <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
         <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
           <CardTitle className="text-sm font-bold flex items-center gap-2">
             <Server size={15} className="text-emerald-400" />
@@ -789,7 +789,7 @@ const TrustScoresTab = () => {
         <HealthMetricCard label="Low Trust Profiles (<400)" value={data.aggregates?.lowTrustProfiles?.toString() || '0'} status={data.aggregates?.lowTrustProfiles > 0 ? 'warning' : 'healthy'} />
       </div>
 
-      <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+      <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
         <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
           <CardTitle className="text-sm font-bold flex items-center gap-2">
             <Shield size={15} className="text-purple-400" />
@@ -846,7 +846,7 @@ const VerificationAuditsTab = () => {
   if (!data) return <TabError error="Could not load verification audit logs." />;
 
   return (
-    <Card className="bg-white dark:bg-[#121216] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+    <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
       <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
         <CardTitle className="text-sm font-bold flex items-center gap-2">
           <CheckCircle size={15} className="text-emerald-400" />
@@ -1014,7 +1014,7 @@ const HealthMetricCard: React.FC<HealthMetricCardProps> = ({ label, value, statu
   return (
     <motion.div
       layout
-      className="rounded-2xl border border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-white dark:bg-[#121216] p-4 relative overflow-hidden shadow-2xs"
+      className="rounded-2xl border border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-white dark:bg-[#14191F] p-4 relative overflow-hidden shadow-2xs"
     >
       <p className="text-[10px] uppercase font-bold tracking-wider text-[#5A5E66] dark:text-zinc-400">{label}</p>
       <p className="text-xl font-bold text-[#111315] dark:text-[#111315] dark:text-zinc-100 mt-1 capitalize">{value}</p>

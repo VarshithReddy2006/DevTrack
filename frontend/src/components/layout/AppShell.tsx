@@ -103,23 +103,26 @@ export const AppShell = () => {
   const mainMargin = collapsed ? 'md:ml-[5.25rem]' : 'md:ml-[14.5rem]';
 
   return (
-    <div className="min-h-screen max-w-full overflow-x-clip bg-[#F6F5F1] dark:bg-[#09090B] text-[#111315] dark:text-[#F8FAFC] flex transition-colors duration-300">
+    <div className="min-h-screen max-w-full overflow-x-clip bg-[#F6F5F1] dark:bg-[#0B0E11] text-[#111315] dark:text-[#F3F5F7] flex transition-colors duration-300">
       {/* ─── DESKTOP SIDEBAR ─── */}
       <aside
         className={cn(
           'hidden md:flex flex-col fixed left-0 top-0 h-screen z-40',
-          'bg-white/80 dark:bg-[#0D0D11]/90 backdrop-blur-2xl border-r border-[rgba(17,19,21,0.08)] dark:border-zinc-800/80 transition-all duration-300 ease-out shadow-sm',
+          'bg-white/80 dark:bg-[#0F141A]/95 backdrop-blur-2xl border-r border-[rgba(17,19,21,0.08)] dark:border-white/10 transition-all duration-300 ease-out shadow-sm',
           sidebarWidth
         )}
       >
         {/* Logo */}
-        <div className={cn('h-[72px] flex items-center border-b border-[rgba(17,19,21,0.08)] dark:border-zinc-800/80', collapsed ? 'px-0 justify-center' : 'px-5')}>
-          <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0 text-[#111315] dark:text-white">
+        <div className={cn('h-[72px] flex items-center border-b border-[rgba(17,19,21,0.08)] dark:border-white/10', collapsed ? 'px-0 justify-center' : 'px-5')}>
+          <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0 text-[#111315] dark:text-[#F3F5F7]">
             <BrandMark size={28} />
             {!collapsed && (
               <div className="flex flex-col min-w-0">
-                <span className="font-bold text-[14px] tracking-tight text-[#111315] dark:text-zinc-100 leading-none">DevTrack</span>
-                <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#0F766E] dark:text-[#10B981] mt-1">Studio Daylight</span>
+                <span className="font-bold text-[14px] tracking-tight text-[#111315] dark:text-[#F3F5F7] leading-none">DevTrack</span>
+                <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#0F766E] dark:text-[#34D399] mt-1">
+                  <span className="dark:hidden">Studio Daylight</span>
+                  <span className="hidden dark:inline">Studio Obsidian</span>
+                </span>
               </div>
             )}
           </Link>
@@ -128,7 +131,7 @@ export const AppShell = () => {
         {/* Section label */}
         {!collapsed && (
           <div className="px-5 pt-6 pb-2">
-            <span className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-zinc-500">Workspace Flow</span>
+            <span className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">Workspace Flow</span>
           </div>
         )}
 
@@ -145,13 +148,13 @@ export const AppShell = () => {
         </nav>
 
         {/* Profile dock */}
-        <div className="px-2.5 pb-4 pt-2 border-t border-[rgba(17,19,21,0.07)] dark:border-zinc-800/80">
+        <div className="px-2.5 pb-4 pt-2 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10">
           <button
             type="button"
             onClick={() => navigate('/profile')}
             aria-label={`Open profile for ${displayName}`}
             className={cn(
-              'w-full flex items-center rounded-xl hover:bg-[#F6F5F1] dark:hover:bg-zinc-800/60 border border-transparent hover:border-[rgba(17,19,21,0.08)] dark:hover:border-white/10 transition-all duration-300',
+              'w-full flex items-center rounded-xl hover:bg-[#F6F5F1] dark:hover:bg-[#1B222A] border border-transparent hover:border-[rgba(17,19,21,0.08)] dark:hover:border-white/12 transition-all duration-300',
               collapsed ? 'justify-center p-2' : 'gap-2.5 px-2.5 py-2'
             )}
           >
@@ -160,12 +163,12 @@ export const AppShell = () => {
               name={displayName}
               size="sm"
               shape="rounded"
-              className="border border-[rgba(17,19,21,0.1)] dark:border-white/10 shadow-2xs"
+              className="border border-[rgba(17,19,21,0.1)] dark:border-white/12 shadow-2xs"
             />
             {!collapsed && (
               <div className="text-left min-w-0">
-                <p className="text-xs font-semibold text-[#111315] dark:text-zinc-100 truncate">{displayName}</p>
-                <p className="text-[10px] font-medium text-[#5A5E66] dark:text-zinc-400">Engineering Studio</p>
+                <p className="text-xs font-semibold text-[#111315] dark:text-[#F3F5F7] truncate">{displayName}</p>
+                <p className="text-[10px] font-medium text-[#5A5E66] dark:text-[#A6B0BD]">Engineering Studio</p>
               </div>
             )}
           </button>
@@ -175,7 +178,7 @@ export const AppShell = () => {
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
-          className="absolute -right-3 top-20 w-6 h-6 rounded-full bg-white dark:bg-zinc-900 border border-[rgba(17,19,21,0.12)] dark:border-zinc-700 shadow-sm flex items-center justify-center text-[#5A5E66] dark:text-zinc-400 hover:text-[#111315] dark:hover:text-zinc-100 hover:border-[#0F766E]/40 transition-all duration-200"
+          className="absolute -right-3 top-20 w-6 h-6 rounded-full bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.12)] dark:border-white/15 shadow-sm flex items-center justify-center text-[#5A5E66] dark:text-[#A6B0BD] hover:text-[#111315] dark:hover:text-[#F3F5F7] hover:border-[#0F766E]/40 dark:hover:border-[#34D399]/40 transition-all duration-200"
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           {collapsed ? <ChevronRight size={13} /> : <ChevronLeft size={13} />}
@@ -243,13 +246,13 @@ export const AppShell = () => {
       {/* ─── MAIN CONTENT AREA ─── */}
       <main className={cn('flex-1 min-w-0 max-w-full overflow-x-clip min-h-screen flex flex-col transition-all duration-300', mainMargin)}>
         {/* ─── TOPBAR (72px sticky with refined center layer) ─── */}
-        <header className="sticky top-0 z-30 h-[72px] bg-gradient-to-b from-[#F6F5F1] to-[#F6F5F1]/90 dark:from-[#09090B] dark:to-[#09090B]/90 backdrop-blur-2xl border-b border-[rgba(17,19,21,0.08)] dark:border-zinc-800/80 shadow-sm flex items-center transition-colors duration-300">
+        <header className="sticky top-0 z-30 h-[72px] bg-gradient-to-b from-[#F6F5F1] to-[#F6F5F1]/90 dark:from-[#0B0E11] dark:to-[#0B0E11]/92 backdrop-blur-2xl border-b border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-sm flex items-center transition-colors duration-300">
           <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 flex items-center justify-between gap-4">
             {/* Mobile menu button */}
             <div className="flex items-center gap-2 md:hidden">
               <button
                 type="button"
-                className="p-2 text-zinc-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
+                className="p-2 text-zinc-500 hover:text-slate-800 dark:text-[#A6B0BD] dark:hover:text-[#F3F5F7] transition-colors"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open menu"
               >
@@ -263,15 +266,15 @@ export const AppShell = () => {
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
-                className="flex items-center gap-2.5 flex-1 min-w-0 max-w-lg px-3 sm:px-4 py-2 rounded-full border border-[rgba(17,19,21,0.1)] dark:border-zinc-800 bg-white/90 dark:bg-zinc-900/80 text-[#5A5E66] dark:text-zinc-400 text-sm hover:border-[#0F766E]/40 focus:outline focus:outline-2 focus:outline-[#0F766E]/40 hover:bg-[#0F766E]/5 dark:hover:bg-[#10B981]/10 transition-all duration-300 shadow-sm group"
+                className="flex items-center gap-2.5 flex-1 min-w-0 max-w-lg px-3 sm:px-4 py-2 rounded-full border border-[rgba(17,19,21,0.1)] dark:border-white/12 bg-white/90 dark:bg-[#14191F] text-[#5A5E66] dark:text-[#A6B0BD] text-sm hover:border-[#0F766E]/40 dark:hover:border-[#34D399]/40 focus:outline focus:outline-2 focus:outline-[#0F766E]/40 hover:bg-[#0F766E]/5 dark:hover:bg-[#1B222A] transition-all duration-300 shadow-sm group"
               >
-                <Search size={14} className="shrink-0 text-[#5A5E66] dark:text-zinc-500 group-hover:text-[#0F766E] transition-colors" />
-                <span className="truncate text-[12px] font-medium text-[#5A5E66] dark:text-zinc-300 tracking-tight">Jump to concept, project, or sprint…</span>
-                <kbd className="hidden sm:flex ml-auto shrink-0 text-[9px] px-1.5 py-0.5 rounded-[5px] bg-[#F6F5F1] dark:bg-zinc-800 border border-[rgba(17,19,21,0.09)] dark:border-zinc-700 text-[#5A5E66] dark:text-zinc-400 font-mono tracking-widest items-center justify-center">⌘K</kbd>
+                <Search size={14} className="shrink-0 text-[#5A5E66] dark:text-[#8C98A8] group-hover:text-[#0F766E] dark:group-hover:text-[#34D399] transition-colors" />
+                <span className="truncate text-[12px] font-medium text-[#5A5E66] dark:text-[#D5DCE4] tracking-tight">Jump to concept, project, or sprint…</span>
+                <kbd className="hidden sm:flex ml-auto shrink-0 text-[9px] px-1.5 py-0.5 rounded-[5px] bg-[#F6F5F1] dark:bg-[#1B222A] border border-[rgba(17,19,21,0.09)] dark:border-white/12 text-[#5A5E66] dark:text-[#A6B0BD] font-mono tracking-widest items-center justify-center">⌘K</kbd>
               </button>
 
               {/* Realtime Status Dot */}
-              <div className="hidden sm:flex shrink-0 items-center border border-slate-200/80 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 rounded-full px-3 py-1.5 shadow-sm">
+              <div className="hidden sm:flex shrink-0 items-center border border-slate-200/80 dark:border-white/12 bg-white/80 dark:bg-[#14191F] rounded-full px-3 py-1.5 shadow-sm">
                 <NetworkStatusIndicator status={connectionState} />
               </div>
 
@@ -281,7 +284,7 @@ export const AppShell = () => {
               </div>
 
               {/* Notifications */}
-              <div className="shrink-0 border border-slate-200/80 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 rounded-full p-1.5 shadow-sm flex items-center justify-center">
+              <div className="shrink-0 border border-slate-200/80 dark:border-white/12 bg-white/80 dark:bg-[#14191F] rounded-full p-1.5 shadow-sm flex items-center justify-center">
                 <NotificationBell onClick={() => setNotificationsOpen(true)} />
               </div>
 
@@ -294,12 +297,12 @@ export const AppShell = () => {
                       ? {
                           baseTheme: dark,
                           variables: {
-                            colorBackground: '#121216',
-                            colorInputBackground: '#18181D',
-                            colorText: '#F8FAFC',
-                            colorTextSecondary: '#94A3B8',
-                            colorPrimary: '#10B981',
-                            colorNeutral: '#F8FAFC',
+                            colorBackground: '#14191F',
+                            colorInputBackground: '#1B222A',
+                            colorText: '#F3F5F7',
+                            colorTextSecondary: '#A6B0BD',
+                            colorPrimary: '#34D399',
+                            colorNeutral: '#F3F5F7',
                           },
                         }
                       : {}),
@@ -421,8 +424,8 @@ function SidebarNavLink({
         className={cn(
           'relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-300 group',
           active
-            ? 'bg-[#0F766E]/10 dark:bg-[#10B981]/15 text-[#0F766E] dark:text-[#10B981] font-semibold'
-            : 'text-[#5A5E66] dark:text-zinc-400 hover:text-[#111315] dark:hover:text-zinc-100 hover:bg-[#F6F5F1] dark:hover:bg-zinc-800/60',
+            ? 'bg-[#0F766E]/10 dark:bg-[#10B981]/16 text-[#0F766E] dark:text-[#34D399] font-semibold'
+            : 'text-[#5A5E66] dark:text-[#A6B0BD] hover:text-[#111315] dark:hover:text-[#F3F5F7] hover:bg-[#F6F5F1] dark:hover:bg-[#1B222A]',
           collapsed && 'justify-center px-0 mx-1'
         )}
       >
@@ -430,11 +433,11 @@ function SidebarNavLink({
         {active && (
           <motion.div
             layoutId="sidebar-active"
-            className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[#0F766E] dark:bg-[#10B981]"
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[#0F766E] dark:bg-[#34D399]"
             transition={{ type: 'spring', damping: 30, stiffness: 500 }}
           />
         )}
-        <span className={cn(active ? 'text-[#0F766E] dark:text-[#10B981]' : 'text-[#5A5E66]/80 group-hover:scale-110', 'transition-all duration-300')}>{item.icon}</span>
+        <span className={cn(active ? 'text-[#0F766E] dark:text-[#34D399]' : 'text-[#5A5E66]/80 dark:text-[#8C98A8] group-hover:dark:text-[#F3F5F7] group-hover:scale-110', 'transition-all duration-300')}>{item.icon}</span>
         {!collapsed && <span className="truncate">{item.label}</span>}
       </Link>
   );
