@@ -109,6 +109,7 @@ import '../../db/models/userProfile.model.js';
 import '../../db/models/userSettings.model.js';
 import '../../db/models/userSkillProgress.model.js';
 import '../../db/models/userStreakLog.model.js';
+import '../../db/models/userTopicMastery.model.js';
 import '../../db/models/userXp.model.js';
 import '../../db/models/usernameReservation.model.js';
 import '../../db/models/verifiedClaimProof.model.js';
