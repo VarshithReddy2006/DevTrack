@@ -205,7 +205,7 @@ export const AppShell = () => {
                   <BrandMark size={28} />
                   <span className="font-bold text-[15px] text-[#111315] dark:text-zinc-100">DevTrack</span>
                 </div>
-                <button type="button" onClick={() => setMobileOpen(false)} className="p-1.5 text-zinc-400 hover:text-[#111827] dark:hover:text-zinc-200">
+                <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu" className="p-1.5 text-zinc-400 hover:text-[#111827] dark:hover:text-zinc-200">
                   <X size={20} />
                 </button>
               </div>
@@ -222,7 +222,10 @@ export const AppShell = () => {
               <div className="p-2.5 border-t border-[rgba(17,19,21,0.07)] dark:border-zinc-800/80">
                 <button
                   type="button"
-                  onClick={() => navigate('/profile')}
+                  onClick={() => {
+                    setMobileOpen(false);
+                    navigate('/profile');
+                  }}
                   className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-[#F6F5F1] dark:hover:bg-zinc-800/60"
                 >
                   <UserAvatar src={avatarUrl} name={displayName} size="sm" shape="rounded" />
@@ -268,7 +271,7 @@ export const AppShell = () => {
               </button>
 
               {/* Realtime Status Dot */}
-              <div className="shrink-0 flex items-center border border-slate-200/80 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 rounded-full px-3 py-1.5 shadow-sm">
+              <div className="hidden sm:flex shrink-0 items-center border border-slate-200/80 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 rounded-full px-3 py-1.5 shadow-sm">
                 <NetworkStatusIndicator status={connectionState} />
               </div>
 
@@ -361,7 +364,7 @@ export const AppShell = () => {
               key={item.id}
               to={item.path}
               className={cn(
-                "flex flex-col items-center gap-1.5 py-1 px-3.5 rounded-xl transition-all duration-300 relative",
+                "flex flex-col items-center gap-1.5 py-1 px-2 sm:px-3.5 min-w-0 rounded-xl transition-all duration-300 relative",
                 active ? "text-[#0F766E] dark:text-[#10B981]" : "text-slate-400 hover:text-slate-600"
               )}
             >
