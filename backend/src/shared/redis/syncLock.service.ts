@@ -5,9 +5,16 @@
 import { getRedisClient } from './client.js';
 import { logger } from '../logger.js';
 import { trackSyncLockAcquisition, trackSyncLockFailure, trackSyncLockRelease, trackStaleLocksCleaned } from '../monitoring.js';
-import { acquireDistributedLock, type DistributedLockHandle } from './distributedLock.js';
+import {
+  acquireDistributedLock,
+  EXTEND_LOCK_LUA_SCRIPT,
+  RELEASE_LOCK_LUA_SCRIPT,
+  type DistributedLockHandle,
+} from './distributedLock.js';
+import { randomUUID } from 'node:crypto';
 
 const LOCK_TIMEOUT_MS = 30_000; // 30 second lock timeout
+const LOCK_RENEW_INTERVAL_MS = Math.floor(LOCK_TIMEOUT_MS / 3); // renew well before the lease runs out
 const LOCK_RETRY_DELAY_MS = 500; // 500ms between retry attempts
 const MAX_LOCK_RETRIES = 10; // Max 5 seconds total wait
 
@@ -73,6 +80,48 @@ export async function releaseSchedulerLock(handle?: DistributedLockHandle | null
   }
 }
 
+interface HeldSyncLock {
+  token: string;
+  renewTimer: NodeJS.Timeout;
+}
+
+// Locks held by this process, so each can be renewed and released only by its owner.
+const heldSyncLocks = new Map<string, HeldSyncLock>();
+
+function startLockRenewal(lockKey: string, token: string, userId: string, platform: string): NodeJS.Timeout {
+  const timer = setInterval(() => {
+    void (async () => {
+      try {
+        const redis = getRedisClient();
+        const extended = redis.status === 'ready'
+          && Number(await redis.eval(EXTEND_LOCK_LUA_SCRIPT, 1, lockKey, token, LOCK_TIMEOUT_MS)) === 1;
+        if (!extended && redis.status === 'ready') {
+          // The lease already expired or another worker owns the key: renewing cannot help any more.
+          logger.warn('[syncLock] Lock lost while sync was running', {
+            event: 'sync_lock_lost', userId, platform,
+          });
+          stopLockRenewal(lockKey, token);
+        }
+      } catch (err) {
+        // A transient Redis error: keep trying until the lease actually runs out.
+        logger.warn('[syncLock] Failed to renew lock', {
+          userId, platform, error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    })();
+  }, LOCK_RENEW_INTERVAL_MS);
+  timer.unref?.();
+  return timer;
+}
+
+function stopLockRenewal(lockKey: string, token: string): boolean {
+  const held = heldSyncLocks.get(lockKey);
+  if (!held || held.token !== token) return false;
+  clearInterval(held.renewTimer);
+  heldSyncLocks.delete(lockKey);
+  return true;
+}
+
 /**
  * Generates a unique lock key for a user-platform pair
  */
@@ -105,9 +154,10 @@ export async function acquireSyncLock(userId: string, platform: string): Promise
   try {
     // Atomic SET with NX (Not Exists) and PX (Milliseconds Expiry)
     // This prevents orphaned locks if the process crashes between SETNX and EXPIRE
+    const token = randomUUID();
     const result = await redis.set(
       lockKey,
-      '1',
+      token,
       'PX',
       LOCK_TIMEOUT_MS,
       'NX'
@@ -116,6 +166,8 @@ export async function acquireSyncLock(userId: string, platform: string): Promise
     const acquired = result === 'OK';
 
     if (acquired) {
+      // Keep the lease alive until releaseSyncLock(), however long the upstream scrape takes.
+      heldSyncLocks.set(lockKey, { token, renewTimer: startLockRenewal(lockKey, token, userId, platform) });
       logger.info('[syncLock] Lock acquired', {
         event: 'sync_lock_acquired',
         userId,
@@ -157,8 +209,13 @@ export async function releaseSyncLock(userId: string, platform: string): Promise
   }
 
   try {
-    const deleted = await redis.del(lockKey);
-    const released = deleted > 0;
+    const held = heldSyncLocks.get(lockKey);
+    if (!held) {
+      // Not acquired by this process (or already released): never delete someone else's lock.
+      return false;
+    }
+    stopLockRenewal(lockKey, held.token);
+    const released = Number(await redis.eval(RELEASE_LOCK_LUA_SCRIPT, 1, lockKey, held.token)) === 1;
 
     if (released) {
       logger.info('[syncLock] Lock released', {
