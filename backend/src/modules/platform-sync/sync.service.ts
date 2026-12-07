@@ -31,6 +31,7 @@ export interface SyncResult {
 }
 
 export async function syncAllPlatforms(userId: string, options?: { force?: boolean }): Promise<SyncResult[]> {
+  if (!Types.ObjectId.isValid(userId)) throw new Error('Invalid user id');
   const t0 = Date.now();
   const platforms = await ConnectedPlatform.find({
     userId: new Types.ObjectId(userId),
@@ -79,6 +80,9 @@ export async function syncAllPlatforms(userId: string, options?: { force?: boole
 }
 
 export async function syncPlatform(userId: string, platformName: string, options?: { force?: boolean }): Promise<SyncResult> {
+  if (!Types.ObjectId.isValid(userId)) {
+    return { platform: platformName, success: false, error: 'Invalid user id' };
+  }
   const lockAcquired = await acquireSyncLockWithRetry(userId, platformName, 10);
   
   if (!lockAcquired) {
