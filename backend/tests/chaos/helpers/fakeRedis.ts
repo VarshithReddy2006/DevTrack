@@ -104,6 +104,19 @@ export class FakeRedis {
     return 1;
   }
 
+  async eval(script: string, numKeys: number, ...args: Array<string | number>): Promise<number> {
+    this.guard('eval');
+    const key = String(args[0] ?? '');
+    const token = String(args[numKeys] ?? '');
+    if (script.includes('"del"') && this.strings.get(key) === token) {
+      return this.strings.delete(key) ? 1 : 0;
+    }
+    if (script.includes('"pexpire"') && this.strings.get(key) === token) {
+      return 1;
+    }
+    return 0;
+  }
+
   async xadd(key: string, id: string, ...fields: string[]): Promise<string> {
     this.guard('xadd');
     if (id !== '*') throw new Error('FakeRedis only supports auto-generated stream ids');
