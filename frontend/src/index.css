@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "./styles/gamification-tokens.css";
 @import "./styles/studio-daylight.css";
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *):not(.sd-world, .sd-world *));
 
 
 @theme {
@@ -1033,399 +1033,399 @@ html.dark body {
 }
 
 /* Global Dark Mode Elements */
-.dark .dt-surface {
+.dark .dt-surface:not(.sd-world, .sd-world *) {
   background-color: rgba(18, 18, 22, 0.92);
   border-color: rgba(255, 255, 255, 0.07);
 }
 
-.dark .dt-card,
-.dark .dt-card-base {
+.dark .dt-card:not(.sd-world, .sd-world *),
+.dark .dt-card-base:not(.sd-world, .sd-world *) {
   background-color: #121216;
   border-color: rgba(255, 255, 255, 0.07);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
 }
 
-.dark .dt-card:hover,
-.dark .dt-card-base:hover {
+.dark .dt-card:hover:not(.sd-world, .sd-world *),
+.dark .dt-card-base:hover:not(.sd-world, .sd-world *) {
   border-color: rgba(16, 185, 129, 0.3);
   box-shadow: 0 8px 32px rgba(16, 185, 129, 0.16);
 }
 
-.dark .dt-glass {
+.dark .dt-glass:not(.sd-world, .sd-world *) {
   background-color: rgba(18, 18, 22, 0.8);
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-.dark .dt-btn-primary {
+.dark .dt-btn-primary:not(.sd-world, .sd-world *) {
   background: linear-gradient(135deg, #0D645D 0%, #0F766E 100%);
   color: #FFFFFF;
 }
 
-.dark .dt-input:not([class*="dark:bg-"]) {
+.dark .dt-input:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: #16161B;
   border-color: rgba(255, 255, 255, 0.1);
   color: #F8FAFC;
 }
 
-.dark .dt-input:focus:not([class*="dark:bg-"]) {
+.dark .dt-input:focus:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: #1A1A22;
   border-color: #10B981;
 }
 
 /* Dark mode overrides for common card backgrounds */
-.dark .bg-white:not([data-keep-light]):not([class*="dark:bg-"]) {
+.dark .bg-white:not([data-keep-light]):not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: #121216;
 }
 
-.dark .bg-white\/40:not([class*="dark:bg-"]),
-.dark .bg-white\/50:not([class*="dark:bg-"]),
-.dark .bg-white\/60:not([class*="dark:bg-"]),
-.dark .bg-white\/70:not([class*="dark:bg-"]),
-.dark .bg-white\/75:not([class*="dark:bg-"]),
-.dark .bg-white\/80:not([class*="dark:bg-"]),
-.dark .bg-white\/85:not([class*="dark:bg-"]),
-.dark .bg-white\/90:not([class*="dark:bg-"]) {
+.dark .bg-white\/40:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-white\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-white\/60:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-white\/70:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-white\/75:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-white\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-white\/85:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-white\/90:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(18, 18, 22, 0.85);
 }
 
-.dark .bg-white\/95:not([class*="dark:bg-"]) {
+.dark .bg-white\/95:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(18, 18, 22, 0.95);
 }
 
-.dark .hover\:bg-white:hover:not([class*="dark:hover:bg-"]) {
+.dark .hover\:bg-white:hover:not([class*="dark:hover:bg-"]):not(.sd-world, .sd-world *) {
   background-color: #1A1A22;
 }
 
-.dark .bg-\[\#F8FAFC\]:not([class*="dark:bg-"]),
-.dark .bg-\[\#FAFAFC\]:not([class*="dark:bg-"]),
-.dark .bg-\[\#F6F8FB\]:not([class*="dark:bg-"]),
-.dark .bg-\[\#FAFBFD\]:not([class*="dark:bg-"]),
-.dark .bg-\[\#F8F9FC\]:not([class*="dark:bg-"]),
-.dark .bg-\[\#F6F5F1\]:not([class*="dark:bg-"]),
-.dark .bg-\[\#F6F4F1\]:not([class*="dark:bg-"]) {
+.dark .bg-\[\#F8FAFC\]:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-\[\#FAFAFC\]:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-\[\#F6F8FB\]:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-\[\#FAFBFD\]:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-\[\#F8F9FC\]:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-\[\#F6F5F1\]:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-\[\#F6F4F1\]:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: #09090B;
 }
 
-.dark .bg-\[\#F8FAFC\]\/75:not([class*="dark:bg-"]),
-.dark .bg-\[\#F8FAFC\]\/90:not([class*="dark:bg-"]) {
+.dark .bg-\[\#F8FAFC\]\/75:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-\[\#F8FAFC\]\/90:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(9, 9, 11, 0.9);
 }
 
-.dark .bg-slate-50:not([class*="dark:bg-"]),
-.dark .bg-gray-50:not([class*="dark:bg-"]),
-.dark .bg-zinc-50:not([class*="dark:bg-"]) {
+.dark .bg-slate-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-gray-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-zinc-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: #16161B;
 }
 
-.dark .bg-slate-50\/40:not([class*="dark:bg-"]),
-.dark .bg-slate-50\/50:not([class*="dark:bg-"]),
-.dark .bg-slate-50\/60:not([class*="dark:bg-"]),
-.dark .bg-slate-50\/70:not([class*="dark:bg-"]),
-.dark .bg-slate-50\/75:not([class*="dark:bg-"]),
-.dark .bg-slate-50\/80:not([class*="dark:bg-"]),
-.dark .bg-slate-50\/90:not([class*="dark:bg-"]),
-.dark .bg-slate-50\/95:not([class*="dark:bg-"]),
-.dark .bg-gray-50\/30:not([class*="dark:bg-"]),
-.dark .bg-gray-50\/50:not([class*="dark:bg-"]),
-.dark .bg-gray-50\/60:not([class*="dark:bg-"]),
-.dark .bg-gray-50\/80:not([class*="dark:bg-"]),
-.dark .bg-zinc-50\/50:not([class*="dark:bg-"]),
-.dark .bg-zinc-50\/80:not([class*="dark:bg-"]) {
+.dark .bg-slate-50\/40:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-slate-50\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-slate-50\/60:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-slate-50\/70:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-slate-50\/75:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-slate-50\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-slate-50\/90:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-slate-50\/95:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-gray-50\/30:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-gray-50\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-gray-50\/60:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-gray-50\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-zinc-50\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-zinc-50\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(22, 22, 27, 0.85);
 }
 
-.dark .bg-slate-100:not([class*="dark:bg-"]),
-.dark .bg-gray-100:not([class*="dark:bg-"]),
-.dark .bg-zinc-100:not([class*="dark:bg-"]) {
+.dark .bg-slate-100:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-gray-100:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-zinc-100:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: #1E1E26;
 }
 
-.dark .bg-slate-100\/80:not([class*="dark:bg-"]),
-.dark .bg-gray-100\/60:not([class*="dark:bg-"]),
-.dark .bg-gray-100\/80:not([class*="dark:bg-"]),
-.dark .bg-zinc-100\/50:not([class*="dark:bg-"]),
-.dark .bg-zinc-100\/80:not([class*="dark:bg-"]) {
+.dark .bg-slate-100\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-gray-100\/60:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-gray-100\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-zinc-100\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-zinc-100\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(30, 30, 38, 0.85);
 }
 
 /* Pastel light backgrounds -> dark translucent tinted surfaces */
-.dark .bg-rose-50:not([class*="dark:bg-"]),
-.dark .bg-rose-50\/45:not([class*="dark:bg-"]),
-.dark .bg-rose-50\/50:not([class*="dark:bg-"]),
-.dark .bg-rose-50\/80:not([class*="dark:bg-"]),
-.dark .bg-red-50:not([class*="dark:bg-"]),
-.dark .bg-red-50\/40:not([class*="dark:bg-"]),
-.dark .bg-red-50\/50:not([class*="dark:bg-"]) {
+.dark .bg-rose-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-rose-50\/45:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-rose-50\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-rose-50\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-red-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-red-50\/40:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-red-50\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(244, 63, 94, 0.14);
 }
 
-.dark .bg-violet-50:not([class*="dark:bg-"]),
-.dark .bg-violet-50\/60:not([class*="dark:bg-"]),
-.dark .bg-violet-50\/80:not([class*="dark:bg-"]),
-.dark .bg-violet-50\/90:not([class*="dark:bg-"]) {
+.dark .bg-violet-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-violet-50\/60:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-violet-50\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-violet-50\/90:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(16, 185, 129, 0.14);
 }
 
-.dark .bg-amber-50:not([class*="dark:bg-"]),
-.dark .bg-amber-50\/40:not([class*="dark:bg-"]),
-.dark .bg-amber-50\/50:not([class*="dark:bg-"]),
-.dark .bg-amber-50\/80:not([class*="dark:bg-"]),
-.dark .bg-amber-50\/90:not([class*="dark:bg-"]),
-.dark .bg-amber-50\/95:not([class*="dark:bg-"]) {
+.dark .bg-amber-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-amber-50\/40:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-amber-50\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-amber-50\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-amber-50\/90:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-amber-50\/95:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(245, 158, 11, 0.14);
 }
 
-.dark .bg-emerald-50:not([class*="dark:bg-"]),
-.dark .bg-emerald-50\/40:not([class*="dark:bg-"]),
-.dark .bg-emerald-50\/50:not([class*="dark:bg-"]),
-.dark .bg-emerald-50\/60:not([class*="dark:bg-"]),
-.dark .bg-emerald-50\/70:not([class*="dark:bg-"]),
-.dark .bg-emerald-50\/80:not([class*="dark:bg-"]),
-.dark .bg-emerald-50\/90:not([class*="dark:bg-"]) {
+.dark .bg-emerald-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-emerald-50\/40:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-emerald-50\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-emerald-50\/60:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-emerald-50\/70:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-emerald-50\/80:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-emerald-50\/90:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(16, 185, 129, 0.14);
 }
 
-.dark .bg-indigo-50:not([class*="dark:bg-"]),
-.dark .bg-indigo-50\/30:not([class*="dark:bg-"]),
-.dark .bg-indigo-50\/45:not([class*="dark:bg-"]),
-.dark .bg-indigo-50\/50:not([class*="dark:bg-"]),
-.dark .bg-indigo-50\/60:not([class*="dark:bg-"]),
-.dark .bg-indigo-50\/70:not([class*="dark:bg-"]),
-.dark .bg-indigo-50\/75:not([class*="dark:bg-"]),
-.dark .bg-indigo-50\/90:not([class*="dark:bg-"]) {
+.dark .bg-indigo-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-indigo-50\/30:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-indigo-50\/45:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-indigo-50\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-indigo-50\/60:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-indigo-50\/70:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-indigo-50\/75:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-indigo-50\/90:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(99, 102, 241, 0.14);
 }
 
-.dark .bg-blue-50:not([class*="dark:bg-"]),
-.dark .bg-blue-50\/50:not([class*="dark:bg-"]),
-.dark .bg-blue-50\/90:not([class*="dark:bg-"]) {
+.dark .bg-blue-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-blue-50\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-blue-50\/90:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(59, 130, 246, 0.14);
 }
 
-.dark .bg-orange-50:not([class*="dark:bg-"]),
-.dark .bg-orange-50\/50:not([class*="dark:bg-"]),
-.dark .bg-orange-50\/90:not([class*="dark:bg-"]) {
+.dark .bg-orange-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-orange-50\/50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-orange-50\/90:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(249, 115, 22, 0.14);
 }
 
-.dark .bg-teal-50:not([class*="dark:bg-"]),
-.dark .bg-teal-50\/45:not([class*="dark:bg-"]) {
+.dark .bg-teal-50:not([class*="dark:bg-"]):not(.sd-world, .sd-world *),
+.dark .bg-teal-50\/45:not([class*="dark:bg-"]):not(.sd-world, .sd-world *) {
   background-color: rgba(20, 184, 166, 0.14);
 }
 
 /* Light gradient stops -> dark gradient stops (preserve bg-clip-text) */
-.dark .from-white:not(.bg-clip-text):not([data-keep-light]):not([class*="dark:from-"]) {
+.dark .from-white:not(.bg-clip-text):not([data-keep-light]):not([class*="dark:from-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-from: #121216;
 }
 
-.dark .via-white:not(.bg-clip-text):not([data-keep-light]):not([class*="dark:via-"]) {
+.dark .via-white:not(.bg-clip-text):not([data-keep-light]):not([class*="dark:via-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-via: #121216;
 }
 
-.dark .to-white:not(.bg-clip-text):not([data-keep-light]):not([class*="dark:to-"]) {
+.dark .to-white:not(.bg-clip-text):not([data-keep-light]):not([class*="dark:to-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-to: #121216;
 }
 
-.dark .from-white\/40:not(.bg-clip-text):not([class*="dark:from-"]),
-.dark .from-white\/50:not(.bg-clip-text):not([class*="dark:from-"]) {
+.dark .from-white\/40:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *),
+.dark .from-white\/50:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-from: rgba(18, 18, 22, 0.35);
 }
 
-.dark .via-white\/40:not(.bg-clip-text):not([class*="dark:via-"]),
-.dark .via-white\/50:not(.bg-clip-text):not([class*="dark:via-"]),
-.dark .via-white\/70:not(.bg-clip-text):not([class*="dark:via-"]) {
+.dark .via-white\/40:not(.bg-clip-text):not([class*="dark:via-"]):not(.sd-world, .sd-world *),
+.dark .via-white\/50:not(.bg-clip-text):not([class*="dark:via-"]):not(.sd-world, .sd-world *),
+.dark .via-white\/70:not(.bg-clip-text):not([class*="dark:via-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-via: rgba(255, 255, 255, 0.08);
 }
 
-.dark .to-white\/30:not(.bg-clip-text):not([class*="dark:to-"]) {
+.dark .to-white\/30:not(.bg-clip-text):not([class*="dark:to-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-to: rgba(18, 18, 22, 0.3);
 }
 
-.dark .from-slate-50:not(.bg-clip-text):not([class*="dark:from-"]),
-.dark .from-slate-50\/50:not(.bg-clip-text):not([class*="dark:from-"]) {
+.dark .from-slate-50:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *),
+.dark .from-slate-50\/50:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-from: #16161B;
 }
 
-.dark .to-slate-50:not(.bg-clip-text):not([class*="dark:to-"]),
-.dark .to-slate-50\/50:not(.bg-clip-text):not([class*="dark:to-"]),
-.dark .to-slate-50\/60:not(.bg-clip-text):not([class*="dark:to-"]) {
+.dark .to-slate-50:not(.bg-clip-text):not([class*="dark:to-"]):not(.sd-world, .sd-world *),
+.dark .to-slate-50\/50:not(.bg-clip-text):not([class*="dark:to-"]):not(.sd-world, .sd-world *),
+.dark .to-slate-50\/60:not(.bg-clip-text):not([class*="dark:to-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-to: #16161B;
 }
 
-.dark .from-indigo-50:not(.bg-clip-text):not([class*="dark:from-"]),
-.dark .from-indigo-50\/40:not(.bg-clip-text):not([class*="dark:from-"]),
-.dark .from-indigo-50\/80:not(.bg-clip-text):not([class*="dark:from-"]) {
+.dark .from-indigo-50:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *),
+.dark .from-indigo-50\/40:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *),
+.dark .from-indigo-50\/80:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-from: rgba(49, 46, 129, 0.28);
 }
 
-.dark .from-violet-50:not(.bg-clip-text):not([class*="dark:from-"]) {
+.dark .from-violet-50:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-from: rgba(76, 29, 149, 0.28);
 }
 
-.dark .from-amber-50:not(.bg-clip-text):not([class*="dark:from-"]),
-.dark .from-amber-50\/80:not(.bg-clip-text):not([class*="dark:from-"]) {
+.dark .from-amber-50:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *),
+.dark .from-amber-50\/80:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-from: rgba(120, 53, 15, 0.28);
 }
 
-.dark .from-emerald-50:not(.bg-clip-text):not([class*="dark:from-"]) {
+.dark .from-emerald-50:not(.bg-clip-text):not([class*="dark:from-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-from: rgba(6, 78, 59, 0.28);
 }
 
-.dark .to-violet-50\/80:not(.bg-clip-text):not([class*="dark:to-"]) {
+.dark .to-violet-50\/80:not(.bg-clip-text):not([class*="dark:to-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-to: rgba(76, 29, 149, 0.22);
 }
 
-.dark .to-orange-50\/60:not(.bg-clip-text):not([class*="dark:to-"]) {
+.dark .to-orange-50\/60:not(.bg-clip-text):not([class*="dark:to-"]):not(.sd-world, .sd-world *) {
   --tw-gradient-to: rgba(124, 45, 18, 0.22);
 }
 
-.dark .hover\:bg-slate-50:hover:not([class*="dark:hover:bg-"]),
-.dark .hover\:bg-gray-50:hover:not([class*="dark:hover:bg-"]),
-.dark .hover\:bg-zinc-50:hover:not([class*="dark:hover:bg-"]) {
+.dark .hover\:bg-slate-50:hover:not([class*="dark:hover:bg-"]):not(.sd-world, .sd-world *),
+.dark .hover\:bg-gray-50:hover:not([class*="dark:hover:bg-"]):not(.sd-world, .sd-world *),
+.dark .hover\:bg-zinc-50:hover:not([class*="dark:hover:bg-"]):not(.sd-world, .sd-world *) {
   background-color: #1A1A22;
 }
 
-.dark .hover\:bg-slate-100:hover:not([class*="dark:hover:bg-"]),
-.dark .hover\:bg-gray-100:hover:not([class*="dark:hover:bg-"]) {
+.dark .hover\:bg-slate-100:hover:not([class*="dark:hover:bg-"]):not(.sd-world, .sd-world *),
+.dark .hover\:bg-gray-100:hover:not([class*="dark:hover:bg-"]):not(.sd-world, .sd-world *) {
   background-color: #242430;
 }
 
 /* Borders in Dark Mode */
-.dark .border-slate-100:not([class*="dark:border-"]),
-.dark .border-gray-100:not([class*="dark:border-"]),
-.dark .border-zinc-100:not([class*="dark:border-"]),
-.dark .border-slate-100\/50:not([class*="dark:border-"]) {
+.dark .border-slate-100:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-gray-100:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-zinc-100:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-slate-100\/50:not([class*="dark:border-"]):not(.sd-world, .sd-world *) {
   border-color: rgba(255, 255, 255, 0.06);
 }
 
-.dark .border-slate-200:not([class*="dark:border-"]),
-.dark .border-slate-200\/40:not([class*="dark:border-"]),
-.dark .border-slate-200\/50:not([class*="dark:border-"]),
-.dark .border-slate-200\/60:not([class*="dark:border-"]),
-.dark .border-slate-200\/80:not([class*="dark:border-"]),
-.dark .border-gray-200:not([class*="dark:border-"]),
-.dark .border-gray-200\/50:not([class*="dark:border-"]),
-.dark .border-gray-200\/60:not([class*="dark:border-"]),
-.dark .border-gray-200\/80:not([class*="dark:border-"]),
-.dark .border-gray-300:not([class*="dark:border-"]),
-.dark .border-zinc-200:not([class*="dark:border-"]),
-.dark .border-zinc-200\/80:not([class*="dark:border-"]),
-.dark .border-white\/40:not([class*="dark:border-"]),
-.dark .border-white\/50:not([class*="dark:border-"]),
-.dark .border-white\/60:not([class*="dark:border-"]) {
+.dark .border-slate-200:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-slate-200\/40:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-slate-200\/50:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-slate-200\/60:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-slate-200\/80:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-gray-200:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-gray-200\/50:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-gray-200\/60:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-gray-200\/80:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-gray-300:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-zinc-200:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-zinc-200\/80:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-white\/40:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-white\/50:not([class*="dark:border-"]):not(.sd-world, .sd-world *),
+.dark .border-white\/60:not([class*="dark:border-"]):not(.sd-world, .sd-world *) {
   border-color: rgba(255, 255, 255, 0.08);
 }
 
 /* Text in Dark Mode */
-.dark .text-\[\#0F172A\]:not([class*="dark:text-"]),
-.dark .text-\[\#0f172a\]:not([class*="dark:text-"]),
-.dark .text-\[\#1E293B\]:not([class*="dark:text-"]),
-.dark .text-\[\#1e293b\]:not([class*="dark:text-"]),
-.dark .text-\[\#111827\]:not([class*="dark:text-"]),
-.dark .text-slate-800:not([class*="dark:text-"]),
-.dark .text-slate-900:not([class*="dark:text-"]),
-.dark .text-gray-900:not([class*="dark:text-"]),
-.dark .text-zinc-900:not([class*="dark:text-"]) {
+.dark .text-\[\#0F172A\]:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-\[\#0f172a\]:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-\[\#1E293B\]:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-\[\#1e293b\]:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-\[\#111827\]:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-slate-800:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-slate-900:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-gray-900:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-zinc-900:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #F8FAFC;
 }
 
-.dark .text-slate-700:not([class*="dark:text-"]),
-.dark .text-slate-600:not([class*="dark:text-"]),
-.dark .text-gray-700:not([class*="dark:text-"]),
-.dark .text-gray-600:not([class*="dark:text-"]),
-.dark .text-zinc-700:not([class*="dark:text-"]),
-.dark .text-zinc-600:not([class*="dark:text-"]) {
+.dark .text-slate-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-slate-600:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-gray-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-gray-600:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-zinc-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-zinc-600:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #CBD5E1;
 }
 
-.dark .text-slate-500:not([class*="dark:text-"]),
-.dark .text-gray-500:not([class*="dark:text-"]),
-.dark .text-zinc-500:not([class*="dark:text-"]) {
+.dark .text-slate-500:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-gray-500:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-zinc-500:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #94A3B8;
 }
 
-.dark .text-slate-400:not([class*="dark:text-"]),
-.dark .text-gray-400:not([class*="dark:text-"]),
-.dark .text-zinc-400:not([class*="dark:text-"]) {
+.dark .text-slate-400:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-gray-400:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-zinc-400:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #64748B;
 }
 
-.dark .text-rose-700:not([class*="dark:text-"]),
-.dark .text-rose-800:not([class*="dark:text-"]),
-.dark .text-rose-900:not([class*="dark:text-"]),
-.dark .text-red-700:not([class*="dark:text-"]),
-.dark .text-red-800:not([class*="dark:text-"]) {
+.dark .text-rose-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-rose-800:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-rose-900:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-red-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-red-800:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #FDA4AF;
 }
 
-.dark .text-violet-700:not([class*="dark:text-"]),
-.dark .text-violet-800:not([class*="dark:text-"]),
-.dark .text-violet-900:not([class*="dark:text-"]) {
+.dark .text-violet-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-violet-800:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-violet-900:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #6EE7B7;
 }
 
-.dark .text-indigo-700:not([class*="dark:text-"]),
-.dark .text-indigo-800:not([class*="dark:text-"]),
-.dark .text-indigo-900:not([class*="dark:text-"]) {
+.dark .text-indigo-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-indigo-800:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-indigo-900:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #A5B4FC;
 }
 
-.dark .text-amber-700:not([class*="dark:text-"]),
-.dark .text-amber-800:not([class*="dark:text-"]),
-.dark .text-amber-900:not([class*="dark:text-"]) {
+.dark .text-amber-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-amber-800:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-amber-900:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #FCD34D;
 }
 
-.dark .text-emerald-700:not([class*="dark:text-"]),
-.dark .text-emerald-800:not([class*="dark:text-"]),
-.dark .text-emerald-900:not([class*="dark:text-"]) {
+.dark .text-emerald-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-emerald-800:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-emerald-900:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #6EE7B7;
 }
 
-.dark .text-blue-700:not([class*="dark:text-"]),
-.dark .text-blue-800:not([class*="dark:text-"]) {
+.dark .text-blue-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-blue-800:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #93C5FD;
 }
 
-.dark .text-orange-700:not([class*="dark:text-"]),
-.dark .text-orange-800:not([class*="dark:text-"]) {
+.dark .text-orange-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-orange-800:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #FDBA74;
 }
 
-.dark .text-teal-700:not([class*="dark:text-"]),
-.dark .text-teal-800:not([class*="dark:text-"]) {
+.dark .text-teal-700:not([class*="dark:text-"]):not(.sd-world, .sd-world *),
+.dark .text-teal-800:not([class*="dark:text-"]):not(.sd-world, .sd-world *) {
   color: #5EEAD4;
 }
 
 /* Form inputs & interactive controls */
-.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-.dark select,
-.dark textarea {
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.sd-world, .sd-world *),
+.dark select:not(.sd-world, .sd-world *),
+.dark textarea:not(.sd-world, .sd-world *) {
   background-color: #16161B;
   color: #F8FAFC;
   border-color: rgba(255, 255, 255, 0.1);
 }
 
-.dark input[type="range"] {
+.dark input[type="range"]:not(.sd-world, .sd-world *) {
   background-color: transparent;
   color-scheme: dark;
 }
 
-.dark input:focus,
-.dark select:focus,
-.dark textarea:focus {
+.dark input:focus:not(.sd-world, .sd-world *),
+.dark select:focus:not(.sd-world, .sd-world *),
+.dark textarea:focus:not(.sd-world, .sd-world *) {
   border-color: #10B981;
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
 }
 
-.dark input::placeholder,
-.dark textarea::placeholder {
+.dark input:not(.sd-world, .sd-world *)::placeholder,
+.dark textarea:not(.sd-world, .sd-world *)::placeholder {
   color: #64748B;
 }
 
 /* Modals and popovers */
-.dark [role="dialog"]:not(.inset-0),
-.dark [role="menu"] {
+.dark [role="dialog"]:not(.inset-0):not(.sd-world, .sd-world *),
+.dark [role="menu"]:not(.sd-world, .sd-world *) {
   background-color: #121216;
   border-color: rgba(255, 255, 255, 0.1);
 }
