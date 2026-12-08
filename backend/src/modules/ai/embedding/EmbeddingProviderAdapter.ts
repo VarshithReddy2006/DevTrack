@@ -64,13 +64,15 @@ export class EmbeddingProviderAdapter {
     const model = openAiKey && !openAiKey.startsWith('sk-or-') ? OPENAI
       : geminiKey && geminiKey !== 'dummy_key_for_dev' ? GEMINI
       : null;
+    const buildFallback = (text: string): EmbeddingResponse => {
+      const hash = createHash('sha256').update(text).digest();
+      const vector = Array.from({ length: OPENAI.dimensions }, (_, i) => Math.sin(i + hash[i % hash.length]) * 0.1);
+      return { vector, provider: 'gemini', model: 'deterministic-fallback-v1', dimensions: vector.length };
+    };
+
     if (!model) {
       logger.warn('[EmbeddingProvider] No valid API key configured. Using deterministic placeholder vectors.');
-      return texts.map(text => {
-        const hash = createHash('sha256').update(text).digest();
-        const vector = Array.from({ length: OPENAI.dimensions }, (_, i) => Math.sin(i + hash[i % hash.length]) * 0.1);
-        return { vector, provider: 'gemini', model: 'deterministic-fallback-v1', dimensions: vector.length };
-      });
+      return texts.map(buildFallback);
     }
 
     // Caller-owned text without a verified scope is transient and never cached.
@@ -90,27 +92,52 @@ export class EmbeddingProviderAdapter {
     const missing = results.flatMap((result, index) => result ? [] : [index]);
     if (missing.length) {
       const input = missing.map(index => texts[index]);
-      const vectors = await this.withRetry(async () => {
-        const vectors = model.provider === 'openai'
-          ? await this.embedWithOpenAI(openAiKey!, input)
-          : await this.embedWithGemini(geminiKey!, input);
-        if (vectors.length !== input.length || vectors.some(vector => (
-          !Array.isArray(vector) || vector.length !== model.dimensions || !vector.every(Number.isFinite)
-        ))) {
-          throw new Error('Embedding provider returned unexpected vector dimensions or batch size');
-        }
-        return vectors;
-      }, `${model.provider} batch embedding`);
+      try {
+        const vectors = await this.withRetry(async () => {
+          const vectors = model.provider === 'openai'
+            ? await this.embedWithOpenAI(openAiKey!, input)
+            : await this.embedWithGemini(geminiKey!, input);
+          if (vectors.length !== input.length || vectors.some(vector => (
+            !Array.isArray(vector) || vector.length !== model.dimensions || !vector.every(Number.isFinite)
+          ))) {
+            throw new Error('Embedding provider returned unexpected vector dimensions or batch size');
+          }
+          return vectors;
+        }, `${model.provider} batch embedding`);
 
-      await Promise.all(missing.map(async (index, position) => {
-        const embedding = { ...model, vector: vectors[position] };
-        results[index] = embedding;
-        if (redis) {
-          await redis.set(keys[index], JSON.stringify(embedding), 'EX', CACHE_TTL_SECONDS).catch(() => {
-            logger.warn('[EmbeddingProvider] Failed to cache embedding');
+        await Promise.all(missing.map(async (index, position) => {
+          const embedding = { ...model, vector: vectors[position] };
+          results[index] = embedding;
+          if (redis) {
+            await redis.set(keys[index], JSON.stringify(embedding), 'EX', CACHE_TTL_SECONDS).catch(() => {
+              logger.warn('[EmbeddingProvider] Failed to cache embedding');
+            });
+          }
+        }));
+      } catch (primaryErr) {
+        let recovered = false;
+        if (model.provider === 'openai' && geminiKey && geminiKey !== 'dummy_key_for_dev') {
+          try {
+            const fallbackVectors = await this.embedWithGemini(geminiKey, input);
+            if (fallbackVectors.length === input.length && fallbackVectors.every(v => Array.isArray(v) && v.length === GEMINI.dimensions && v.every(Number.isFinite))) {
+              missing.forEach((index, position) => {
+                results[index] = { ...GEMINI, vector: fallbackVectors[position] };
+              });
+              recovered = true;
+            }
+          } catch (geminiErr) {
+            logger.warn('[EmbeddingProvider] Gemini fallback embedding failed', { error: geminiErr instanceof Error ? geminiErr.message : String(geminiErr) });
+          }
+        }
+        if (!recovered) {
+          logger.warn('[EmbeddingProvider] Remote embedding failed; using deterministic placeholder vectors.', {
+            error: primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
+          });
+          missing.forEach((index) => {
+            results[index] = buildFallback(texts[index]);
           });
         }
-      }));
+      }
     }
     return results as EmbeddingResponse[];
   }
