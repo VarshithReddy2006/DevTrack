@@ -143,6 +143,10 @@ const ReadinessPage: React.FC = () => {
           : `${dsaTotalSolved} problems solved · ${dsaConsistency}% consistency`,
       quickLinks: [
         ...weakRadar.links,
+        {
+          label: 'Start Focus Sprint',
+          to: `/focus?mission=${encodeURIComponent(weakestTopicLabel ? `Practice ${weakestTopicLabel}` : 'DSA Practice')}&mode=dsa&duration=25`,
+        },
         { label: 'Pattern Flow', to: '/readiness/dsa?tab=patterns' },
         { label: 'Revision Deck', to: '/dsa/revision' },
       ],

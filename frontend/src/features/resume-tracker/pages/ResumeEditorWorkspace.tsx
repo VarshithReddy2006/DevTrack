@@ -1,10 +1,12 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { getJobTarget } from '../../../services/jobTargetsService';
 import { loadResumeEditor, saveResumeVariant, variantKey, type EditorProfile, type EditorVariant, type VariantRole } from '../../../services/resumeEditorService';
 import { compileResumePdf } from '../../../services/resumeExportService';
 import { useUserStore } from '../../../store/userStore';
+import { jobTargetKey } from '../jobTargets';
 import { profileBullets } from '../editor';
 import { useEditorState } from '../hooks/useEditorState';
 import { useLiveAtsScore } from '../hooks/useLiveAtsScore';
@@ -19,13 +21,31 @@ const RevisionHistory = lazy(() => import('../../ats/components/BulletRevisionHi
 
 function Editor({ userId, profile, variants: initialVariants }: { userId: string; profile: EditorProfile; variants: EditorVariant[] }) {
   const client = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const requestedJobTargetId = searchParams.get('jobTargetId')?.trim() || undefined;
   const [variants, setVariants] = useState(initialVariants);
-  const initialVariant = initialVariants.find(variant => variant.variantId === profile.activeVariant || variantKey(variant) === profile.activeVariant) ?? initialVariants[0];
+  const initialVariant =
+    (requestedJobTargetId ? initialVariants.find(variant => variant.jobTargetId === requestedJobTargetId) : undefined)
+    ?? initialVariants.find(variant => variant.variantId === profile.activeVariant || variantKey(variant) === profile.activeVariant)
+    ?? initialVariants[0];
   const [source, setSource] = useState(initialVariant ? variantKey(initialVariant) : 'profile');
   const selectedVariant = variants.find(variant => variantKey(variant) === source);
+  const activeJobTargetId = requestedJobTargetId ?? selectedVariant?.jobTargetId;
+  const jobTargetQuery = useQuery({
+    queryKey: activeJobTargetId ? jobTargetKey(userId, activeJobTargetId) : ['job-target', 'none'],
+    queryFn: ({ signal }) => getJobTarget(activeJobTargetId!, signal),
+    enabled: Boolean(activeJobTargetId),
+    retry: false,
+  });
+  const targetJd = jobTargetQuery.data;
   const [role, setRole] = useState<VariantRole>(initialVariant?.roleType ?? 'Full Stack');
   const editor = useEditorState(initialVariant?.bulletEdits?.length ? initialVariant.bulletEdits : profileBullets(profile.summary));
-  const context = useMemo(() => ({ targetRole: profile.targetRole, keywords: selectedVariant?.prioritizedSkills ?? profile.selectedSkills }), [profile.targetRole, profile.selectedSkills, selectedVariant]);
+  const context = useMemo(() => {
+    const baseKeywords = selectedVariant?.prioritizedSkills ?? profile.selectedSkills;
+    const jdKeywords = targetJd?.missingKeywords?.map(item => item.keyword) ?? [];
+    const mergedKeywords = Array.from(new Set([...baseKeywords, ...jdKeywords]));
+    return { targetRole: targetJd?.role || profile.targetRole, keywords: mergedKeywords };
+  }, [profile.targetRole, profile.selectedSkills, selectedVariant, targetJd]);
   const { score, pending: scoring } = useLiveAtsScore(editor.bullets, context);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -91,7 +111,7 @@ function Editor({ userId, profile, variants: initialVariants }: { userId: string
     if (saving || restoring || scoring || editor.error || !editor.dirty) return;
     setSaving(true); setSaveError(null);
     try {
-      const saved = await saveResumeVariant({ roleType: role, bulletEdits: editor.bullets, clientScore: score.score, ...(selectedVariant?.jobTargetId ? { jobTargetId: selectedVariant.jobTargetId } : {}) });
+      const saved = await saveResumeVariant({ roleType: role, bulletEdits: editor.bullets, clientScore: score.score, ...(activeJobTargetId ? { jobTargetId: activeJobTargetId } : {}) });
       setVariants(current => [saved, ...current.filter(variant => variantKey(variant) !== variantKey(saved))]);
       setSource(variantKey(saved));
       editor.reset(saved.bulletEdits!);
@@ -118,6 +138,18 @@ function Editor({ userId, profile, variants: initialVariants }: { userId: string
       <button type="button" disabled={!selectedVariant || saving || restoring} onClick={() => setHistoryOpen(true)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Revision History</button>
       <button ref={saveButton} type="button" disabled={!editor.dirty || Boolean(editor.error) || scoring || saving || restoring} onClick={() => { setSaveError(null); setDialogOpen(true); }} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save as variant</button>
     </div>
+    {targetJd && (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-sm text-emerald-950">
+        <div>
+          <span className="font-semibold">Tailoring for {targetJd.role}</span>
+          {targetJd.company && <span className="text-emerald-800"> @ {targetJd.company}</span>}
+          {targetJd.missingKeywords.length > 0 && (
+            <span className="ml-2 text-xs text-emerald-800">· Missing keywords: {targetJd.missingKeywords.slice(0, 8).map(item => item.keyword).join(', ')}</span>
+          )}
+        </div>
+        <Link to={`/resume/targets/${encodeURIComponent(targetJd.id)}`} className="text-xs font-semibold text-emerald-800 underline">Back to Job Target</Link>
+      </div>
+    )}
     {!selectedVariant && <p className="text-sm text-slate-600">Select a saved variant to view its revision history.</p>}
     {notice && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900">{notice}</p>}
     <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
