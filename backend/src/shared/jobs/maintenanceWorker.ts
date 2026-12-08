@@ -5,7 +5,8 @@ import { scheduleQuestExpiration } from '../../modules/quests/questExpiration.wo
 // Designed to run on a cron schedule via BullMQ repeatable jobs.
 
 import { Worker, Job, Queue } from 'bullmq';
-import { getRedisClient, withDistributedLock } from '../redis/index.js';
+import type Redis from 'ioredis';
+import { getRedisClient, isRedisConfigured, withDistributedLock } from '../redis/index.js';
 import { logger } from '../logger.js';
 import { getQueueTelemetry } from '../tracing/queueTelemetry.js';
 import { createDlqWorker, dlqService, DLQ_QUEUE_NAMES } from './dlq.service.js';
@@ -49,40 +50,44 @@ async function runCleanupFailedJobs(): Promise<void> {
   }
 }
 
+/**
+ * Gives every key matching `pattern` that has lost its TTL a safety-net expiry. Each SCAN page
+ * costs two pipelined round-trips (all TTL reads, then all repairs) instead of one per key.
+ */
+async function repairMissingTtls(redis: Redis, pattern: string, ttlSeconds: number): Promise<number> {
+  let cursor = '0';
+  let repaired = 0;
+  do {
+    const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+    cursor = nextCursor;
+    if (keys.length === 0) continue;
+
+    const ttlReplies = await redis.pipeline(keys.map((key) => ['ttl', key])).exec();
+    const orphaned = keys.filter((_, index) => {
+      const [err, ttl] = ttlReplies?.[index] ?? [new Error('missing pipeline reply'), null];
+      return !err && ttl === -1;
+    });
+    if (orphaned.length === 0) continue;
+
+    const expireReplies = await redis.pipeline(orphaned.map((key) => ['expire', key, ttlSeconds])).exec();
+    repaired += expireReplies ? expireReplies.filter(([err]) => !err).length : 0;
+  } while (cursor !== '0');
+  return repaired;
+}
+
 async function runPruneOldEvents(): Promise<void> {
   logger.info('[maintenance] Pruning expired SSE streams and sequences');
-  const redis = getRedisClient();
+  if (!isRedisConfigured()) {
+    logger.info('[maintenance] Redis not configured; skipping SSE prune');
+    return;
+  }
 
   try {
-    // Scan for orphaned sse:stream:* keys older than 10 minutes
-    let cursor = '0';
-    let pruned = 0;
-    do {
-      const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', 'sse:stream:*', 'COUNT', 100);
-      cursor = nextCursor;
-      for (const key of keys) {
-        const ttl = await redis.ttl(key);
-        // If a key somehow lost its TTL, set one
-        if (ttl === -1) {
-          await redis.expire(key, 600); // 10 min safety net
-          pruned++;
-        }
-      }
-    } while (cursor !== '0');
-
+    const redis = getRedisClient();
+    // Scan for orphaned sse:stream:* keys that lost their TTL; 10 min safety net
+    let pruned = await repairMissingTtls(redis, 'sse:stream:*', 600);
     // Same for sse:seq:* keys
-    cursor = '0';
-    do {
-      const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', 'sse:seq:*', 'COUNT', 100);
-      cursor = nextCursor;
-      for (const key of keys) {
-        const ttl = await redis.ttl(key);
-        if (ttl === -1) {
-          await redis.expire(key, 300);
-          pruned++;
-        }
-      }
-    } while (cursor !== '0');
+    pruned += await repairMissingTtls(redis, 'sse:seq:*', 300);
 
     // Trim the global event stream
     const trimmed = await redis.xtrim('devtrack:events:stream', 'MAXLEN', '~', 50000);
@@ -95,9 +100,13 @@ async function runPruneOldEvents(): Promise<void> {
 
 async function runHealthCheck(): Promise<void> {
   logger.info('[maintenance] Running Redis health check');
-  const redis = getRedisClient();
+  if (!isRedisConfigured()) {
+    logger.info('[maintenance] Redis not configured; skipping health check');
+    return;
+  }
 
   try {
+    const redis = getRedisClient();
     const start = Date.now();
     await redis.ping();
     const latencyMs = Date.now() - start;
