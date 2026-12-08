@@ -4,6 +4,34 @@
 import { getRedisClient, isRedisConfigured } from '../../shared/redis/client.js';
 import { logger } from '../../shared/logger.js';
 
+const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
+export const DEFAULT_REDIS_OP_TIMEOUT_MS = 2_000;
+const MAX_SCAN_ITERATIONS = 1_000;
+
+function isRedisReady(): boolean {
+  if (!isRedisConfigured()) {
+    return false;
+  }
+  try {
+    const status = getRedisClient()?.status;
+    return !status || !UNAVAILABLE_REDIS_STATUSES.has(status);
+  } catch {
+    return false;
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  });
+}
+
 export const DEFAULT_AI_QUOTAS: Record<string, number> = {
   resume_rewrite: 20,
   interview: 10,
@@ -78,9 +106,11 @@ return 0
 
 export class QuotaService {
   private quotas: Record<string, number>;
+  private readonly redisTimeoutMs: number;
 
-  constructor(customQuotas?: Record<string, number>) {
+  constructor(customQuotas?: Record<string, number>, options: { redisTimeoutMs?: number } = {}) {
     this.quotas = { ...DEFAULT_AI_QUOTAS, ...(customQuotas || {}) };
+    this.redisTimeoutMs = Math.max(1, options.redisTimeoutMs ?? DEFAULT_REDIS_OP_TIMEOUT_MS);
   }
 
   /**
@@ -110,7 +140,15 @@ export class QuotaService {
    * Retrieves the configured quota limit for a given feature.
    */
   getLimit(feature: string): number {
-    return this.quotas[feature] ?? this.quotas.default ?? 25;
+    const raw = this.quotas[feature];
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+      return Math.floor(raw);
+    }
+    const fallback = this.quotas.default;
+    if (typeof fallback === 'number' && Number.isFinite(fallback) && fallback >= 0) {
+      return Math.floor(fallback);
+    }
+    return DEFAULT_AI_QUOTAS.default;
   }
 
   /**
@@ -126,14 +164,18 @@ export class QuotaService {
     const { yyyymmdd, resetAt, ttlSeconds } = this.getUtcDayBounds(now);
     const key = this.getQuotaKey(userId, feature, yyyymmdd);
 
-    if (!isRedisConfigured()) {
-      logger.debug('[QuotaService] Redis not configured, permitting request open');
-      return { allowed: true, used: 1, remaining: limit - 1, limit, resetAt };
+    if (!isRedisReady()) {
+      logger.debug('[QuotaService] Redis not ready, permitting request open');
+      return { allowed: true, used: 1, remaining: Math.max(0, limit - 1), limit, resetAt };
     }
 
     try {
       const redis = getRedisClient();
-      const reply = await redis.eval(CONSUME_QUOTA_SCRIPT, 1, key, limit, ttlSeconds);
+      const reply = await withTimeout(
+        redis.eval(CONSUME_QUOTA_SCRIPT, 1, key, limit, ttlSeconds),
+        this.redisTimeoutMs,
+        'Redis quota check timed out',
+      );
       if (!Array.isArray(reply) || reply.length < 2) {
         throw new Error('Unexpected quota script reply');
       }
@@ -183,7 +225,7 @@ export class QuotaService {
     const { yyyymmdd, resetAt } = this.getUtcDayBounds(now);
     const result: Record<string, { used: number; limit: number; remaining: number; resetAt: Date }> = {};
 
-    if (!isRedisConfigured()) {
+    if (!isRedisReady()) {
       for (const feature of features) {
         const limit = this.getLimit(feature);
         result[feature] = { used: 0, limit, remaining: limit, resetAt };
@@ -195,9 +237,10 @@ export class QuotaService {
     const keys = features.map((feature) => this.getQuotaKey(userId, feature, yyyymmdd));
     let rawValues: Array<string | null> = [];
     try {
-      rawValues = typeof redis.mget === 'function'
-        ? await redis.mget(...keys)
-        : await Promise.all(keys.map((key) => redis.get(key)));
+      const fetchValues = typeof redis.mget === 'function'
+        ? redis.mget(...keys)
+        : Promise.all(keys.map((key) => redis.get(key)));
+      rawValues = await withTimeout(fetchValues, this.redisTimeoutMs, 'Redis quota status timed out');
     } catch {
       rawValues = features.map(() => null);
     }
@@ -225,12 +268,16 @@ export class QuotaService {
    * to consume so the refund lands on the same day's counter. Never throws.
    */
   async refundQuota(userId: string, feature: string = 'default', now: Date = new Date()): Promise<void> {
-    if (!isRedisConfigured()) return;
+    if (!isRedisReady()) return;
     const { yyyymmdd } = this.getUtcDayBounds(now);
     const key = this.getQuotaKey(userId, feature, yyyymmdd);
 
     try {
-      await getRedisClient().eval(REFUND_QUOTA_SCRIPT, 1, key);
+      await withTimeout(
+        getRedisClient().eval(REFUND_QUOTA_SCRIPT, 1, key),
+        this.redisTimeoutMs,
+        'Redis quota refund timed out',
+      );
     } catch (err) {
       logger.warn('[QuotaService] Redis quota refund failed', {
         userId,
@@ -244,28 +291,44 @@ export class QuotaService {
    * Resets quota counters for a user (primarily for testing and administration).
    */
   async resetQuota(userId: string, feature?: string, now: Date = new Date()): Promise<void> {
-    if (!isRedisConfigured()) return;
+    if (!isRedisReady()) return;
     const { yyyymmdd } = this.getUtcDayBounds(now);
     const redis = getRedisClient();
 
-    if (feature) {
-      const key = this.getQuotaKey(userId, feature, yyyymmdd);
-      await redis.del(key);
-    } else if (typeof redis.scan === 'function') {
-      const pattern = `devtrack:ai:quota:${userId}:*:${yyyymmdd}`;
-      let cursor = '0';
-      do {
-        const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
-        cursor = nextCursor;
-        if (keys.length > 0) {
-          await redis.del(...keys);
+    try {
+      if (feature) {
+        const key = this.getQuotaKey(userId, feature, yyyymmdd);
+        await withTimeout(redis.del(key), this.redisTimeoutMs, 'Redis quota reset timed out');
+      } else if (typeof redis.scan === 'function') {
+        const pattern = `devtrack:ai:quota:${userId}:*:${yyyymmdd}`;
+        let cursor = '0';
+        let iterations = 0;
+        do {
+          iterations++;
+          const scanReply = await withTimeout(
+            redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100),
+            this.redisTimeoutMs,
+            'Redis quota scan timed out',
+          );
+          if (!Array.isArray(scanReply) || scanReply.length < 2) break;
+          const [nextCursor, keys] = scanReply;
+          cursor = typeof nextCursor === 'string' ? nextCursor : String(nextCursor ?? '0');
+          if (Array.isArray(keys) && keys.length > 0) {
+            await withTimeout(redis.del(...keys), this.redisTimeoutMs, 'Redis quota del timed out');
+          }
+        } while (cursor !== '0' && iterations < MAX_SCAN_ITERATIONS);
+      } else {
+        const knownKeys = Object.keys(this.quotas).map((f) => this.getQuotaKey(userId, f, yyyymmdd));
+        if (knownKeys.length > 0) {
+          await withTimeout(redis.del(...knownKeys), this.redisTimeoutMs, 'Redis quota del timed out');
         }
-      } while (cursor !== '0');
-    } else {
-      const knownKeys = Object.keys(this.quotas).map((f) => this.getQuotaKey(userId, f, yyyymmdd));
-      if (knownKeys.length > 0) {
-        await redis.del(...knownKeys);
       }
+    } catch (err) {
+      logger.warn('[QuotaService] Redis quota reset failed', {
+        userId,
+        feature,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 }

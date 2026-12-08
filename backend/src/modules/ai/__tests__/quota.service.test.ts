@@ -137,6 +137,49 @@ describe('QuotaService.checkAndConsumeQuota', () => {
     expect(res).toMatchObject({ allowed: true, used: 1, remaining: 2 });
     expect(fake.eval).not.toHaveBeenCalled();
   });
+
+  it('skips Redis and fails open when Redis status is disconnected or reconnecting (#923)', async () => {
+    state.client = { ...fake, status: 'reconnecting' };
+    fake.eval.mockClear();
+    fake.mget.mockClear();
+    fake.scan.mockClear();
+
+    const consumed = await quota.checkAndConsumeQuota(userId, 'capped', now);
+    expect(consumed).toMatchObject({ allowed: true, used: 1, remaining: 2, limit: 3 });
+
+    const status = await quota.getQuotaStatus(userId, ['capped'], now);
+    expect(status.capped).toMatchObject({ used: 0, remaining: 3, limit: 3 });
+
+    await quota.refundQuota(userId, 'capped', now);
+    await quota.resetQuota(userId, undefined, now);
+
+    expect(fake.eval).not.toHaveBeenCalled();
+    expect(fake.mget).not.toHaveBeenCalled();
+    expect(fake.scan).not.toHaveBeenCalled();
+  });
+
+  it('times out stalled Redis quota checks and resets without hanging (#923)', async () => {
+    const fastTimeoutQuota = new QuotaService({ capped: 3 }, { redisTimeoutMs: 20 });
+    fake.eval.mockImplementationOnce(() => new Promise(() => undefined));
+    fake.scan.mockImplementationOnce(() => new Promise(() => undefined));
+
+    const res = await fastTimeoutQuota.checkAndConsumeQuota(userId, 'capped', now);
+    expect(res).toMatchObject({ allowed: true, used: 0, remaining: 3, limit: 3 });
+
+    await expect(fastTimeoutQuota.resetQuota(userId, undefined, now)).resolves.toBeUndefined();
+  });
+
+  it('sanitizes negative, NaN, and zero custom quota limits (#923)', async () => {
+    state.configured = false;
+    const custom = new QuotaService({ negative: -5, bad: Number.NaN, zero: 0 });
+
+    expect(custom.getLimit('negative')).toBe(25);
+    expect(custom.getLimit('bad')).toBe(25);
+    expect(custom.getLimit('zero')).toBe(0);
+
+    const zeroRes = await custom.checkAndConsumeQuota(userId, 'zero', now);
+    expect(zeroRes.remaining).toBe(0);
+  });
 });
 
 const redisUrl = process.env.QUOTA_TEST_REDIS_URL;
