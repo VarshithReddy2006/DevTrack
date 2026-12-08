@@ -152,16 +152,34 @@ async function bootWorkers(redisOk: boolean): Promise<{ platformSync: boolean; x
   }
   try {
     await startAllWorkers();
+    if (shutdownRequested) {
+      await rollbackWorkersAfterShutdownRace();
+      return { platformSync: false, xp: false };
+    }
     setPlatformSyncWorkerStatus('healthy');
     setXpWorkerStatus('healthy');
     return { platformSync: true, xp: true };
   } catch (error) {
+    if (shutdownRequested) await rollbackWorkersAfterShutdownRace();
     const message = error instanceof Error ? error.message : String(error);
     setPlatformSyncWorkerStatus('failed', message);
     setXpWorkerStatus('failed', message);
     logger.error('[startup] Worker registry failed; partial consumers drained', error);
     return { platformSync: false, xp: false };
   }
+}
+
+// shutdown() can run its worker drain while startAllWorkers() is still registering consumers.
+// Once registration finishes, drain again so no BullMQ consumer outlives shutdown, then wait for the
+// shutdown already in flight. stopAllWorkers() is a no-op when nothing is registered.
+async function rollbackWorkersAfterShutdownRace(): Promise<void> {
+  logger.warn('[startup] Shutdown requested while workers were starting; stopping them', { event: 'worker_start_aborted' });
+  try {
+    await stopAllWorkers();
+  } catch (error) {
+    logger.error('[startup] Failed to stop workers started during shutdown', error);
+  }
+  await shutdownPromise?.catch(() => undefined);
 }
 
 // Recurring work (mission generation, platform sync sweeps, cleanups) is a set of BullMQ
