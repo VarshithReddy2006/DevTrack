@@ -95,10 +95,14 @@ function isBlockedV6(ip: string): boolean {
     return g[5] === 0 && g[6] === 0 && g[7] <= 1 ? true : isBlockedV4(embeddedV4);
   }
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return isBlockedV4(embeddedV4); // NAT64
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true; // RFC 8215 local-use NAT64 64:ff9b:1::/48
   if (g[0] === 0x2002) return isBlockedV4(`${g[1] >> 8}.${g[1] & 0xff}.${g[2] >> 8}.${g[2] & 0xff}`); // 6to4
   if ((g[0] & 0xfe00) === 0xfc00) return true; // unique local fc00::/7
   if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+  if ((g[0] & 0xffc0) === 0xfec0) return true; // deprecated site-local fec0::/10
   if ((g[0] & 0xff00) === 0xff00) return true; // multicast
+  if (g[0] === 0x2001 && g[1] === 0) return true; // Teredo 2001::/32 (embeds an obfuscated v4, never a public fetch target)
+  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true; // discard-only 100::/64
   if (g[0] === 0x2001 && g[1] === 0x0db8) return true; // documentation
   return false;
 }
