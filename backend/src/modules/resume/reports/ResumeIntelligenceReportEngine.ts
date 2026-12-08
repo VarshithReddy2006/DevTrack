@@ -139,9 +139,20 @@ export class ResumeIntelligenceReportEngine {
       scores[role] = Math.round((matchCount / keywords.length) * 100);
     });
 
+    const roleLabels: Record<string, string> = {
+      backend: 'Backend Engineer',
+      platform: 'Platform Engineer',
+      devops: 'DevOps Engineer',
+      ml: 'ML Engineer',
+      fullstack: 'Full Stack Engineer',
+    };
+    const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+    const [topKey, topScore] = ranked[0] ?? ['fullstack', 0];
+    const [lowKey, lowScore] = ranked[ranked.length - 1] ?? ['platform', 0];
+
     const gaps: string[] = [];
-    if (scores.backend < 60) gaps.push('Missing advanced backend concurrency or persistent locking mechanisms.');
-    if (scores.platform < 50) gaps.push('No GitOps deployment pipelines or Terraform state management detected.');
+    if (scores.backend < 60) gaps.push('Add concrete backend data-modeling, caching, or API reliability details.');
+    if (scores.platform < 50) gaps.push('Highlight cloud deployment, containerization, or CI/CD automation.');
 
     return {
       backend: scores.backend,
@@ -150,7 +161,7 @@ export class ResumeIntelligenceReportEngine {
       ml: scores.ml,
       fullstack: scores.fullstack,
       gaps,
-      alignmentExplanation: `Highest semantic compatibility matches Backend Engineer at ${scores.backend}%. Primary delta in Platform Engineering revolves around a lack of infrastructure-as-code modules.`,
+      alignmentExplanation: `Highest compatibility matches ${roleLabels[topKey] ?? topKey} at ${topScore}%. Lowest overlap is ${roleLabels[lowKey] ?? lowKey} (${lowScore}%).`,
     };
   }
 
@@ -202,42 +213,105 @@ export class ResumeIntelligenceReportEngine {
   }
 
   private generateRecommendationDossier(atsResult: any, credibilityResult: any, infraMaturity: any) {
-    return [
-      {
-        category: 'infrastructure' as const,
-        suggestion: 'Introduce Prometheus metrics middleware and structure Grafana dashboard alert pipelines.',
-        evidenceTraceability: 'Lack of telemetry endpoints inside primary express/nestjs server modules.',
-        impact: 'high' as const,
-        progressionDependency: 'Requires docker-compose local network validation first.',
-        confidence: 90,
-      },
-      {
-        category: 'credibility' as const,
-        suggestion: 'Replace boilerplate statements ("handles millions of concurrent requests") with concrete Apache Benchmark or locust stress logs.',
-        evidenceTraceability: 'Suspicious performance optimization claims detected without repository load-test coverage.',
-        impact: 'medium' as const,
-        progressionDependency: 'Requires commit confirmation of locustfile.py or similar benchmark suite.',
+    const items: Array<{
+      category: 'ats' | 'credibility' | 'infrastructure';
+      suggestion: string;
+      evidenceTraceability: string;
+      impact: 'high' | 'medium';
+      atsImpact: number;
+      progressionDependency: string;
+      confidence: number;
+    }> = [];
+
+    for (const warning of (atsResult?.parserWarnings ?? []).slice(0, 2)) {
+      const msg = typeof warning === 'string' ? warning : warning?.message;
+      const suggestion = typeof warning === 'object' && warning?.suggestion
+        ? warning.suggestion
+        : `Resolve ATS parser warning: ${msg}`;
+      if (msg) {
+        items.push({
+          category: 'ats',
+          suggestion,
+          evidenceTraceability: msg,
+          impact: 'high',
+          atsImpact: 8,
+          progressionDependency: 'Improves automated ATS extraction reliability.',
+          confidence: 92,
+        });
+      }
+    }
+
+    const missingLayers: string[] = infraMaturity?.missingLayers ?? [];
+    if (missingLayers.length > 0) {
+      items.push({
+        category: 'infrastructure',
+        suggestion: `Surface deployment or engineering depth in ${missingLayers.slice(0, 2).join(' and ')} where applicable to your projects.`,
+        evidenceTraceability: `Not detected in current resume text (${missingLayers.slice(0, 2).join(', ')}).`,
+        impact: 'medium',
+        atsImpact: 6,
+        progressionDependency: 'Strengthens system-design and production-readiness signals.',
+        confidence: 82,
+      });
+    }
+
+    if ((credibilityResult?.overallCredibility ?? 0) < 60) {
+      items.push({
+        category: 'credibility',
+        suggestion: 'Connect GitHub in Profile or add quantified metrics (latency, throughput, users) to project bullets.',
+        evidenceTraceability: 'Limited external repository or quantified impact signals linked to this session.',
+        impact: 'high',
+        atsImpact: 7,
+        progressionDependency: 'Boosts recruiter trust and technical verification score.',
+        confidence: 88,
+      });
+    }
+
+    if (items.length === 0) {
+      items.push({
+        category: 'ats',
+        suggestion: 'Tailor top project bullets to a specific job description using Job Targets.',
+        evidenceTraceability: 'Core structure and formatting look solid; role-specific keyword tuning will maximize match rate.',
+        impact: 'medium',
+        atsImpact: 5,
+        progressionDependency: 'Targets role-specific screening filters.',
         confidence: 85,
-      },
-    ];
+      });
+    }
+
+    return items;
   }
 
   private projectRecruiterRealism(credResult: any, roleAlign: any, infraMat: any) {
     const triggers: string[] = [];
-    if (credResult.overallCredibility < 60) {
-      triggers.push('Immediate filter-out by recruiter due to massive mismatch between repository commits and descriptive claims.');
+    if (credResult.overallCredibility < 50) {
+      triggers.push('Low verified repo/profile linkage — connect GitHub or add live project URLs to strengthen trust.');
     }
     if (infraMat.detectedTechnologies.length === 0) {
-      triggers.push('Rejection for backend roles that mandate distributed system execution or cloud observability.');
+      triggers.push('Few deployment or runtime technologies detected in resume text.');
+    }
+
+    const strongestSignals: string[] = [];
+    if ((infraMat.detectedTechnologies ?? []).length > 0) {
+      strongestSignals.push(`Detected technical stack: ${infraMat.detectedTechnologies.slice(0, 4).join(', ')}`);
+    }
+    if ((credResult.verifiedClaims ?? []).length > 0) {
+      strongestSignals.push(`${credResult.verifiedClaims.length} technical claim(s) backed by profile evidence`);
+    }
+    if (strongestSignals.length === 0) {
+      strongestSignals.push('Readable section structure detected for automated ATS parsing');
     }
 
     return {
-      strongestSignals: ['Verifiable Git commits present on target repos', 'Clean API architecture patterns identified'],
-      trustSignals: ['Clean portfolio and live repository linkage present'],
+      strongestSignals,
+      trustSignals: credResult.overallCredibility >= 60
+        ? ['Profile and project signals support listed engineering experience']
+        : ['Link GitHub and tracked projects in Profile to verify technical claims'],
       concerns: credResult.suspiciousClaims,
       rejectionTriggers: triggers,
-      interviewTriggers: ['Deep dive on Redis queue transaction synchronization', 'Verifying AWS deployment security configurations'],
-      narrative: `Technical recruiters will view this profile as a highly motivated developer who understands single-node backend architectures well, but lacks verified experience maintaining container orchestration pipelines in high-availability environments.`,
+      interviewTriggers: (infraMat.detectedTechnologies ?? []).length > 0
+        ? [`Architecture & trade-offs using ${infraMat.detectedTechnologies.slice(0, 2).join(' / ')}`, 'Debugging & scaling decisions in recent projects']
+        : ['System design fundamentals and project ownership walkthrough'],
+      narrative: `Strongest role fit is currently aligned at ${Math.max(roleAlign?.backend ?? 0, roleAlign?.fullstack ?? 0, roleAlign?.platform ?? 0)}% with ${infraMat.detectedTechnologies.length} infrastructure signal(s) detected.`,
     };
   }
 
@@ -302,10 +376,11 @@ export class ResumeIntelligenceReportEngine {
   }
 
   private compileFinalVerdict(readiness: any, credResult: any, role?: string) {
+    const target = role || 'Software Engineering';
     if (readiness.recruiterTrust < 50) {
-      return `CRITICAL: Claims verification failure. The resume presents senior engineering scaling metrics, but lacks repository commit histories or local observability configurations to validate these credentials. Immediate claims refactoring strongly recommended.`;
+      return `ATS survivability is ${readiness.atsSurvivability}/100 for ${target}, while recruiter trust is ${readiness.recruiterTrust}/100 because GitHub/project evidence is not yet linked. Connect your coding profiles and refine bullet metrics to raise verification strength.`;
     }
-    return `Strong backend engineering candidate displaying solid capability in web API construction and DB layouts. However, to pass high-trust engineering screens for senior DevOps or platform roles, infrastructure verification, live deployments, and active monitoring need stronger evidence representation.`;
+    return `Solid ${target} profile with ${readiness.atsSurvivability}/100 ATS compatibility and ${readiness.recruiterTrust}/100 recruiter trust. Tailor your bullets to a specific job target to maximize interview conversion.`;
   }
 
   private compileExecutiveSummary(readiness: any, verdict: string) {

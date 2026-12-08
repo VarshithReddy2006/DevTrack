@@ -5,8 +5,30 @@ import { CheckCircle2, AlertTriangle, XCircle, Shield, ShieldAlert, Cpu, Layers,
 
 const fadeUp = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } };
 
+function toDisplayText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const candidate = obj.message ?? obj.text ?? obj.claim ?? obj.claimText ?? obj.title ?? obj.description ?? obj.name;
+    if (typeof candidate === 'string') return candidate;
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return 'Item';
+    }
+  }
+  return '';
+}
+
+function normalizePercent(value: unknown, fallback = 0): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  const pct = value <= 1 && value > 0 ? value * 100 : value;
+  return Math.min(100, Math.max(0, Math.round(pct)));
+}
+
 const Card = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
-  <motion.div variants={fadeUp} className={`bg-white rounded-2xl border border-[rgba(124,92,252,0.08)] shadow-[0_2px_12px_rgba(0,0,0,0.02)] p-6 ${className}`}>
+  <motion.div variants={fadeUp} className={`bg-white dark:bg-[#14191F] rounded-2xl border border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-[0_2px_12px_rgba(0,0,0,0.02)] p-6 ${className}`}>
     {children}
   </motion.div>
 );
@@ -57,9 +79,11 @@ export const ResumeAuditSection: React.FC = () => {
   const projectRankings = credibility?.projectRankings || [];
 
   // Confidence
-  const parsingConfidence = diagnostics?.confidence ? Math.round(diagnostics.confidence * 100) : (confidence?.parsingConfidence ?? 0);
-  const parsingWarnings = diagnostics?.warnings || [];
-  const parsingErrors = diagnostics?.errors || [];
+  const parsingConfidence = diagnostics?.confidence !== undefined
+    ? normalizePercent(diagnostics.confidence, 85)
+    : normalizePercent(confidence?.parsingConfidence, 85);
+  const parsingWarnings = Array.isArray(diagnostics?.warnings) ? diagnostics.warnings : [];
+  const parsingErrors = Array.isArray(diagnostics?.errors) ? diagnostics.errors : [];
 
   const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.05 } } };
 
@@ -154,16 +178,16 @@ export const ResumeAuditSection: React.FC = () => {
               {recruiter.rejectionTriggers?.length > 0 && (
                 <div className="mt-2 pt-2 border-t border-[rgba(124,92,252,0.06)]">
                   <p className="text-[11px] font-bold text-rose-500 uppercase tracking-wider mb-1.5">Rejection Triggers</p>
-                  {recruiter.rejectionTriggers.slice(0, 3).map((t: string, idx: number) => (
-                    <p key={idx} className="text-[12px] text-dt-textSecondary font-medium leading-relaxed italic">• {t}</p>
+                  {recruiter.rejectionTriggers.slice(0, 3).map((t: unknown, idx: number) => (
+                    <p key={idx} className="text-[12px] text-dt-textSecondary font-medium leading-relaxed italic">• {toDisplayText(t)}</p>
                   ))}
                 </div>
               )}
               {recruiter.interviewTriggers?.length > 0 && (
                 <div className="mt-2 pt-2 border-t border-[rgba(124,92,252,0.06)]">
                   <p className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider mb-1.5">Interview Triggers</p>
-                  {recruiter.interviewTriggers.slice(0, 3).map((t: string, idx: number) => (
-                    <p key={idx} className="text-[12px] text-dt-textSecondary font-medium leading-relaxed italic">• {t}</p>
+                  {recruiter.interviewTriggers.slice(0, 3).map((t: unknown, idx: number) => (
+                    <p key={idx} className="text-[12px] text-dt-textSecondary font-medium leading-relaxed italic">• {toDisplayText(t)}</p>
                   ))}
                 </div>
               )}
@@ -181,10 +205,10 @@ export const ResumeAuditSection: React.FC = () => {
               <Shield className="w-3.5 h-3.5" /> Verified Claims
             </p>
             <div className="flex flex-col gap-2">
-              {verifiedClaims.map((claim: string, idx: number) => (
+              {verifiedClaims.map((claim: unknown, idx: number) => (
                 <div key={idx} className="flex items-start gap-2 text-[13px] text-dt-textSecondary font-medium">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <span>{claim}</span>
+                  <span>{toDisplayText(claim)}</span>
                 </div>
               ))}
             </div>
@@ -196,16 +220,16 @@ export const ResumeAuditSection: React.FC = () => {
               <ShieldAlert className="w-3.5 h-3.5" /> Evidence Validation Issues
             </p>
             <div className="flex flex-col gap-2">
-              {unsupportedClaims.map((claim: string, idx: number) => (
+              {unsupportedClaims.map((claim: unknown, idx: number) => (
                 <div key={`u-${idx}`} className="flex items-start gap-2 text-[13px] text-dt-textSecondary font-medium">
                   <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                  <span>{claim}</span>
+                  <span>{toDisplayText(claim)}</span>
                 </div>
               ))}
-              {credWarnings.map((w: string, idx: number) => (
+              {credWarnings.map((w: unknown, idx: number) => (
                 <div key={`w-${idx}`} className="flex items-start gap-2 text-[13px] text-dt-textMuted font-medium">
                   <AlertTriangle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                  <span>{w}</span>
+                  <span>{toDisplayText(w)}</span>
                 </div>
               ))}
             </div>
@@ -343,9 +367,9 @@ export const ResumeAuditSection: React.FC = () => {
             {parsingErrors.length > 0 && (
               <div className="mb-3">
                 <p className="text-[12px] font-semibold text-rose-600 mb-1.5">Errors</p>
-                {parsingErrors.map((e: string, idx: number) => (
+                {parsingErrors.map((e: unknown, idx: number) => (
                   <p key={idx} className="text-[12px] text-dt-textMuted font-medium flex items-center gap-1.5 mb-1">
-                    <XCircle className="w-3 h-3 text-rose-500" /> {e}
+                    <XCircle className="w-3 h-3 text-rose-500" /> {toDisplayText(e)}
                   </p>
                 ))}
               </div>
@@ -353,9 +377,9 @@ export const ResumeAuditSection: React.FC = () => {
             {parsingWarnings.length > 0 && (
               <div>
                 <p className="text-[12px] font-semibold text-amber-600 mb-1.5">Warnings</p>
-                {parsingWarnings.map((w: string, idx: number) => (
+                {parsingWarnings.map((w: unknown, idx: number) => (
                   <p key={idx} className="text-[12px] text-dt-textMuted font-medium flex items-center gap-1.5 mb-1">
-                    <AlertTriangle className="w-3 h-3 text-amber-500" /> {w}
+                    <AlertTriangle className="w-3 h-3 text-amber-500" /> {toDisplayText(w)}
                   </p>
                 ))}
               </div>

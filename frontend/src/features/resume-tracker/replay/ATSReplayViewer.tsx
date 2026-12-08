@@ -98,7 +98,9 @@ function ReplayContent({ session }: { session: ResumeSession }) {
         ))}
       </ol>
       {typeof confidence === 'number' && (
-        <p className="mt-4 text-sm text-slate-600">Parsing confidence: {Math.round(confidence * 100)}%</p>
+        <p className="mt-4 text-sm text-slate-600">
+          Parsing confidence: {Math.min(100, Math.max(0, Math.round(confidence <= 1 ? confidence * 100 : confidence)))}%
+        </p>
       )}
       {warnings.length > 0 && (
         <ul aria-label="Parser warnings" className="mt-4 list-disc space-y-1 pl-5 text-sm text-amber-800">

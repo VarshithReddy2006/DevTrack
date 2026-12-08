@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useSessionState } from '../state/useSessionState';
 import { ResumeProcessingOrchestrator } from '../orchestration/ResumeProcessingOrchestrator';
 import { GuidedIntelligenceProvider } from '../context/GuidedIntelligenceMode';
@@ -7,7 +7,7 @@ import { AnalysisHeader } from '../sections/AnalysisHeader';
 import { SectionNavigation } from '../sections/SectionNavigation';
 import { SectionCanvas } from '../sections/SectionCanvas';
 import { DiagnosticsDrawer } from '../sections/DiagnosticsDrawer';
-import { Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { Loader2, AlertCircle, RefreshCw, ArrowLeft } from 'lucide-react';
 import api from '../../../utils/axiosClient.js';
 import { analyticsService } from '../../../services/analyticsService';
 
@@ -94,14 +94,18 @@ export const ResumeAnalysisWorkspace: React.FC = () => {
   return (
     <GuidedIntelligenceProvider>
       <ResumeProcessingOrchestrator>
-        <div className="w-full min-h-[calc(100vh-64px)] bg-[#FAFAFC] text-dt-text">
-          
-          {/* Ambient background */}
-          <div className="fixed inset-0 bg-[linear-gradient(to_right,#0F766E0A_1px,transparent_1px),linear-gradient(to_bottom,#0F766E0A_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none z-0" />
-          <div className="fixed -top-40 -right-40 w-[500px] h-[500px] bg-emerald-500/[0.03] rounded-full blur-[100px] pointer-events-none z-0" />
+        <div className="w-full min-h-[calc(100vh-72px)] bg-[#F6F5F1] dark:bg-[#0B0E11] text-[#111315] dark:text-[#F3F5F7]">
+          <div className="w-full max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 flex flex-col gap-5">
+            <div className="flex items-center justify-between">
+              <Link
+                to="/resume"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5A5E66] dark:text-[#A6B0BD] hover:text-[#0F766E] dark:hover:text-[#34D399] transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Upload Another Resume</span>
+              </Link>
+            </div>
 
-          <div className="relative z-10 w-full max-w-[960px] mx-auto px-6 lg:px-10 py-8 lg:py-10 flex flex-col gap-6">
-            
             {/* Header */}
             <AnalysisHeader onOpenDiagnostics={() => setIsDiagnosticsOpen(true)} />
 

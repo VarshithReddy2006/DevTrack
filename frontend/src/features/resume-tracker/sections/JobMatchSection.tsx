@@ -1,7 +1,8 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useSessionState } from '../state/useSessionState';
 import { motion } from 'framer-motion';
-import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Target, XCircle } from 'lucide-react';
 
 export const JobMatchSection: React.FC = () => {
   const { currentSession } = useSessionState();
@@ -11,7 +12,6 @@ export const JobMatchSection: React.FC = () => {
 
   const ats = report.atsAnalysis;
   const roleAlignment = report.roleAlignment;
-  const exec = report.executiveSummary;
   const recommendations = report.recommendations || [];
   const credibility = report.credibilityAnalysis;
 
@@ -187,25 +187,39 @@ export const JobMatchSection: React.FC = () => {
               </div>
             ))}
           </div>
-          {roleAlignment?.alignmentExplanation && (
-            <p className="text-[12px] text-dt-textMuted font-medium leading-relaxed mt-4 italic">
-              {roleAlignment.alignmentExplanation}
+          {topRole && (
+            <p className="text-[12px] text-dt-textMuted font-medium leading-relaxed mt-4">
+              Highest alignment is <strong className="text-dt-text">{topRole.label}</strong> at{' '}
+              <strong className="text-dt-text">{topRole.val}%</strong>
+              {roles[roles.length - 1] && roles[roles.length - 1].label !== topRole.label
+                ? ` · Lowest overlap is ${roles[roles.length - 1].label} (${roles[roles.length - 1].val}%).`
+                : '.'}
             </p>
           )}
         </motion.div>
       )}
 
-      {/* Job Match Summary */}
-      <motion.div variants={fadeUp} className="bg-white rounded-2xl border border-[rgba(124,92,252,0.08)] shadow-[0_2px_12px_rgba(0,0,0,0.02)] p-6">
-        <p className="text-section-label mb-3">Job Match Summary</p>
-        <div className="p-4 rounded-xl bg-[rgba(124,92,252,0.02)] border border-[rgba(124,92,252,0.05)]">
-          <p className="text-[14px] font-semibold text-dt-text mb-1">
-            {topRole && topRole.val >= 80 ? 'Strong Match' : topRole && topRole.val >= 60 ? 'Moderate Match' : 'Needs Improvement'}
+      {/* Target Job Description Matcher CTA */}
+      <motion.div variants={fadeUp} className="bg-white dark:bg-[#14191F] rounded-2xl border border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-[0_2px_12px_rgba(0,0,0,0.02)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <p className="text-section-label">Target Job Match</p>
+          <p className="text-[14px] font-semibold text-dt-text">
+            {topRole
+              ? `${topRole.val >= 80 ? 'Strong' : topRole.val >= 60 ? 'Moderate' : 'Developing'} ${topRole.label} fit (${topRole.val}%)`
+              : 'Compare against a specific job posting'}
           </p>
-          <p className="text-[13px] text-dt-textSecondary leading-relaxed">
-            {exec?.narrative || report.finalVerdict || 'Analysis complete. Review recommendations for improvement areas.'}
+          <p className="text-[12.5px] text-dt-textSecondary">
+            Paste a target job description or URL to get exact skill gaps and STAR bullet rewrites.
           </p>
         </div>
+        <Link
+          to="/resume/targets"
+          className="sd-gradient-bg inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold text-white shrink-0 hover:opacity-95 transition-opacity"
+        >
+          <Target className="w-3.5 h-3.5" />
+          <span>Open Job Matcher</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
       </motion.div>
     </motion.div>
   );
