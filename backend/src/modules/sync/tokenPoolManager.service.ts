@@ -103,6 +103,8 @@ export function parseRateLimitHeaders(
 
 const LEASE_TTL_MS = 90_000;
 const LEASE_HEARTBEAT_MS = 30_000;
+export const MAX_TIMEOUT_MS = 2_147_483_647;
+const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
 
 const RECOVER_LEASES_SCRIPT = `
   redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
@@ -217,6 +219,18 @@ export class TokenPoolManager {
     this.queueOverride = queue;
   }
 
+  private isRedisReady(): boolean {
+    if (!isRedisConfigured()) {
+      return false;
+    }
+    try {
+      const status = getRedisClient()?.status;
+      return !status || !UNAVAILABLE_REDIS_STATUSES.has(status);
+    } catch {
+      return false;
+    }
+  }
+
   private getQueue(): Queue | undefined {
     if (this.queueOverride) return this.queueOverride;
     try {
@@ -238,8 +252,8 @@ export class TokenPoolManager {
     const now = Date.now();
     const tokenList = Array.from(pool.values());
 
-    // Try distributed Redis sync if configured
-    if (isRedisConfigured()) {
+    // Try distributed Redis sync if configured and ready
+    if (this.isRedisReady()) {
       try {
         const redis = getRedisClient();
         const pipeline = redis.pipeline();
@@ -292,7 +306,7 @@ export class TokenPoolManager {
       if (token.resetEpochMs > 0 && now >= token.resetEpochMs) {
         token.remaining = token.limit;
         token.resetEpochMs = 0;
-        if (isRedisConfigured()) {
+        if (this.isRedisReady()) {
           try {
             const redis = getRedisClient();
             const redisKey = `token_pool:${platform}:${token.id}`;
@@ -355,7 +369,7 @@ export class TokenPoolManager {
 
     // Track ownership in Redis so recovery can remove only expired leases.
     let heartbeat: NodeJS.Timeout | undefined;
-    if (isRedisConfigured()) {
+    if (this.isRedisReady()) {
       try {
         const redis = getRedisClient();
         const redisKey = `token_pool:${platform}:${selected.id}`;
@@ -382,6 +396,7 @@ export class TokenPoolManager {
             logger.debug('[token-pool] Redis lease heartbeat error', { error: err });
           });
         }, LEASE_HEARTBEAT_MS);
+        timer.unref?.();
         heartbeat = timer;
         this.leaseHeartbeatTimers.add(timer);
       } catch (err) {
@@ -399,7 +414,7 @@ export class TokenPoolManager {
       }
       selected.inFlight = Math.max(0, selected.inFlight - 1);
 
-      if (isRedisConfigured()) {
+      if (this.isRedisReady()) {
         try {
           const redis = getRedisClient();
           const redisKey = `token_pool:${platform}:${selected.id}`;
@@ -461,7 +476,7 @@ export class TokenPoolManager {
     }
 
     // Persist to Redis if available
-    if (isRedisConfigured()) {
+    if (this.isRedisReady()) {
       try {
         const redis = getRedisClient();
         const redisKey = `token_pool:${platform}:${id}`;
@@ -531,7 +546,7 @@ export class TokenPoolManager {
       this.pausedQueues.add(platform);
     }
 
-    if (isRedisConfigured()) {
+    if (this.isRedisReady()) {
       try {
         const redis = getRedisClient();
         const backpressureKey = `token_pool:backpressure:${platform}`;
@@ -542,22 +557,29 @@ export class TokenPoolManager {
       }
     }
 
-    // Clear existing timer if any
+    this.scheduleResumeTimer(platform, resetEpochMs);
+  }
+
+  private scheduleResumeTimer(platform: string, resetEpochMs: number): void {
     const existingTimer = this.resumeTimers.get(platform);
     if (existingTimer) {
       clearTimeout(existingTimer);
     }
 
-    // Schedule delayed resumption
-    const timer = setTimeout(async () => {
-      await this.resumeQueue(platform);
+    const remainingMs = Math.max(100, resetEpochMs - Date.now());
+    const delayMs = Math.min(remainingMs, MAX_TIMEOUT_MS);
+
+    const timer = setTimeout(() => {
+      if (Date.now() < resetEpochMs) {
+        this.scheduleResumeTimer(platform, resetEpochMs);
+        return;
+      }
+      void this.resumeQueue(platform).catch((err) => {
+        logger.error('[token-pool] Scheduled queue resume failed', err);
+      });
     }, delayMs);
 
-    // Unref timer so it doesn't prevent process exit
-    if (timer.unref) {
-      timer.unref();
-    }
-
+    timer.unref?.();
     this.resumeTimers.set(platform, timer);
   }
 
@@ -586,7 +608,7 @@ export class TokenPoolManager {
       this.resumeTimers.delete(platform);
     }
 
-    if (isRedisConfigured()) {
+    if (this.isRedisReady()) {
       try {
         const redis = getRedisClient();
         const backpressureKey = `token_pool:backpressure:${platform}`;
@@ -618,7 +640,7 @@ export class TokenPoolManager {
    * Reconcile paused queue backpressure state from Redis (e.g. after worker restart).
    */
   public async syncBackpressureFromRedis(): Promise<void> {
-    if (!isRedisConfigured()) return;
+    if (!this.isRedisReady()) return;
     try {
       const redis = getRedisClient();
       for (const platform of this.pools.keys()) {

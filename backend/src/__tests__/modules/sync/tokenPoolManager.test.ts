@@ -6,6 +6,7 @@ import {
   hashToken,
   isLeaseRefreshable,
   countActiveLeases,
+  MAX_TIMEOUT_MS,
 } from '../../../modules/sync/tokenPoolManager.service.js';
 
 const redisMocks = vi.hoisted(() => ({
@@ -365,6 +366,54 @@ describe('TokenPoolManager', () => {
 
       await lease?.release();
       redisMocks.isRedisConfigured.mockReturnValue(false);
+    });
+
+    it('skips Redis when client status is disconnected or reconnecting (#924)', async () => {
+      const pipeline = vi.fn();
+      redisMocks.isRedisConfigured.mockReturnValue(true);
+      redisMocks.getRedisClient.mockReturnValue({ status: 'reconnecting', pipeline } as any);
+
+      manager.registerTokens('github', ['token-local-fallback']);
+      const lease = await manager.leaseToken('github');
+
+      expect(lease?.token).toBe('token-local-fallback');
+      expect(pipeline).not.toHaveBeenCalled();
+      await lease?.release();
+      redisMocks.isRedisConfigured.mockReturnValue(false);
+    });
+
+    it('clamps backpressure timers exceeding 32-bit max and re-arms until resetEpochMs (#924)', async () => {
+      const now = 1_000_000;
+      vi.setSystemTime(now);
+      const farReset = now + MAX_TIMEOUT_MS + 60_000;
+
+      manager.registerTokens('github', ['token-far-reset']);
+      await manager.triggerQueueBackpressure('github', farReset);
+
+      expect(manager.isQueuePaused('github')).toBe(true);
+      expect(mockQueue.resume).not.toHaveBeenCalled();
+
+      // Advance past first clamped MAX_TIMEOUT_MS chunk; should re-arm, not resume yet
+      await vi.advanceTimersByTimeAsync(MAX_TIMEOUT_MS);
+      expect(manager.isQueuePaused('github')).toBe(true);
+      expect(mockQueue.resume).not.toHaveBeenCalled();
+
+      // Advance remaining 60_000 ms; now resetEpochMs is reached and queue resumes
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(manager.isQueuePaused('github')).toBe(false);
+      expect(mockQueue.resume).toHaveBeenCalledTimes(1);
+    });
+
+    it('catches errors when resumeQueue rejects inside backpressure timer (#924)', async () => {
+      const now = 1_000_000;
+      vi.setSystemTime(now);
+      const resumeSpy = vi.spyOn(manager, 'resumeQueue').mockRejectedValueOnce(new Error('resume failed'));
+
+      manager.registerTokens('github', ['token-resume-err']);
+      await manager.triggerQueueBackpressure('github', now + 5_000);
+
+      await expect(vi.advanceTimersByTimeAsync(5_000)).resolves.not.toThrow();
+      expect(resumeSpy).toHaveBeenCalledWith('github');
     });
   });
 });
