@@ -2,7 +2,7 @@
 
 <div align="center">
 
-> **Status:** **Active Development** — Core platform domains are build-green, modular, and actively validated.
+> **Live App:** [https://dev-track.app](https://dev-track.app) • **Status:** Active Development
 
 [![TypeScript](https://img.shields.io/badge/typescript-v5.9-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/react-v19.2-61dafb?style=for-the-badge&logo=react)](https://react.dev/)
@@ -13,31 +13,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 <p align="center">
-  <b>Turn raw software engineering activity into an adaptive, gamified career growth journey.</b><br />
+  <b>Turn raw software engineering activity into an adaptive, measurable career growth workflow.</b><br />
   DevTrack connects competitive programming telemetry, GitHub contributions, project velocity, and ATS resume audits with real-time skill gap analysis and personalized roadmap intelligence.
 </p>
 
-[Features](#key-features) • [Growth Loop](#the-growth-loop-workflow) • [Architecture](#system-architecture) • [Tech Stack](#tech-stack) • [Structure](#repository-structure) • [Quick Start](#quick-start--installation) • [Testing](#testing--verification) • [API Routes](#canonical-api-routes-apiv1) • [Contributing](#contributing) • [License](#license)
+[Features](#key-features) • [Growth Loop](#the-growth-loop-workflow) • [Architecture](#system-architecture) • [Frontend Routes](#frontend-routes) • [Quick Start](#quick-start--installation) • [Workers & Migrations](#workers--migrations) • [Testing](#testing--verification) • [API Routes](#canonical-api-routes-apiv1) • [Deployment](#deployment) • [Contributing](#contributing)
 
 </div>
-
----
-
-### Mission Control & Telemetry Preview
-
-```text
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ DEVTRACK MISSION CONTROL & CAREER READINESS OS                                         │
-├───────────────────────────────┬────────────────────────────────────────────────────────┤
-│ DAILY MISSIONS                │ REAL-TIME TELEMETRY & EVOLUTION ENGINE                 │
-│  [x] Graph BFS Traversal (LC) │  Level 7 Lead Engineer Track • 2,450 / 3,000 XP (81%)  │
-│  [x] Distributed Cache Task   │  Streak: 18 Consecutive Days (Freeze: 1 active)        │
-│  [ ] System Design Brief      │  Focus Time: 3h 45m logged today (Pomodoro: 4 cycles)  │
-├───────────────────────────────┴────────────────────────────────────────────────────────┤
-│ ATS RESUME INTELLIGENCE: Score 88/100 • 3 Verified Claims • 2 Skill Gaps Identified    │
-│ ADAPTIVE ROADMAP: Real-time recalculation active — next milestone: Redis Pub/Sub       │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-```
 
 ---
 
@@ -53,19 +35,19 @@ Developers spend hundreds of hours across disconnected silos: solving algorithm 
 
 ```mermaid
 graph TD
-    A["1. Profile & Resume Diagnostics"] -->|Extract verified proficiencies & ATS gaps| B["2. Career Intent & Target Benchmarking"]
-    B -->|Set target roles, competencies & job targets| C["3. Roadmap Intelligence OS"]
+    A["1. Profile & Resume Diagnostics"] -->|Extract verified proficiencies & ATS gaps| B["2. Career Intent & Job Targets"]
+    B -->|Set target roles, competencies & job descriptions| C["3. Roadmap Intelligence OS"]
     C -->|Generate prioritized, dependency-aware pathway| D["4. Focus Mode & Daily Missions"]
-    D -->|Solve problems, log hours & ship project tasks| E["5. XP, Streaks & Evolution Telemetry"]
+    D -->|Solve problems, log hours & ship project tasks| E["5. XP, Streaks & Activity Telemetry"]
     E -->|Update mastery benchmarks & resolve blockers| F["6. Dynamic Roadmap Recalculation"]
     F -->|Adaptive skill realignment & next mission dispatch| C
 ```
 
 1. **Intake & Diagnostics:** Upload a PDF/DOCX resume or sync coding platforms to establish an audited baseline.
-2. **Gap Analysis:** The Readiness Engine compares verified proficiencies against target role requirements and job descriptions.
-3. **Personalized Roadmaps:** Skill gaps are sequenced into an actionable, dependency-aware milestone pathway with CS & System Design revision packs.
+2. **Gap Analysis:** Compare verified proficiencies against target role requirements and job descriptions.
+3. **Personalized Roadmaps:** Sequence skill gaps into a dependency-aware milestone pathway with CS & System Design revision packs.
 4. **Active Focus Execution:** Tackle daily missions with persistent Pomodoro/stopwatch timers, sprint checklists, and Zen mode.
-5. **Telemetry & Rewards:** Activity triggers progression sagas that award XP, maintain streaks, update weekly leagues, and log verifiable proof.
+5. **Telemetry & Rewards:** Activity triggers transactional progression sagas that award XP, maintain streaks, and update readiness scores.
 6. **Adaptive Realignment:** Roadmaps and recommendations recalculate as skills are mastered.
 
 ---
@@ -76,9 +58,9 @@ graph TD
 |---|---|---|
 | **DSA Intelligence & Contests** | Multi-platform sync (LeetCode, Codeforces, CodeChef, GitHub), daily challenge indexing, topic mastery, and contest tracking. | `backend/src/modules/dsa` & `contests` |
 | **Resume Intelligence & ATS** | PDF/DOCX parsing, deterministic ATS scoring (`@devtrack/ats-core`), bullet revision history, job-target JD matching, and evidence verification. | `backend/src/modules/resume` & `job-targets` |
-| **Career Readiness & Interview Studio** | Diagnostic benchmarks, adaptive roadmap sequencing, CS/System Design concept flows, spaced-repetition revision (`@devtrack/sm2`), and mock interview evaluation. | `backend/src/modules/readiness`, `revision`, `interview` |
+| **Career Readiness & Revision** | Diagnostic benchmarks, adaptive roadmap sequencing, CS/System Design concept flows, and spaced-repetition revision (`@devtrack/sm2`). | `backend/src/modules/readiness` & `revision` |
 | **Focus Mode & Mission Control** | Daily missions, persistent Pomodoro/stopwatch timers, sprint checklists, and automated streak upkeep. | `backend/src/modules/focus` & `missions` |
-| **Gamification & Weekly Leagues** | Transactional XP ledger, non-linear leveling, consecutive day streaks with freeze protection, quests, and opt-in weekly cohorts. | `backend/src/modules/xp`, `streak`, `leagues`, `quests` |
+| **Gamification & Progression** | Transactional XP ledger, non-linear leveling, and consecutive day streaks with freeze protection. | `backend/src/modules/xp` & `streak` |
 | **Project Workspace** | Project and task Kanban boards, priority tracking, and GitHub repository linkages. | `backend/src/modules/projects` |
 | **Real-Time WebChannels** | Singleton Server-Sent Events (SSE) backed by Redis pub/sub for live job progress and workspace updates. | `backend/src/shared/sse` |
 | **Operations & Privacy** | BullMQ queue metrics, DLQ inspection/replay, GDPR data export, and cascading account erasure. | `backend/src/modules/ops` & `privacy` |
@@ -92,7 +74,7 @@ graph TD
     subgraph "Client Layer (React 19 + Vite 8)"
         UI[AppShell & Router] --> Dash[Dashboard & Focus Studio]
         UI --> ResView[Resume, ATS & Job Targets]
-        UI --> ReadView[Readiness, Revision & Interview Studio]
+        UI --> ReadView[Readiness, Revision & Contests]
         UI --> SSEClient[useSse Hook / Singleton Channel]
     end
 
@@ -104,7 +86,7 @@ graph TD
     subgraph "Background Engine (BullMQ)"
         WorkerCluster[Worker Runtime] --> PS[Platform Sync & Scrapers]
         WorkerCluster --> PDF[Resume Upload, ATS & Embedding Workers]
-        WorkerCluster --> Saga[XP, Streak, League & Readiness Workers]
+        WorkerCluster --> Saga[XP, Streak & Readiness Workers]
     end
 
     subgraph "Data & Messaging"
@@ -141,17 +123,32 @@ graph TD
 
 ---
 
+## Frontend Routes
+
+| Route | View | Description |
+|---|---|---|
+| `/dashboard` | Dashboard | Unified telemetry, daily missions, and activity overview |
+| `/focus` | Focus Studio | Pomodoro/stopwatch timer, sprint checklist, and Zen mode |
+| `/projects` | Projects | Project and task Kanban board with GitHub integration |
+| `/resume` | Resume Intelligence | Resume upload, ATS score breakdown, audit, and bullet editor |
+| `/resume/targets` | Job Targets | Job description matching and keyword gap analysis |
+| `/readiness` | Readiness & Roadmaps | Skill benchmarks, adaptive roadmaps, and CS/System Design flows |
+| `/contests` | Contest Hub | Upcoming competitive programming contests across platforms |
+| `/profile` | Profile & Portfolio | Account settings, platform handles, and public portfolio links |
+
+---
+
 ## Repository Structure
 
 ```text
 DevTrack/
-├── .github/                      # CI/CD workflows (pr-checks, deploy-production, deploy-staging)
+├── .github/workflows/            # CI/CD workflows (pr-checks, deploy workflows)
 ├── backend/                      # Express 5 REST API & BullMQ Background Workers
 │   ├── src/
 │   │   ├── config/               # Zod environment validation and constants
 │   │   ├── db/
 │   │   │   ├── migrations/       # Standalone schema & index migrations
-│   │   │   └── models/           # 103 Mongoose models (Readiness, Resume, XP, Projects, etc.)
+│   │   │   └── models/           # 103 Mongoose models
 │   │   ├── middleware/           # Clerk JWT auth, rate limiters, validation, error handling
 │   │   ├── modules/              # Domain controllers, services, routes, and workers
 │   │   ├── routes/               # Canonical /api/v1 route registry and DLQ routes
@@ -163,8 +160,8 @@ DevTrack/
 ├── frontend/                     # React 19 Client SPA
 │   ├── src/
 │   │   ├── components/           # Reusable UI primitives, AppShell, modals
-│   │   ├── features/             # Scoped domain modules (Resume, Readiness, Focus, Contests, Leagues)
-│   │   ├── pages/                # Route views (Dashboard, Focus, Projects, Resume, Readiness, Profile)
+│   │   ├── features/             # Scoped domain modules (Resume, Readiness, Focus, Contests)
+│   │   ├── pages/                # Route views
 │   │   ├── router/               # React Router configuration & feature-flag guards
 │   │   ├── services/             # Axios API clients
 │   │   └── store/                # Zustand client state stores
@@ -175,7 +172,6 @@ DevTrack/
 │   ├── contracts/                # Shared API contracts & OpenAPI specification
 │   └── sm2/                      # SM-2 spaced repetition algorithm
 ├── docs/                         # Architecture, conventions, and workflow guides
-├── scripts/                      # Dev/DCO/runtime helper scripts
 ├── ARCHITECTURE.md               # System architecture overview
 ├── CONTRIBUTING.md               # Contribution & DCO sign-off guide
 ├── DEPLOYMENT.md                 # Deployment & environment guide
@@ -213,7 +209,7 @@ Copy-Item backend/.env.example backend/.env
 Copy-Item frontend/.env.example frontend/.env
 ```
 
-Essential keys:
+Required keys:
 * **`backend/.env`**:
   ```env
   PORT=3001
@@ -227,6 +223,12 @@ Essential keys:
   VITE_API_BASE_URL=http://localhost:3001/api/v1
   VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
   ```
+
+Optional & production keys (`backend/.env`):
+* `OPENAI_API_KEY` / `GEMINI_API_KEY`: Enable LLM-backed embeddings, semantic matching, and wording suggestions (falls back to deterministic mode if omitted).
+* `REQUIRE_AI_KEYS=true`: Enforce AI credentials at startup in production.
+* `GITHUB_TOKEN`: Higher rate limits for GitHub repository verification and sync.
+* `CORS_ORIGIN` / `PUBLIC_API_URL`: Allowed frontend origin(s) and public API base URL.
 
 ### 3. Start Local Infrastructure
 ```bash
@@ -254,6 +256,30 @@ docker compose up --build
 
 ---
 
+## Workers & Migrations
+
+### BullMQ Worker Roles
+[worker-entrypoint.ts](file:///c:/VARSHITHREDDY/projects/DevTrack/backend/src/worker-entrypoint.ts) supports running all queues or isolated worker roles via `WORKER_TYPE` or CLI argument:
+* `sync`, `xp`, `maintenance`, `readiness`, `resume-intelligence`, `dataset`, `render`, `ai`, `all`
+
+```bash
+# Run all workers
+npm run dev:workers
+
+# Run a specific worker role
+npm run worker:sync --prefix backend
+npm run worker:resume-intelligence --prefix backend
+```
+
+### Database Migrations
+Standalone migrations live in `backend/src/db/migrations/` and run against `MONGODB_URI`:
+```bash
+npm run migrate:evidence-ledger --prefix backend -- up
+npm run migrate:embedding-user-hash --prefix backend -- up
+```
+
+---
+
 ## Testing & Verification
 
 ```bash
@@ -274,13 +300,6 @@ npm run build --prefix frontend
 npm run test:e2e --prefix frontend
 ```
 
-### Continuous Integration (CI)
-GitHub Actions validates pull requests via `.github/workflows/pr-checks.yml`:
-* TypeScript compilation (`tsc --noEmit` / `tsc -b`) and linting
-* Backend and frontend Vitest suites
-* Service integration checks against MongoDB and Redis
-* Production Docker build verification
-
 ---
 
 ## Canonical API Routes (`/api/v1`)
@@ -297,10 +316,18 @@ All primary endpoints are mounted in [routes/index.ts](file:///c:/VARSHITHREDDY/
 | **Platforms** | `/platforms` | Required | LeetCode, Codeforces, CodeChef, and GitHub sync |
 | **Resume & ATS** | `/resume`, `/resume-intelligence`, `/job-targets`, `/evidence` | Required | Upload, ATS scoring, bullet revisions, JD matching, and evidence ledger |
 | **Recommendations & AI** | `/recommendations`, `/coaching`, `/ai` | Required | Intelligence recommendations, coaching guidance, and AI quota status |
-| **Readiness & Revision** | `/readiness`, `/revision`, `/interview` | Required | Role benchmarks, roadmaps, CS/System Design flows, SM-2 cards, and mock interviews |
-| **Gamification** | `/xp`, `/streak`, `/missions`, `/leagues`, `/quests` | Required | Transactional XP, streaks, daily missions, opt-in weekly leagues, and quests |
+| **Readiness & Revision** | `/readiness`, `/revision` | Required | Role benchmarks, roadmaps, CS/System Design flows, and SM-2 cards |
+| **Gamification** | `/xp`, `/streak`, `/missions` | Required | Transactional XP, streaks, and daily missions |
 | **Profile & Portfolio** | `/profile`, `/portfolio`, `/settings`, `/onboarding` | Required | User profile, public portfolio/custom domain, settings, and onboarding |
 | **Search, Ops & Privacy** | `/search`, `/ops`, `/flags`, `/privacy` | Required / Admin | Global search, ops telemetry, feature flags, GDPR export, and account erasure |
+
+---
+
+## Deployment
+
+* **Frontend (Vercel):** Configured via [frontend/vercel.json](file:///c:/VARSHITHREDDY/projects/DevTrack/frontend/vercel.json) (or containerized with [frontend/Dockerfile](file:///c:/VARSHITHREDDY/projects/DevTrack/frontend/Dockerfile) + `nginx.conf`).
+* **Backend & Workers (Render / Docker):** Built via [backend/Dockerfile](file:///c:/VARSHITHREDDY/projects/DevTrack/backend/Dockerfile) and orchestrated in production with [docker-compose.prod.yml](file:///c:/VARSHITHREDDY/projects/DevTrack/docker-compose.prod.yml).
+* See [DEPLOYMENT.md](./DEPLOYMENT.md) for full environment variable matrices, Render/Vercel setup, and production checklists.
 
 ---
 
