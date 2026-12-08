@@ -40,9 +40,11 @@ export async function runConsumer<P = unknown>(
   event: DomainEventEnvelope<any, P>,
 ): Promise<RunConsumerResult> {
   const result = await executeConsumer(consumer, event);
-  // A committed duplicate still runs afterCommit (it is retryable post-commit work), but an
-  // in-flight duplicate has nothing committed yet: the original delivery owns afterCommit.
-  if (!result.inFlight) {
+  // afterCommit runs after our own execution. A committed duplicate runs it only for consumers
+  // that opted in (retry path for post-commit work); an in-flight duplicate never does, since
+  // the original delivery still owns it.
+  const runAfterCommit = result.executed || (result.reason === 'duplicate_inbox' && !result.inFlight && consumer.afterCommitOnDuplicate === true);
+  if (runAfterCommit) {
     await consumer.afterCommit?.(event);
   }
   return result;

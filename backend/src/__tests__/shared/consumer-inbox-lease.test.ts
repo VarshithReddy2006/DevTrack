@@ -163,9 +163,20 @@ describe('standalone inbox lease', () => {
       expect(afterCommit).toHaveBeenCalledTimes(1);
     });
 
-    it('still runs afterCommit when redelivery hits a committed entry (retryable post-commit work)', async () => {
+    it('suppresses afterCommit on a committed duplicate by default', async () => {
       const afterCommit = vi.fn(async () => {});
       const consumer = makeConsumer({ afterCommit });
+      const event = makeEvent();
+      await runConsumer(consumer, event);
+      const again = await runConsumer(consumer, event);
+      expect(again.reason).toBe('duplicate_inbox');
+      expect(consumer.handle).toHaveBeenCalledTimes(1);
+      expect(afterCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it('still retries afterCommit on a committed duplicate for consumers that opt in', async () => {
+      const afterCommit = vi.fn(async () => {});
+      const consumer = makeConsumer({ afterCommit, afterCommitOnDuplicate: true });
       const event = makeEvent();
       await runConsumer(consumer, event);
       const again = await runConsumer(consumer, event);
@@ -174,9 +185,21 @@ describe('standalone inbox lease', () => {
       expect(afterCommit).toHaveBeenCalledTimes(2);
     });
 
-    it('does not run afterCommit for a duplicate whose original delivery is still in flight', async () => {
+    it('lets an opted-in consumer recover from afterCommit failing after the handler committed', async () => {
+      const afterCommit = vi.fn()
+        .mockRejectedValueOnce(new Error('cache down'))
+        .mockResolvedValueOnce(undefined);
+      const consumer = makeConsumer({ afterCommit, afterCommitOnDuplicate: true });
+      const event = makeEvent();
+      await expect(runConsumer(consumer, event)).rejects.toThrow('cache down');
+      await runConsumer(consumer, event);
+      expect(consumer.handle).toHaveBeenCalledTimes(1);
+      expect(afterCommit).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not run afterCommit for an in-flight duplicate even when the consumer opts in', async () => {
       const afterCommit = vi.fn(async () => {});
-      const consumer = makeConsumer({ afterCommit });
+      const consumer = makeConsumer({ afterCommit, afterCommitOnDuplicate: true });
       const event = makeEvent();
       await ProcessedEvent.create({
         consumer: consumer.name,
