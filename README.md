@@ -2,7 +2,7 @@
 
 <div align="center">
 
-> **Live App:** [https://dev-track.app](https://dev-track.app) • **Status:** Active Development
+> **Live App:** [https://dev-track.app](https://dev-track.app) • **Version:** `v1.0.0`
 
 [![TypeScript](https://img.shields.io/badge/typescript-v5.9-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/react-v19.2-61dafb?style=for-the-badge&logo=react)](https://react.dev/)
