@@ -40,7 +40,6 @@ vi.mock('../pages/LoginPage', () => ({ LoginPage: () => <h1>Login</h1> }));
 vi.mock('../pages/SignupPage', () => ({ SignupPage: () => <h1>Signup</h1> }));
 vi.mock('../pages/FocusPage', () => ({ default: () => <h1>Focus</h1> }));
 vi.mock('../pages/DashboardPage', () => ({ default: () => <h1>Dashboard</h1> }));
-vi.mock('../pages/admin/BetaDashboardPage', () => ({ default: () => <h1>Beta Dashboard</h1> }));
 vi.mock('../pages/ReadinessPage', () => ({ default: () => <h1>Readiness</h1> }));
 vi.mock('../pages/interview/InterviewStudioPage', () => ({ default: () => <h1>Interview studio</h1> }));
 vi.mock('../pages/interview/InterviewReviewPage', () => ({ default: () => <h1>Interview review</h1> }));
@@ -100,13 +99,6 @@ describe('AppRouter', () => {
     clerk.signedIn = true;
     renderAt('/focus');
     expect(screen.getByText('Focus')).toBeTruthy();
-    expect(screen.getByTestId('app-shell')).toBeTruthy();
-  });
-
-  it('renders /beta/dashboard inside AppShell for signed-in users', async () => {
-    clerk.signedIn = true;
-    renderAt('/beta/dashboard');
-    expect(await screen.findByText('Beta Dashboard')).toBeTruthy();
     expect(screen.getByTestId('app-shell')).toBeTruthy();
   });
 

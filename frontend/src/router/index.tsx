@@ -52,7 +52,6 @@ const AIGuidancePage = lazy(() => import('../pages/readiness/AIGuidancePage'));
 const ConceptsHubPage = lazy(() => import('../pages/readiness/ConceptsHubPage'));
 const ConceptFlowPage = lazy(() => import('../pages/readiness/ConceptFlowPage'));
 const RevisionNotesVaultPage = lazy(() => import('../pages/readiness/RevisionNotesVaultPage'));
-const BetaDashboardPage = lazy(() => import('../pages/admin/BetaDashboardPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
 
 const skeletonVariants = {
@@ -237,16 +236,6 @@ export const AppRouter: React.FC = () => {
             <ErrorBoundary pageName="Admin">
               <Suspense fallback={<PageFallback />}>
                 <AdminPage />
-              </Suspense>
-            </ErrorBoundary>
-          }
-        />
-        <Route
-          path="/beta/dashboard"
-          element={
-            <ErrorBoundary pageName="Beta Dashboard">
-              <Suspense fallback={<PageFallback />}>
-                <BetaDashboardPage />
               </Suspense>
             </ErrorBoundary>
           }
