@@ -59,6 +59,7 @@ import '../../db/models/leagueStanding.model.js';
 import '../../db/models/mlBaseline.model.js';
 import '../../db/models/mlExperiment.model.js';
 import '../../db/models/mission.model.js';
+import '../../db/models/missionSweepCheckpoint.model.js';
 import '../../db/models/notification.model.js';
 import '../../db/models/onboardingAnalytics.model.js';
 import '../../db/models/outboxAuditLog.model.js';
