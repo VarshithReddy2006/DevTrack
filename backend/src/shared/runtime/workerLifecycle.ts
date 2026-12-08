@@ -101,6 +101,8 @@ export class WorkerRegistry {
         logger.error('[lifecycle] Heartbeat health check error', err);
       });
     }, intervalMs);
+    // Monitoring must never keep the process alive on its own.
+    this.heartbeatInterval.unref?.();
 
     logger.info('[lifecycle] Heartbeat monitoring started', { intervalMs });
   }
@@ -116,6 +118,15 @@ export class WorkerRegistry {
       // Check for stuck jobs (running for > stuckThresholdMs without heartbeat update)
       if (worker.status === 'running' && worker.currentJobId) {
         if (now - worker.lastHeartbeat > stuckThresholdMs) {
+          // lastHeartbeat only moves on job start, so a slow but healthy job looks
+          // stale. Ask BullMQ whether the job is still active and locked before
+          // quarantining it; otherwise the replayed DLQ copy runs twice.
+          if (await this.isJobHeldByLiveLock(worker.queueName, worker.currentJobId)) {
+            logger.warn(`[lifecycle] Worker ${workerId} job ${worker.currentJobId} is slow but still holds its BullMQ lock; skipping DLQ quarantine`);
+            worker.lastHeartbeat = now;
+            continue;
+          }
+
           logger.error(`[lifecycle] Worker ${workerId} appears stuck on job ${worker.currentJobId}. Initiating stalled-job recovery.`);
           await this.routeToDeadLetterQueue(worker.queueName, worker.currentJobId, 'Job stalled for > 5 minutes', workerId);
 
@@ -123,6 +134,25 @@ export class WorkerRegistry {
           this.setCurrentJob(workerId, null);
         }
       }
+    }
+  }
+
+  // True when BullMQ reports the job active with an unexpired lock. If BullMQ
+  // cannot be queried the answer is "yes": skipping a recovery pass is safe,
+  // quarantining a job that is still running is not.
+  private async isJobHeldByLiveLock(queueName: string, jobId: string): Promise<boolean> {
+    try {
+      const { getOrCreateQueue } = await import('../jobs/queueFactory.js');
+      const queue = getOrCreateQueue(queueName);
+      const job = await queue.getJob(jobId);
+      if (!job || !(await job.isActive())) return false;
+
+      const client = await queue.client;
+      const lockHeld = await client.exists(queue.toKey(`${jobId}:lock`));
+      return lockHeld > 0;
+    } catch (err) {
+      logger.warn('[lifecycle] Could not verify BullMQ lock; leaving job untouched', { queueName, jobId, error: String(err) });
+      return true;
     }
   }
 
