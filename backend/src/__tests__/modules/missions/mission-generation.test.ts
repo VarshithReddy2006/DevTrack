@@ -99,7 +99,7 @@ describe('period mission generation', () => {
 });
 
 describe('scheduled mission sweep', () => {
-  it('skips a competing replica and preserves the period lock on successful completion', async () => {
+  it('skips a competing replica and short-circuits the period via the durable checkpoint after completion', async () => {
     const now = new Date('2026-11-12T00:05:00Z');
     let owner: string | undefined;
     redis.set.mockImplementation(async (_key, token: string) => {
@@ -118,16 +118,17 @@ describe('scheduled mission sweep', () => {
     );
 
     const first = runScheduledMissionSweep('daily', now);
+    await vi.waitFor(() => expect(daily).toHaveBeenCalledOnce());
     await runScheduledMissionSweep('daily', now);
     expect(daily).toHaveBeenCalledExactlyOnceWith(now);
     expect(redis.set).toHaveBeenCalledWith('missions:scheduler:daily:2026-11-12', owner, 'PX', 900_000, 'NX');
     finish();
     await first;
-    // On success, the lock is preserved across workers throughout its TTL and NOT deleted.
-    expect(redis.eval).not.toHaveBeenCalled();
-    expect(owner).toBeDefined();
+    // On success the lock is released and the period is recorded durably in MongoDB.
+    expect(redis.eval).toHaveBeenCalledWith(expect.any(String), 1, 'missions:scheduler:daily:2026-11-12', expect.any(String));
+    expect(owner).toBeUndefined();
 
-    // A competing replica triggering after completion is still blocked by the period lock
+    // A later tick is blocked by the checkpoint, not by a Redis marker.
     await runScheduledMissionSweep('daily', now);
     expect(daily).toHaveBeenCalledTimes(1);
   });
