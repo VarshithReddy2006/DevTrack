@@ -110,6 +110,67 @@ it('prevents late startup from creating workers after shutdown and drains once',
   expect(state.flush).toHaveBeenCalledOnce();
 });
 
+it('stops workers that finish registering after shutdown already drained, and waits for shutdown', async () => {
+  let registered!: () => void;
+  state.start.mockReturnValueOnce(new Promise<void>(done => { registered = done; }));
+  const starting = startup(express());
+  const interrupted = expect(starting).rejects.toThrow('interrupted by shutdown');
+  await vi.waitFor(() => expect(state.start).toHaveBeenCalledOnce());
+
+  // The drain runs while consumers are still being registered and finds nothing to stop.
+  const shuttingDown = shutdown();
+  await shuttingDown;
+  expect(state.stop).toHaveBeenCalledOnce();
+
+  registered();
+  await interrupted;
+  expect(state.stop).toHaveBeenCalledTimes(2);
+  expect(state.stop.mock.invocationCallOrder[1]).toBeGreaterThan(state.start.mock.invocationCallOrder[0]);
+  expect(state.setSync).not.toHaveBeenCalledWith('healthy');
+  expect(state.setXp).not.toHaveBeenCalledWith('healthy');
+});
+
+it('does not return from an interrupted startup before the in-flight shutdown finishes', async () => {
+  let registered!: () => void;
+  let finishDrain!: () => void;
+  state.start.mockReturnValueOnce(new Promise<void>(done => { registered = done; }));
+  state.queuesClose.mockReturnValueOnce(new Promise<void>(done => { finishDrain = done; }));
+  const starting = startup(express());
+  let settled = false;
+  const interrupted = expect(starting.finally(() => { settled = true; })).rejects.toThrow('interrupted by shutdown');
+  await vi.waitFor(() => expect(state.start).toHaveBeenCalledOnce());
+
+  const shuttingDown = shutdown();
+  await vi.waitFor(() => expect(state.queuesClose).toHaveBeenCalledOnce());
+  registered();
+  await vi.waitFor(() => expect(state.stop).toHaveBeenCalledTimes(2));
+  await Promise.resolve();
+  expect(settled).toBe(false);
+
+  finishDrain();
+  await shuttingDown;
+  await interrupted;
+});
+
+it('stops partially started workers when startup fails while shutdown is requested', async () => {
+  let fail!: (error: Error) => void;
+  state.start.mockReturnValueOnce(new Promise<void>((_, reject) => { fail = reject; }));
+  const starting = startup(express());
+  const interrupted = expect(starting).rejects.toThrow('interrupted by shutdown');
+  await vi.waitFor(() => expect(state.start).toHaveBeenCalledOnce());
+  await shutdown();
+
+  fail(new Error('Worker startup interrupted by shutdown'));
+  await interrupted;
+  expect(state.stop).toHaveBeenCalledTimes(2);
+});
+
+it('does not stop workers a second time when shutdown does not interrupt startup', async () => {
+  await startup(express());
+  await shutdown();
+  expect(state.stop).toHaveBeenCalledOnce();
+});
+
 it.each(['SIGTERM', 'SIGINT'] as const)('drains resources in order when it receives %s', async signal => {
   const server = createServer();
   const httpClose = vi.spyOn(server, 'close').mockImplementation(callback => {
