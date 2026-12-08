@@ -58,7 +58,7 @@ export class UnifiedRuntimeStateService {
   private outstanding = 0;
   private drainError: unknown;
 
-  constructor(private readonly coalesceMs = 500) {}
+  constructor(private readonly coalesceMs = 100) {}
 
   async updateFromEvent(event: RuntimeStateEvent): Promise<IUnifiedRuntimeState> {
     // Bound queued and in-flight calls. Callers receive an explicit failure,

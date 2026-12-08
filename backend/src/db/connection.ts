@@ -16,7 +16,7 @@ export const MONGO_OPTIONS: mongoose.ConnectOptions = {
   connectTimeoutMS: 10000,
   socketTimeoutMS: 45000,
   maxPoolSize: 50,
-  minPoolSize: 1,
+  minPoolSize: 5,
   retryWrites: true,
   retryReads: true,
   // Command events feed the slow query log (off in production unless SLOW_QUERY_PROFILING=true).
