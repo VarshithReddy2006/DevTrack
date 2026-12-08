@@ -34,7 +34,21 @@ import {
   CareerIntent,
   CareerRoadmap,
   CustomDomain,
+  VerifiedClaimProof,
+  VerifiedProject,
+  FeedbackReportModel,
 } from '../../db/models/index.js';
+import { UserConceptProgress } from '../../db/models/userConceptProgress.model.js';
+import { PushSubscriptionRecord } from '../../db/models/pushSubscription.model.js';
+import { ReadinessCore } from '../../db/models/readinessCore.model.js';
+import { ReadinessDsa } from '../../db/models/readinessDsa.model.js';
+import { ReadinessSkills } from '../../db/models/readinessSkills.model.js';
+import { ReadinessProjects } from '../../db/models/readinessProjects.model.js';
+import { ReadinessRoadmap } from '../../db/models/readinessRoadmap.model.js';
+import { ReadinessBenchmarks } from '../../db/models/readinessBenchmarks.model.js';
+import { ReadinessInput } from '../../db/models/readinessInput.model.js';
+import { ReadinessSnapshot } from '../../db/models/readinessSnapshot.model.js';
+import { ReadinessSnapshotRecord } from '../../db/models/readinessSnapshotRecord.model.js';
 import { runInTransaction } from '../../db/transaction.js';
 import { logger } from '../../shared/logger.js';
 import { getRedisClient } from '../../shared/redis/index.js';
@@ -131,6 +145,21 @@ export async function executeAccountErasure(
       ['CareerIntent', CareerIntent, userFilter],
       ['CareerRoadmap', CareerRoadmap, userFilter],
       ['CustomDomain', CustomDomain, userFilter],
+      ['UserConceptProgress', UserConceptProgress, userFilter],
+      ['VerifiedClaimProof', VerifiedClaimProof, userFilter],
+      ['VerifiedProject', VerifiedProject, userFilter],
+      ['PushSubscription', PushSubscriptionRecord, userFilter],
+      ['FeedbackReport', FeedbackReportModel, userFilter],
+      ['ReadinessCore', ReadinessCore, userFilter],
+      ['ReadinessDsa', ReadinessDsa, userFilter],
+      ['ReadinessSkills', ReadinessSkills, userFilter],
+      ['ReadinessProjects', ReadinessProjects, userFilter],
+      ['ReadinessRoadmap', ReadinessRoadmap, userFilter],
+      ['ReadinessBenchmarks', ReadinessBenchmarks, userFilter],
+      ['ReadinessInput', ReadinessInput, userFilter],
+      ['ReadinessSnapshot', ReadinessSnapshot, userFilter],
+      // Versioned snapshots keep the owner under metadata.userId (always a string).
+      ['ReadinessSnapshotRecord', ReadinessSnapshotRecord, { 'metadata.userId': String(userId) }],
     ];
 
     if (mongoose.models.InterviewSession) {
