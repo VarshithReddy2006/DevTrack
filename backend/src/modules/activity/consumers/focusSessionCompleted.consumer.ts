@@ -10,6 +10,7 @@ export const focusActivityConsumer: ConsumerDefinition<FocusSessionCompletedV1> 
   queue: QueueNames.DOMAIN_FOCUS_ACTIVITY,
   dedup: 'inbox',
   retainInbox: true,
+  afterCommitOnDuplicate: true,
   async handle({ userId, payload }, session) {
     if (!session) throw new Error('Focus activity requires an inbox transaction');
     await createActivity(userId, {

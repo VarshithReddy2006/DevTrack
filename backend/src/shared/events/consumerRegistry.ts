@@ -15,8 +15,18 @@ export interface ConsumerDefinition<P = unknown> {
   /** Keep the inbox entry for events that can be replayed after the default TTL. */
   retainInbox?: boolean;
   handle: (event: DomainEventEnvelope<any, P>, session?: ClientSession) => Promise<void>;
-  /** Retryable post-commit work also runs when the inbox reports a duplicate. */
+  /**
+   * Post-commit work. By default it runs only when this delivery executed the handler;
+   * a `duplicate_inbox` skip does not run it.
+   */
   afterCommit?: (event: DomainEventEnvelope<any, P>) => Promise<void>;
+  /**
+   * Opt in to running `afterCommit` when the inbox reports a committed duplicate. Set it only
+   * when `afterCommit` is idempotent and is the retry path for work that may have failed after
+   * the handler committed (reward settlement, notifications, cache invalidation). A duplicate
+   * whose original delivery is still in flight never runs it, regardless of this flag.
+   */
+  afterCommitOnDuplicate?: boolean;
 }
 
 export class ConsumerRegistry {

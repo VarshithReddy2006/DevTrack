@@ -15,7 +15,12 @@ export interface RunConsumerResult {
   executed: boolean;
   skipped: boolean;
   reason: 'executed' | 'duplicate_inbox' | 'error';
+  /** Duplicate whose original delivery is still running (unexpired lease): nothing is committed yet. */
+  inFlight?: boolean;
 }
+
+/** How long a standalone-mode inbox claim blocks other deliveries before it can be reclaimed. */
+export const INBOX_LEASE_MS = 5 * 60 * 1000;
 
 class DuplicateInboxError extends Error {
   constructor() {
@@ -35,7 +40,13 @@ export async function runConsumer<P = unknown>(
   event: DomainEventEnvelope<any, P>,
 ): Promise<RunConsumerResult> {
   const result = await executeConsumer(consumer, event);
-  await consumer.afterCommit?.(event);
+  // afterCommit runs after our own execution. A committed duplicate runs it only for consumers
+  // that opted in (retry path for post-commit work); an in-flight duplicate never does, since
+  // the original delivery still owns it.
+  const runAfterCommit = result.executed || (result.reason === 'duplicate_inbox' && !result.inFlight && consumer.afterCommitOnDuplicate === true);
+  if (runAfterCommit) {
+    await consumer.afterCommit?.(event);
+  }
   return result;
 }
 
@@ -171,8 +182,10 @@ async function executeConsumer<P>(
 
 /**
  * Fallback execution for standalone MongoDB environments without replica set support.
- * Acquires an optimistic inbox lock in ProcessedEvent, executes the handler, and
- * deletes the record if the handler throws an error so that queue retries are not lost.
+ * Claims the event with a 'processing' ProcessedEvent row that carries a lease, runs the
+ * handler, then marks the row 'completed'. A failed handler releases the claim; if the
+ * process dies (or the release fails) the row stays 'processing' and the next delivery
+ * reclaims it once the lease expires, so a retry is never permanently dropped.
  */
 export async function executeInboxNonTransactional<P>(
   consumer: ConsumerDefinition<P>,
@@ -181,13 +194,14 @@ export async function executeInboxNonTransactional<P>(
   const { name: consumerName } = consumer;
   const eventId = event.id;
   const eventType = event.type;
+  const key = { consumer: consumerName, eventId };
 
-  const existing = await ProcessedEvent.findOne({ consumer: consumerName, eventId });
-  if (existing) {
+  const duplicate = (inFlight: boolean): RunConsumerResult => {
     logger.info('[runConsumer] Duplicate event detected in inbox; skipping consumer', {
       consumer: consumerName,
       eventId,
       eventType,
+      inFlight,
     });
     return {
       consumerName,
@@ -196,52 +210,50 @@ export async function executeInboxNonTransactional<P>(
       executed: false,
       skipped: true,
       reason: 'duplicate_inbox',
+      ...(inFlight ? { inFlight: true } : {}),
     };
-  }
+  };
+
+  const leaseExpiresAt = new Date(Date.now() + INBOX_LEASE_MS);
 
   try {
     await ProcessedEvent.create({
-      consumer: consumerName,
-      eventId,
+      ...key,
       eventType,
       userId: event.userId && Types.ObjectId.isValid(event.userId)
         ? new Types.ObjectId(event.userId)
         : undefined,
       processedAt: new Date(),
       ttlExpiresAt: consumer.retainInbox ? undefined : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      status: 'processing',
+      leaseExpiresAt,
       result: { success: true },
     });
   } catch (err: unknown) {
     const code = (err as { code?: number })?.code;
     const message = (err as Error)?.message || '';
-    if (code === 11000 || message.includes('E11000') || message.includes('duplicate key')) {
-      logger.info('[runConsumer] Duplicate event detected in inbox; skipping consumer', {
-        consumer: consumerName,
-        eventId,
-        eventType,
-      });
-      return {
-        consumerName,
-        eventId,
-        eventType,
-        executed: false,
-        skipped: true,
-        reason: 'duplicate_inbox',
-      };
+    if (!(code === 11000 || message.includes('E11000') || message.includes('duplicate key'))) {
+      throw err;
     }
-    throw err;
+
+    // Only an expired 'processing' claim can be taken over; rows without a status are committed.
+    const reclaimed = await ProcessedEvent.findOneAndUpdate(
+      { ...key, status: 'processing', leaseExpiresAt: { $lte: new Date() } },
+      { $set: { leaseExpiresAt, processedAt: new Date() } },
+    );
+    if (!reclaimed) {
+      const current = await ProcessedEvent.findOne(key).lean();
+      return duplicate(current?.status === 'processing');
+    }
+    logger.warn('[runConsumer] Reclaimed expired inbox lease; re-running consumer', {
+      consumer: consumerName,
+      eventId,
+      eventType,
+    });
   }
 
   try {
     await consumer.handle(event);
-    return {
-      consumerName,
-      eventId,
-      eventType,
-      executed: true,
-      skipped: false,
-      reason: 'executed',
-    };
   } catch (error) {
     logger.error('[runConsumer] Consumer execution failed', {
       consumer: consumerName,
@@ -249,11 +261,12 @@ export async function executeInboxNonTransactional<P>(
       eventType,
       error: error instanceof Error ? error.message : String(error),
     });
-    // Remove optimistic inbox record so subsequent retries are not permanently dropped as duplicates
+    // Release our own claim so a retry is not dropped. If this fails, the lease expiry makes
+    // the row reclaimable; the lease match avoids deleting a claim another worker took over.
     try {
-      await ProcessedEvent.deleteOne({ consumer: consumerName, eventId });
+      await ProcessedEvent.deleteOne({ ...key, status: 'processing', leaseExpiresAt });
     } catch (cleanupErr) {
-      logger.error('[runConsumer] Failed to clean up ProcessedEvent after handler failure', {
+      logger.error('[runConsumer] Failed to release inbox claim after handler failure; it will be reclaimable after the lease expires', {
         consumer: consumerName,
         eventId,
         error: cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr),
@@ -261,6 +274,30 @@ export async function executeInboxNonTransactional<P>(
     }
     throw error;
   }
+
+  try {
+    await ProcessedEvent.updateOne(key, {
+      $set: { status: 'completed', processedAt: new Date() },
+      $unset: { leaseExpiresAt: '' },
+    });
+  } catch (err) {
+    // The handler already succeeded; leaving the claim to expire means a later redelivery
+    // re-runs it (at-least-once) instead of failing a delivery whose work is done.
+    logger.error('[runConsumer] Failed to mark inbox entry completed; it will be reclaimable after the lease expires', {
+      consumer: consumerName,
+      eventId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  return {
+    consumerName,
+    eventId,
+    eventType,
+    executed: true,
+    skipped: false,
+    reason: 'executed',
+  };
 }
 
 /**

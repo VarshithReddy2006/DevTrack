@@ -30,6 +30,7 @@ export const focusMissionConsumer: ConsumerDefinition<FocusSessionCompletedV1> =
   queue: QueueNames.DOMAIN_FOCUS_MISSIONS,
   dedup: 'inbox',
   retainInbox: true,
+  afterCommitOnDuplicate: true,
   async handle({ userId, payload }, session) {
     if (!session) throw new Error('Focus mission progress requires an inbox transaction');
     if (!payload.qualified) return;

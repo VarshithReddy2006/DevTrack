@@ -10,6 +10,12 @@ export interface IProcessedEvent extends Document {
   userId?: Schema.Types.ObjectId;
   processedAt: Date;
   ttlExpiresAt?: Date;
+  /**
+   * Standalone (non-transactional) inbox only. 'processing' rows are an in-flight claim that
+   * expires at `leaseExpiresAt`; rows without a status (transactional inbox, legacy) are committed.
+   */
+  status?: 'processing' | 'completed';
+  leaseExpiresAt?: Date;
   result?: {
     success: boolean;
     details?: string;
@@ -24,6 +30,8 @@ const processedEventSchema = new Schema<IProcessedEvent>(
     userId: { type: Schema.Types.ObjectId, required: false },
     processedAt: { type: Date, required: true, default: Date.now },
     ttlExpiresAt: { type: Date, required: false },
+    status: { type: String, enum: ['processing', 'completed'], required: false },
+    leaseExpiresAt: { type: Date, required: false },
     result: {
       success: { type: Boolean, required: false },
       details: { type: String },
