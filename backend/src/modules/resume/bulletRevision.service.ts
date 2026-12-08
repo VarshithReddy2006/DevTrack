@@ -1,11 +1,23 @@
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 import jsonPatch from 'fast-json-patch';
 import { sanitizeKeywords } from '@devtrack/ats-core';
 import { ResumeBulletRevision, type IResumeBulletRevision } from '../../db/models/resumeBulletRevision.model.js';
 import { ResumeVariant, type IBulletEdit } from '../../db/models/resumeVariant.model.js';
 import { ResumeProfile } from '../../db/models/resumeProfile.model.js';
+import { isTransactionUnsupportedError } from '../../db/transaction.js';
 import { GenerateVariantRequestV2Schema } from './dto/index.js';
 import { scoreBulletEdits } from './ats/bulletEditScoring.js';
+
+async function withRevisionTransaction<T>(fn: (session: ClientSession | null) => Promise<T>): Promise<T> {
+  try {
+    return await ResumeVariant.db.transaction(session => fn(session), { readConcern: { level: 'snapshot' } });
+  } catch (error) {
+    if (isTransactionUnsupportedError(error)) {
+      return fn(null);
+    }
+    throw error;
+  }
+}
 
 export class BulletRevisionError extends Error {
   constructor(public statusCode: number, public code: string, message: string) { super(message); }
@@ -28,13 +40,13 @@ function reconstruct(history: IResumeBulletRevision[], version: number): IBullet
 export class BulletRevisionService {
   static async history(userId: string, resumeId: string) {
     // Read version and ledger from one snapshot during concurrent save/pruning.
-    return ResumeVariant.db.transaction(async session => {
+    return withRevisionTransaction(async session => {
       const resume = await ResumeVariant.findOne({ _id: resumeId, userId }).session(session).lean();
       if (!resume) throw notFound();
       const revisions = await ResumeBulletRevision.find({ resumeId: resume._id, userId })
         .sort({ versionNumber: 1 }).session(session).lean();
       return { currentVersion: resume.bulletRevisionVersion ?? 0, revisions };
-    }, { readConcern: { level: 'snapshot' } });
+    });
   }
 
   static async saveSection(userId: string, resumeId: string, sectionId: string, bullets: Omit<IBulletEdit, 'section'>[], expectedVersion: number) {
@@ -75,7 +87,8 @@ export class BulletRevisionService {
   ) {
     const owner = new Types.ObjectId(userId);
     const id = new Types.ObjectId(resumeId);
-    return ResumeVariant.db.transaction(async session => {
+    return withRevisionTransaction(async session => {
+      const sessionOpt = session ? { session } : {};
       const resume = await ResumeVariant.findOne({ _id: id, userId: owner }).session(session);
       if (!resume) throw notFound();
       const current = resume.bulletRevisionVersion ?? 0;
@@ -95,23 +108,23 @@ export class BulletRevisionService {
       const updated = await ResumeVariant.findOneAndUpdate({
         _id: id, userId: owner,
         ...(current === 0 ? { $or: [{ bulletRevisionVersion: 0 }, { bulletRevisionVersion: { $exists: false } }] } : { bulletRevisionVersion: current }),
-      }, { $set: { bulletEdits: after, atsScore, bulletRevisionVersion: versionNumber } }, { session, new: true, runValidators: true });
+      }, { $set: { bulletEdits: after, atsScore, bulletRevisionVersion: versionNumber } }, { ...sessionOpt, new: true, runValidators: true });
       if (!updated) throw stale();
       await ResumeBulletRevision.create([{
         userId: owner, resumeId: id, sectionId: sectionId ?? (restoredFrom === 0 ? '*' : history.find(revision => revision.versionNumber === restoredFrom)!.sectionId),
         versionNumber, patch, inversePatch: jsonPatch.compare(after, before), atsScore: atsScore.score,
         ...(history.length ? {} : { baseSnapshot: before }),
         ...(restoredFrom === undefined ? {} : { restoredFrom }),
-      }], { session });
+      }], sessionOpt);
       if (history.length >= 50) {
         // Move the baseline forward before deleting its patch, keeping all retained
         // versions reconstructible. The ledger, resume and pruning commit together.
         const removeCount = history.length - 49;
         const baseSnapshot = reconstruct(history, history[removeCount - 1].versionNumber);
-        await ResumeBulletRevision.updateOne({ _id: history[removeCount]._id }, { $set: { baseSnapshot } }, { session });
-        await ResumeBulletRevision.deleteMany({ _id: { $in: history.slice(0, removeCount).map(revision => revision._id) } }, { session });
+        await ResumeBulletRevision.updateOne({ _id: history[removeCount]._id }, { $set: { baseSnapshot } }, sessionOpt);
+        await ResumeBulletRevision.deleteMany({ _id: { $in: history.slice(0, removeCount).map(revision => revision._id) } }, sessionOpt);
       }
       return updated;
-    }, { readConcern: { level: 'snapshot' } });
+    });
   }
 }

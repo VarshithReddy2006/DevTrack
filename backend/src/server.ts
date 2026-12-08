@@ -111,12 +111,18 @@ function createBaseApp(): { app: express.Express; mountAllRoutes: () => Promise<
       { dlqRoutes },
       { registerPublicProfileShell },
       { mountApiRoutes },
+      { setJobTargetPort },
+      { mongoJobTargetPort },
     ] = await Promise.all([
       import('./routes/index.js'),
       import('./routes/dlq.routes.js'),
       import('./modules/profile/ogShell.routes.js'),
       import('./routes/mount.js'),
+      import('./modules/job-targets/jobTarget.port.js'),
+      import('./modules/job-targets/jobTarget.adapter.js'),
     ]);
+
+    setJobTargetPort(mongoJobTargetPort);
 
     const router = express.Router();
     registerPublicProfileShell(router, env.CORS_ORIGIN, env.PUBLIC_API_URL || undefined);

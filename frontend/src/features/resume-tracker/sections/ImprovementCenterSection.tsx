@@ -9,6 +9,7 @@ export const ImprovementCenterSection: React.FC = () => {
   const { currentSession } = useSessionState();
   const [recommendations, setRecommendations] = useState<IIntelligenceRecommendation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
@@ -22,24 +23,25 @@ export const ImprovementCenterSection: React.FC = () => {
   const isProcessing = currentSession?.stages.recommendations.status === 'processing';
   const isPending = currentSession?.stages.recommendations.status === 'pending';
 
+  const fetchIntelligence = async () => {
+    if (!currentSession?.sessionId) return;
+    try {
+      setIsLoading(true);
+      setLoadError(null);
+      const res = await api.get(`/recommendations/intelligence/${currentSession.sessionId}`);
+      if (res.data?.success) {
+        setRecommendations(res.data.data);
+      }
+    } catch {
+      setLoadError('Could not load recommendation insights. Please retry.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!currentSession?.sessionId || isPending || isProcessing) return;
-
-    const fetchIntelligence = async () => {
-      try {
-        setIsLoading(true);
-        const res = await api.get(`/recommendations/intelligence/${currentSession.sessionId}`);
-        if (res.data?.success) {
-          setRecommendations(res.data.data);
-        }
-      } catch (error) {
-        console.error('Failed to fetch intelligence recommendations', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchIntelligence();
+    void fetchIntelligence();
   }, [currentSession?.sessionId, isPending, isProcessing]);
 
   const refreshIntelligence = async () => {
@@ -188,6 +190,17 @@ export const ImprovementCenterSection: React.FC = () => {
               );
             })}
           </div>
+        </Card>
+      ) : loadError ? (
+        <Card className="flex flex-col items-center gap-3 !py-10">
+          <p role="alert" className="text-[14px] font-semibold text-rose-600">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void fetchIntelligence()}
+            className="rounded-lg bg-dt-primary px-4 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+          >
+            Retry
+          </button>
         </Card>
       ) : (
         <Card className="flex flex-col items-center gap-3 !py-10">

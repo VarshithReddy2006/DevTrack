@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useSessionState } from '../state/useSessionState';
-import { CheckCircle2, AlertTriangle, XCircle, TrendingUp, Zap } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, TrendingUp, Zap, Download, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { downloadDossierPdf } from '../../../services/resumeExportService';
+import { useUIStore } from '../../../store/uiStore';
 
 interface AnalysisHeaderProps {
   onOpenDiagnostics: () => void;
@@ -9,10 +11,25 @@ interface AnalysisHeaderProps {
 
 export const AnalysisHeader: React.FC<AnalysisHeaderProps> = ({ onOpenDiagnostics }) => {
   const { currentSession } = useSessionState();
+  const addToast = useUIStore((s) => s.addToast);
+  const [exporting, setExporting] = useState(false);
   const report = currentSession?.reportData;
   const exec = report?.executiveSummary;
   const ats = report?.atsAnalysis;
   const recommendations = report?.recommendations || [];
+
+  const handleExportDossier = async () => {
+    if (!currentSession?.sessionId || exporting) return;
+    setExporting(true);
+    try {
+      await downloadDossierPdf(currentSession.sessionId);
+      addToast({ type: 'success', title: 'PDF Downloaded', message: 'Your analysis dossier PDF has been downloaded.' });
+    } catch {
+      addToast({ type: 'error', title: 'Export Unavailable', message: 'Could not generate PDF right now (requires backend PDF renderer).' });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   if (!report || !exec || !ats) {
     // Minimal header when report data isn't available yet
@@ -104,12 +121,23 @@ export const AnalysisHeader: React.FC<AnalysisHeaderProps> = ({ onOpenDiagnostic
             {currentSession?.fileInfo.fileName}
           </p>
         </div>
-        <button
-          onClick={onOpenDiagnostics}
-          className="text-[11px] font-semibold text-dt-textMuted hover:text-dt-primary transition-colors uppercase tracking-wider"
-        >
-          View Diagnostics
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void handleExportDossier()}
+            disabled={exporting || !currentSession?.sessionId}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/12 px-3 py-1.5 text-[11px] font-semibold text-dt-text hover:border-[#0F766E]/40 transition-colors disabled:opacity-50"
+          >
+            {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+            <span>{exporting ? 'Exporting...' : 'Export PDF'}</span>
+          </button>
+          <button
+            onClick={onOpenDiagnostics}
+            className="text-[11px] font-semibold text-dt-textMuted hover:text-dt-primary transition-colors uppercase tracking-wider"
+          >
+            View Diagnostics
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">

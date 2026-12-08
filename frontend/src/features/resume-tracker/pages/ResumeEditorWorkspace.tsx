@@ -3,6 +3,8 @@ import { useAuth } from '@clerk/clerk-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { loadResumeEditor, saveResumeVariant, variantKey, type EditorProfile, type EditorVariant, type VariantRole } from '../../../services/resumeEditorService';
+import { compileResumePdf } from '../../../services/resumeExportService';
+import { useUserStore } from '../../../store/userStore';
 import { profileBullets } from '../editor';
 import { useEditorState } from '../hooks/useEditorState';
 import { useLiveAtsScore } from '../hooks/useLiveAtsScore';
@@ -27,12 +29,56 @@ function Editor({ userId, profile, variants: initialVariants }: { userId: string
   const { score, pending: scoring } = useLiveAtsScore(editor.bullets, context);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
+  const user = useUserStore((s) => s.user);
   useUnsavedEditor(editor.dirty);
+
+  const exportPdf = async () => {
+    if (exporting || editor.error) return;
+    setExporting(true);
+    setSaveError(null);
+    try {
+      const grouped = new Map<string, string[]>();
+      for (const b of editor.bullets) {
+        const key = b.section || 'Experience';
+        const list = grouped.get(key) ?? [];
+        list.push(b.editedText || b.originalText);
+        grouped.set(key, list);
+      }
+      const experience = Array.from(grouped.entries())
+        .filter(([sec]) => !sec.toLowerCase().includes('project'))
+        .map(([sec, bullets]) => ({
+          role: profile.targetRole || role,
+          company: sec,
+          startDate: 'Recent',
+          endDate: 'Present',
+          bullets,
+        }));
+      const projects = Array.from(grouped.entries())
+        .filter(([sec]) => sec.toLowerCase().includes('project'))
+        .map(([sec, bullets]) => ({ name: sec, bullets }));
+
+      await compileResumePdf({
+        name: user?.displayName || user?.username || 'Software Engineer',
+        title: profile.targetRole || role,
+        email: user?.email,
+        summary: profile.summary || undefined,
+        skills: selectedVariant?.prioritizedSkills ?? profile.selectedSkills,
+        experience: experience.length ? experience : undefined,
+        projects: projects.length ? projects : undefined,
+      });
+      setNotice('Compiled and downloaded resume PDF.');
+    } catch {
+      setSaveError('Could not compile resume PDF. Ensure the backend Typst compiler is reachable.');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const selectSource = (next: string) => {
     if (saving || restoring) return;
@@ -68,6 +114,7 @@ function Editor({ userId, profile, variants: initialVariants }: { userId: string
         <option value="profile">Profile summary</option>{variants.map(variant => <option key={variantKey(variant)} value={variantKey(variant)}>{variant.roleType} · {variant.variantId}</option>)}
       </select></label>
       <span className="pb-2 text-sm text-slate-600">{editor.dirty ? 'Unsaved changes' : 'No unsaved changes'}</span>
+      <button type="button" disabled={exporting || Boolean(editor.error) || saving || restoring} onClick={() => void exportPdf()} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">{exporting ? 'Compiling PDF…' : 'Export PDF'}</button>
       <button type="button" disabled={!selectedVariant || saving || restoring} onClick={() => setHistoryOpen(true)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Revision History</button>
       <button ref={saveButton} type="button" disabled={!editor.dirty || Boolean(editor.error) || scoring || saving || restoring} onClick={() => { setSaveError(null); setDialogOpen(true); }} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save as variant</button>
     </div>
