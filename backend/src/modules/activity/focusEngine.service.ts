@@ -96,6 +96,8 @@ export interface FocusDayTotals {
   totalDurationMinutes: number;
 }
 
+/** Stale sessions handled per query pass of reapStaleSessions. */
+export const REAP_BATCH_SIZE = 500;
 /** A running session with no sign of life for this long is considered abandoned. */
 export const RUNNING_STALE_MS = 15 * 60 * 1000;
 /** A paused session is given far longer, since the user may step away on purpose. */
@@ -226,38 +228,49 @@ export class FocusEngine {
 
   /**
    * Marks stale running/paused sessions abandoned and clears the matching
-   * runtime-state context. Each session is flipped with a conditional update,
-   * so concurrent or repeated runs are safe and a second run finds nothing.
+   * runtime-state context. Stale sessions are handled in bounded batches with
+   * one conditional `updateMany` per batch, so a sweep over N sessions costs
+   * about N / batchSize writes instead of N round-trips. The update repeats the
+   * staleness filter, so a heartbeat that lands after the scan keeps its
+   * session alive, and concurrent or repeated runs are safe.
    * Pass `userId` to limit it to one user (session-start self-healing).
    */
   async reapStaleSessions(
-    options: { userId?: string; now?: Date; runningMs?: number; pausedMs?: number } = {}
+    options: { userId?: string; now?: Date; runningMs?: number; pausedMs?: number; batchSize?: number } = {}
   ): Promise<number> {
     const now = options.now ?? new Date();
+    const batchSize = Math.max(1, Math.floor(options.batchSize ?? REAP_BATCH_SIZE));
     const filter = {
       ...(options.userId ? { userId: new Types.ObjectId(options.userId) } : {}),
       ...staleFilter(now, options.runningMs ?? RUNNING_STALE_MS, options.pausedMs ?? PAUSED_STALE_MS),
     };
-    const candidates = await FocusSession.find(filter).select('_id').lean();
-    const reaped: Types.ObjectId[] = [];
-    for (const { _id } of candidates) {
+    let total = 0;
+    for (;;) {
+      const batch = await FocusSession.find(filter).select('_id').limit(batchSize).lean();
+      if (!batch.length) break;
+      const ids = batch.map(({ _id }) => _id);
       // Re-check staleness in the update itself: a heartbeat that landed after
-      // the scan makes the filter miss and the session survives.
-      const done = await FocusSession.findOneAndUpdate(
-        { _id, ...filter },
-        { $set: { status: 'abandoned', isOpen: false, completedAt: now, lastResumedAt: null } },
-        { new: true }
+      // the scan makes the filter miss and that session survives.
+      const { modifiedCount } = await FocusSession.updateMany(
+        { _id: { $in: ids }, ...filter },
+        { $set: { status: 'abandoned', isOpen: false, completedAt: now, lastResumedAt: null } }
       );
-      if (done) reaped.push(done._id);
+      if (modifiedCount > 0) {
+        // Only sessions that really ended up abandoned lose their runtime context.
+        const abandoned = await FocusSession.find({ _id: { $in: ids }, status: 'abandoned' }).select('_id').lean();
+        await UnifiedRuntimeState.updateMany(
+          { 'sessionContext.sessionId': { $in: abandoned.map(({ _id }) => String(_id)) }, 'sessionContext.isActive': true },
+          { $set: { 'sessionContext.isActive': false, 'sessionContext.status': 'abandoned', 'sessionContext.lastResumedAt': null } }
+        );
+        total += modifiedCount;
+      }
+      // A short batch means the scan is drained; zero modified means nothing is left to flip.
+      if (batch.length < batchSize || modifiedCount === 0) break;
     }
-    if (reaped.length) {
-      await UnifiedRuntimeState.updateMany(
-        { 'sessionContext.sessionId': { $in: reaped.map(String) }, 'sessionContext.isActive': true },
-        { $set: { 'sessionContext.isActive': false, 'sessionContext.status': 'abandoned', 'sessionContext.lastResumedAt': null } }
-      );
-      logger.info('[focus] Reaped stale focus sessions', { count: reaped.length, userId: options.userId });
+    if (total) {
+      logger.info('[focus] Reaped stale focus sessions', { count: total, userId: options.userId });
     }
-    return reaped.length;
+    return total;
   }
 
   async pauseSession(sessionId: string, userId: string): Promise<FocusTiming | null> {
