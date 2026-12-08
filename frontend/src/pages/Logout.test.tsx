@@ -61,14 +61,9 @@ vi.mock('./FocusPage', () => ({ default: () => null }));
 vi.mock('../hooks/useDashboardData', () => ({
   useDashboardData: () => ({ data: null, loading: false, error: 'Dashboard unavailable', refetch: vi.fn() }),
 }));
-vi.mock('../hooks/useDailyChallenge', () => ({ useDailyChallenge: () => ({ challenge: null }) }));
 vi.mock('../services/settingsService', () => ({
   getSettings: vi.fn(() => new Promise(() => {})),
   updateSettings: vi.fn(),
-}));
-vi.mock('../features/settings/components/SystemHealthBar', () => ({ SystemHealthBar: () => null }));
-vi.mock('../services/dsaService', () => ({
-  fetchDsaContests: vi.fn().mockResolvedValue({ success: true, data: { contests: [] } }),
 }));
 vi.mock('../components/profile/ProfileHeader', () => ({ ProfileHeader: () => null }));
 vi.mock('../components/profile/PersonalInfoCard', () => ({ PersonalInfoCard: () => null }));
