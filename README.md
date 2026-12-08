@@ -1,8 +1,6 @@
-<div align="center">
-
-<img src="frontend/public/favicon.svg" alt="DevTrack Logo" width="84" height="84" />
-
 # DevTrack: Developer Productivity & Career Readiness OS
+
+<div align="center">
 
 > **Live App:** [https://dev-track.app](https://dev-track.app) • **Version:** `v1.0.0`
 
