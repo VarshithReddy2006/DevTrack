@@ -9,6 +9,7 @@
   "scripts": {
     "postinstall": "node node_modules/@devtrack/ats-core/build-for-app.mjs && node node_modules/@devtrack/contracts/build-for-app.mjs",
     "dev": "vite",
+    "prebuild": "node ../packages/ats-core/build-for-app.mjs node_modules/@devtrack/ats-core/dist",
     "build": "tsc -b && vite build && node check-resume-editor-bundle.mjs",
     "lint": "eslint .",
     "preview": "vite preview",

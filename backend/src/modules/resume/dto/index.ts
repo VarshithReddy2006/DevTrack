@@ -44,11 +44,20 @@ export const GenerateVariantSchema = z.object({
 // `clientScore` is the browser's preview score. It is diagnostic only and never stored as the score.
 const singleLine = (max: number) => z.string().max(max).refine(value => !/[\r\n]/.test(value), 'Must be a single line');
 
+const projectSourceFields = { projectId: objectIdString, itemId: objectIdString, title: singleLine(300).pipe(z.string().trim().min(1)) };
+const BulletSourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('task'), ...projectSourceFields }),
+  z.object({ kind: z.literal('milestone'), ...projectSourceFields }),
+  z.object({ kind: z.literal('pull_request'), repository: z.string().max(141).regex(/^[a-z\d-]{1,39}\/[a-z\d_.-]{1,100}$/i).refine(value => !/\/\.{1,2}$/.test(value)),
+    number: z.number().int().positive().safe(), title: projectSourceFields.title }),
+]);
+
 export const BulletEditSchema = z.object({
   section: singleLine(50).transform(value => value.trim()).pipe(z.string().min(1)),
   bulletIndex: z.number().int().min(0).max(999),
   originalText: singleLine(1000),
   editedText: singleLine(1000).transform(value => value.trim()).pipe(z.string().min(1)),
+  source: BulletSourceSchema.optional(),
 });
 
 export const GenerateVariantRequestV2Schema = GenerateVariantSchema.extend({

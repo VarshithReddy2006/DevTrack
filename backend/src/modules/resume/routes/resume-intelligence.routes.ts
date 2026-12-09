@@ -1,7 +1,11 @@
 // src/modules/resume-intelligence/routes/resume-intelligence.routes.ts
 import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { authMiddleware } from '../../../middleware/auth.js';
+import { authMiddleware, type AuthenticatedRequest } from '../../../middleware/auth.js';
+import { asyncHandler } from '../../../middleware/error.js';
+import { commonErrors, successResponse } from '../../../shared/response.js';
+import { listGitHubContributions } from '../evidence/githubContributions.js';
+import { GitHubBackoffError } from '../../readiness/verification/githubVerifier.service.js';
 import { rateLimiters } from '../../../middleware/rateLimitAdvanced.js';
 import { validateRequest } from '../../../middleware/validation.js';
 import { isFlagEnabled } from '../../flags/flags.service.js';
@@ -64,6 +68,17 @@ export function createResumeIntelligenceRoutes(auth = authMiddleware): Router {
   // Evidence Claim routes
   router.post('/evidence-claims', validateRequest({ body: CreateEvidenceClaimSchema }), controller.createEvidenceClaim);
   router.get('/evidence-claims', controller.getEvidenceClaims);
+  router.get('/github-contributions', asyncHandler(async (req: AuthenticatedRequest, res) => {
+    if (!req.user) return commonErrors.unauthorized(res);
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (!await isFlagEnabled(ATS_LIVE_EDITOR_FLAG, req.user.id)) return commonErrors.notFound(res, 'GitHub contributions are unavailable');
+    try {
+      successResponse(res, await listGitHubContributions(req.user.id));
+    } catch (error) {
+      if (error instanceof GitHubBackoffError) res.setHeader('Retry-After', Math.ceil(error.retryAfterMs / 1000));
+      res.status(503).json({ success: false, message: 'GitHub contributions could not be loaded. Try again later.' });
+    }
+  }));
 
   // Export routes
   router.post('/dossier-pdf', validateRequest({ body: DossierExportSchema }), controller.exportDossier);

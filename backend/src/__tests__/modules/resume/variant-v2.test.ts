@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeatureFlag } from '../../../db/models/featureFlag.model.js';
+import { ConnectedPlatform } from '../../../db/models/connectedPlatform.model.js';
 import { ResumeProfile } from '../../../db/models/resumeProfile.model.js';
 import { ResumeVariant } from '../../../db/models/resumeVariant.model.js';
 import { ResumeBulletRevision } from '../../../db/models/resumeBulletRevision.model.js';
@@ -11,6 +12,8 @@ import { renderBulletEdits, scoreBulletEdits } from '../../../modules/resume/ats
 import { GenerateVariantRequestV2Schema, type BulletEditDTO } from '../../../modules/resume/dto/index.js';
 import router from '../../../modules/resume/routes/resume-intelligence.routes.js';
 import { logger } from '../../../shared/logger.js';
+import { searchMergedContributions } from '../../../modules/resume/evidence/githubContributions.js';
+import * as githubVerifier from '../../../modules/readiness/verification/githubVerifier.service.js';
 
 vi.mock('../../../middleware/auth.js', () => ({ authMiddleware: (req: any, res: any, next: any) => {
   if (!req.headers['x-test-user']) return res.sendStatus(401);
@@ -116,6 +119,30 @@ describe('POST /variants with ats-live-editor on', () => {
   });
 
   it.each([
+    { kind: 'pull_request', repository: 'openmrs/openmrs-core', number: 5951, title: 'Fix validation' },
+    { kind: 'task', projectId: '1'.repeat(24), itemId: '2'.repeat(24), title: 'Add retry handling' },
+  ])('persists and returns a $kind source in the variant and its revision', async (source) => {
+    const bullet = { ...strong[3], originalText: '', source };
+    const response = await postVariant({ roleType: 'Backend', bulletEdits: [bullet] });
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    const read = await fetch(`${origin}/variants/${data.variantId}`, { headers: { 'x-test-user': user } });
+    expect((await read.json()).data.bulletEdits).toEqual([bullet]);
+    const stored = await ResumeVariant.findOne({ variantId: data.variantId });
+    expect(await ResumeBulletRevision.findOne({ resumeId: stored!._id }).lean()).toMatchObject({
+      patch: [{ op: 'add', path: '/0', value: bullet }],
+    });
+  });
+
+  it('limits GitHub search to public merged contributions and filters malformed or unrelated results', async () => {
+    const pull = { title: 'Add validation', html_url: 'https://github.com/example/upstream/pull/42', user: { login: 'Alice' }, pull_request: { merged_at: '2026-11-30T15:20:27Z' } };
+    const load = vi.fn(async () => ({ items: [pull, pull, { ...pull, user: { login: 'bob' } }, { ...pull, html_url: 'https://example.org/example/upstream/pull/42' }, { ...pull, html_url: 'https://github.com/example/upstream/pull/43', pull_request: { merged_at: null } }], total_count: 40, incomplete_results: false }));
+    const result = await searchMergedContributions('alice', load);
+    expect(load).toHaveBeenCalledWith(expect.stringMatching(/^\/search\/issues\?q=is%3Apr\+is%3Amerged\+is%3Apublic\+author%3Aalice/));
+    expect(result).toEqual({ partial: true, sources: [{ kind: 'pull_request', repository: 'example/upstream', number: 42, title: 'Add validation' }] });
+  });
+
+  it.each([
     ['clientScore above 100', { clientScore: 1000 }],
     ['a duplicate section and bulletIndex', { bulletEdits: [flawed[0], { ...flawed[0], section: 'experience' }] }],
     ['a line break inside a bullet', { bulletEdits: [{ ...flawed[0], editedText: 'ok\nSkills' }] }],
@@ -151,6 +178,34 @@ describe('POST /variants with ats-live-editor off', () => {
     const response = await postVariant({ roleType: 'Backend', bulletEdits: flawed, clientScore: 100 });
     expect(response.status).toBe(200);
     expect(await ResumeVariant.findOne({ userId: user }).lean()).not.toHaveProperty('atsScore');
+  });
+});
+
+describe('GET /github-contributions', () => {
+  const route = () => `${origin}/github-contributions?handle=other-account`;
+
+  it('requires editor access and uses only the signed-in account’s connected handle', async () => {
+    const request = (as: string) => fetch(route(), { headers: { 'x-test-user': as } });
+    await enableLiveEditor([user]);
+    await ConnectedPlatform.create({ userId: otherUser, platformName: 'github', username: 'other-account', profileUrl: 'https://github.com/other-account' });
+    const github = vi.spyOn(githubVerifier, 'githubJson').mockResolvedValue({
+      total_count: 1, incomplete_results: false,
+      items: [{ title: 'Add validation', html_url: 'https://github.com/example/upstream/pull/42', user: { login: 'My-Account' }, pull_request: { merged_at: '2026-11-30T15:20:27Z' } }],
+    });
+
+    expect((await fetch(route())).status).toBe(401);
+    expect((await request(otherUser)).status).toBe(404);
+    const disconnected = await request(user);
+    expect(disconnected.headers.get('cache-control')).toBe('private, no-store');
+    expect((await disconnected.json()).data).toEqual({ handle: null, sources: [], partial: false });
+    expect(github).not.toHaveBeenCalled();
+
+    await ConnectedPlatform.create({ userId: user, platformName: 'github', username: 'My-Account', profileUrl: 'https://github.com/My-Account' });
+    const connected = await request(user);
+    expect(connected.status).toBe(200);
+    expect((await connected.json()).data).toEqual({ handle: 'my-account', partial: false, sources: [{ kind: 'pull_request', repository: 'example/upstream', number: 42, title: 'Add validation' }] });
+    expect(github).toHaveBeenCalledOnce();
+    expect(github).toHaveBeenCalledWith(expect.stringContaining('author%3Amy-account'));
   });
 });
 

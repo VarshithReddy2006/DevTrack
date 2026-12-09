@@ -8,6 +8,8 @@ import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 import { useProjectsData } from '../hooks/useProjectsData';
 import { ProjectDetailDrawer } from '../features/projects/components/ProjectDetailDrawer';
 import { ProjectListView } from '../features/projects/components/ProjectListView';
+import { useFeatureFlags } from '../features/flags/hooks/useFeatureFlags';
+import { ATS_LIVE_EDITOR_FLAG } from '../services/resumeEditorService';
 import {
   ProjectFormModal,
   type ProjectFormValues,
@@ -363,6 +365,7 @@ const ProjectCard: React.FC<{
 
 /* ─── Main Page Component ─── */
 const ProjectsPage: React.FC = () => {
+  const { isEnabled } = useFeatureFlags();
   const navigate = useNavigate();
   const {
     data,
@@ -501,6 +504,8 @@ const ProjectsPage: React.FC = () => {
       setSelectedProjectId(id);
       const next = new URLSearchParams(searchParams);
       next.set('project', id);
+      next.delete('task');
+      next.delete('milestone');
       setSearchParams(next, { replace: true });
     },
     [searchParams, setSearchParams]
@@ -510,6 +515,8 @@ const ProjectsPage: React.FC = () => {
     setSelectedProjectId(null);
     const next = new URLSearchParams(searchParams);
     next.delete('project');
+    next.delete('task');
+    next.delete('milestone');
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
@@ -724,6 +731,9 @@ const ProjectsPage: React.FC = () => {
             <ProjectDetailDrawer
               variant="workspace"
               projectId={selectedProjectId}
+              resumeEditorEnabled={isEnabled(ATS_LIVE_EDITOR_FLAG)}
+              sourceTaskId={searchParams.get('task') ?? undefined}
+              sourceMilestoneId={searchParams.get('milestone') ?? undefined}
               onFocusProject={handleFocus}
               onClose={handleCloseWorkspace}
             />

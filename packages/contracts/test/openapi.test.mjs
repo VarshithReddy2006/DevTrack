@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -103,16 +102,15 @@ test('generated component constraints validate representative accepted and rejec
 
 test('generation is byte-stable and the tracked document has no drift', () => {
   assert.equal(serializeOpenApiDocument(), serializeOpenApiDocument());
-  assert.equal(readFileSync(join(packageRoot, 'openapi.json'), 'utf8'), serializeOpenApiDocument());
+  assert.equal(readFileSync(join(packageRoot, 'openapi.json'), 'utf8').replace(/\r\n/g, '\n'), serializeOpenApiDocument());
 });
 
 function fixture(action) {
-  const temporary = mkdtempSync(join(tmpdir(), 'devtrack-openapi-'));
+  const temporary = mkdtempSync(join(packageRoot, '.openapi-test-'));
   try {
     cpSync(join(packageRoot, 'src'), join(temporary, 'src'), { recursive: true });
     cpSync(join(packageRoot, 'openapi.json'), join(temporary, 'openapi.json'));
     writeFileSync(join(temporary, 'package.json'), JSON.stringify({ type: 'module' }));
-    symlinkSync(join(repoRoot, 'node_modules'), join(temporary, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     const run = args => spawnSync(process.execPath, ['--import', 'tsx', join(temporary, 'src/openapi/build.ts'), ...args], { cwd: repoRoot, encoding: 'utf8', timeout: 20000 });
     action(temporary, run);
   } finally { rmSync(temporary, { recursive: true, force: true }); }

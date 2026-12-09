@@ -13,6 +13,8 @@ import {
 import { useProjectsStore } from '../store/projectsStore';
 import type { ApiProject } from '../types/api.types';
 
+vi.mock('../features/flags/hooks/useFeatureFlags', () => ({ useFeatureFlags: () => ({ isEnabled: () => false }) }));
+
 vi.mock('../services/projectsService', async (importOriginal) => ({
   ...await importOriginal<typeof import('../services/projectsService')>(),
   fetchProjects: vi.fn(),

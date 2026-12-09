@@ -30,6 +30,12 @@ import {
 import { executeAccountErasure } from '../../../modules/privacy/accountErasure.worker.js';
 import { getRedisClient } from '../../../shared/redis/index.js';
 
+// Archive assertions exercise the in-memory fallback. The global mock does not persist Redis writes.
+vi.mock('../../../shared/redis/index.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../shared/redis/index.js')>(),
+  isRedisConfigured: () => false,
+}));
+
 describe('GDPR Privacy: Data Export & Cascading Account Erasure', () => {
   let testUserId: string;
   let testClerkId: string;

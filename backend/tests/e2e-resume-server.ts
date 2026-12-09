@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { connect } from 'node:net';
 import { createIntegrationDatabase } from '../src/__tests__/integration/database.js';
+import { disableLiveAiForTests } from '../src/__tests__/offlineAi.js';
 
 if (process.env.DEVTRACK_E2E_FIXTURE !== '1' || process.env.NODE_ENV === 'production') {
   throw new Error('The resume E2E server requires DEVTRACK_E2E_FIXTURE=1 outside production.');
@@ -15,8 +16,7 @@ if (!process.env.REDIS_URL || !/^redis:\/\/(127\.0\.0\.1|localhost):6379(?:\/\d+
 }
 
 process.env.NODE_ENV = 'test';
-delete process.env.OPENAI_API_KEY;
-delete process.env.GEMINI_API_KEY;
+disableLiveAiForTests();
 await new Promise<void>((resolve, reject) => {
   const socket = connect(6379, '127.0.0.1');
   socket.setTimeout(2000);
@@ -95,10 +95,17 @@ const user = await User.create({
   username: 'resume_e2e',
   displayName: 'Resume E2E User',
 });
+const editorUser = await User.create({
+  clerkId: 'e2e_clerk_editor',
+  email: 'resume-editor-e2e@example.test',
+  username: 'resume_editor_e2e',
+  displayName: 'Resume Editor E2E User',
+});
 const [{ FeatureFlag }, { activeFlagKeys }] = await Promise.all([
   import('../src/db/models/featureFlag.model.js'), import('../src/modules/flags/flags.service.js'),
 ]);
-await FeatureFlag.create({ key: 'ats-live-editor', name: 'ATS live editor', enabled: true, rolloutPercent: 0, allowedUserIds: [user._id.toString()] });
+await FeatureFlag.create({ key: 'ats-live-editor', name: 'ATS live editor', enabled: true, rolloutPercent: 0,
+  allowedUserIds: [user._id.toString(), editorUser._id.toString()] });
 await getRedisClient().ping();
 
 const resumeStageQueues = new Set<string>([
@@ -123,12 +130,14 @@ const auth = [async (req: Request, res: Response, next: NextFunction) => {
     res.status(401).json({ success: false, message: 'Missing E2E session token' });
     return;
   }
+  const fixture = req.get('X-DevTrack-E2E-Suite') === 'resume-editor' ? editorUser : user;
   (req as Request & { user: unknown }).user = {
-    id: user._id.toString(),
-    clerkId: user.clerkId,
-    email: user.email,
-    username: user.username,
-    role: user.role,
+    id: fixture._id.toString(),
+    clerkId: fixture.clerkId,
+    email: fixture.email,
+    username: fixture.username,
+    role: fixture.role,
+    displayName: fixture.displayName,
   };
   next();
 }];
@@ -136,13 +145,12 @@ const auth = [async (req: Request, res: Response, next: NextFunction) => {
 const app = express();
 app.use(express.json());
 app.get('/health', (_req, res) => res.json({ status: 'ok', testDatabase: true }));
-app.get('/api/auth/me', auth, (_req: Request, res: Response) => res.json({
+app.get('/api/auth/me', auth, (req: Request, res: Response) => res.json({
   success: true,
-  data: { id: user._id.toString(), clerkId: user.clerkId, email: user.email,
-    username: user.username, displayName: user.displayName, role: user.role },
+  data: (req as Request & { user: unknown }).user,
 }));
-app.get('/api/flags', auth, async (_req: Request, res: Response, next: NextFunction) => {
-  try { res.json({ success: true, data: await activeFlagKeys(user._id.toString()) }); }
+app.get('/api/flags', auth, async (req: Request, res: Response, next: NextFunction) => {
+  try { res.json({ success: true, data: await activeFlagKeys((req as Request & { user: { id: string } }).user.id) }); }
   catch (error) { next(error); }
 });
 app.use('/api/resume', createResumeUploadRoutes(auth));
