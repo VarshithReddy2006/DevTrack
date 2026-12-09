@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-const headers = { Authorization: 'Bearer devtrack-e2e-token' };
+const suiteHeaders = { 'X-DevTrack-E2E-Suite': 'resume-editor' };
+const headers = { ...suiteHeaders, Authorization: 'Bearer devtrack-e2e-token' };
 const resumeText = '# Experience\n- Built Node.js APIs serving 20 users.\n# Skills\n- Docker and Node.js\n# Projects\n- Created a service with Docker.\n# Education\n- B.Tech Computer Science';
 
 test.describe.configure({ mode: 'serial' });
+test.use({ extraHTTPHeaders: suiteHeaders });
 test.beforeAll(async ({ request }) => {
   const response = await request.put('http://127.0.0.1:3001/api/resume-intelligence/profile', {
     headers, data: { targetRole: 'Backend Engineer', summary: 'Built Node.js APIs.', selectedSkills: ['Docker', 'Node.js'] },
@@ -124,7 +126,7 @@ test('saves completed work with its source and interview prompts through the rea
   const response = page.waitForResponse(result => result.url().endsWith('/resume-intelligence/variants') && result.request().method() === 'POST');
   await page.getByRole('button', { name: 'Save variant', exact: true }).click();
   const savedResponse = await response;
-  expect(savedResponse.ok()).toBe(true);
+  expect(savedResponse.ok(), `Variant save returned ${savedResponse.status()}: ${await savedResponse.text()}`).toBe(true);
   const { data: saved } = await savedResponse.json();
   expect(saved.bulletEdits).toContainEqual(expect.objectContaining({
     editedText: 'Added retry handling', source: { kind: 'task', projectId, itemId: taskId, title: 'Add retry handling' },

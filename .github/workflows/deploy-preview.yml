@@ -36,9 +36,14 @@ jobs:
           node-version: '22'
 
       - name: Configure staging API
+        id: staging
         env:
           STAGING_API_ORIGIN: ${{ vars.STAGING_API_ORIGIN }}
         run: |
+          if [[ -z "$STAGING_API_ORIGIN" ]]; then
+            echo "::notice::Staging preview skipped because STAGING_API_ORIGIN is unset in the staging environment."
+            exit 0
+          fi
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs';
           const path = 'frontend/vercel.json';
@@ -58,8 +63,10 @@ jobs:
           config.env.VITE_API_BASE_URL = '/api';
           writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
           NODE
+          echo 'configured=true' >> "$GITHUB_OUTPUT"
 
       - name: Deploy staging preview
+        if: steps.staging.outputs.configured == 'true'
         id: deploy
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_STAGING_TOKEN }}
@@ -78,6 +85,7 @@ jobs:
           echo "url=$preview_url" >> "$GITHUB_OUTPUT"
 
       - name: Comment preview URL on PR
+        if: steps.deploy.outputs.url != ''
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

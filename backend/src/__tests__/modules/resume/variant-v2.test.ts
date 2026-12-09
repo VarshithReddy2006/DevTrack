@@ -118,9 +118,11 @@ describe('POST /variants with ats-live-editor on', () => {
     expect(data.atsScore).toMatchObject({ score: created.data.atsScore.score, keywordsTotal: 2, keywordsMatched: 2 });
   });
 
-  it('persists and returns a bullet source in the variant and its revision', async () => {
-    const source = { kind: 'pull_request', repository: 'openmrs/openmrs-core', number: 5951, title: 'Fix validation' };
-    const bullet = { ...strong[3], source };
+  it.each([
+    { kind: 'pull_request', repository: 'openmrs/openmrs-core', number: 5951, title: 'Fix validation' },
+    { kind: 'task', projectId: '1'.repeat(24), itemId: '2'.repeat(24), title: 'Add retry handling' },
+  ])('persists and returns a $kind source in the variant and its revision', async (source) => {
+    const bullet = { ...strong[3], originalText: '', source };
     const response = await postVariant({ roleType: 'Backend', bulletEdits: [bullet] });
     expect(response.status).toBe(200);
     const { data } = await response.json();
