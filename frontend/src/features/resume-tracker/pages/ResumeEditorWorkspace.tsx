@@ -13,6 +13,7 @@ import { useLiveAtsScore } from '../hooks/useLiveAtsScore';
 import { leaveEditorMessage, useUnsavedEditor } from '../hooks/useUnsavedEditor';
 import { LiveScorePanel } from '../components/LiveScorePanel';
 import { SaveVariantDialog } from '../components/SaveVariantDialog';
+import { ResumeWorkEvidence } from '../components/ResumeWorkEvidence';
 import '../editor.css';
 
 const BulletEditor = lazy(() => import('../components/BulletEditor'));
@@ -23,6 +24,8 @@ function Editor({ userId, profile, variants: initialVariants }: { userId: string
   const client = useQueryClient();
   const [searchParams] = useSearchParams();
   const requestedJobTargetId = searchParams.get('jobTargetId')?.trim() || undefined;
+  const requestedProjectId = searchParams.get('project');
+  const projectId = requestedProjectId && /^[a-f\d]{24}$/i.test(requestedProjectId) ? requestedProjectId : undefined;
   const [variants, setVariants] = useState(initialVariants);
   const initialVariant =
     (requestedJobTargetId ? initialVariants.find(variant => variant.jobTargetId === requestedJobTargetId) : undefined)
@@ -112,7 +115,11 @@ function Editor({ userId, profile, variants: initialVariants }: { userId: string
     setSaving(true); setSaveError(null);
     try {
       const saved = await saveResumeVariant({ roleType: role, bulletEdits: editor.bullets, clientScore: score.score, ...(activeJobTargetId ? { jobTargetId: activeJobTargetId } : {}) });
-      setVariants(current => [saved, ...current.filter(variant => variantKey(variant) !== variantKey(saved))]);
+      const addSaved = (current: EditorVariant[]) => [saved, ...current.filter(variant => variantKey(variant) !== variantKey(saved))];
+      setVariants(addSaved);
+      client.setQueryData<Awaited<ReturnType<typeof loadResumeEditor>>>(['resume-editor', userId], current => current && ({
+        ...current, variants: addSaved(current.variants),
+      }));
       setSource(variantKey(saved));
       editor.reset(saved.bulletEdits!);
       setDialogOpen(false);
@@ -157,12 +164,13 @@ function Editor({ userId, profile, variants: initialVariants }: { userId: string
         <h2 id="bullet-editor-heading" className="font-semibold">Your bullets</h2>
         <p id="bullet-instructions" className="text-sm text-slate-600">One bullet per line. Use headings such as # Experience to organize sections. Action verbs appear green; numbers appear blue. Weak verbs on the active line have a wavy underline. Hover or press Alt+Enter for alternatives; Escape closes suggestions.</p>
         {selectedVariant && !selectedVariant.bulletEdits?.length && <p className="text-sm text-slate-600">This variant has no saved bullet text yet. Start from your profile summary below.</p>}
-        <Suspense fallback={<p role="status">Loading editor…</p>}><BulletEditor value={editor.value} readOnly={saving || restoring} onChange={value => { editor.setValue(value); setNotice(null); }} /></Suspense>
+        <Suspense fallback={<p role="status">Loading editor…</p>}><BulletEditor value={editor.value} readOnly={saving || restoring} onChange={(value, changes) => { editor.setValue(value, changes); setNotice(null); }} /></Suspense>
         {editor.error && <p role="alert" className="text-sm text-red-800">{editor.error}</p>}
       </section>
       <LiveScorePanel score={score} pending={scoring} error={editor.error} />
     </div>
     <Suspense fallback={<p role="status">Loading comparison…</p>}><BulletDiff original={editor.baselineDocument} current={editor.value} /></Suspense>
+    <ResumeWorkEvidence key={projectId ?? 'resume-work'} userId={userId} projectId={projectId} disabled={saving || restoring || editor.bullets.length >= 200 || (Boolean(editor.error) && editor.value !== '# Summary\n- ')} bullets={editor.bullets} onInsert={(draft, evidence) => { editor.insertSource(draft, evidence); setNotice(null); }} />
     {dialogOpen && <SaveVariantDialog role={role} setRole={setRole} pending={saving} error={saveError} returnFocus={saveButton} onSave={() => void save()} onClose={() => setDialogOpen(false)} />}
     {historyOpen && selectedVariant && <Suspense fallback={<p role="status">Loading revision history…</p>}><RevisionHistory key={source} userId={userId} resumeId={source} dirty={editor.dirty} onClose={() => setHistoryOpen(false)} onBusy={setRestoring} onRestored={(saved, version, section) => {
       const replace = (current: EditorVariant[]) => current.map(variant => variantKey(variant) === variantKey(saved) ? saved : variant);

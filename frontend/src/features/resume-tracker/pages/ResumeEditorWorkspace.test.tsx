@@ -1,12 +1,14 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { ChangeSet } from '@codemirror/state';
 import { AxiosHeaders, type AxiosResponse } from 'axios';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import api from '../../../utils/axiosClient';
 import { ResumeEditorWorkspace } from './ResumeEditorWorkspace';
 import { EditorNavigationGuard } from '../context/EditorNavigationGuard';
+import { useEditorState } from '../hooks/useEditorState';
 
 vi.mock('@clerk/clerk-react', () => ({ useAuth: () => ({ userId: 'editor-user' }) }));
 vi.mock('../../../utils/axiosClient', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
@@ -27,9 +29,9 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-function mount() {
+function mount(path = '/resume/editor') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return { ...render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/resume/editor']}><EditorNavigationGuard><Link to="/other">Other page</Link><Routes><Route path="/resume/editor" element={<ResumeEditorWorkspace />} /><Route path="/other" element={<h1>Other page</h1>} /></Routes></EditorNavigationGuard></MemoryRouter></QueryClientProvider>), client };
+  return { ...render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><EditorNavigationGuard><Link to="/other">Other page</Link><Routes><Route path="/resume/editor" element={<ResumeEditorWorkspace />} /><Route path="/other" element={<h1>Other page</h1>} /></Routes></EditorNavigationGuard></MemoryRouter></QueryClientProvider>), client };
 }
 async function edit() {
   const field = await screen.findByLabelText('Resume bullets');
@@ -41,6 +43,102 @@ async function submit() {
   fireEvent.click(screen.getByRole('button', { name: 'Save as variant' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save variant' }));
 }
+
+it('prefills a completed task, preserves the existing draft, and reopens the source with interview questions', async () => {
+  const projectId = '1'.repeat(24), itemId = '2'.repeat(24);
+  const source = { kind: 'task', projectId, itemId, title: 'Add Redis caching' };
+  let saved = variant;
+  get.mockImplementation(async path => response(path === '/resume-intelligence/profile' ? profile
+    : path === `/projects/${projectId}` ? { name: 'DevTrack', milestones: [] }
+      : path === `/projects/${projectId}/tasks` ? [{ id: itemId, title: source.title, status: 'done' }, { id: '3'.repeat(24), title: 'Open task', status: 'todo' }]
+        : [saved]));
+  post.mockImplementation(async (_path, input) => {
+    if (!input || typeof input !== 'object') throw new Error('Missing request body');
+    saved = { ...variant, ...input };
+    return response(saved);
+  });
+  const page = mount(`/resume/editor?project=${projectId}`);
+  fireEvent.click(await screen.findByRole('button', { name: 'Add Redis caching Task' }));
+  expect(screen.queryByRole('button', { name: /Open task/ })).toBeNull();
+  expect(screen.getByLabelText('Bullet draft')).toHaveValue('Added Redis caching');
+  fireEvent.change(screen.getByLabelText('Bullet draft'), { target: { value: 'Added Redis caching to the contest feed.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Insert bullet' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save as variant' })).toBeEnabled());
+  await submit();
+  await screen.findByText(/Saved backend-original/);
+  expect(saved.bulletEdits).toEqual([expect.objectContaining({ editedText: 'Built a service.' }), expect.objectContaining({ editedText: 'Added Redis caching to the contest feed.', source })]);
+  page.unmount();
+  mount();
+  fireEvent.click(await screen.findByText('Source for “Added Redis caching to the contest feed.”'));
+  expect(screen.getByRole('link', { name: 'Open project work' })).toHaveAttribute('href', `/projects?project=${projectId}&task=${itemId}`);
+  expect(screen.getByText('How did you verify this work was complete?')).toBeInTheDocument();
+});
+
+it('loads GitHub contributions on request and offers the original cross-repository PR', async () => {
+  const source = { kind: 'pull_request', repository: 'openmrs/openmrs-core', number: 5951, title: 'Fix validation' };
+  get.mockImplementation(async path => response(path === '/resume-intelligence/profile' ? profile
+    : path === '/resume-intelligence/github-contributions' ? { handle: 'example', sources: [source], partial: false } : [variant]));
+  mount();
+  await screen.findByLabelText('Resume bullets');
+  expect(get).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Show GitHub contributions' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Fix validation/ }));
+  expect(screen.getByLabelText('Bullet draft')).toHaveValue('Fixed validation');
+  expect(screen.getByRole('link', { name: 'Open pull request' })).toHaveAttribute('href', 'https://github.com/openmrs/openmrs-core/pull/5951');
+  expect(screen.getByText('How did you verify the change before it was merged?')).toBeInTheDocument();
+});
+
+it('finds completed project work inside a job-target draft without losing unsaved edits', async () => {
+  const jobTargetId = 'a'.repeat(24), projectId = 'b'.repeat(24), itemId = 'c'.repeat(24);
+  get.mockImplementation(async (path, config) => {
+    if (path === '/resume-intelligence/profile') return response(profile);
+    if (path === `/job-targets/${jobTargetId}`) return response({ id: jobTargetId, status: 'submitted', role: 'Backend Intern', createdAt: '2026-12-09T00:00:00Z' });
+    if (path === '/projects') {
+      const page = config?.params.page;
+      return response({ projects: page === 2 ? [{ id: projectId, name: 'DevTrack' }] : [{ id: 'd'.repeat(24), name: 'Another project' }], pagination: { hasNextPage: page === 1, hasPrevPage: page === 2 } });
+    }
+    if (path === `/projects/${projectId}`) return response({ name: 'DevTrack', milestones: [{ id: itemId, title: 'Implement retry handling', status: 'completed' }] });
+    if (path === `/projects/${projectId}/tasks`) return response([]);
+    return response([variant]);
+  });
+  post.mockImplementation(async (_path, input) => {
+    if (!input || typeof input !== 'object') throw new Error('Missing request body');
+    return response({ ...variant, ...input });
+  });
+  mount(`/resume/editor?jobTargetId=${jobTargetId}`);
+  const field = await edit();
+  expect(await screen.findByText('Tailoring for Backend Intern')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a project' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Next projects' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'DevTrack' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Implement retry handling/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Insert bullet' }));
+  expect(field).toHaveValue('# Experience\n- Reduced Docker latency by 30%.\n\n# Projects\n- Implemented retry handling');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save as variant' })).toBeEnabled());
+  await submit();
+  await screen.findByText(/Saved backend-original/);
+  expect(post).toHaveBeenCalledWith('/resume-intelligence/variants', expect.objectContaining({ jobTargetId, bulletEdits: expect.arrayContaining([
+    expect.objectContaining({ source: { kind: 'milestone', projectId, itemId, title: 'Implement retry handling' } }),
+  ]) }));
+});
+
+it('keeps a source on its line after insertions and wording edits, and drops it when the line is deleted', () => {
+  const source = { kind: 'pull_request' as const, repository: 'openmrs/openmrs-core', number: 5951, title: 'Fix validation' };
+  const { result } = renderHook(() => useEditorState([{ section: 'Projects', bulletIndex: 7, originalText: '', editedText: 'Fixed validation', source }]));
+  const change = (from: number, to: number, insert = '') => {
+    const before = result.current.value;
+    const after = before.slice(0, from) + insert + before.slice(to);
+    act(() => result.current.setValue(after, ChangeSet.of({ from, to, insert }, before.length)));
+  };
+  const line = result.current.value.indexOf('- ');
+  change(line, line, '- Different bullet\n');
+  const word = result.current.value.indexOf('Fixed');
+  change(word, word + 'Fixed'.length, 'Corrected');
+  expect(result.current.bullets).toEqual([expect.not.objectContaining({ source }), expect.objectContaining({ editedText: 'Corrected validation', source })]);
+  change(result.current.value.lastIndexOf('\n'), result.current.value.length);
+  expect(result.current.bullets).toHaveLength(1);
+  expect(result.current.bullets[0].source).toBeUndefined();
+});
 
 it('scores edits locally, saves the actual bullets once and resets dirty state only after confirmation', async () => {
   post.mockImplementation(async (_path, input) => {

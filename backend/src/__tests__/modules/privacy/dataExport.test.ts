@@ -18,6 +18,12 @@ import {
 } from '../../../modules/privacy/dataExport.service.js';
 import { eventBus } from '../../../shared/sse/index.js';
 
+// Exercise the in-memory archive store independently of the developer's Redis settings.
+vi.mock('../../../shared/redis/index.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../shared/redis/index.js')>(),
+  isRedisConfigured: () => false,
+}));
+
 describe('GDPR Privacy: Version-2 Collections in Data Portability Export', () => {
   let testUserId: string;
   let otherUserId: string;

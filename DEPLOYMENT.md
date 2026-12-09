@@ -14,7 +14,7 @@ Instructions for deploying DevTrack in staging and production environments.
 | MongoDB | MongoDB Atlas | Required |
 | Redis | Upstash / Redis Cloud | Required for BullMQ and SSE pub/sub |
 
-GitHub Actions workflows in `.github/workflows/` automate staging and production deploys on merge to `main`.
+GitHub Actions runs a manual staging backend deploy, creates Vercel staging previews for same-repository pull requests, and triggers the production backend deploy on pushes to `main`.
 
 
 ---
@@ -364,6 +364,29 @@ Only **one** GitHub secret is required:
 
 Health check: `GET /health`
 
+### Staging backend
+
+Create a separate Git-backed Render service and configure it with staging MongoDB, Redis, Clerk and frontend settings. Add the following settings to the GitHub `staging` environment.
+
+| Setting | Type | Value |
+|---|---|---|
+| `RENDER_STAGING_SERVICE_ID` | Variable | ID of the staging Render service |
+| `RENDER_STAGING_DEPLOY_HOOK` | Secret | Deploy hook for that service |
+| `STAGING_API_ORIGIN` | Variable | HTTPS origin of the staging API, without an `/api` suffix |
+| `VERCEL_STAGING_ORG_ID` | Variable | Organization ID for the staging Vercel project |
+| `VERCEL_STAGING_PROJECT_ID` | Variable | Separate Vercel project with `frontend` as its Root Directory and staging Clerk configuration |
+| `VERCEL_STAGING_TOKEN` | Secret | Token authorized for the staging Vercel project |
+
+In GitHub Actions, run **Deploy to Staging** from a branch containing the updated workflow. Enter the branch, tag, or SHA to deploy, or leave `ref` empty to deploy the commit selected when dispatching. The workflow checks that the hook targets the configured staging service and sends the resolved commit SHA to Render. A started or queued deploy still needs confirmation in the Render dashboard. Check the deployed SHA and `GET /health` before running the signed-in smoke test.
+
+The preview workflow deploys same-repository PRs to the staging Vercel project. The browser uses the preview's same-origin `/api` path, which Vercel proxies to the configured staging API. Fork PRs can run CI without deployment secrets. Confirm separately that the production Vercel project does not create branch previews against production services.
+
+### DevTrack v2 release checks
+
+1. Wait for PR checks, including **Resume browser flow** with Redis.
+2. Verify the staging API and frontend are serving the same commit. With `ats-live-editor` enabled for a staging account, save work sourced from a completed task and a public merged PR. Reopen the variant and check both source links, the interview prompts, and any selected Job Target. With the flag off for another account, check that the editor remains gated.
+3. Merge only after the staging checks pass. A push to `main` triggers production deployment. Verify API readiness and the same signed-in flow for a production pilot account before expanding the existing flag rollout. Disable the flag to pause the editor rollout if a regression appears.
+
 ---
 
 ## CI/CD
@@ -374,7 +397,7 @@ Workflows in `.github/workflows/`:
 |----------|---------|---------|
 | `pr-checks.yml` | PR to `main`/`develop` | Typecheck, lint, unit + integration tests, Docker build |
 | `deploy-production.yml` | Push to `main` | Pings Render deploy hook → redeploys `devtrack-backend` |
-| `deploy-staging.yml` | Manual (`workflow_dispatch`) | Same as production, triggered on demand |
+| `deploy-staging.yml` | Manual (`workflow_dispatch`) | Deploys the selected Git commit to the separate Render staging service |
 | `deploy-render.yml` | Disabled (legacy) | Superseded by `deploy-production.yml` |
 
 > **Vercel (Frontend):** Vercel redeploys automatically via its native GitHub integration — no token or workflow step is needed. Verify at [vercel.com](https://vercel.com) → your project → **Settings → Git** → confirm your GitHub repo is connected and the production branch is set to `main`.

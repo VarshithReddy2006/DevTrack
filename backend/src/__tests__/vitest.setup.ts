@@ -1,5 +1,7 @@
 import { vi, beforeEach, beforeAll, afterAll, afterEach } from 'vitest';
+import { disableLiveAiForTests } from './offlineAi.js';
 
+disableLiveAiForTests();
 process.env.MONGOMS_MD5_CHECK = '0';
 
 import { MongoMemoryReplSet } from 'mongodb-memory-server';

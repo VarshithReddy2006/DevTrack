@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { connect } from 'node:net';
 import { createIntegrationDatabase } from '../src/__tests__/integration/database.js';
+import { disableLiveAiForTests } from '../src/__tests__/offlineAi.js';
 
 if (process.env.DEVTRACK_E2E_FIXTURE !== '1' || process.env.NODE_ENV === 'production') {
   throw new Error('The resume E2E server requires DEVTRACK_E2E_FIXTURE=1 outside production.');
@@ -15,8 +16,7 @@ if (!process.env.REDIS_URL || !/^redis:\/\/(127\.0\.0\.1|localhost):6379(?:\/\d+
 }
 
 process.env.NODE_ENV = 'test';
-delete process.env.OPENAI_API_KEY;
-delete process.env.GEMINI_API_KEY;
+disableLiveAiForTests();
 await new Promise<void>((resolve, reject) => {
   const socket = connect(6379, '127.0.0.1');
   socket.setTimeout(2000);

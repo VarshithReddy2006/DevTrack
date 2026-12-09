@@ -1,10 +1,10 @@
-import { renderBulletEdits, type BulletEdit } from '@devtrack/ats-core';
+import { renderBulletEdits, type BulletEdit, type BulletSource } from '@devtrack/ats-core';
 
 export function editorDocument(bullets: readonly BulletEdit[]) {
   return renderBulletEdits(bullets).split('\n').map(line => line && !line.startsWith('- ') ? `# ${line}` : line).join('\n') || '# Summary\n- ';
 }
 
-export function parseEditorDocument(value: string, baseline: readonly BulletEdit[]): BulletEdit[] {
+export function parseEditorDocument(value: string, baseline: readonly BulletEdit[], sourceAt?: (line: number, section: string, index: number) => BulletSource | undefined): BulletEdit[] {
   if (value.length > 212_000) throw new Error('Keep the resume within 200 bullets of 1,000 characters each.');
   let section = 'Summary';
   const result: BulletEdit[] = [];
@@ -16,7 +16,7 @@ export function parseEditorDocument(value: string, baseline: readonly BulletEdit
     originals.set(key, [...(originals.get(key) ?? []), bullet]);
   }
   for (const bullets of originals.values()) bullets.sort((a, b) => a.bulletIndex - b.bulletIndex);
-  for (const line of value.split(/\r\n?|\n/)) {
+  for (const [lineIndex, line] of value.split(/\r\n?|\n/).entries()) {
     const text = line.trim();
     if (!text) continue;
     if (/^#{1,6}(?:\s|$)/.test(text)) {
@@ -31,7 +31,8 @@ export function parseEditorDocument(value: string, baseline: readonly BulletEdit
     const bulletIndex = counts.get(key) ?? 0;
     counts.set(key, bulletIndex + 1);
     const originalText = originals.get(key)?.[bulletIndex]?.editedText ?? '';
-    result.push({ section: sections.get(key)!, bulletIndex, originalText, editedText });
+    const source = sourceAt?.(lineIndex + 1, key, bulletIndex);
+    result.push({ section: sections.get(key)!, bulletIndex, originalText, editedText, ...(source ? { source } : {}) });
     if (result.length > 200) throw new Error('A variant can contain at most 200 bullets.');
   }
   if (!result.length) throw new Error('Add at least one bullet before saving.');

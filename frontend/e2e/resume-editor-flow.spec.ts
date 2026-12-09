@@ -106,3 +106,33 @@ test('preserves a failed-save draft and supports a mobile keyboard-accessible di
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/resume-editor-mobile.png', fullPage: true });
 });
+
+test('saves completed work with its source and interview prompts through the real API', async ({ page }) => {
+  const projectId = '1'.repeat(24);
+  const taskId = '2'.repeat(24);
+  await page.route(`**/api/projects/${projectId}`, route => route.fulfill({
+    json: { success: true, data: { name: 'Fixture project', milestones: [] } },
+  }));
+  await page.route(`**/api/projects/${projectId}/tasks`, route => route.fulfill({
+    json: { success: true, data: [{ id: taskId, status: 'done', title: 'Add retry handling' }] },
+  }));
+  await page.goto(`/resume/editor?project=${projectId}`);
+  await page.getByRole('button', { name: 'Add retry handling Task' }).click();
+  await expect(page.getByLabel('Bullet draft')).toHaveValue('Added retry handling');
+  await page.getByRole('button', { name: 'Insert bullet' }).click();
+  await page.getByRole('button', { name: 'Save as variant' }).click();
+  const response = page.waitForResponse(result => result.url().endsWith('/resume-intelligence/variants') && result.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Save variant', exact: true }).click();
+  const savedResponse = await response;
+  expect(savedResponse.ok()).toBe(true);
+  const { data: saved } = await savedResponse.json();
+  expect(saved.bulletEdits).toContainEqual(expect.objectContaining({
+    editedText: 'Added retry handling', source: { kind: 'task', projectId, itemId: taskId, title: 'Add retry handling' },
+  }));
+  await expect(page.getByText('No unsaved changes')).toBeVisible();
+  await page.reload();
+  await page.getByLabel('Resume source').selectOption(saved.id ?? saved._id);
+  await page.getByText('Source for “Added retry handling”', { exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Open project work' })).toHaveAttribute('href', `/projects?project=${projectId}&task=${taskId}`);
+  await expect(page.getByText('How did you verify this work was complete?')).toBeVisible();
+});

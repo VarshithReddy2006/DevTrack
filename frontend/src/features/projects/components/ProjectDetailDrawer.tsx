@@ -3,6 +3,7 @@
 // ============================================================================
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   DndContext,
@@ -47,6 +48,9 @@ interface ProjectDetailDrawerProps {
   onClose: () => void;
   variant?: 'drawer' | 'workspace';
   onFocusProject?: (projectId: string) => void;
+  resumeEditorEnabled?: boolean;
+  sourceTaskId?: string;
+  sourceMilestoneId?: string;
 }
 
 const QUICK_STATUSES: { value: ApiProject['status']; label: string }[] = [
@@ -507,10 +511,11 @@ const TaskBoard: React.FC<{
 /* ─── Interactive Milestone Timeline & CRUD ─── */
 const MilestoneTimeline: React.FC<{
   detail: ProjectDetailVM;
+  sourceMilestoneId?: string;
   onCreateMilestone: (payload: ApiProjectMilestoneCreatePayload) => Promise<void>;
   onUpdateMilestone: (milestoneId: string, payload: ApiProjectMilestoneUpdatePayload) => Promise<void>;
   onDeleteMilestone: (milestoneId: string) => Promise<void>;
-}> = ({ detail, onCreateMilestone, onUpdateMilestone, onDeleteMilestone }) => {
+}> = ({ detail, sourceMilestoneId, onCreateMilestone, onUpdateMilestone, onDeleteMilestone }) => {
   const [formOpen, setFormOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -518,6 +523,8 @@ const MilestoneTimeline: React.FC<{
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [milestoneError, setMilestoneError] = useState<string | null>(null);
+  const sourceMilestone = useRef<HTMLDivElement>(null);
+  useEffect(() => { sourceMilestone.current?.scrollIntoView?.({ block: 'nearest' }); }, [sourceMilestoneId]);
 
   const completedCount = detail.milestones.filter((m) => m.status === 'completed').length;
 
@@ -710,8 +717,10 @@ const MilestoneTimeline: React.FC<{
             return (
               <div
                 key={milestone.id}
+                ref={milestone.id === sourceMilestoneId ? sourceMilestone : undefined}
                 className={[
                   'rounded-xl border p-4 transition-colors',
+                  milestone.id === sourceMilestoneId ? 'ring-2 ring-emerald-500' : '',
                   isCompleted
                     ? 'border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/30 dark:bg-emerald-500/[0.06]'
                     : 'border-gray-200 dark:border-white/10 bg-white dark:bg-[#16161D]',
@@ -1080,6 +1089,9 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
   onClose,
   variant = 'drawer',
   onFocusProject,
+  resumeEditorEnabled,
+  sourceTaskId,
+  sourceMilestoneId,
 }) => {
   const {
     data: detail,
@@ -1105,6 +1117,7 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
   const [repoSynced, setRepoSynced] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const syncInFlightRef = useRef(false);
+  const openedTask = useRef<string | undefined>(undefined);
 
   const handleEscapeOrClose = useCallback(() => {
     if (editModalOpen) {
@@ -1117,13 +1130,23 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
   const drawerRef = useDialogFocus<HTMLDivElement>(handleEscapeOrClose);
 
   useEffect(() => {
-    setActiveTab('overview');
+    setActiveTab(sourceTaskId ? 'tasks' : sourceMilestoneId ? 'milestones' : 'overview');
     setEditingTask(null);
+    openedTask.current = undefined;
     setConfirmDeleteOpen(false);
     setSyncingRepo(false);
     setRepoSynced(false);
     setSyncError(null);
-  }, [projectId]);
+  }, [projectId, sourceTaskId, sourceMilestoneId]);
+
+  useEffect(() => {
+    if (!sourceTaskId || detail?.id !== projectId || openedTask.current === sourceTaskId) return;
+    const task = detail?.tasks.find(item => item.id === sourceTaskId);
+    if (task) {
+      setEditingTask(task);
+      openedTask.current = sourceTaskId;
+    }
+  }, [detail, projectId, sourceTaskId, sourceMilestoneId]);
 
   const handleBackdropClick = useCallback(
     (e: React.MouseEvent) => {
@@ -1277,6 +1300,11 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
                   Delete
                 </button>
 
+                {resumeEditorEnabled && (detail.tasks.some(task => toColumnKey(task.statusLabel) === 'done') || detail.milestones.some(milestone => milestone.status === 'completed')) && (
+                  <Link to={`/resume/editor?${new URLSearchParams({ project: detail.id })}`} className="rounded-lg border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    Use in resume
+                  </Link>
+                )}
                 {!isWorkspace && (
                   <button
                     type="button"
@@ -1420,6 +1448,7 @@ export const ProjectDetailDrawer: React.FC<ProjectDetailDrawerProps> = ({
             {activeTab === 'milestones' && (
               <MilestoneTimeline
                 detail={detail}
+                sourceMilestoneId={sourceMilestoneId}
                 onCreateMilestone={createMilestone}
                 onUpdateMilestone={updateMilestone}
                 onDeleteMilestone={deleteMilestone}
