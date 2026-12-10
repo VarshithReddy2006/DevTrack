@@ -45,6 +45,7 @@ const AIGuidancePage = lazy(() => import('../pages/readiness/AIGuidancePage'));
 const EvidenceLedgerPage = lazy(() => import('../pages/readiness/EvidenceLedgerPage'));
 const BetaDashboardPage = lazy(() => import('../pages/admin/BetaDashboardPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
+const ContactPage = lazy(() => import('../pages/ContactPage'));
 
 const skeletonVariants = {
   initial: { opacity: 0 },
@@ -118,6 +119,17 @@ export const AppRouter: React.FC = () => {
             <SignedIn><Navigate to="/dashboard" replace /></SignedIn>
             <SignedOut><SignupPage /></SignedOut>
           </>
+        }
+      />
+
+      <Route
+        path="/contact"
+        element={
+          <ErrorBoundary pageName="Contact">
+            <Suspense fallback={<PageFallback />}>
+              <ContactPage />
+            </Suspense>
+          </ErrorBoundary>
         }
       />
 

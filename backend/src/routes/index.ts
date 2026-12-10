@@ -41,6 +41,7 @@ import { aiQuotaRoutes } from '../modules/ai/quota.routes.js';
 import { searchRoutes } from '../modules/search/index.js';
 import { privacyRoutes } from '../modules/privacy/index.js';
 import { interviewRoutes } from '../modules/interview/interview.routes.js';
+import { contactRoutes } from '../modules/contact/index.js';
 import { rateLimiters } from '../middleware/rateLimitAdvanced.js';
 
 const router = Router();
@@ -112,5 +113,6 @@ router.use('/search', searchRoutes);
 router.use('/privacy', privacyRoutes);
 router.use('/interview', interviewRoutes);
 router.use('/interviews', interviewRoutes);
+router.use('/contact', contactRoutes);
 
 export default router;

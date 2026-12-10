@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 
 export const Footer: React.FC = () => {
   const footerLinks = {
@@ -6,6 +7,11 @@ export const Footer: React.FC = () => {
     Company: ['About', 'Blog', 'Careers', 'Contact'],
     Resources: ['Documentation', 'API', 'Guides', 'Community'],
     Legal: ['Privacy', 'Terms', 'Security', 'Cookies'],
+  };
+
+  // Links that should navigate to actual pages
+  const navigatableLinks = {
+    Contact: '/contact',
   };
 
   return (
@@ -44,13 +50,22 @@ export const Footer: React.FC = () => {
             <div key={category}>
               <div className="text-[15px] font-bold text-dt-text mb-4 tracking-tight">{category}</div>
               <ul className="space-y-3">
-                {links.map((link) => (
-                  <li key={link}>
-                    <a href="#" className="text-[14px] font-medium text-dt-textSecondary hover:text-dt-primary transition-colors">
-                      {link}
-                    </a>
-                  </li>
-                ))}
+                {links.map((link) => {
+                  const to = navigatableLinks[link as keyof typeof navigatableLinks];
+                  return (
+                    <li key={link}>
+                      {to ? (
+                        <Link to={to} className="text-[14px] font-medium text-dt-textSecondary hover:text-dt-primary transition-colors">
+                          {link}
+                        </Link>
+                      ) : (
+                        <a href="#" className="text-[14px] font-medium text-dt-textSecondary hover:text-dt-primary transition-colors">
+                          {link}
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}
