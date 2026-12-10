@@ -1,18 +1,50 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { ThemeToggle } from '../shared/ThemeToggle';
 
 export const Navbar: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 30);
     window.addEventListener('scroll', handleScroll);
+
+    // Handle hash-based navigation on page load
+    if (location.hash) {
+      const targetId = location.hash.replace('#', '');
+      const element = document.getElementById(targetId);
+      if (element) {
+        // Wait for the page to fully render before scrolling
+        setTimeout(() => {
+          element.scrollIntoView({ behavior: 'smooth' });
+        }, 100);
+      }
+    }
+
     return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  }, [location.hash]);
+
+  // Handle navigation to sections with smooth scrolling
+  const handleNavClick = useCallback((href: string) => {
+    const isHomePage = location.pathname === '/';
+    const targetId = href.replace('#', '');
+
+    if (isHomePage && targetId) {
+      // On homepage - scroll to section with smooth behavior
+      const element = document.getElementById(targetId);
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+    }
+
+    // On subpage or section not found - navigate to homepage with hash
+    navigate(`/${href}`);
+  }, [location.pathname, navigate]);
 
   const navItems = [
     { label: 'Features', href: '#features' },
@@ -55,15 +87,15 @@ export const Navbar: React.FC = () => {
           {/* Desktop Nav */}
           <div className="hidden md:flex items-center gap-1">
             {navItems.map((item) => (
-              <motion.a
+              <motion.button
                 key={item.label}
-                href={item.href}
-                className="px-4 py-2 text-sm font-bold text-dt-textSecondary hover:text-dt-primary transition-colors rounded-full hover:bg-dt-primary/5 relative"
+                onClick={() => handleNavClick(item.href)}
+                className="px-4 py-2 text-sm font-bold text-dt-textSecondary hover:text-dt-primary transition-colors rounded-full hover:bg-dt-primary/5 relative cursor-pointer"
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.98 }}
               >
                 {item.label}
-              </motion.a>
+              </motion.button>
             ))}
             <div className="ml-4 flex items-center gap-3">
               <ThemeToggle />
@@ -112,14 +144,16 @@ export const Navbar: React.FC = () => {
             >
               <div className="flex flex-col gap-2">
                 {navItems.map((item) => (
-                  <a
+                  <div
                     key={item.label}
-                    href={item.href}
-                    className="px-4 py-2 text-sm font-bold text-dt-textSecondary"
-                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="px-4 py-2 text-sm font-bold text-dt-textSecondary cursor-pointer text-left rounded-full hover:bg-dt-primary/5 transition-colors"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      handleNavClick(item.href);
+                    }}
                   >
                     {item.label}
-                  </a>
+                  </div>
                 ))}
                 <motion.button
                   onClick={() => { setIsMobileMenuOpen(false); navigate('/login'); }}
