@@ -50,8 +50,8 @@ function TimelineState({ milestones, onToggleTask }: RoadmapMilestoneTimelinePro
         <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">No milestones yet.</p>
       ) : (
         <ol aria-label="Milestone timeline" className="relative space-y-5 before:absolute before:bottom-8 before:left-[18px] before:top-8 before:w-px before:bg-slate-200">
-          {ordered.map(milestone => (
-            <MilestoneNode key={milestone.id} milestone={milestone} taskStates={taskStates} onToggleTask={toggle} />
+          {ordered.map((milestone, index) => (
+            <MilestoneNode key={milestone.id} milestone={milestone} stepNumber={index + 1} taskStates={taskStates} onToggleTask={toggle} />
           ))}
         </ol>
       )}

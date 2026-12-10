@@ -5,24 +5,23 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { UserButton } from '@clerk/clerk-react';
+import { dark } from '@clerk/themes';
+import { useIsDarkMode } from '../../hooks/useIsDarkMode';
 import {
   LayoutDashboard,
-  Code2,
   FolderKanban,
   UserRound,
-  Settings,
   Shield,
   ChevronLeft,
   ChevronRight,
   Menu,
   Search,
   X,
-  Flame,
-  Zap,
   Target,
   TrendingUp,
   FileText,
 } from 'lucide-react';
+import { BrandMark } from '../landing/BrandMark';
 import { useDialogFocus } from '../ui/useDialogFocus';
 import { cn } from '../../lib/design-system/tokens.css';
 import { useSse } from '../../hooks/useSse';
@@ -31,8 +30,9 @@ import { NotificationBell } from '../../features/notifications/NotificationBell'
 import { NotificationDrawer } from '../../features/notifications/NotificationDrawer';
 import { ThemeToggle } from '../shared/ThemeToggle';
 import { isFeatureEnabled } from '../../lib/feature-flags';
-import { useRuntimeState } from '../../hooks/useRuntimeState';
 import { useUserStore } from '../../store/userStore';
+import { useProfileStore } from '../../store/profileStore';
+import { UserAvatar } from '../shared/UserAvatar';
 import { OnboardingModal } from '../../features/onboarding';
 import { useSyncIntelligence } from '../../runtime-intelligence/useSyncIntelligence';
 import { NetworkStatusIndicator } from '../../features/realtime/components/NetworkStatusIndicator';
@@ -47,12 +47,10 @@ interface NavItem {
 const coreNav: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={20} />, path: '/dashboard' },
   { id: 'focus', label: 'Focus', icon: <Target size={20} />, path: '/focus' },
-  { id: 'dsa', label: 'DSA', icon: <Code2 size={20} />, path: '/dsa' },
   { id: 'projects', label: 'Projects', icon: <FolderKanban size={20} />, path: '/projects' },
   { id: 'resume', label: 'Resume', icon: <FileText size={20} />, path: '/resume' },
   { id: 'readiness', label: 'Readiness', icon: <TrendingUp size={20} />, path: '/readiness' },
   { id: 'profile', label: 'Profile', icon: <UserRound size={20} />, path: '/profile' },
-  { id: 'settings', label: 'Settings', icon: <Settings size={20} />, path: '/settings' },
 ];
 
 export const AppShell = () => {
@@ -68,10 +66,12 @@ export const AppShell = () => {
   useSyncIntelligence();
 
   const toggleSearch = useUIStore((s) => s.toggleSearch);
-  const { data: runtimeState } = useRuntimeState();
-  const streak = runtimeState?.streak ?? 0;
+  const isDark = useIsDarkMode();
   const user = useUserStore((s) => s.user);
-  const displayName = user?.displayName || user?.username || 'Developer';
+  const profileName = useProfileStore((s) => s.profile.fullName);
+  const profileAvatar = useProfileStore((s) => s.profile.avatarUrl);
+  const displayName = profileName?.trim() || user?.displayName || user?.username || 'Developer';
+  const avatarUrl = (profileAvatar || user?.avatarUrl || '').trim() || null;
 
   const navItems = [
     ...coreNav,
@@ -103,25 +103,26 @@ export const AppShell = () => {
   const mainMargin = collapsed ? 'md:ml-[5.25rem]' : 'md:ml-[14.5rem]';
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-[#111827] dark:text-[#F8FAFC] flex transition-colors duration-300">
+    <div className="min-h-screen max-w-full overflow-x-clip bg-[#F6F5F1] dark:bg-[#0B0E11] text-[#111315] dark:text-[#F3F5F7] flex transition-colors duration-300">
       {/* ─── DESKTOP SIDEBAR ─── */}
       <aside
         className={cn(
           'hidden md:flex flex-col fixed left-0 top-0 h-screen z-40',
-          'bg-[#F8FAFC]/75 dark:bg-[#0D0D11]/90 backdrop-blur-2xl border-r border-slate-200/50 dark:border-zinc-800/80 transition-all duration-300 ease-out shadow-sm',
+          'bg-white/80 dark:bg-[#0F141A]/95 backdrop-blur-2xl border-r border-[rgba(17,19,21,0.08)] dark:border-white/10 transition-all duration-300 ease-out shadow-sm',
           sidebarWidth
         )}
       >
         {/* Logo */}
-        <div className={cn('h-[72px] flex items-center border-b border-slate-200/50 dark:border-zinc-800/80', collapsed ? 'px-0 justify-center' : 'px-5')}>
-          <Link to="/dashboard" className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#8B5CF6] to-[#A78BFA] flex items-center justify-center shrink-0 shadow-[0_4px_16px_rgba(139,92,246,0.3)]">
-              <Zap className="w-[18px] h-[18px] text-white" />
-            </div>
+        <div className={cn('h-[72px] flex items-center border-b border-[rgba(17,19,21,0.08)] dark:border-white/10', collapsed ? 'px-0 justify-center' : 'px-5')}>
+          <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0 text-[#111315] dark:text-[#F3F5F7]">
+            <BrandMark size={28} />
             {!collapsed && (
               <div className="flex flex-col min-w-0">
-                <span className="font-bold text-[14px] tracking-tight text-slate-800 dark:text-zinc-100 leading-none">DevTrack</span>
-                <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-zinc-500 mt-0.5">Engineering OS</span>
+                <span className="font-bold text-[14px] tracking-tight text-[#111315] dark:text-[#F3F5F7] leading-none">DevTrack</span>
+                <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#0F766E] dark:text-[#34D399] mt-1">
+                  <span className="dark:hidden">Studio Daylight</span>
+                  <span className="hidden dark:inline">Studio Obsidian</span>
+                </span>
               </div>
             )}
           </Link>
@@ -130,12 +131,12 @@ export const AppShell = () => {
         {/* Section label */}
         {!collapsed && (
           <div className="px-5 pt-6 pb-2">
-            <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">Core Systems</span>
+            <span className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">Workspace Flow</span>
           </div>
         )}
 
         {/* Nav items */}
-        <nav className={cn('flex-1 px-2.5 space-y-1 mt-4', collapsed && 'pt-4')} aria-label="Main">
+        <nav className={cn('flex-1 px-2.5 space-y-1 mt-3', collapsed && 'pt-4')} aria-label="Main">
           {navItems.map((item) => (
             <SidebarNavLink
               key={item.id}
@@ -146,54 +147,38 @@ export const AppShell = () => {
           ))}
         </nav>
 
-        {/* Streak card at bottom (refined to be extremely compact and horizontal) */}
-        <div className={cn('px-2.5 pb-2.5', collapsed && 'px-2')}>
-          {!collapsed ? (
-            <div className="rounded-xl bg-white/60 border border-slate-200/50 shadow-sm p-3 hover:border-[#8B5CF6]/30 transition-all duration-300">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
-                  <Flame className="w-4 h-4 text-orange-500" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-slate-800 font-extrabold text-[12px] leading-none">{streak} Day Streak</p>
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-orange-500 mt-1">
-                    {streak > 7 ? 'High Momentum' : 'Active'}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-1 py-1.5 rounded-lg hover:bg-slate-50">
-              <Flame className="w-4.5 h-4.5 text-orange-500" />
-              <span className="text-[9px] font-black text-orange-500">{streak}</span>
-            </div>
-          )}
-        </div>
-
-        {/* Profile dock (reduced height, tighter) */}
-        {!collapsed && (
-          <div className="px-2.5 pb-4">
-            <button
-              type="button"
-              onClick={() => navigate('/profile')}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200/60 transition-all duration-300"
-            >
-              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#8B5CF6]/20 to-[#A78BFA]/20 border border-[#8B5CF6]/30 flex items-center justify-center shrink-0">
-                <span className="text-[10px] font-bold text-[#8B5CF6]">{displayName.charAt(0).toUpperCase()}</span>
-              </div>
+        {/* Profile dock */}
+        <div className="px-2.5 pb-4 pt-2 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10">
+          <button
+            type="button"
+            onClick={() => navigate('/profile')}
+            aria-label={`Open profile for ${displayName}`}
+            className={cn(
+              'w-full flex items-center rounded-xl hover:bg-[#F6F5F1] dark:hover:bg-[#1B222A] border border-transparent hover:border-[rgba(17,19,21,0.08)] dark:hover:border-white/12 transition-all duration-300',
+              collapsed ? 'justify-center p-2' : 'gap-2.5 px-2.5 py-2'
+            )}
+          >
+            <UserAvatar
+              src={avatarUrl}
+              name={displayName}
+              size="sm"
+              shape="rounded"
+              className="border border-[rgba(17,19,21,0.1)] dark:border-white/12 shadow-2xs"
+            />
+            {!collapsed && (
               <div className="text-left min-w-0">
-                <p className="text-xs font-bold text-slate-800 truncate">{displayName}</p>
-                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Elite Node</p>
+                <p className="text-xs font-semibold text-[#111315] dark:text-[#F3F5F7] truncate">{displayName}</p>
+                <p className="text-[10px] font-medium text-[#5A5E66] dark:text-[#A6B0BD]">Engineering Studio</p>
               </div>
-            </button>
-          </div>
-        )}
+            )}
+          </button>
+        </div>
 
         {/* Collapse toggle */}
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
-          className="absolute -right-3 top-20 w-6 h-6 rounded-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 shadow-sm flex items-center justify-center text-zinc-400 dark:text-zinc-400 hover:text-[#111827] dark:hover:text-zinc-100 hover:border-[#8B5CF6]/40 transition-all duration-200"
+          className="absolute -right-3 top-20 w-6 h-6 rounded-full bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.12)] dark:border-white/15 shadow-sm flex items-center justify-center text-[#5A5E66] dark:text-[#A6B0BD] hover:text-[#111315] dark:hover:text-[#F3F5F7] hover:border-[#0F766E]/40 dark:hover:border-[#34D399]/40 transition-all duration-200"
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           {collapsed ? <ChevronRight size={13} /> : <ChevronLeft size={13} />}
@@ -216,20 +201,18 @@ export const AppShell = () => {
               animate={{ x: 0 }}
               exit={{ x: -280 }}
               transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-              className="fixed left-0 top-0 h-full w-[260px] bg-white dark:bg-[#0D0D11] border-r border-slate-200/50 dark:border-zinc-800/80 z-50 md:hidden shadow-2xl"
+              className="fixed left-0 top-0 h-full w-[260px] bg-white dark:bg-[#0D0D11] border-r border-[rgba(17,19,21,0.08)] dark:border-zinc-800/80 z-50 md:hidden shadow-2xl"
             >
-              <div className="h-[72px] flex items-center justify-between px-5 border-b border-[rgba(17,24,39,0.06)] dark:border-zinc-800/80">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#8B5CF6] to-[#A78BFA] flex items-center justify-center shadow-[0_4px_16px_rgba(139,92,246,0.35)]">
-                    <Zap className="w-[18px] h-[18px] text-white" />
-                  </div>
-                  <span className="font-bold text-[15px] text-[#111827] dark:text-zinc-100">DevTrack</span>
+              <div className="h-[72px] flex items-center justify-between px-5 border-b border-[rgba(17,19,21,0.07)] dark:border-zinc-800/80">
+                <div className="flex items-center gap-2.5 text-[#111315] dark:text-white">
+                  <BrandMark size={28} />
+                  <span className="font-bold text-[15px] text-[#111315] dark:text-zinc-100">DevTrack</span>
                 </div>
-                <button type="button" onClick={() => setMobileOpen(false)} className="p-1.5 text-zinc-400 hover:text-[#111827] dark:hover:text-zinc-200">
+                <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu" className="p-1.5 text-zinc-400 hover:text-[#111827] dark:hover:text-zinc-200">
                   <X size={20} />
                 </button>
               </div>
-              <nav className="p-2.5 space-y-1 mt-2">
+              <nav className="p-2.5 space-y-1 mt-2 flex-1">
                 {navItems.map((item) => (
                   <SidebarNavLink
                     key={item.id}
@@ -239,21 +222,37 @@ export const AppShell = () => {
                   />
                 ))}
               </nav>
+              <div className="p-2.5 border-t border-[rgba(17,19,21,0.07)] dark:border-zinc-800/80">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    navigate('/profile');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-[#F6F5F1] dark:hover:bg-zinc-800/60"
+                >
+                  <UserAvatar src={avatarUrl} name={displayName} size="sm" shape="rounded" />
+                  <div className="text-left min-w-0">
+                    <p className="text-xs font-semibold text-[#111315] dark:text-zinc-100 truncate">{displayName}</p>
+                    <p className="text-[10px] font-medium text-[#5A5E66] dark:text-zinc-400">Engineering Studio</p>
+                  </div>
+                </button>
+              </div>
             </motion.aside>
           </>
         )}
       </AnimatePresence>
 
       {/* ─── MAIN CONTENT AREA ─── */}
-      <main className={cn('flex-1 min-w-0 min-h-screen flex flex-col transition-all duration-300', mainMargin)}>
+      <main className={cn('flex-1 min-w-0 max-w-full overflow-x-clip min-h-screen flex flex-col transition-all duration-300', mainMargin)}>
         {/* ─── TOPBAR (72px sticky with refined center layer) ─── */}
-        <header className="sticky top-0 z-30 h-[72px] bg-gradient-to-b from-[#F8FAFC] to-[#F8FAFC]/90 dark:from-[#09090B] dark:to-[#09090B]/90 backdrop-blur-2xl border-b border-slate-200/50 dark:border-zinc-800/80 shadow-sm flex items-center transition-colors duration-300">
+        <header className="sticky top-0 z-30 h-[72px] bg-gradient-to-b from-[#F6F5F1] to-[#F6F5F1]/90 dark:from-[#0B0E11] dark:to-[#0B0E11]/92 backdrop-blur-2xl border-b border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-sm flex items-center transition-colors duration-300">
           <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 flex items-center justify-between gap-4">
             {/* Mobile menu button */}
             <div className="flex items-center gap-2 md:hidden">
               <button
                 type="button"
-                className="p-2 text-zinc-500 hover:text-slate-800 transition-colors"
+                className="p-2 text-zinc-500 hover:text-slate-800 dark:text-[#A6B0BD] dark:hover:text-[#F3F5F7] transition-colors"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open menu"
               >
@@ -267,15 +266,15 @@ export const AppShell = () => {
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
-                className="flex items-center gap-2.5 flex-1 min-w-0 max-w-lg px-3 sm:px-4 py-2 rounded-full border border-slate-200 bg-white/80 text-slate-500 text-sm hover:border-[#8B5CF6]/40 focus:outline focus:outline-2 focus:outline-[#8B5CF6]/40 hover:bg-[#8B5CF6]/5 transition-all duration-300 shadow-sm group"
+                className="flex items-center gap-2.5 flex-1 min-w-0 max-w-lg px-3 sm:px-4 py-2 rounded-full border border-[rgba(17,19,21,0.1)] dark:border-white/12 bg-white/90 dark:bg-[#14191F] text-[#5A5E66] dark:text-[#A6B0BD] text-sm hover:border-[#0F766E]/40 dark:hover:border-[#34D399]/40 focus:outline focus:outline-2 focus:outline-[#0F766E]/40 hover:bg-[#0F766E]/5 dark:hover:bg-[#1B222A] transition-all duration-300 shadow-sm group"
               >
-                <Search size={14} className="shrink-0 text-slate-400 group-hover:text-[#8B5CF6] transition-colors" />
-                <span className="truncate text-[12px] font-semibold text-slate-600 tracking-tight">Show my hardest problems…</span>
-                <kbd className="hidden sm:flex ml-auto shrink-0 text-[9px] px-1.5 py-0.5 rounded-[5px] bg-slate-100 border border-slate-200 text-slate-500 font-mono tracking-widest items-center justify-center">⌘K</kbd>
+                <Search size={14} className="shrink-0 text-[#5A5E66] dark:text-[#8C98A8] group-hover:text-[#0F766E] dark:group-hover:text-[#34D399] transition-colors" />
+                <span className="truncate text-[12px] font-medium text-[#5A5E66] dark:text-[#D5DCE4] tracking-tight">Jump to concept, project, or sprint…</span>
+                <kbd className="hidden sm:flex ml-auto shrink-0 text-[9px] px-1.5 py-0.5 rounded-[5px] bg-[#F6F5F1] dark:bg-[#1B222A] border border-[rgba(17,19,21,0.09)] dark:border-white/12 text-[#5A5E66] dark:text-[#A6B0BD] font-mono tracking-widest items-center justify-center">⌘K</kbd>
               </button>
 
               {/* Realtime Status Dot */}
-              <div className="shrink-0 flex items-center border border-slate-200/80 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 rounded-full px-3 py-1.5 shadow-sm">
+              <div className="hidden sm:flex shrink-0 items-center border border-slate-200/80 dark:border-white/12 bg-white/80 dark:bg-[#14191F] rounded-full px-3 py-1.5 shadow-sm">
                 <NetworkStatusIndicator status={connectionState} />
               </div>
 
@@ -285,18 +284,62 @@ export const AppShell = () => {
               </div>
 
               {/* Notifications */}
-              <div className="shrink-0 border border-slate-200/80 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 rounded-full p-1.5 shadow-sm flex items-center justify-center">
+              <div className="shrink-0 border border-slate-200/80 dark:border-white/12 bg-white/80 dark:bg-[#14191F] rounded-full p-1.5 shadow-sm flex items-center justify-center">
                 <NotificationBell onClick={() => setNotificationsOpen(true)} />
               </div>
 
               {/* Profile Mini Cluster (Clerk UserButton) */}
               <div className="hidden md:flex items-center ml-2">
-                <UserButton 
+                <UserButton
                   afterSignOutUrl="/login"
                   appearance={{
+                    ...(isDark
+                      ? {
+                          baseTheme: dark,
+                          variables: {
+                            colorBackground: '#14191F',
+                            colorInputBackground: '#1B222A',
+                            colorText: '#F3F5F7',
+                            colorTextSecondary: '#A6B0BD',
+                            colorPrimary: '#34D399',
+                            colorNeutral: '#F3F5F7',
+                          },
+                        }
+                      : {}),
                     elements: {
-                      userButtonAvatarBox: "w-8 h-8 rounded-full border border-slate-200 dark:border-zinc-700 shadow-sm",
-                    }
+                      userButtonAvatarBox:
+                        'w-8 h-8 rounded-full border border-slate-200 dark:border-zinc-700 shadow-sm',
+                      ...(isDark
+                        ? {
+                            userButtonPopoverCard:
+                              'bg-[#121216] border border-white/10 shadow-2xl',
+                            userButtonPopoverMain: 'bg-[#121216]',
+                            userButtonPopoverActions: 'bg-[#121216]',
+                            userButtonPopoverFooter:
+                              'bg-[#0D0D11] border-t border-white/10',
+                            userButtonPopoverActionButton:
+                              'text-slate-200 hover:bg-white/[0.06] hover:text-white',
+                            userButtonPopoverActionButtonText: 'text-slate-200',
+                            userButtonPopoverActionButtonIcon: 'text-slate-400',
+                            userPreviewMainIdentifier: 'text-slate-100',
+                            userPreviewSecondaryIdentifier: 'text-slate-400',
+                          }
+                        : {}),
+                    },
+                  }}
+                  userProfileProps={{
+                    appearance: isDark
+                      ? {
+                          baseTheme: dark,
+                          variables: {
+                            colorBackground: '#121216',
+                            colorInputBackground: '#18181D',
+                            colorText: '#F8FAFC',
+                            colorTextSecondary: '#94A3B8',
+                            colorPrimary: '#10B981',
+                          },
+                        }
+                      : undefined,
                   }}
                 />
               </div>
@@ -305,7 +348,7 @@ export const AppShell = () => {
         </header>
 
         {/* ─── PAGE CONTENT ─── */}
-        <div className="flex-1 overflow-y-auto pb-20 md:pb-0">
+        <div className="flex-1 overflow-x-clip pb-20 md:pb-0">
           <div className="max-w-[1440px] mx-auto px-4 md:px-10 lg:px-14 py-8 md:py-10">
             <Outlet />
           </div>
@@ -314,7 +357,7 @@ export const AppShell = () => {
 
       {/* ─── MOBILE BOTTOM NAVIGATION (Premium Glassmorphic) ─── */}
       <nav 
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/75 backdrop-blur-2xl border-t border-slate-200/50 px-2 py-2 flex justify-around items-center shadow-[0_-4px_24px_rgba(124,92,252,0.04)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/85 dark:bg-[#0D0D11]/90 backdrop-blur-2xl border-t border-[rgba(17,19,21,0.08)] dark:border-zinc-800/80 px-2 py-2 flex justify-around items-center shadow-[0_-4px_24px_rgba(15,118,110,0.06)]"
         aria-label="Mobile Navigation"
       >
         {coreNav.map((item) => {
@@ -324,18 +367,18 @@ export const AppShell = () => {
               key={item.id}
               to={item.path}
               className={cn(
-                "flex flex-col items-center gap-1.5 py-1 px-3.5 rounded-xl transition-all duration-300 relative",
-                active ? "text-[#7C3AED]" : "text-slate-400 hover:text-slate-600"
+                "flex flex-col items-center gap-1.5 py-1 px-2 sm:px-3.5 min-w-0 rounded-xl transition-all duration-300 relative",
+                active ? "text-[#0F766E] dark:text-[#10B981]" : "text-slate-400 hover:text-slate-600"
               )}
             >
               {active && (
                 <motion.div
                   layoutId="mobile-nav-active"
-                  className="absolute inset-0 bg-[#8B5CF6]/8 rounded-xl"
+                  className="absolute inset-0 bg-[#0F766E]/10 rounded-xl"
                   transition={{ type: 'spring', damping: 25, stiffness: 350 }}
                 />
               )}
-              <span className={cn("transition-transform duration-300 relative z-10 shrink-0", active && "scale-110 text-[#7C3AED]")}>
+              <span className={cn("transition-transform duration-300 relative z-10 shrink-0", active && "scale-110 text-[#0F766E] dark:text-[#10B981]")}>
                 {item.icon}
               </span>
               <span className="text-[9px] font-bold tracking-tight relative z-10 leading-none">{item.label}</span>
@@ -381,8 +424,8 @@ function SidebarNavLink({
         className={cn(
           'relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-300 group',
           active
-            ? 'bg-[#8B5CF6]/10 dark:bg-[#8B5CF6]/20 text-[#5B21B6] dark:text-[#A78BFA]'
-            : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-100 hover:bg-slate-50 dark:hover:bg-zinc-800/60',
+            ? 'bg-[#0F766E]/10 dark:bg-[#10B981]/16 text-[#0F766E] dark:text-[#34D399] font-semibold'
+            : 'text-[#5A5E66] dark:text-[#A6B0BD] hover:text-[#111315] dark:hover:text-[#F3F5F7] hover:bg-[#F6F5F1] dark:hover:bg-[#1B222A]',
           collapsed && 'justify-center px-0 mx-1'
         )}
       >
@@ -390,11 +433,11 @@ function SidebarNavLink({
         {active && (
           <motion.div
             layoutId="sidebar-active"
-            className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[#8B5CF6]"
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[#0F766E] dark:bg-[#34D399]"
             transition={{ type: 'spring', damping: 30, stiffness: 500 }}
           />
         )}
-        <span className={cn(active ? 'text-[#7C3AED]' : 'text-slate-400 group-hover:scale-110', 'transition-all duration-300')}>{item.icon}</span>
+        <span className={cn(active ? 'text-[#0F766E] dark:text-[#34D399]' : 'text-[#5A5E66]/80 dark:text-[#8C98A8] group-hover:dark:text-[#F3F5F7] group-hover:scale-110', 'transition-all duration-300')}>{item.icon}</span>
         {!collapsed && <span className="truncate">{item.label}</span>}
       </Link>
   );
@@ -436,19 +479,19 @@ function CommandPalette({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: -16, scale: 0.97 }}
         transition={{ type: 'spring', damping: 30, stiffness: 400 }}
-        className="w-full max-w-lg bg-white border border-zinc-200/80 rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-lg bg-white/95 dark:bg-[#121216]/95 backdrop-blur-2xl border border-zinc-200/80 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 p-4 border-b border-zinc-100">
-          <Search size={18} className="text-[#8B5CF6] shrink-0" />
+        <div className="flex items-center gap-3 p-4 border-b border-zinc-100 dark:border-white/10">
+          <Search size={18} className="text-[#0F766E] dark:text-[#10B981] shrink-0" />
           <input
             data-dialog-initial-focus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Where do you want to go?"
-            className="flex-1 bg-transparent outline-none text-sm text-[#111827] placeholder:text-zinc-400 font-medium"
+            className="flex-1 bg-transparent outline-none text-sm text-[#111827] dark:text-slate-100 placeholder:text-zinc-400 dark:placeholder:text-slate-500 font-medium !border-0 !shadow-none"
           />
-          <button type="button" onClick={onClose} className="text-zinc-400 hover:text-zinc-600 transition-colors">
+          <button type="button" onClick={onClose} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -458,18 +501,18 @@ function CommandPalette({
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.path)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-600 hover:text-[#111827] hover:bg-zinc-50 transition-colors"
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-600 dark:text-slate-300 hover:text-[#111827] dark:hover:text-white hover:bg-[#F6F5F1] dark:hover:bg-white/[0.06] transition-colors"
             >
               {item.icon}
               <span className="font-medium">{item.label}</span>
             </button>
           ))}
           {filtered.length === 0 && (
-            <p className="py-6 text-center text-sm text-zinc-500">No matches</p>
+            <p className="py-6 text-center text-sm text-zinc-500 dark:text-slate-400">No matches</p>
           )}
         </div>
-        <div className="px-4 py-3 border-t border-zinc-100 text-xs text-zinc-500 bg-zinc-50/50">
-          <button type="button" onClick={onSearch} className="hover:text-[#8B5CF6] font-semibold transition-colors">
+        <div className="px-4 py-3 border-t border-zinc-100 dark:border-white/10 text-xs text-zinc-500 dark:text-slate-400 bg-zinc-50/50 dark:bg-white/[0.03]">
+          <button type="button" onClick={onSearch} className="hover:text-[#0F766E] dark:hover:text-[#10B981] font-semibold transition-colors">
             Advanced search
           </button>
         </div>

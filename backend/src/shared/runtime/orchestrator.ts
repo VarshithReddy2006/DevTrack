@@ -6,6 +6,7 @@ import type { Express } from 'express';
 import mongoose from 'mongoose';
 import { connectDatabase, disconnectDatabase, sanitizeMongoError, scheduleMongoReconnect } from '../../db/connection.js';
 import { setupProductionIndexes } from '../../db/migrations/index-setup.js';
+import { startIndexAudit } from '../../db/migrations/indexAuditor.js';
 import { logger } from '../logger.js';
 import { eventBus } from '../sse/index.js';
 import { getRedisClient, disconnectRedis, getRedisHealth } from '../redis/index.js';
@@ -24,6 +25,7 @@ import {
 
 let shutdownRequested = false;
 let shutdownPromise: Promise<void> | undefined;
+let hydrationController: AbortController | undefined;
 function assertStarting(): void {
   if (shutdownRequested) throw new Error('Startup interrupted by shutdown');
 }
@@ -67,6 +69,9 @@ async function bootMongo(retries = 3, retryDelayMs = 2000): Promise<boolean> {
           error: idxErr instanceof Error ? idxErr.message : String(idxErr),
         });
       }
+      // Compares every model's declared indexes with the database and builds missing ones.
+      // Not awaited: index builds can take minutes on large collections and must not hold up boot.
+      void startIndexAudit();
 
       setMongoStatus('healthy');
       logger.info('[startup] MongoDB connected and ready', { event: 'mongodb_connected', readyState: mongoose.connection.readyState });
@@ -147,16 +152,34 @@ async function bootWorkers(redisOk: boolean): Promise<{ platformSync: boolean; x
   }
   try {
     await startAllWorkers();
+    if (shutdownRequested) {
+      await rollbackWorkersAfterShutdownRace();
+      return { platformSync: false, xp: false };
+    }
     setPlatformSyncWorkerStatus('healthy');
     setXpWorkerStatus('healthy');
     return { platformSync: true, xp: true };
   } catch (error) {
+    if (shutdownRequested) await rollbackWorkersAfterShutdownRace();
     const message = error instanceof Error ? error.message : String(error);
     setPlatformSyncWorkerStatus('failed', message);
     setXpWorkerStatus('failed', message);
     logger.error('[startup] Worker registry failed; partial consumers drained', error);
     return { platformSync: false, xp: false };
   }
+}
+
+// shutdown() can run its worker drain while startAllWorkers() is still registering consumers.
+// Once registration finishes, drain again so no BullMQ consumer outlives shutdown, then wait for the
+// shutdown already in flight. stopAllWorkers() is a no-op when nothing is registered.
+async function rollbackWorkersAfterShutdownRace(): Promise<void> {
+  logger.warn('[startup] Shutdown requested while workers were starting; stopping them', { event: 'worker_start_aborted' });
+  try {
+    await stopAllWorkers();
+  } catch (error) {
+    logger.error('[startup] Failed to stop workers started during shutdown', error);
+  }
+  await shutdownPromise?.catch(() => undefined);
 }
 
 // Recurring work (mission generation, platform sync sweeps, cleanups) is a set of BullMQ
@@ -188,6 +211,23 @@ export async function startup(app: Express): Promise<StartupResult> {
   const redisOk = await bootRedis();
   assertStarting();
   if (!redisOk) warnings.push('Redis unavailable — BullMQ workers disabled');
+
+  hydrationController = new AbortController();
+  const hydrationSignal = hydrationController.signal;
+
+  // Hydrate search index in background from MongoDB so pre-existing records are searchable on startup.
+  void import('../search/searchHydration.js')
+    .then(({ hydrateSearchIndex }) => {
+      if (hydrationSignal.aborted) return undefined;
+      return hydrateSearchIndex({ signal: hydrationSignal });
+    })
+    .catch((err) => {
+      if (hydrationSignal.aborted) return;
+      logger.warn('[startup] Search index hydration failed (continuing)', {
+        event: 'search_hydration_failed',
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
 
   const queuesOk = await bootQueues(redisOk);
   assertStarting();
@@ -224,6 +264,7 @@ export async function startup(app: Express): Promise<StartupResult> {
 
 export function shutdown(server?: Server): Promise<void> {
   shutdownRequested = true;
+  hydrationController?.abort();
   shutdownPromise ??= performShutdown(server);
   return shutdownPromise;
 }

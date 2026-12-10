@@ -19,6 +19,16 @@ export interface TopicBreakdown {
   binarySearch: number;
 }
 
+export type TopicTier = 'Novice' | 'Proficient' | 'Advanced' | 'Mastery';
+
+export interface TopicDifficultyBreakdown {
+  easy: number;
+  medium: number;
+  hard: number;
+}
+
+export type TopicDifficultyBreakdownMap = Partial<Record<keyof TopicBreakdown, TopicDifficultyBreakdown>>;
+
 export interface DifficultyDistribution {
   easy: number;
   medium: number;
@@ -30,6 +40,9 @@ export interface TopicAnalysis {
   topic: string;
   solved: number;
   mastery: number; // 0-100
+  tier: TopicTier;
+  difficulty: TopicDifficultyBreakdown;
+  isEstimatedDifficulty?: boolean;
 }
 
 export interface DSAIntelligenceInput {
@@ -66,6 +79,12 @@ export interface ConsistencyScoreInput {
   longestStreak: number;
   lastSolvedDate: Date | null;
   totalSolved: number;
+  /** Accepted solves inside the recent observation window, when available. */
+  recentSolved?: number;
+  /** Length of the recent observation window in days. Defaults to 30. */
+  recentWindowDays?: number;
+  /** First recorded solve, used as a cadence fallback when no recent window is supplied. */
+  firstSolvedDate?: Date | null;
 }
 
 export interface HardProgressInput {
@@ -91,4 +110,10 @@ export interface TrendInput {
 export interface RecommendationInput {
   targetRole?: string;
   topicBreakdown: TopicBreakdown;
+  difficultyDistribution?: {
+    easy: number;
+    medium: number;
+    hard: number;
+  };
+  topicDifficultyBreakdown?: TopicDifficultyBreakdownMap;
 }

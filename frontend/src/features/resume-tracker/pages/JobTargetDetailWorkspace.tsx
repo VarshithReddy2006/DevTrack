@@ -21,12 +21,22 @@ function TargetDetail({ userId, targetId }: { userId: string; targetId: string }
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-8 text-slate-900 sm:px-8">
-      <header className="space-y-2">
-        <Link to="/resume/targets" className="inline-flex items-center gap-1.5 text-sm font-medium text-violet-700 hover:underline">
-          <ArrowLeft aria-hidden="true" size={16} /> Job targets
-        </Link>
-        <h1 className="break-words text-3xl font-bold tracking-tight">{target?.role || 'Job target'}</h1>
-        {target?.company && <p className="text-sm text-slate-600">{target.company}</p>}
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
+          <Link to="/resume/targets" className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 hover:underline">
+            <ArrowLeft aria-hidden="true" size={16} /> Job targets
+          </Link>
+          <h1 className="break-words text-3xl font-bold tracking-tight">{target?.role || 'Job target'}</h1>
+          {target?.company && <p className="text-sm text-slate-600">{target.company}</p>}
+        </div>
+        {target?.status === 'ready' && (
+          <Link
+            to={`/resume/editor?jobTargetId=${encodeURIComponent(target.id)}`}
+            className="inline-flex items-center rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+          >
+            Tailor Resume in Editor
+          </Link>
+        )}
       </header>
       {query.isPending && <p role="status" className="text-sm text-slate-600">Loading job target…</p>}
       {query.isError && (
@@ -36,7 +46,7 @@ function TargetDetail({ userId, targetId }: { userId: string; targetId: string }
         </div>
       )}
       {target && targetIsPending(target.status) && (
-        <p role="status" className="flex items-center gap-2 rounded-xl border border-violet-100 bg-violet-50 p-4 text-sm text-violet-800">
+        <p role="status" className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-800">
           <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
           {statusLabels[target.status]} · This page updates automatically.
         </p>

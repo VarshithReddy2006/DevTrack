@@ -25,8 +25,8 @@ function RewriteCard({ userId, targetId, suggestion }: { userId: string; targetI
           <dt className="font-medium text-slate-700">Original bullet</dt>
           <dd className="mt-1 whitespace-pre-wrap break-words">{suggestion.originalText}</dd>
         </div>
-        <div className="min-w-0 rounded-lg bg-violet-50 p-3">
-          <dt className="font-medium text-violet-800">Suggested rewrite</dt>
+        <div className="min-w-0 rounded-lg bg-emerald-50 p-3">
+          <dt className="font-medium text-emerald-800">Suggested rewrite</dt>
           <dd className="mt-1 whitespace-pre-wrap break-words">{suggestion.rewrittenText}</dd>
         </div>
       </dl>
@@ -34,7 +34,7 @@ function RewriteCard({ userId, targetId, suggestion }: { userId: string; targetI
         <p role="status" className="text-sm font-medium text-emerald-700">Rewrite accepted.</p>
       ) : (
         <button type="button" onClick={() => mutation.mutate()} disabled={mutation.isPending}
-          className="rounded-lg bg-violet-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
           {mutation.isPending ? 'Accepting…' : 'Accept rewrite'}
         </button>
       )}

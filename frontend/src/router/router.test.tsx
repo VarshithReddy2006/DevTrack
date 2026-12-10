@@ -10,6 +10,13 @@ const clerk = vi.hoisted(() => {
     matches: false, media, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(), onchange: null,
   }));
+  if (typeof window.IntersectionObserver === 'undefined') {
+    (window as unknown as Record<string, unknown>).IntersectionObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
   return { signedIn: false, interviewEnabled: false, jobTargetsEnabled: false, editorEnabled: false, originalMatchMedia };
 });
 
@@ -33,7 +40,6 @@ vi.mock('../pages/LoginPage', () => ({ LoginPage: () => <h1>Login</h1> }));
 vi.mock('../pages/SignupPage', () => ({ SignupPage: () => <h1>Signup</h1> }));
 vi.mock('../pages/FocusPage', () => ({ default: () => <h1>Focus</h1> }));
 vi.mock('../pages/DashboardPage', () => ({ default: () => <h1>Dashboard</h1> }));
-vi.mock('../pages/admin/BetaDashboardPage', () => ({ default: () => <h1>Beta Dashboard</h1> }));
 vi.mock('../pages/ReadinessPage', () => ({ default: () => <h1>Readiness</h1> }));
 vi.mock('../pages/interview/InterviewStudioPage', () => ({ default: () => <h1>Interview studio</h1> }));
 vi.mock('../pages/interview/InterviewReviewPage', () => ({ default: () => <h1>Interview review</h1> }));
@@ -96,13 +102,6 @@ describe('AppRouter', () => {
     expect(screen.getByTestId('app-shell')).toBeTruthy();
   });
 
-  it('renders /beta/dashboard inside AppShell for signed-in users', async () => {
-    clerk.signedIn = true;
-    renderAt('/beta/dashboard');
-    expect(await screen.findByText('Beta Dashboard')).toBeTruthy();
-    expect(screen.getByTestId('app-shell')).toBeTruthy();
-  });
-
   it.each([
     ['/interview', 'Interview studio'],
     ['/interview/session-1/review', 'Interview review'],
@@ -144,5 +143,16 @@ describe('AppRouter', () => {
     clerk.signedIn = true; clerk.editorEnabled = true;
     renderAt('/resume/editor');
     expect(await screen.findByRole('heading', { name: 'Resume bullet editor' })).toBeTruthy();
+  });
+
+  it.each([
+    ['/about', /Sequence Over Noise/i],
+    ['/blog', /Essays on structured mastery/i],
+    ['/careers', /Senior Full-Stack Product Engineer/i],
+    ['/docs', /Operating inside/i],
+    ['/privacy', /Clear stewardship of your/i],
+  ])('renders public editorial route %s while signed out', async (path, textMatch) => {
+    renderAt(path);
+    expect(await screen.findByText(textMatch)).toBeTruthy();
   });
 });

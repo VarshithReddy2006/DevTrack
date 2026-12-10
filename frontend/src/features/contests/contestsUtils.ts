@@ -10,6 +10,7 @@ export interface UpcomingContest {
   url: string;
   phase: string;
   kind: 'scheduled';
+  registered?: boolean;
   stale?: boolean;
   fetchedAt?: string | null;
 }

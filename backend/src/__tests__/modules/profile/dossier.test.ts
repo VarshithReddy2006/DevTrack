@@ -16,10 +16,8 @@ import profileRoutes from '../../../modules/profile/profile.routes.js';
 import { getObjectStorage, LocalDiskObjectStorage } from '../../../shared/storage/objectStorage.js';
 import { resetBrowserPool } from '../../../modules/resume/export/browserPool.js';
 
-const env = vi.hoisted(() => {
-  process.env.UPLOAD_DIR = `${process.env.TMPDIR ?? '/tmp'}/devtrack-dossier-test-${process.pid}`;
+vi.hoisted(() => {
   process.env.OBJECT_STORAGE_SIGNING_SECRET = 'dossier-test-signing-secret-0123456789';
-  return { uploadDir: process.env.UPLOAD_DIR };
 });
 const actor = vi.hoisted(() => ({ id: '' }));
 const browser = vi.hoisted(() => ({
@@ -64,7 +62,19 @@ beforeEach(async () => {
     close: browser.close,
   });
 });
-afterAll(() => rm(env.uploadDir, { recursive: true, force: true }));
+let uploadDir: string;
+const previousUploadDir = process.env.UPLOAD_DIR;
+
+beforeAll(async () => {
+  uploadDir = await mkdtemp(path.join(tmpdir(), 'devtrack-dossier-test-'));
+  process.env.UPLOAD_DIR = uploadDir;
+});
+
+afterAll(async () => {
+  if (previousUploadDir === undefined) delete process.env.UPLOAD_DIR;
+  else process.env.UPLOAD_DIR = previousUploadDir;
+  if (uploadDir) await rm(uploadDir, { recursive: true, force: true });
+});
 
 let counter = 0;
 async function makeProfile(overrides: Record<string, unknown> = {}) {
@@ -157,7 +167,7 @@ describe('dossier render worker job (Puppeteer mocked, real local-disk storage)'
     expect(browser.launch).toHaveBeenCalledOnce();
     expect(browser.contextClose).toHaveBeenCalledTimes(2);
     expect(await RenderArtifact.countDocuments({ userId: profile.userId })).toBe(1);
-    const files = await readdir(path.join(env.uploadDir, 'render', 'dossiers', String(profile.userId)));
+    const files = await readdir(path.join(uploadDir, 'render', 'dossiers', String(profile.userId)));
     expect(files).toEqual([path.basename((second as { key: string }).key)]);
     expect(await storage().exists((first as { key: string }).key)).toBe(false);
   });

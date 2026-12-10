@@ -1,7 +1,8 @@
-import React, { type ReactNode } from 'react';
+import React, { useEffect, type ReactNode } from 'react';
 import { useSessionState } from '../state/useSessionState';
 import { useUploadState } from '../state/useUploadState';
 import { useSse } from '../../../hooks/useSse';
+import api from '../../../utils/axiosClient.js';
 
 const STAGE_MAP: Record<string, any> = {
   UPLOADED: { stage: 'uploading', stageResult: 'upload' },
@@ -23,7 +24,7 @@ export const ResumeProcessingOrchestrator: React.FC<{ children: ReactNode }> = (
   const { currentSession, updateStage, updateStageResult, fetchSession } = useSessionState();
   const { setProgress } = useUploadState();
 
-  useSse({
+  const { connectionStatus } = useSse({
     onEvent: (e) => {
       if (currentSession && e.type === 'resume_progression' && e.payload?.sessionId === currentSession.sessionId) {
         const { stage, internalStage, status, progress } = e.payload;
@@ -57,6 +58,36 @@ export const ResumeProcessingOrchestrator: React.FC<{ children: ReactNode }> = (
       }
     }
   });
+
+  // Fallback status polling if SSE is disconnected while a session is still processing
+  useEffect(() => {
+    const sessionId = currentSession?.sessionId;
+    const status = currentSession?.status;
+    if (!sessionId || status === 'completed' || status === 'failed' || connectionStatus === 'connected') {
+      return;
+    }
+
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await api.get(`/resume/session/${encodeURIComponent(sessionId)}/status`);
+        if (cancelled) return;
+        const statusData = res.data?.data;
+        const lookupStage = statusData?.internalStage || statusData?.currentStage || statusData?.stage;
+        if (lookupStage === 'COMPLETED' || lookupStage === 'DEGRADED' || lookupStage === 'FAILED') {
+          void fetchSession(sessionId, true);
+        }
+      } catch {
+        // Silently retry on next interval while in fallback polling mode
+      }
+    };
+
+    const timer = setInterval(poll, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [currentSession?.sessionId, currentSession?.status, connectionStatus, fetchSession]);
 
   return <>{children}</>;
 };

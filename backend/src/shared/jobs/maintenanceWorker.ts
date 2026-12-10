@@ -5,7 +5,8 @@ import { scheduleQuestExpiration } from '../../modules/quests/questExpiration.wo
 // Designed to run on a cron schedule via BullMQ repeatable jobs.
 
 import { Worker, Job, Queue } from 'bullmq';
-import { getRedisClient, withDistributedLock } from '../redis/index.js';
+import type Redis from 'ioredis';
+import { getRedisClient, isRedisConfigured, withDistributedLock } from '../redis/index.js';
 import { logger } from '../logger.js';
 import { getQueueTelemetry } from '../tracing/queueTelemetry.js';
 import { createDlqWorker, dlqService, DLQ_QUEUE_NAMES } from './dlq.service.js';
@@ -17,6 +18,7 @@ import { cleanupStaleLocks } from '../redis/syncLock.service.js';
 import { User, UserAnalytics, UserStreakLog } from '../../db/models/index.js';
 import { focusEngine } from '../../modules/activity/focusEngine.service.js';
 import { AntiGamingWorker } from '../../modules/profile/antiGaming.worker.js';
+import { runDailyAuditCheckpoint } from '../../modules/audit/auditCheckpoint.service.js';
 import { getNotificationQueue } from './queueFactory.js';
 import { seedDailyChallengeWindow } from '../../modules/daily-challenge/daily-challenge.service.js';
 import { localDateString, localDayBounds, resolveTimezone } from '../../modules/daily-challenge/daily-challenge.time.js';
@@ -48,40 +50,44 @@ async function runCleanupFailedJobs(): Promise<void> {
   }
 }
 
+/**
+ * Gives every key matching `pattern` that has lost its TTL a safety-net expiry. Each SCAN page
+ * costs two pipelined round-trips (all TTL reads, then all repairs) instead of one per key.
+ */
+async function repairMissingTtls(redis: Redis, pattern: string, ttlSeconds: number): Promise<number> {
+  let cursor = '0';
+  let repaired = 0;
+  do {
+    const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+    cursor = nextCursor;
+    if (keys.length === 0) continue;
+
+    const ttlReplies = await redis.pipeline(keys.map((key) => ['ttl', key])).exec();
+    const orphaned = keys.filter((_, index) => {
+      const [err, ttl] = ttlReplies?.[index] ?? [new Error('missing pipeline reply'), null];
+      return !err && ttl === -1;
+    });
+    if (orphaned.length === 0) continue;
+
+    const expireReplies = await redis.pipeline(orphaned.map((key) => ['expire', key, ttlSeconds])).exec();
+    repaired += expireReplies ? expireReplies.filter(([err]) => !err).length : 0;
+  } while (cursor !== '0');
+  return repaired;
+}
+
 async function runPruneOldEvents(): Promise<void> {
   logger.info('[maintenance] Pruning expired SSE streams and sequences');
-  const redis = getRedisClient();
+  if (!isRedisConfigured()) {
+    logger.info('[maintenance] Redis not configured; skipping SSE prune');
+    return;
+  }
 
   try {
-    // Scan for orphaned sse:stream:* keys older than 10 minutes
-    let cursor = '0';
-    let pruned = 0;
-    do {
-      const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', 'sse:stream:*', 'COUNT', 100);
-      cursor = nextCursor;
-      for (const key of keys) {
-        const ttl = await redis.ttl(key);
-        // If a key somehow lost its TTL, set one
-        if (ttl === -1) {
-          await redis.expire(key, 600); // 10 min safety net
-          pruned++;
-        }
-      }
-    } while (cursor !== '0');
-
+    const redis = getRedisClient();
+    // Scan for orphaned sse:stream:* keys that lost their TTL; 10 min safety net
+    let pruned = await repairMissingTtls(redis, 'sse:stream:*', 600);
     // Same for sse:seq:* keys
-    cursor = '0';
-    do {
-      const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', 'sse:seq:*', 'COUNT', 100);
-      cursor = nextCursor;
-      for (const key of keys) {
-        const ttl = await redis.ttl(key);
-        if (ttl === -1) {
-          await redis.expire(key, 300);
-          pruned++;
-        }
-      }
-    } while (cursor !== '0');
+    pruned += await repairMissingTtls(redis, 'sse:seq:*', 300);
 
     // Trim the global event stream
     const trimmed = await redis.xtrim('devtrack:events:stream', 'MAXLEN', '~', 50000);
@@ -94,9 +100,13 @@ async function runPruneOldEvents(): Promise<void> {
 
 async function runHealthCheck(): Promise<void> {
   logger.info('[maintenance] Running Redis health check');
-  const redis = getRedisClient();
+  if (!isRedisConfigured()) {
+    logger.info('[maintenance] Redis not configured; skipping health check');
+    return;
+  }
 
   try {
+    const redis = getRedisClient();
     const start = Date.now();
     await redis.ping();
     const latencyMs = Date.now() - start;
@@ -165,9 +175,14 @@ export async function runStreakAtRiskCheck(): Promise<void> {
         const { end } = localDayBounds(dateKey, timezone);
         // Streak logs store the local calendar date at UTC midnight.
         const today = new Date(`${dateKey}T00:00:00.000Z`);
+        // Previous local calendar date as UTC midnight, to match log storage format
+        // Parse today's date key and decrement day (handles month/year boundaries)
+        const [year, month, day] = dateKey.split('-').map(Number);
+        const prevDate = new Date(Date.UTC(year, month - 1, day - 1));
+        const yesterday = new Date(prevDate.toISOString().slice(0, 10) + 'T00:00:00.000Z');
         window = {
           today,
-          yesterday: new Date(today.getTime() - 24 * HOUR_MS),
+          yesterday,
           withinWindow: end.getTime() - now.getTime() <= 6 * HOUR_MS,
         };
         windows.set(timezone, window);
@@ -175,8 +190,13 @@ export async function runStreakAtRiskCheck(): Promise<void> {
       if (!window.withinWindow) continue;
 
       const freezeActive = candidate.streakFreezeUntil && candidate.streakFreezeUntil >= now;
+      // When freeze is active, look for logs from 2 local days ago
+      // Calculate as two decrements of the date key (to handle month/year boundaries correctly)
       const oldestActiveDay = freezeActive
-        ? new Date(window.yesterday.getTime() - 24 * HOUR_MS)
+        ? (() => {
+          const [year, month, day] = window.yesterday.toISOString().slice(0, 10).split('-').map(Number);
+          return new Date(Date.UTC(year, month - 1, day - 1));
+        })()
         : window.yesterday;
       const lastLog = await UserStreakLog.findOne({
         userId: candidate.userId,
@@ -266,6 +286,107 @@ export async function runCheckContestStartingSoon(): Promise<number> {
   return emitted;
 }
 
+export async function runRefreshUpcomingContestsWeekly(): Promise<void> {
+  logger.info('[maintenance] Running weekly Sunday upcoming DSA contests refresh');
+  const { contestRefreshService } = await import('../../modules/platform-sync/contests/contestRefresh.service.js');
+  const summary = await contestRefreshService.refreshAllContests();
+  logger.info('[maintenance] Weekly upcoming DSA contests refresh completed', {
+    total: summary.total,
+    success: summary.success,
+    refreshed: summary.refreshed,
+    stale: summary.stale,
+  });
+}
+
+/**
+ * Multi-stage contest reminder sweep:
+ * - Morning-of-day reminder (07:00-09:59 UTC / morning window on the contest day)
+ * - 2-hour pre-start reminder ([110, 130] minutes before startTime)
+ * - 1-hour pre-start reminder ([50, 70] minutes before startTime)
+ */
+export async function runCheckContestReminders(): Promise<{ morning: number; pre2h: number; pre1h: number }> {
+  const now = Date.now();
+  const { DsaContest } = await import('../../db/models/dsaContest.model.js');
+  const { handleContestStartingSoon } = await import('../../modules/notifications/consumers/contestStartingSoon.consumer.js');
+
+  // Sweep contests starting within the next 24 hours
+  const horizonEnd = new Date(now + 24 * 60 * 60 * 1000);
+  const contests = await DsaContest.find({
+    kind: 'scheduled',
+    startTime: { $gte: new Date(now + 45 * 60 * 1000), $lte: horizonEnd },
+  }).lean();
+
+  let morning = 0;
+  let pre2h = 0;
+  let pre1h = 0;
+
+  const nowDate = new Date(now);
+  const utcDateKey = nowDate.toISOString().slice(0, 10);
+  const utcHour = nowDate.getUTCHours();
+
+  for (const contest of contests) {
+    if (!contest.startTime) continue;
+    const contestId = contest._id.toString();
+    const startMs = contest.startTime.getTime();
+    const minsLeft = (startMs - now) / (60 * 1000);
+    const contestDateKey = contest.startTime.toISOString().slice(0, 10);
+    const url = contest.url || `https://${contest.platform}.com`;
+
+    // 1. Morning-of-day reminder (same UTC day, 02:00-10:00 UTC covers IST morning + EU/US early morning)
+    if (contestDateKey === utcDateKey && utcHour >= 2 && utcHour <= 10) {
+      const res = await handleContestStartingSoon({
+        eventId: `contest:morning:${contestId}:${utcDateKey}`,
+        contestId,
+        externalId: contest.externalId ?? undefined,
+        contestName: contest.contestName,
+        platform: contest.platform,
+        startTime: contest.startTime.toISOString(),
+        endTime: contest.endTime ? contest.endTime.toISOString() : undefined,
+        durationSeconds: contest.durationSeconds ?? undefined,
+        url,
+        reminderStage: 'morning',
+      });
+      if (!res.skipped) morning++;
+    }
+
+    // 2. 2-hour pre-contest reminder
+    if (minsLeft >= 110 && minsLeft <= 130) {
+      const res = await handleContestStartingSoon({
+        eventId: `contest:2h:${contestId}`,
+        contestId,
+        externalId: contest.externalId ?? undefined,
+        contestName: contest.contestName,
+        platform: contest.platform,
+        startTime: contest.startTime.toISOString(),
+        endTime: contest.endTime ? contest.endTime.toISOString() : undefined,
+        durationSeconds: contest.durationSeconds ?? undefined,
+        url,
+        reminderStage: '2h',
+      });
+      if (!res.skipped) pre2h++;
+    }
+
+    // 3. 1-hour pre-contest reminder
+    if (minsLeft >= 50 && minsLeft <= 70) {
+      const res = await handleContestStartingSoon({
+        eventId: `contest:1h:${contestId}`,
+        contestId,
+        externalId: contest.externalId ?? undefined,
+        contestName: contest.contestName,
+        platform: contest.platform,
+        startTime: contest.startTime.toISOString(),
+        endTime: contest.endTime ? contest.endTime.toISOString() : undefined,
+        durationSeconds: contest.durationSeconds ?? undefined,
+        url,
+        reminderStage: '1h',
+      });
+      if (!res.skipped) pre1h++;
+    }
+  }
+
+  return { morning, pre2h, pre1h };
+}
+
 // ---------------------------------------------------------------------------
 // Worker
 // ---------------------------------------------------------------------------
@@ -330,6 +451,16 @@ export function startMaintenanceWorker(): Worker<SystemMaintenanceJobData> {
             await runCheckContestStartingSoon();
           }, { ttlMs: 2 * 60 * 1000 });
           break;
+        case 'check_contest_reminders':
+          await withDistributedLock('check_contest_reminders', async () => {
+            await runCheckContestReminders();
+          }, { ttlMs: 5 * 60 * 1000 });
+          break;
+        case 'refresh_upcoming_contests':
+          await withDistributedLock('refresh_upcoming_contests', async () => {
+            await runRefreshUpcomingContestsWeekly();
+          }, { ttlMs: 10 * 60 * 1000 });
+          break;
         case 'platform_sync_sweep':
           await runScheduledSync();
           break;
@@ -338,6 +469,9 @@ export function startMaintenanceWorker(): Worker<SystemMaintenanceJobData> {
           break;
         case 'audit_public_profiles':
           await AntiGamingWorker.startAuditJob(new Date(job.opts.prevMillis ?? job.timestamp));
+          break;
+        case 'seal_audit_checkpoint':
+          await runDailyAuditCheckpoint(new Date(job.opts.prevMillis ?? job.timestamp));
           break;
         case 'reap_stale_focus_sessions':
           await focusEngine.reapStaleSessions();
@@ -356,6 +490,12 @@ export function startMaintenanceWorker(): Worker<SystemMaintenanceJobData> {
           break;
         case 'submission_archive':
           await (await import('../../modules/dsa/submissionArchive.worker.js')).handleSubmissionArchiveJob();
+          break;
+        case 'verify_custom_domain':
+          if (job.data.domainId) await (await import('../../modules/profile/customDomainVerifier.worker.js')).verifyCustomDomain(job.data.domainId);
+          break;
+        case 'audit_custom_domains':
+          await (await import('../../modules/profile/customDomainVerifier.worker.js')).auditCustomDomains();
           break;
         default:
           logger.warn('[maintenance] Unknown task type', { task });
@@ -577,6 +717,60 @@ export async function scheduleMaintenanceTasks(): Promise<void> {
       jobId: 'maintenance-audit-public-profiles',
       attempts: 3,
       backoff: { type: 'exponential', delay: 60_000 },
+      removeOnComplete: { count: 5 },
+      removeOnFail: { count: 10 },
+    }
+  );
+
+  // Seal yesterday's ProfileAuditLog range and verify the chain, shortly after the UTC day ends.
+  await _queue.add(
+    'seal-audit-checkpoint',
+    { task: 'seal_audit_checkpoint' },
+    {
+      repeat: { pattern: '30 0 * * *', tz: 'UTC' },
+      jobId: 'maintenance-seal-audit-checkpoint',
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 60_000 },
+      removeOnComplete: { count: 5 },
+      removeOnFail: { count: 10 },
+    }
+  );
+
+  // Re-check custom portfolio domains weekly, Sundays 04:00 UTC; missing records suspend the domain.
+  await _queue.add(
+    'audit-custom-domains',
+    { task: 'audit_custom_domains' },
+    {
+      repeat: { pattern: '0 4 * * 0', tz: 'UTC' },
+      jobId: 'maintenance-audit-custom-domains',
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 60_000 },
+      removeOnComplete: { count: 5 },
+      removeOnFail: { count: 10 },
+    }
+  );
+
+  // Refresh upcoming DSA contests once weekly every Sunday at 01:00 UTC (06:30 IST).
+  await _queue.add(
+    'refresh-upcoming-contests-weekly',
+    { task: 'refresh_upcoming_contests' },
+    {
+      repeat: { pattern: '0 1 * * 0', tz: 'UTC' },
+      jobId: 'maintenance-refresh-contests-weekly',
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 60_000 },
+      removeOnComplete: { count: 5 },
+      removeOnFail: { count: 10 },
+    }
+  );
+
+  // Sweep morning-of-day and 2h / 1h pre-contest reminders every 15 minutes.
+  await _queue.add(
+    'check-contest-reminders',
+    { task: 'check_contest_reminders' },
+    {
+      repeat: { every: 15 * 60 * 1000 },
+      jobId: 'maintenance-check-contest-reminders',
       removeOnComplete: { count: 5 },
       removeOnFail: { count: 10 },
     }

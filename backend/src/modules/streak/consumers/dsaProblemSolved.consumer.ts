@@ -3,7 +3,7 @@ import type { ConsumerDefinition } from '../../../shared/events/consumerRegistry
 import type { DomainEventEnvelope, DsaProblemSolvedPayload } from '../../../shared/events/eventContract.js';
 import { QueueNames } from '../../../shared/jobs/types.js';
 import { logger } from '../../../shared/logger.js';
-import { recordStreakDomainEvent, resolveEventDate } from './streakConsumerUtils.js';
+import { flushStreakEffects, recordStreakDomainEvent, resolveEventDate } from './streakConsumerUtils.js';
 
 /**
  * Handles `dsa.problem.solved` domain events and records timezone-safe DSA streak activity.
@@ -54,5 +54,6 @@ export const dsaProblemSolvedStreakConsumer: ConsumerDefinition<DsaProblemSolved
   pool: 'xp',
   queue: QueueNames.DOMAIN_READINESS,
   dedup: 'inbox',
+  afterCommit: flushStreakEffects,
   handle: (event, session) => handleDsaProblemSolvedStreak(event, session),
 };

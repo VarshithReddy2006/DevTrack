@@ -65,7 +65,7 @@ export const FocusResultDialog: React.FC<FocusResultDialogProps> = ({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 10 }}
           transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-          className="relative w-full max-w-md bg-white dark:bg-[#121217] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-6 sm:p-8 text-zinc-900 dark:text-zinc-100 overflow-hidden"
+          className="relative w-full max-w-md bg-white dark:bg-[#121216] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-6 sm:p-8 text-zinc-900 dark:text-zinc-100 overflow-hidden"
         >
           {/* Top Decorative Glow */}
           <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-48 h-48 bg-gradient-to-br from-emerald-500/20 to-teal-500/10 blur-3xl pointer-events-none rounded-full" />
@@ -104,7 +104,7 @@ export const FocusResultDialog: React.FC<FocusResultDialogProps> = ({
           {/* XP Banner */}
           <div className="mt-6 p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-500">
+              <div className="p-2.5 rounded-xl bg-teal-500/10 text-teal-500">
                 <Clock className="w-5 h-5" />
               </div>
               <div>
@@ -146,7 +146,7 @@ export const FocusResultDialog: React.FC<FocusResultDialogProps> = ({
 
           {/* Streak Encouragement */}
           <div className="mt-4 flex items-center justify-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            <Flame className="w-4 h-4 text-orange-500" />
+            <Flame className="w-4 h-4 text-[#0F766E] dark:text-[#10B981]" />
             <span>Daily focus streak preserved & amplified</span>
           </div>
 

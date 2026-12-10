@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Types } from 'mongoose';
-import { acquireSchedulerLock, releaseSchedulerLock } from '../../../shared/redis/syncLock.service.js';
+import { acquireSchedulerLock, acquireSchedulerLockHandle, releaseSchedulerLock } from '../../../shared/redis/syncLock.service.js';
+import * as redisClientModule from '../../../shared/redis/client.js';
 import { processXpEvent } from '../../../modules/xp/processor.js';
 import { UserXp, XpTransaction } from '../../../db/models/index.js';
 import { eventBus } from '../../../shared/sse/index.js';
@@ -32,6 +33,35 @@ describe('Issue #145: Platform Sync Scheduler Lock and XP Idempotency', () => {
 
       // Release lock
       await releaseSchedulerLock();
+    });
+
+    it('never performs tokenless redis.del when releaseSchedulerLock is called without an active handle', async () => {
+      const delSpy = vi.fn().mockResolvedValue(1);
+      const mockRedis = { status: 'ready', del: delSpy } as any;
+      const clientSpy = vi.spyOn(redisClientModule, 'getRedisClient').mockReturnValue(mockRedis);
+
+      try {
+        const released = await releaseSchedulerLock();
+        expect(released).toBe(false);
+        expect(delSpy).not.toHaveBeenCalled();
+      } finally {
+        clientSpy.mockRestore();
+      }
+    });
+
+    it('supports per-invocation handles via acquireSchedulerLockHandle and releaseSchedulerLock(handle)', async () => {
+      const releaseFn = vi.fn().mockResolvedValue(true);
+      const customHandle = {
+        key: 'sse:sync:scheduler:leader',
+        token: 'tok-123',
+        fencingToken: 1,
+        release: releaseFn,
+        extend: vi.fn().mockResolvedValue(true),
+        isHeld: vi.fn().mockReturnValue(true),
+      };
+      expect(await releaseSchedulerLock(customHandle as any)).toBe(true);
+      expect(releaseFn).toHaveBeenCalledTimes(1);
+      expect(typeof acquireSchedulerLockHandle).toBe('function');
     });
   });
 

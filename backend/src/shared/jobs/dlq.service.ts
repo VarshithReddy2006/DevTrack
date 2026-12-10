@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Queue, Job, Worker, UnrecoverableError, type JobsOptions, type WorkerOptions } from 'bullmq';
 import { getRedisClient } from '../redis/client.js';
 import { logger } from '../logger.js';
@@ -63,25 +63,48 @@ class DlqManager {
   }
 
   async replayJob(id: string): Promise<void> {
-    const job = await this.queue.getJob(id);
-    if (!job) throw new DlqNotFoundError();
-    const data = job.data;
-    const { getOrCreateQueue } = await import('./queueFactory.js');
-    // Deterministic replay IDs coalesce simultaneous admin requests. Preserve
-    // the processor's job name and retry policy, never its old dedup/repeat ID.
-    await getOrCreateQueue(this.parentQueue).add(data.originalJobName || 'replay', data.jobData, {
-      ...data.originalOptions, jobId: `dlq-replay-${id}`,
-    });
+    const lockKey = `dlq-replay:${this.parentQueue}:${id}`;
+    const lockToken = await acquireLockToken(lockKey, 30000);
+    if (!lockToken) throw new DlqReplayInProgressError();
+    const renewLease = startLockRenewal(lockKey, lockToken, 30000);
     try {
-      const { DeadLetterJob } = await import('../../db/models/deadLetterJob.model.js');
-      await DeadLetterJob.updateMany(
-        { $or: [{ jobId: data.originalJobId }, { jobId: id }] },
-        { $set: { recovered: true } }
-      );
-    } catch (dbErr) {
-      logger.warn('[dlq] Failed to update DeadLetterJob audit status', { error: String(dbErr) });
+      const job = await this.queue.getJob(id);
+      if (!job) throw new DlqNotFoundError();
+      const data = job.data;
+      const { getOrCreateQueue } = await import('./queueFactory.js');
+      const parentQ = getOrCreateQueue(this.parentQueue);
+      const replayJobId = `dlq-replay-${id}`;
+      // Remove only finished (completed/failed) prior replay jobs so re-quarantined entries can be replayed again,
+      // while active/waiting replay jobs still coalesce simultaneous admin requests.
+      const existing = typeof parentQ.getJob === 'function' ? await parentQ.getJob(replayJobId) : null;
+      if (existing) {
+        const [completed, failed] = await Promise.all([
+          typeof existing.isCompleted === 'function' ? existing.isCompleted() : false,
+          typeof existing.isFailed === 'function' ? existing.isFailed() : false,
+        ]);
+        if (completed || failed) {
+          await existing.remove();
+        }
+      }
+      // Deterministic replay IDs coalesce simultaneous admin requests. Preserve
+      // the processor's job name and retry policy, never its old dedup/repeat ID.
+      await parentQ.add(data.originalJobName || 'replay', data.jobData, {
+        ...data.originalOptions, jobId: replayJobId,
+      });
+      try {
+        const { DeadLetterJob } = await import('../../db/models/deadLetterJob.model.js');
+        await DeadLetterJob.updateMany(
+          { $or: [{ jobId: data.originalJobId }, { jobId: id }] },
+          { $set: { recovered: true } }
+        );
+      } catch (dbErr) {
+        logger.warn('[dlq] Failed to update DeadLetterJob audit status', { error: String(dbErr) });
+      }
+      await job.remove(); // Failed enqueue leaves the dead letter available.
+    } finally {
+      renewLease.stop();
+      await releaseLockToken(lockKey, lockToken);
     }
-    await job.remove(); // Failed enqueue leaves the dead letter available.
   }
 
   async remove(id: string): Promise<void> {
@@ -91,19 +114,22 @@ class DlqManager {
   }
 
   async getDlqMetrics() {
-    const entries = await this.list(0, -1);
+    const total = await this.queue.getJobCountByTypes('wait', 'paused');
     const byCategory: Record<FailureCategory, number> = {
       transient: 0, validation: 0, dependency: 0, data_corruption: 0, quarantine: 0, timeout: 0,
     };
     let recoverable = 0;
     let oldestEntry: Date | null = null;
-    for (const entry of entries) {
-      byCategory[entry.categorizedAs]++;
-      if (entry.recoverable) recoverable++;
-      const failedAt = new Date(entry.failedAt);
-      if (!oldestEntry || failedAt < oldestEntry) oldestEntry = failedAt;
+    for (let offset = 0; offset < total; offset += DLQ_METRICS_PAGE_SIZE) {
+      const entries = await this.list(offset, Math.min(offset + DLQ_METRICS_PAGE_SIZE - 1, total - 1));
+      for (const entry of entries) {
+        byCategory[entry.categorizedAs]++;
+        if (entry.recoverable) recoverable++;
+        const failedAt = new Date(entry.failedAt);
+        if (!oldestEntry || failedAt < oldestEntry) oldestEntry = failedAt;
+      }
     }
-    return { total: entries.length, byCategory, recoverable, oldestEntry };
+    return { total, byCategory, recoverable, oldestEntry };
   }
 
   async close(): Promise<void> { await this.queue.close(); }
@@ -111,6 +137,10 @@ class DlqManager {
 
 export class DlqNotFoundError extends Error {
   constructor() { super('DLQ job not found'); }
+}
+
+export class DlqReplayInProgressError extends Error {
+  constructor() { super('DLQ replay already in progress'); }
 }
 
 function categorizeFailure(reason: string, attempts: number, maxAttempts: number): FailureCategory {
@@ -173,6 +203,52 @@ export function createDlqWorker<T = any>(
   return worker;
 }
 
+const DLQ_METRICS_PAGE_SIZE = 100;
+const DLQ_RENEW_LOCK_LUA = `
+if redis.call("get", KEYS[1]) == ARGV[1] then
+  return redis.call("pexpire", KEYS[1], ARGV[2])
+else
+  return 0
+end
+`;
+const DLQ_RELEASE_LOCK_LUA = `
+if redis.call("get", KEYS[1]) == ARGV[1] then
+  return redis.call("del", KEYS[1])
+else
+  return 0
+end
+`;
+const lockTokens = new Map<string, string>();
+
+async function acquireLockToken(key: string, ttlMs: number): Promise<string | null> {
+  const token = randomUUID();
+  const acquired = await getRedisClient().set(`lock:${key}`, token, 'PX', ttlMs, 'NX') === 'OK';
+  return acquired ? token : null;
+}
+
+async function releaseLockToken(key: string, token: string): Promise<boolean> {
+  const deleted = await getRedisClient().eval(DLQ_RELEASE_LOCK_LUA, 1, `lock:${key}`, token);
+  return Number(deleted) > 0;
+}
+
+function startLockRenewal(key: string, token: string, ttlMs: number) {
+  let stopped = false;
+  const renew = async () => {
+    if (stopped) return;
+    try {
+      const renewed = await getRedisClient().eval(
+        DLQ_RENEW_LOCK_LUA, 1, `lock:${key}`, token, String(ttlMs),
+      );
+      if (Number(renewed) !== 1) logger.warn('[dlq] Replay lock lease was lost', { key });
+    } catch (error) {
+      logger.warn('[dlq] Failed to renew replay lock lease', { key, error: String(error) });
+    }
+  };
+  const timer = setInterval(renew, Math.max(1, Math.floor(ttlMs / 3)));
+  timer.unref?.();
+  return { stop: () => { stopped = true; clearInterval(timer); } };
+}
+
 export const dlqService = {
   async quarantineJob(queue: string, job: Job, reason: string, attempts: number, maxAttempts: number, error?: Error) {
     return getDlqManager(queue).addFailedJob(job, reason, attempts, maxAttempts, error);
@@ -181,13 +257,30 @@ export const dlqService = {
   async remove(queue: string, id: string) { await getDlqManager(queue).remove(id); },
   async list(queue: string, start = 0, end = 49) { return getDlqManager(queue).list(start, end); },
   async bulkReplay(queue: string, limit = 10) {
-    const entries = await getDlqManager(queue).list(0, limit - 1);
+    if (limit <= 0) return { succeeded: 0, failed: 0 };
+    const manager = getDlqManager(queue);
+    const pageSize = Math.max(limit, 50);
+    const seenIds = new Set<string>();
+    let offset = 0;
     let succeeded = 0;
     let failed = 0;
-    for (const entry of entries) {
-      if (!entry.recoverable) continue;
-      try { await getDlqManager(queue).replayJob(entry.id); succeeded++; }
-      catch (err) { failed++; logger.warn('[dlq] Replay failed', { queue, id: entry.id, error: String(err) }); }
+
+    while (succeeded + failed < limit) {
+      const entries = await manager.list(offset, offset + pageSize - 1);
+      if (entries.length === 0) break;
+      let removedThisPage = 0;
+      let newEntriesThisPage = 0;
+      for (const entry of entries) {
+        if (seenIds.has(entry.id)) continue;
+        seenIds.add(entry.id);
+        newEntriesThisPage++;
+        if (succeeded + failed >= limit) break;
+        if (!entry.recoverable) continue;
+        try { await manager.replayJob(entry.id); succeeded++; removedThisPage++; }
+        catch (err) { failed++; logger.warn('[dlq] Replay failed', { queue, id: entry.id, error: String(err) }); }
+      }
+      if (entries.length < pageSize || newEntriesThisPage === 0) break;
+      offset += entries.length - removedThisPage;
     }
     return { succeeded, failed };
   },
@@ -209,9 +302,18 @@ export const dlqService = {
     await Promise.all([...managers.values()].map(manager => manager.close()));
     managers.clear();
   },
-  async acquireLock(key: string, ttlMs = 10000) {
-    return await getRedisClient().set(`lock:${key}`, '1', 'PX', ttlMs, 'NX') === 'OK';
+  async acquireLock(key: string, ttlMs = 10000): Promise<boolean> {
+    const token = randomUUID();
+    const ok = await getRedisClient().set(`lock:${key}`, token, 'PX', ttlMs, 'NX') === 'OK';
+    if (ok) lockTokens.set(key, token);
+    return ok;
   },
-  async releaseLock(key: string) { await getRedisClient().del(`lock:${key}`); },
+  async releaseLock(key: string, token?: string): Promise<boolean> {
+    const expectedToken = token ?? lockTokens.get(key);
+    if (!expectedToken) return false;
+    lockTokens.delete(key);
+    const deleted = await getRedisClient().eval(DLQ_RELEASE_LOCK_LUA, 1, `lock:${key}`, expectedToken);
+    return Number(deleted) > 0;
+  },
 };
 export default dlqService;

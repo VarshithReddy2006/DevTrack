@@ -4,7 +4,7 @@
 .resume-bullet-editor .cm-content { padding: 12px 0; font-family: ui-monospace, monospace; color: #0f172a; }
 .resume-bullet-editor .cm-line { padding: 0 12px; overflow-wrap: anywhere; }
 .resume-bullet-editor .cm-gutters { background: #f8fafc; color: #64748b; border-right: 1px solid #e2e8f0; }
-.resume-bullet-editor .cm-focused { outline: 2px solid #6d28d9; outline-offset: -2px; }
+.resume-bullet-editor .cm-focused { outline: 2px solid #0F766E; outline-offset: -2px; }
 .resume-bullet-editor .bullet-action-verb { color: #166534; font-weight: 700; }
 .resume-bullet-editor .bullet-metric { color: #1e40af; background: #dbeafe; }
 .resume-save-dialog::backdrop { background: rgb(15 23 42 / 50%); }

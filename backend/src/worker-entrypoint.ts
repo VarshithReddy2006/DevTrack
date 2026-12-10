@@ -52,6 +52,11 @@ async function main(): Promise<void> {
       const database = await import('./db/index.js');
       disconnectDatabase = database.disconnectDatabase;
       await database.connectDatabase();
+      const [{ setJobTargetPort }, { mongoJobTargetPort }] = await Promise.all([
+        import('./modules/job-targets/jobTarget.port.js'),
+        import('./modules/job-targets/jobTarget.adapter.js'),
+      ]);
+      setJobTargetPort(mongoJobTargetPort);
       const { WorkerHealthMonitor } = await import('./workers/WorkerHealthMonitor.js');
       const monitor = new WorkerHealthMonitor(runtime!.type);
       stopHealthMonitor = () => monitor.stop();

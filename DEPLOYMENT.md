@@ -14,7 +14,7 @@ Instructions for deploying DevTrack in staging and production environments.
 | MongoDB | MongoDB Atlas | Required |
 | Redis | Upstash / Redis Cloud | Required for BullMQ and SSE pub/sub |
 
-GitHub Actions workflows in `.github/workflows/` automate staging and production deploys on merge to `main`.
+GitHub Actions runs a manual staging backend deploy, creates Vercel staging previews for same-repository pull requests, and triggers the production backend deploy on pushes to `main`.
 
 
 ---
@@ -118,6 +118,33 @@ For custom process entry points, preload the built SDK with `node --import ./dis
 
 The transactional outbox stores the active W3C `traceparent` when writing an event. The relay restores that parent around each enqueue so BullMQ carries the trace into the consumer job. Existing events without a valid parent start their own queue trace.
 
+### Dead-lettered outbox events
+
+After 10 failed publishes the relay marks an outbox event `dead`. Admins can recover them through `/api/v1/ops/outbox/dlq` (also served on `/api/v2`):
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /ops/outbox/dlq?type=&status=dead\|archived&page=&pageSize=` | Dead events, oldest first, with failure reason, last attempt time and a payload snippet |
+| `GET /ops/outbox/dlq/:eventId` | Full payload and the change history |
+| `POST /ops/outbox/dlq/:eventId/retry` | Back to `pending` with `attempts: 0`; the relay publishes it on its next poll |
+| `POST /ops/outbox/dlq/retry` | Batch retry: `{ "eventIds": [...] }`, `{ "type": "..." }` or `{ "all": true }`, up to 500 per call |
+| `PATCH /ops/outbox/dlq/:eventId` | Replace the payload of a dead event (`{ "payload": {...} }`). Types with a known schema are validated against it |
+| `DELETE /ops/outbox/dlq/:eventId` | Archive an event that cannot be recovered. Archived events are never published |
+
+Every change only applies while the event is still in the expected state (a second concurrent retry gets `409`) and writes an `OutboxAuditLog` row in the same transaction. All write bodies accept an optional `note`.
+
+From `backend/` with `MONGODB_URI` exported:
+
+```bash
+npm run outbox:dlq -- list [--type <type>] [--archived] [--limit <n>]
+npm run outbox:dlq -- retry <eventId>
+npm run outbox:dlq -- retry-all [--type <type>]
+npm run outbox:dlq -- archive <eventId>
+npm run outbox:dlq -- purge [--older-than <days>]   # deletes archived events, default 30 days after archiving
+```
+
+The CLI uses the same service, so its changes are audited too (actor `via: cli` with the OS user name). A purged event's last state is kept in its `purged` audit row.
+
 
 ---
 
@@ -164,6 +191,7 @@ database and ledger before clearing the `runner` record in
 | `MONGODB_URI` | Yes | `mongodb://localhost:27017/devtrack` | MongoDB connection string |
 | `CORS_ORIGIN` | Yes | `http://localhost:5173` | Frontend origin - **must be HTTPS in production** |
 | `OBJECT_STORAGE_SIGNING_SECRET` | Yes in prod | dev-only default | HMAC key (16+ characters) for signed dossier download links; share it between the API and the render service |
+| `AUDIT_CHECKPOINT_SECRET` | Yes in prod (maintenance worker) | dev-only default | HMAC key that signs the daily `AuditCheckpoint` roots of the `ProfileAuditLog` hash chain. Keep it stable: rotating it makes existing checkpoints fail verification |
 | `PUBLIC_API_URL` | No | `http://localhost:<PORT>` in dev, unset in prod | Public origin of the API, used for the absolute `og:image` link in `/u/:username` previews |
 | `CLERK_SECRET_KEY` | Yes | - | Clerk backend secret |
 | `REDIS_URL` | Recommended | - | Full Redis URL (overrides host/port) |
@@ -336,6 +364,29 @@ Only **one** GitHub secret is required:
 
 Health check: `GET /health`
 
+### Staging backend
+
+Create a separate Git-backed Render service and configure it with staging MongoDB, Redis, Clerk and frontend settings. Add the following settings to the GitHub `staging` environment.
+
+| Setting | Type | Value |
+|---|---|---|
+| `RENDER_STAGING_SERVICE_ID` | Variable | ID of the staging Render service |
+| `RENDER_STAGING_DEPLOY_HOOK` | Secret | Deploy hook for that service |
+| `STAGING_API_ORIGIN` | Variable | HTTPS origin of the staging API, without an `/api` suffix |
+| `VERCEL_STAGING_ORG_ID` | Variable | Organization ID for the staging Vercel project |
+| `VERCEL_STAGING_PROJECT_ID` | Variable | Separate Vercel project with `frontend` as its Root Directory and staging Clerk configuration |
+| `VERCEL_STAGING_TOKEN` | Secret | Token authorized for the staging Vercel project |
+
+In GitHub Actions, run **Deploy to Staging** from a branch containing the updated workflow. Enter the branch, tag, or SHA to deploy, or leave `ref` empty to deploy the commit selected when dispatching. The workflow checks that the hook targets the configured staging service and sends the resolved commit SHA to Render. A started or queued deploy still needs confirmation in the Render dashboard. Check the deployed SHA and `GET /health` before running the signed-in smoke test.
+
+The preview workflow deploys same-repository PRs to the staging Vercel project. The browser uses the preview's same-origin `/api` path, which Vercel proxies to the configured staging API. Fork PRs can run CI without deployment secrets. Confirm separately that the production Vercel project does not create branch previews against production services.
+
+### DevTrack v2 release checks
+
+1. Wait for PR checks, including **Resume browser flow** with Redis.
+2. Verify the staging API and frontend are serving the same commit. With `ats-live-editor` enabled for a staging account, save work sourced from a completed task and a public merged PR. Reopen the variant and check both source links, the interview prompts, and any selected Job Target. With the flag off for another account, check that the editor remains gated.
+3. Merge only after the staging checks pass. A push to `main` triggers production deployment. Verify API readiness and the same signed-in flow for a production pilot account before expanding the existing flag rollout. Disable the flag to pause the editor rollout if a regression appears.
+
 ---
 
 ## CI/CD
@@ -346,7 +397,7 @@ Workflows in `.github/workflows/`:
 |----------|---------|---------|
 | `pr-checks.yml` | PR to `main`/`develop` | Typecheck, lint, unit + integration tests, Docker build |
 | `deploy-production.yml` | Push to `main` | Pings Render deploy hook → redeploys `devtrack-backend` |
-| `deploy-staging.yml` | Manual (`workflow_dispatch`) | Same as production, triggered on demand |
+| `deploy-staging.yml` | Manual (`workflow_dispatch`) | Deploys the selected Git commit to the separate Render staging service |
 | `deploy-render.yml` | Disabled (legacy) | Superseded by `deploy-production.yml` |
 
 > **Vercel (Frontend):** Vercel redeploys automatically via its native GitHub integration — no token or workflow step is needed. Verify at [vercel.com](https://vercel.com) → your project → **Settings → Git** → confirm your GitHub repo is connected and the production branch is set to `main`.
@@ -457,10 +508,17 @@ documents, completion counts, IDs, or XP transactions are rewritten. Existing
 challenges remain the challenge for their date and tier; missing tiers are
 created lazily. Fresh databases get the compound index from the model.
 
-Difficulty is selected per user on each request using the existing streak
-rules and the user's local weekday. A change in streak may select a different
-tier; completion and rewards are tracked independently per tier through the
-existing user/challenge XP ledger key. New tier completion counts start at zero.
+Difficulty is selected once per user per local day, using the existing streak
+rules, the streak computed from the activity logs, and the user's local weekday.
+The first read or completion check of the day stores it in
+`dailychallengeassignments`, and later streak changes do not move it. The unique
+`{ userId: 1, dayKey: 1 }` index comes from the versioned migration
+`20261128105000-dailyChallengeAssignments`; apply it with the other migrations
+(`npm run migrate:up`) before the new code serves traffic, including the sync
+workers. Users have no stored assignment on the day of the deploy, so their tier
+is picked again on the first request after it. Completion and rewards are tracked
+per tier through the existing user/challenge XP ledger key. New tier completion
+counts start at zero.
 
 Do not roll back to date-only uniqueness after multiple tiers exist without a
 separate data migration. This command does not perform that rollback.

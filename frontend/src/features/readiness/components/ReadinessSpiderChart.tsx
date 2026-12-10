@@ -14,6 +14,8 @@ export const DEFAULT_DIMENSIONS: Array<Pick<CompetencyDimension, 'key' | 'label'
 interface Props {
   dimensions: CompetencyDimension[];
   targetLabel?: string;
+  selectedAxisKey?: string | null;
+  onSelectAxis?: (key: string | null) => void;
   size?: number;
   className?: string;
 }
@@ -49,10 +51,12 @@ export function polygonPoints(values: number[], radius: number, center: number):
 export const ReadinessSpiderChart: React.FC<Props> = ({
   dimensions,
   targetLabel = 'Target benchmark',
+  selectedAxisKey = null,
+  onSelectAxis,
   size = 360,
   className = '',
 }) => {
-  const [active, setActive] = useState<number | null>(null);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const count = dimensions.length;
   const center = size / 2;
   const radius = size / 2 - 80;
@@ -65,6 +69,11 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
     );
   }
 
+  const toggleAxis = (key: string) => {
+    if (!onSelectAxis) return;
+    onSelectAxis(selectedAxisKey === key ? null : key);
+  };
+
   const scores = dimensions.map((d) => clamp(d.score));
   const targets = dimensions.map((d) => clamp(d.target));
   const summary = dimensions
@@ -75,7 +84,7 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
     <figure className={`relative ${className}`}>
       <svg
         viewBox={`0 0 ${size} ${size}`}
-        className="h-auto w-full max-w-md"
+        className="h-auto w-full max-w-md text-slate-600 dark:text-slate-300"
         role="img"
         aria-labelledby="spider-title spider-desc"
       >
@@ -96,16 +105,34 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
         {dimensions.map((d, i) => {
           const end = polarPoint(i, count, 100, radius, center);
           const label = polarPoint(i, count, 100, radius + 22, center);
+          const isHighlighted = selectedAxisKey === d.key || hoveredIndex === i;
           return (
-            <g key={d.key}>
-              <line x1={center} y1={center} x2={end.x} y2={end.y} stroke="currentColor" strokeOpacity={0.15} />
+            <g
+              key={d.key}
+              className={isHighlighted ? 'text-teal-600 dark:text-teal-300' : 'text-slate-600 dark:text-slate-300'}
+            >
+              <line
+                x1={center}
+                y1={center}
+                x2={end.x}
+                y2={end.y}
+                stroke="currentColor"
+                strokeOpacity={isHighlighted ? 0.55 : 0.18}
+                strokeWidth={isHighlighted ? 1.5 : 1}
+              />
               <text
+                data-testid={`spider-label-${d.key}`}
                 x={label.x}
                 y={label.y}
                 fontSize={10}
+                fontWeight={isHighlighted ? 700 : 500}
                 textAnchor={label.x < center - 4 ? 'end' : label.x > center + 4 ? 'start' : 'middle'}
                 dominantBaseline="middle"
                 fill="currentColor"
+                className={onSelectAxis ? 'cursor-pointer select-none' : undefined}
+                onMouseEnter={() => setHoveredIndex(i)}
+                onMouseLeave={() => setHoveredIndex(null)}
+                onClick={() => toggleAxis(d.key)}
                 aria-hidden="true"
               >
                 {d.label}
@@ -125,39 +152,65 @@ export const ReadinessSpiderChart: React.FC<Props> = ({
         <polygon
           data-testid="spider-candidate"
           points={polygonPoints(scores, radius, center)}
-          fill="rgb(99 102 241 / 0.2)"
-          stroke="rgb(99 102 241)"
+          fill="rgb(15 118 110 / 0.18)"
+          stroke="rgb(15 118 110)"
           strokeWidth={2}
         />
 
         {dimensions.map((d, i) => {
           const p = polarPoint(i, count, d.score, radius, center);
+          const isSelected = selectedAxisKey === d.key;
+          const isActive = hoveredIndex === i || isSelected;
           return (
-            <circle
-              key={d.key}
-              data-testid="spider-point"
-              cx={p.x}
-              cy={p.y}
-              r={active === i ? 6 : 4}
-              fill="rgb(99 102 241)"
-              tabIndex={0}
-              aria-label={`${d.label}: ${d.unavailable ? 'Unknown' : Math.round(clamp(d.score)) + ' of 100'}`}
-              onMouseEnter={() => setActive(i)}
-              onMouseLeave={() => setActive(null)}
-              onFocus={() => setActive(i)}
-              onBlur={() => setActive(null)}
-            />
+            <g key={d.key}>
+              {isSelected && (
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={10}
+                  fill="rgb(16 185 129 / 0.16)"
+                  stroke="rgb(15 118 110)"
+                  strokeWidth={1.5}
+                />
+              )}
+              <circle
+                data-testid="spider-point"
+                cx={p.x}
+                cy={p.y}
+                r={isActive ? 6 : 4}
+                className={`cursor-pointer focus:outline-none ${isSelected ? 'fill-[#0F766E] dark:fill-emerald-300' : 'fill-[#10B981] dark:fill-emerald-400'}`}
+                tabIndex={0}
+                aria-label={`${d.label}: ${d.unavailable ? 'Unknown' : Math.round(clamp(d.score)) + ' of 100'}`}
+                onMouseEnter={() => setHoveredIndex(i)}
+                onMouseLeave={() => setHoveredIndex(null)}
+                onFocus={() => setHoveredIndex(i)}
+                onBlur={() => setHoveredIndex(null)}
+                onClick={() => toggleAxis(d.key)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    toggleAxis(d.key);
+                  }
+                }}
+              />
+            </g>
           );
         })}
       </svg>
 
-      {active !== null && (
-        <CompetencyScoreCard dimension={dimensions[active]} className="absolute left-2 top-2" />
+      {hoveredIndex !== null && (
+        <CompetencyScoreCard dimension={dimensions[hoveredIndex]} className="absolute left-2 top-2" />
       )}
 
-      <figcaption className="mt-2 flex gap-4 text-xs text-slate-400">
-        <span>Candidate</span>
-        <span>{targetLabel} (dashed)</span>
+      <figcaption className="mt-2 flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-300">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-[#0F766E] dark:bg-emerald-400" aria-hidden="true" />
+          <span>Candidate</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 border-t-2 border-dashed border-slate-400" aria-hidden="true" />
+          <span>{targetLabel} (dashed)</span>
+        </span>
       </figcaption>
 
       <table className="sr-only">

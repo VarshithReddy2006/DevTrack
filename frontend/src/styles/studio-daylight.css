@@ -1,0 +1,187 @@
+/* ============================================================================
+ * Studio Daylight — 3-Color Cinematic Light Palette (Swappable Tokens)
+ * Color 1: Warm Sandstone Alabaster (#F6F5F1 canvas, #FFFFFF frosted silk glass)
+ * Color 2: Deep Onyx Obsidian (#111315 primary ink & high-contrast stage, #5A5E66 subtext)
+ * Color 3: Forest-Teal -> Emerald gradient (#0F766E -> #10B981)
+ * ============================================================================ */
+
+:root {
+  --sd-canvas: #F6F5F1;
+  --sd-surface: rgba(255, 255, 255, 0.88);
+  --sd-surface-solid: #FFFFFF;
+  --sd-ink: #111315;
+  --sd-muted: #5A5E66;
+  --sd-line: rgba(17, 19, 21, 0.085);
+  --sd-line-strong: rgba(17, 19, 21, 0.16);
+  --sd-accent-start: #0F766E;
+  --sd-accent-end: #10B981;
+  --sd-accent-tint: rgba(15, 118, 110, 0.08);
+  --sd-accent-border: rgba(15, 118, 110, 0.24);
+}
+
+html.dark,
+[data-theme='dark'] {
+  --sd-canvas: #0B0E11;
+  --sd-surface: rgba(20, 25, 31, 0.92);
+  --sd-surface-solid: #14191F;
+  --sd-ink: #F3F5F7;
+  --sd-muted: #A6B0BD;
+  --sd-line: rgba(255, 255, 255, 0.10);
+  --sd-line-strong: rgba(255, 255, 255, 0.18);
+  --sd-accent-start: #10B981;
+  --sd-accent-end: #34D399;
+  --sd-accent-tint: rgba(16, 185, 129, 0.14);
+  --sd-accent-border: rgba(52, 211, 153, 0.30);
+}
+
+.sd-world {
+  color-scheme: light;
+  background-color: var(--sd-canvas);
+  color: var(--sd-ink);
+  font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+.sd-serif-italic {
+  font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+.sd-gradient-text {
+  background-image: linear-gradient(135deg, var(--sd-accent-start) 0%, var(--sd-accent-end) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.sd-gradient-bg {
+  background-image: linear-gradient(135deg, var(--sd-accent-start) 0%, var(--sd-accent-end) 100%);
+}
+
+.sd-glass-panel {
+  background: var(--sd-surface);
+  border: 1px solid var(--sd-line);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow:
+    0 1px 2px rgba(17, 19, 21, 0.03),
+    0 24px 64px -26px rgba(17, 19, 21, 0.1);
+}
+
+.dark .sd-glass-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 18px 48px -22px rgba(0, 0, 0, 0.65);
+}
+
+/* High-contrast Onyx anchor strictly using Color 2 (#111315) + Color 3 accent glow */
+.sd-obsidian-stage {
+  background:
+    radial-gradient(85% 90% at 88% 12%, rgba(16, 185, 129, 0.18) 0%, rgba(15, 118, 110, 0.08) 46%, transparent 72%),
+    var(--sd-ink);
+  color: #F6F5F1;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 28px 70px -28px rgba(17, 19, 21, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.dark .sd-obsidian-stage {
+  background:
+    radial-gradient(85% 90% at 88% 12%, rgba(52, 211, 153, 0.20) 0%, rgba(16, 185, 129, 0.09) 46%, transparent 74%),
+    linear-gradient(155deg, #101A1D 0%, #12171D 58%, #0E1318 100%);
+  color: #F3F5F7;
+  border: 1px solid rgba(52, 211, 153, 0.22);
+  box-shadow:
+    0 28px 70px -28px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.sd-hairline-grid {
+  background-image:
+    linear-gradient(to right, rgba(17, 19, 21, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 19, 21, 0.04) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.dark .sd-hairline-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+}
+
+.sd-horizon-glow {
+  background:
+    radial-gradient(62% 52% at 50% 42%, rgba(16, 185, 129, 0.22) 0%, rgba(15, 118, 110, 0.1) 46%, transparent 78%);
+}
+
+/* Subtle paper grain overlay using inline SVG turbulence */
+.sd-paper-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
+}
+
+/* Cursor-reactive frosted card sheen */
+.sd-spotlight-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.sd-spotlight-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms ease;
+  background: radial-gradient(
+    420px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(16, 185, 129, 0.11),
+    transparent 65%
+  );
+}
+
+.sd-spotlight-card:hover::before {
+  opacity: 1;
+}
+
+/* Smooth kinetic CTA light sweep & ambient horizon drift */
+@keyframes sd-shimmer-sweep {
+  0% { transform: translateX(-140%) skewX(-18deg); }
+  100% { transform: translateX(260%) skewX(-18deg); }
+}
+
+@keyframes sd-aurora-breathe {
+  0%, 100% { transform: translate(-50%, 0) scale(1); opacity: 0.9; }
+  50% { transform: translate(-50%, 12px) scale(1.06); opacity: 1; }
+}
+
+.sd-shimmer-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.sd-shimmer-btn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  animation: sd-shimmer-sweep 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.sd-aurora-breathe {
+  animation: sd-aurora-breathe 9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-shimmer-btn::after,
+  .sd-aurora-breathe,
+  .sd-spotlight-card::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

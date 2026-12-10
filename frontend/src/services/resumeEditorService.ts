@@ -9,7 +9,14 @@ export type VariantRole = typeof variantRoles[number];
 const id = z.string().min(1);
 const identity = z.object({ id: id.optional(), _id: id.optional() });
 const hasIdentity = (value: { id?: string; _id?: string }) => Boolean(value.id || value._id);
-export const editorBulletSchema = z.object({ section: z.string().min(1).max(50), bulletIndex: z.number().int().min(0).max(999), originalText: z.string().max(1000), editedText: z.string().min(1).max(1000) });
+const projectSourceFields = { projectId: z.string().regex(/^[a-f\d]{24}$/i), itemId: z.string().regex(/^[a-f\d]{24}$/i), title: z.string().min(1).max(300) };
+const pullRequestSource = z.object({ kind: z.literal('pull_request'), repository: z.string().regex(/^[a-z\d-]{1,39}\/[a-z\d_.-]{1,100}$/i).refine(value => !/\/\.{1,2}$/.test(value)), number: z.number().int().positive(), title: projectSourceFields.title });
+const bulletSource = z.discriminatedUnion('kind', [
+  pullRequestSource,
+  z.object({ kind: z.literal('task'), ...projectSourceFields }),
+  z.object({ kind: z.literal('milestone'), ...projectSourceFields }),
+]);
+export const editorBulletSchema = z.object({ section: z.string().min(1).max(50), bulletIndex: z.number().int().min(0).max(999), originalText: z.string().max(1000), editedText: z.string().min(1).max(1000), source: bulletSource.optional() });
 const profile = identity.extend({ targetRole: z.string(), summary: z.string().default(''), selectedSkills: z.array(z.string()), activeVariant: z.string().nullable().optional() }).refine(hasIdentity);
 export const editorVariantSchema = identity.extend({
   variantId: id, roleType: z.enum(variantRoles), prioritizedSkills: z.array(z.string()),
@@ -40,9 +47,15 @@ export async function saveResumeVariant(input: { roleType: VariantRole; bulletEd
   const response = await api.post<ApiResponse<unknown>>('/resume-intelligence/variants', input);
   const saved = read(response.data, editorVariantSchema);
   // A disabled server flag intentionally strips v2 fields. Never call that a successful save.
-  const content = (edits: readonly BulletEdit[]) => edits.map(edit => [edit.section.toLowerCase(), edit.bulletIndex, edit.editedText]);
+  const content = (edits: readonly BulletEdit[]) => edits.map(({ section, bulletIndex, editedText, source }) => [section.toLowerCase(), bulletIndex, editedText,
+    !source ? null : source.kind === 'pull_request' ? [source.kind, source.repository, source.number, source.title] : [source.kind, source.projectId, source.itemId, source.title]]);
   if (JSON.stringify(content(saved.bulletEdits ?? [])) !== JSON.stringify(content(input.bulletEdits))) {
     throw new Error('The server did not confirm the edited bullets. Your draft is still here; check that live editing is enabled before retrying.');
   }
   return saved;
+}
+
+export async function loadGitHubContributions(signal?: AbortSignal) {
+  const response = await api.get<ApiResponse<unknown>>('/resume-intelligence/github-contributions', { signal });
+  return read(response.data, z.object({ handle: z.string().nullable(), sources: z.array(pullRequestSource).max(30), partial: z.boolean() }));
 }

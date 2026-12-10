@@ -12,7 +12,7 @@ vi.mock('../../../services/resumeUploadService', () => ({
   resumeUploadService: { getSession: vi.fn(), resumeSession: vi.fn() },
 }));
 
-vi.mock('../../../hooks/useSse', () => ({ useSse: vi.fn() }));
+vi.mock('../../../hooks/useSse', () => ({ useSse: vi.fn(() => ({ connectionStatus: 'connected' })) }));
 
 const session: ResumeSession = {
   sessionId: 'resume-1',

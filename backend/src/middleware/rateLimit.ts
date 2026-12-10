@@ -41,17 +41,25 @@ export function rateLimit(options: RateLimitOptions) {
 
     if (!entry || now > entry.resetAt) {
       // New window
-      requestCounts.set(key, { count: 1, resetAt: now + windowMs });
+      const resetAt = now + windowMs;
+      requestCounts.set(key, { count: 1, resetAt });
+      res.set('X-RateLimit-Limit', String(maxRequests));
+      res.set('X-RateLimit-Remaining', String(Math.max(0, maxRequests - 1)));
+      res.set('X-RateLimit-Reset', String(Math.ceil(resetAt / 1000)));
       next();
       return;
     }
 
     if (entry.count >= maxRequests) {
-      const retryAfterSec = Math.ceil((entry.resetAt - now) / 1000);
+      const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
       res.set('Retry-After', String(retryAfterSec));
+      res.set('X-RateLimit-Limit', String(maxRequests));
+      res.set('X-RateLimit-Remaining', '0');
+      res.set('X-RateLimit-Reset', String(Math.ceil(entry.resetAt / 1000)));
       res.status(429).json({
         success: false,
         error: message,
+        message,
         code: 'RATE_LIMIT_EXCEEDED',
         retryAfter: retryAfterSec,
       });
@@ -59,6 +67,9 @@ export function rateLimit(options: RateLimitOptions) {
     }
 
     entry.count++;
+    res.set('X-RateLimit-Limit', String(maxRequests));
+    res.set('X-RateLimit-Remaining', String(Math.max(0, maxRequests - entry.count)));
+    res.set('X-RateLimit-Reset', String(Math.ceil(entry.resetAt / 1000)));
     next();
   };
 }

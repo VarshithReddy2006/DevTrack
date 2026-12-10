@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { EditorView } from '@codemirror/view';
+import { ChangeDesc } from '@codemirror/state';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import BulletEditor from './BulletEditor';
@@ -18,7 +19,7 @@ it('wires suggestions into the real editor without losing strong-verb or metric 
   expect(container.querySelector('.cm-weak-verb')).toHaveTextContent('Worked on');
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true }));
   container.querySelector<HTMLButtonElement>('.cm-verb-suggestions button')!.click();
-  expect(onChange).toHaveBeenCalledWith('- Developed APIs for 20 customers');
+  expect(onChange).toHaveBeenCalledWith('- Developed APIs for 20 customers', expect.any(ChangeDesc));
   expect(container.querySelector('.bullet-action-verb')).toHaveTextContent('Developed');
   expect(container.querySelector('.bullet-metric')).toHaveTextContent('20');
   expect(view.state.selection.main.head).toBe('- Developed'.length);

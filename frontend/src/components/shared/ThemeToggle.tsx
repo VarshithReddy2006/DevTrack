@@ -61,7 +61,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', showDr
         aria-expanded={menuOpen}
         aria-label={`Toggle color theme. Current theme: ${theme}. Click to switch to ${nextTheme} mode.`}
         title={`Current: ${theme.toUpperCase()} mode (Click to switch to ${nextTheme}, right-click for options)`}
-        className="relative p-2 rounded-full border border-slate-200/80 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 text-slate-600 dark:text-zinc-300 shadow-sm hover:border-[#8B5CF6]/50 dark:hover:border-[#8B5CF6]/50 hover:bg-[#8B5CF6]/5 dark:hover:bg-[#8B5CF6]/15 hover:text-[#8B5CF6] dark:hover:text-[#A78BFA] transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6] cursor-pointer group"
+        className="relative p-2 rounded-full border border-slate-200/80 dark:border-white/12 bg-white/80 dark:bg-[#14191F] text-slate-600 dark:text-[#D5DCE4] shadow-sm hover:border-[#0F766E]/45 dark:hover:border-[#34D399]/50 hover:bg-[#0F766E]/5 dark:hover:bg-[#1B222A] hover:text-[#0F766E] dark:hover:text-[#34D399] transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] cursor-pointer group"
         whileTap={{ scale: 0.92 }}
       >
         <AnimatePresence mode="wait" initial={false}>
@@ -83,7 +83,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', showDr
               animate={{ rotate: 0, scale: 1, opacity: 1 }}
               exit={{ rotate: 90, scale: 0.5, opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="text-indigo-600 group-hover:text-[#8B5CF6] group-hover:drop-shadow-[0_0_8px_rgba(139,92,246,0.5)]"
+              className="text-[#111315] group-hover:text-[#0F766E]"
             >
               <Moon size={17} strokeWidth={2.2} />
             </motion.div>
@@ -93,7 +93,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', showDr
         {/* Small system indicator dot if in system mode */}
         {theme === 'system' && (
           <span
-            className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#8B5CF6] ring-2 ring-white dark:ring-zinc-900"
+            className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#10B981] ring-2 ring-white dark:ring-zinc-900"
             title="System theme preference active"
           />
         )}
@@ -124,7 +124,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', showDr
               }}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
                 theme === 'light'
-                  ? 'bg-purple-50 dark:bg-purple-950/40 text-[#8B5CF6] dark:text-[#A78BFA] font-bold'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#0F766E] dark:text-[#10B981] font-bold'
                   : 'text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
               }`}
             >
@@ -144,7 +144,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', showDr
               }}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
                 theme === 'dark'
-                  ? 'bg-purple-50 dark:bg-purple-950/40 text-[#8B5CF6] dark:text-[#A78BFA] font-bold'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#0F766E] dark:text-[#10B981] font-bold'
                   : 'text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
               }`}
             >
@@ -164,7 +164,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', showDr
               }}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
                 theme === 'system'
-                  ? 'bg-purple-50 dark:bg-purple-950/40 text-[#8B5CF6] dark:text-[#A78BFA] font-bold'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#0F766E] dark:text-[#10B981] font-bold'
                   : 'text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
               }`}
             >

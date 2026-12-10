@@ -32,6 +32,23 @@ export async function fetchStatsData(username: string): Promise<FetchedPlatformS
             count
           }
         }
+        tagProblemCounts {
+          advanced {
+            tagName
+            tagSlug
+            problemsSolved
+          }
+          intermediate {
+            tagName
+            tagSlug
+            problemsSolved
+          }
+          fundamental {
+            tagName
+            tagSlug
+            problemsSolved
+          }
+        }
         submissionCalendar
       }
       userContestRanking(username: $username) {
@@ -96,8 +113,29 @@ export async function fetchStatsData(username: string): Promise<FetchedPlatformS
     totalContests: contest.attendedContestsCount || 0,
     rawData: {
       submissionCalendar,
+      tagProblemCounts: data.matchedUser.tagProblemCounts ?? null,
       // Used by frontend profile stats
       userContestRanking: data.userContestRanking ?? null,
     },
   };
+}
+
+export async function fetchLeetCodeTagProblemCounts(username: string): Promise<{
+  advanced?: Array<{ tagName: string; tagSlug: string; problemsSolved: number }>;
+  intermediate?: Array<{ tagName: string; tagSlug: string; problemsSolved: number }>;
+  fundamental?: Array<{ tagName: string; tagSlug: string; problemsSolved: number }>;
+} | null> {
+  const query = `
+    query userTagCounts($username: String!) {
+      matchedUser(username: $username) {
+        tagProblemCounts {
+          advanced { tagName tagSlug problemsSolved }
+          intermediate { tagName tagSlug problemsSolved }
+          fundamental { tagName tagSlug problemsSolved }
+        }
+      }
+    }
+  `;
+  const response = await fetchLeetCodeGraphQL(query, { username });
+  return response?.data?.matchedUser?.tagProblemCounts ?? null;
 }

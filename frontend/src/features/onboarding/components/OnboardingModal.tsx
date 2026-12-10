@@ -1,549 +1,504 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  ArrowRight,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  Compass,
+  Loader2,
+  Timer,
+} from 'lucide-react';
 import { useOnboarding } from '../../../hooks/useOnboarding';
 import { useUIStore } from '../../../store/uiStore';
-import { 
-  Zap, 
-  Terminal, 
-  Code2, 
-  Flame, 
-  Target, 
-  Check, 
-  Play, 
-  ChevronRight,
-  Cpu, 
-  Trophy,
-  Github
-} from 'lucide-react';
+import { connectPlatform } from '../../../services/profileService';
+import { BrandMark } from '../../../components/landing/BrandMark';
+import leetcodeLogo from '../../../assets/logos/LeetCode.png';
+import codeforcesLogo from '../../../assets/logos/Codeforces.png';
+import githubLogo from '../../../assets/logos/github.png';
+
+type PlatformKey = 'leetcode' | 'codeforces' | 'github';
+type LinkStatus = 'idle' | 'syncing' | 'connected';
+
+interface StepMeta {
+  id: string;
+  label: string;
+}
+
+const STEPS: StepMeta[] = [
+  { id: 'welcome', label: 'Focus' },
+  { id: 'connect', label: 'Profiles' },
+  { id: 'personalize', label: 'Ready' },
+];
+
+const TRACK_OPTIONS = [
+  { id: 'dsa', label: 'DSA & Contests', hint: 'Weekly rounds & problem streaks' },
+  { id: 'system-design', label: 'System Design & CS', hint: 'Concept spine & architecture' },
+  { id: 'dev', label: 'Project Builds', hint: 'Shipped repos & sprint tasks' },
+  { id: 'fullstack', label: 'Full-Stack Prep', hint: 'End-to-end interview readiness' },
+] as const;
+
+const FOCUS_TARGETS = ['1h', '2h', '4h', '6h'] as const;
+
+const PLATFORM_ITEMS: Array<{
+  key: PlatformKey;
+  name: string;
+  placeholder: string;
+  logo: string;
+  invertInDark?: boolean;
+}> = [
+  {
+    key: 'leetcode',
+    name: 'LeetCode',
+    placeholder: 'LeetCode username',
+    logo: leetcodeLogo,
+  },
+  {
+    key: 'codeforces',
+    name: 'Codeforces',
+    placeholder: 'Codeforces handle',
+    logo: codeforcesLogo,
+  },
+  {
+    key: 'github',
+    name: 'GitHub',
+    placeholder: 'GitHub username',
+    logo: githubLogo,
+    invertInDark: true,
+  },
+];
 
 export const OnboardingModal: React.FC = () => {
-  const { 
-    progress, 
-    isLoading, 
-    completeStep, 
-    completeOnboarding 
-  } = useOnboarding();
-
+  const { progress, isLoading, completeStep, completeOnboarding } = useOnboarding();
   const addToast = useUIStore((s) => s.addToast);
+
   const [currentStepIdx, setCurrentStepIdx] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
+  const initializedRef = useRef(false);
 
-  // Platform usernames
-  const [leetcodeUser, setLeetcodeUser] = useState('');
-  const [codeforcesUser, setCodeforcesUser] = useState('');
-  const [githubUser, setGithubUser] = useState('');
+  const [focusTarget, setFocusTarget] = useState<string>('dsa');
+  const [focusGoal, setFocusGoal] = useState<string>('2h');
 
-  // Syncing states
-  const [leetcodeStatus, setLeetcodeStatus] = useState<'idle' | 'syncing' | 'connected'>('idle');
-  const [codeforcesStatus, setCodeforcesStatus] = useState<'idle' | 'syncing' | 'connected'>('idle');
-  const [githubStatus, setGithubStatus] = useState<'idle' | 'syncing' | 'connected'>('idle');
-
-  // Goals
-  const [focusGoal, setFocusGoal] = useState('2h');
-  const [focusTarget, setFocusTarget] = useState('dsa');
-  const [selectedLangs, setSelectedLangs] = useState<string[]>(['javascript']);
+  const [handles, setHandles] = useState<Record<PlatformKey, string>>({
+    leetcode: '',
+    codeforces: '',
+    github: '',
+  });
+  const [statuses, setStatuses] = useState<Record<PlatformKey, LinkStatus>>({
+    leetcode: 'idle',
+    codeforces: 'idle',
+    github: 'idle',
+  });
 
   useEffect(() => {
     if (progress && !progress.isCompleted) {
       setIsOpen(true);
-      // Align step index
-      const dbStep = progress.steps.findIndex(s => !s.completed && !s.skipped);
-      if (dbStep !== -1) {
-        setCurrentStepIdx(dbStep);
+      if (!initializedRef.current) {
+        initializedRef.current = true;
+        const firstIncomplete = progress.steps.findIndex((s) => !s.completed && !s.skipped);
+        if (firstIncomplete !== -1) {
+          setCurrentStepIdx(Math.min(firstIncomplete, STEPS.length - 1));
+        }
       }
     } else {
+      initializedRef.current = false;
       setIsOpen(false);
     }
   }, [progress]);
 
   if (isLoading || !progress || !isOpen) return null;
 
-  const steps = [
-    { id: 'welcome', title: 'Welcome' },
-    { id: 'connect', title: 'Platform Link' },
-    { id: 'personalize', title: 'Calibration' },
-    { id: 'momentum', title: 'Momentum Map' },
-    { id: 'first-action', title: 'Activation' },
-  ];
-
-  const handleNext = async () => {
-    const currentStepId = steps[currentStepIdx].id;
-    
-    // Trigger step completion on backend
+  const handleNext = () => {
+    const currentStepId = STEPS[currentStepIdx].id;
     completeStep(currentStepId);
 
-    if (currentStepIdx < steps.length - 1) {
-      setCurrentStepIdx(prev => prev + 1);
-    } else {
-      // Last step, complete onboarding entirely
-      completeOnboarding();
-      setIsOpen(false);
-      addToast({
-        type: 'success',
-        title: 'Calibration Successful',
-        message: 'Onboarding completed! Welcome to DevTrack.',
-        duration: 4000
-      });
+    if (currentStepIdx < STEPS.length - 1) {
+      setCurrentStepIdx((prev) => prev + 1);
+      return;
     }
+
+    completeOnboarding();
+    setIsOpen(false);
+    addToast({
+      type: 'success',
+      title: 'Workspace Ready',
+      message: 'Welcome to DevTrack! Your Engineering Studio is ready.',
+      duration: 3500,
+    });
   };
 
-  const skipAll = () => {
+  const handleSkip = () => {
     completeOnboarding();
     setIsOpen(false);
     addToast({
       type: 'info',
-      title: 'Setup Bypassed',
-      message: 'Onboarding skipped. You can configure your settings anytime.',
-      duration: 3000
+      title: 'Setup Skipped',
+      message: 'You can connect coding profiles anytime from your Profile page.',
+      duration: 3000,
     });
   };
 
-  const handleConnectPlatform = (platform: 'leetcode' | 'codeforces' | 'github', username: string) => {
-    if (!username.trim()) return;
+  const handleConnectPlatform = async (platform: PlatformKey) => {
+    const username = handles[platform].trim();
+    if (!username || statuses[platform] === 'syncing') return;
 
-    if (platform === 'leetcode') {
-      setLeetcodeStatus('syncing');
-      setTimeout(() => {
-        setLeetcodeStatus('connected');
-        addToast({ type: 'success', title: 'LeetCode Connected', message: `Telemetry linked to ${username}` });
-      }, 1200);
-    } else if (platform === 'codeforces') {
-      setCodeforcesStatus('syncing');
-      setTimeout(() => {
-        setCodeforcesStatus('connected');
-        addToast({ type: 'success', title: 'Codeforces Connected', message: `Telemetry linked to ${username}` });
-      }, 1200);
-    } else if (platform === 'github') {
-      setGithubStatus('syncing');
-      setTimeout(() => {
-        setGithubStatus('connected');
-        addToast({ type: 'success', title: 'GitHub Connected', message: `Repository sync active for ${username}` });
-      }, 1200);
+    setStatuses((prev) => ({ ...prev, [platform]: 'syncing' }));
+    try {
+      await connectPlatform(platform, username);
+      setStatuses((prev) => ({ ...prev, [platform]: 'connected' }));
+      addToast({
+        type: 'success',
+        title: 'Profile Linked',
+        message: `Connected ${username} on ${platform}.`,
+      });
+    } catch {
+      setStatuses((prev) => ({ ...prev, [platform]: 'idle' }));
+      addToast({
+        type: 'error',
+        title: 'Could not link right now',
+        message: 'You can continue setup and link this handle later in Profile.',
+      });
     }
   };
 
-  const toggleLanguage = (lang: string) => {
-    if (selectedLangs.includes(lang)) {
-      setSelectedLangs(prev => prev.filter(l => l !== lang));
-    } else {
-      setSelectedLangs(prev => [...prev, lang]);
-    }
-  };
+  const linkedCount = Object.values(statuses).filter((s) => s === 'connected').length;
+  const selectedTrackLabel =
+    TRACK_OPTIONS.find((t) => t.id === focusTarget)?.label ?? 'DSA & Contests';
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xl p-4 overflow-y-auto">
+      <div
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 dark:bg-black/75 backdrop-blur-md p-2.5 sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-step-title"
+      >
         <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 15 }}
+          initial={{ opacity: 0, scale: 0.97, y: 16 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          transition={{ type: 'spring', damping: 28, stiffness: 220 }}
-          className="relative w-full max-w-2xl bg-white/90 border border-slate-200/80 rounded-[32px] shadow-[0_24px_80px_rgba(0,0,0,0.15)] overflow-hidden flex flex-col md:flex-row min-h-[460px]"
+          exit={{ opacity: 0, scale: 0.97, y: 16 }}
+          transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+          className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-[28px] bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.1)] dark:border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_28px_80px_rgba(0,0,0,0.7)] overflow-hidden"
         >
-          {/* LEFT SIDEBAR: Steps timeline */}
-          <div className="w-full md:w-56 bg-slate-50 border-b md:border-b-0 md:border-r border-slate-200/50 p-6 flex flex-col justify-between shrink-0">
-            <div>
-              <div className="flex items-center gap-2 mb-8">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#8B5CF6] to-[#A78BFA] flex items-center justify-center shadow-md shrink-0">
-                  <Zap className="w-[15px] h-[15px] text-white" />
+          {/* Compact Top Header + 3-Step Horizontal Progress */}
+          <div className="px-5 sm:px-7 pt-5 pb-4 border-b border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-[#F6F5F1]/70 dark:bg-[#0F141A] shrink-0">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <BrandMark size={26} />
+                <div className="min-w-0">
+                  <p className="text-[13px] font-bold text-[#111315] dark:text-[#F3F5F7] leading-none truncate">
+                    DevTrack Setup
+                  </p>
+                  <p className="text-[10.5px] font-medium text-[#5A5E66] dark:text-[#A6B0BD] mt-1">
+                    Step {currentStepIdx + 1} of {STEPS.length}
+                  </p>
                 </div>
-                <span className="font-bold text-sm text-slate-800 uppercase tracking-wider">DevTrack OS</span>
               </div>
 
-              {/* Steps timeline dots */}
-              <div className="space-y-4">
-                {steps.map((step, idx) => {
-                  const isActive = idx === currentStepIdx;
-                  const isDone = idx < currentStepIdx;
-                  return (
-                    <div key={step.id} className="flex items-center gap-3">
-                      <div className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all duration-300 shrink-0 ${
-                        isActive 
-                          ? 'border-[#8B5CF6] bg-[#8B5CF6]/10 text-[#8B5CF6]' 
-                          : isDone 
-                            ? 'border-emerald-500 bg-emerald-500 text-white' 
-                            : 'border-slate-300 bg-transparent text-slate-400'
-                      }`}>
-                        {isDone ? <Check size={10} className="stroke-[3]" /> : <span className="text-[9px] font-bold">{idx + 1}</span>}
-                      </div>
-                      <span className={`text-[11px] font-bold tracking-tight transition-colors ${
-                        isActive ? 'text-slate-800 font-extrabold' : isDone ? 'text-slate-500' : 'text-slate-400'
-                      }`}>
-                        {step.title}
+              <button
+                type="button"
+                onClick={handleSkip}
+                className="text-[11.5px] font-semibold text-[#5A5E66] dark:text-[#A6B0BD] hover:text-[#111315] dark:hover:text-[#F3F5F7] px-2.5 py-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              >
+                Skip setup
+              </button>
+            </div>
+
+            {/* 3-Step Pill Indicator */}
+            <div className="mt-4 grid grid-cols-3 gap-2" aria-label="Onboarding progress">
+              {STEPS.map((step, idx) => {
+                const isActive = idx === currentStepIdx;
+                const isDone = idx < currentStepIdx;
+                return (
+                  <div key={step.id} className="space-y-1.5">
+                    <div
+                      className={`h-1.5 rounded-full transition-colors duration-300 ${
+                        isDone || isActive
+                          ? 'bg-gradient-to-r from-[#0F766E] to-[#10B981] dark:from-[#10B981] dark:to-[#34D399]'
+                          : 'bg-[rgba(17,19,21,0.1)] dark:bg-white/12'
+                      }`}
+                    />
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`text-[10.5px] font-semibold truncate ${
+                          isActive
+                            ? 'text-[#0F766E] dark:text-[#34D399]'
+                            : isDone
+                              ? 'text-[#111315] dark:text-[#D5DCE4]'
+                              : 'text-[#5A5E66] dark:text-[#8C98A8]'
+                        }`}
+                      >
+                        {idx + 1}. {step.label}
                       </span>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })}
             </div>
-
-            <button
-              onClick={skipAll}
-              className="mt-8 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-[#8B5CF6] transition-colors text-left"
-            >
-              Skip Onboarding
-            </button>
           </div>
 
-          {/* RIGHT SIDEBAR: Content panel */}
-          <div className="flex-1 p-8 flex flex-col justify-between bg-white relative">
-            
-            {/* Steps animations container */}
-            <div className="flex-1 flex flex-col justify-center min-h-[300px]">
-              <AnimatePresence mode="wait">
-                
-                {/* STEP 1: WELCOME SCREEN */}
-                {currentStepIdx === 0 && (
-                  <motion.div
-                    key="welcome"
-                    initial={{ opacity: 0, x: 15 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -15 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-6"
-                  >
-                    <div className="w-12 h-12 rounded-2xl bg-violet-100 text-[#8B5CF6] flex items-center justify-center shadow-sm">
-                      <Cpu size={24} />
-                    </div>
-                    <div>
-                      <h2 className="text-2xl font-black text-slate-800 tracking-tight leading-tight">
-                        Power up your developer routine.
-                      </h2>
-                      <p className="text-xs font-semibold text-slate-500 mt-2 leading-relaxed">
-                        DevTrack is a premium Engineering Operating System built to automate activity syncing, reinforce focus, and reward code consistency.
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 hover:border-slate-200 transition-all">
-                        <Flame className="w-4 h-4 text-orange-500 mb-2" />
-                        <h4 className="text-[11px] font-extrabold text-slate-800 uppercase tracking-wide">Consistency Engine</h4>
-                        <p className="text-[10px] font-semibold text-slate-400 mt-1">Streaks, XP, and pacing optimized for you.</p>
-                      </div>
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 hover:border-slate-200 transition-all">
-                        <Terminal className="w-4 h-4 text-[#8B5CF6] mb-2" />
-                        <h4 className="text-[11px] font-extrabold text-slate-800 uppercase tracking-wide">Developer Hub</h4>
-                        <p className="text-[10px] font-semibold text-slate-400 mt-1">Automatic sync across LeetCode, Codeforces, and GitHub.</p>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
+          {/* Scrollable Step Content */}
+          <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 sm:py-6">
+            <AnimatePresence mode="wait">
+              {/* STEP 1: FOCUS & DAILY TARGET */}
+              {currentStepIdx === 0 && (
+                <motion.div
+                  key="welcome"
+                  initial={{ opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.18 }}
+                  className="space-y-5"
+                >
+                  <div>
+                    <h2
+                      id="onboarding-step-title"
+                      className="text-xl sm:text-2xl font-bold text-[#111315] dark:text-[#F3F5F7] tracking-tight leading-snug"
+                    >
+                      Welcome to your Engineering Studio.
+                    </h2>
+                    <p className="text-[13px] text-[#5A5E66] dark:text-[#A6B0BD] mt-1.5 leading-relaxed">
+                      Pick your primary focus so we can highlight the right tools first.
+                    </p>
+                  </div>
 
-                {/* STEP 2: PLATFORM CONNECTIONS */}
-                {currentStepIdx === 1 && (
-                  <motion.div
-                    key="connect"
-                    initial={{ opacity: 0, x: 15 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -15 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-5"
-                  >
-                    <div>
-                      <h2 className="text-xl font-black text-slate-800 tracking-tight">
-                        Connect platforms.
-                      </h2>
-                      <p className="text-[11px] font-semibold text-slate-500 mt-1 leading-relaxed">
-                        Synchronize your coding activities to build momentum metrics in real time.
-                      </p>
+                  <div>
+                    <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#A6B0BD] mb-2.5">
+                      Primary Focus
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {TRACK_OPTIONS.map((track) => {
+                        const selected = focusTarget === track.id;
+                        return (
+                          <button
+                            key={track.id}
+                            type="button"
+                            onClick={() => setFocusTarget(track.id)}
+                            aria-pressed={selected}
+                            className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                              selected
+                                ? 'border-[#0F766E] dark:border-[#34D399] bg-[#ECFDF5] dark:bg-[#10B981]/14'
+                                : 'border-[rgba(17,19,21,0.09)] dark:border-white/10 bg-[#F6F5F1]/70 dark:bg-[#1B222A] hover:border-[#0F766E]/40 dark:hover:border-[#34D399]/40'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[13px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
+                                {track.label}
+                              </span>
+                              {selected && (
+                                <span className="w-4 h-4 rounded-full bg-[#0F766E] dark:bg-[#34D399] text-white dark:text-[#052E16] flex items-center justify-center shrink-0">
+                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#5A5E66] dark:text-[#A6B0BD] mt-1">
+                              {track.hint}
+                            </p>
+                          </button>
+                        );
+                      })}
                     </div>
+                  </div>
 
-                    <div className="space-y-3">
-                      {/* LeetCode Input */}
-                      <div className="flex gap-2 items-center">
-                        <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
-                          <Code2 size={16} />
-                        </div>
-                        <input
-                          type="text"
-                          placeholder="LeetCode username"
-                          value={leetcodeUser}
-                          onChange={(e) => setLeetcodeUser(e.target.value)}
-                          className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#8B5CF6]"
-                          disabled={leetcodeStatus === 'connected'}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleConnectPlatform('leetcode', leetcodeUser)}
-                          className={`px-3 py-1.5 rounded-xl text-[10px] font-extrabold uppercase tracking-wide transition-all border ${
-                            leetcodeStatus === 'connected'
-                              ? 'bg-emerald-500 border-emerald-500 text-white'
-                              : 'bg-[#8B5CF6] border-[#8B5CF6] text-white hover:shadow-md'
-                          }`}
-                          disabled={leetcodeStatus === 'connected' || leetcodeStatus === 'syncing'}
+                  <div>
+                    <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#A6B0BD] mb-2.5">
+                      Daily Deep-Work Target
+                    </p>
+                    <div className="grid grid-cols-4 gap-2">
+                      {FOCUS_TARGETS.map((time) => {
+                        const selected = focusGoal === time;
+                        return (
+                          <button
+                            key={time}
+                            type="button"
+                            onClick={() => setFocusGoal(time)}
+                            aria-pressed={selected}
+                            className={`py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-[#111315] dark:bg-[#10B981] border-[#111315] dark:border-[#10B981] text-white dark:text-[#052E16]'
+                                : 'bg-[#F6F5F1]/80 dark:bg-[#1B222A] border-[rgba(17,19,21,0.1)] dark:border-white/10 text-[#5A5E66] dark:text-[#D5DCE4] hover:border-[#0F766E]/40'
+                            }`}
+                          >
+                            {time} / day
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+
+              {/* STEP 2: LINK CODING PROFILES (OPTIONAL) */}
+              {currentStepIdx === 1 && (
+                <motion.div
+                  key="connect"
+                  initial={{ opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.18 }}
+                  className="space-y-4"
+                >
+                  <div>
+                    <h2
+                      id="onboarding-step-title"
+                      className="text-xl sm:text-2xl font-bold text-[#111315] dark:text-[#F3F5F7] tracking-tight leading-snug"
+                    >
+                      Connect your profiles.
+                    </h2>
+                    <p className="text-[13px] text-[#5A5E66] dark:text-[#A6B0BD] mt-1.5 leading-relaxed">
+                      Optional — link handles to sync stats and contest progress, or continue and add them later.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {PLATFORM_ITEMS.map((item) => {
+                      const status = statuses[item.key];
+                      const isConnected = status === 'connected';
+                      const isSyncing = status === 'syncing';
+                      return (
+                        <div
+                          key={item.key}
+                          className="flex items-center gap-2.5 p-2.5 rounded-2xl border border-[rgba(17,19,21,0.09)] dark:border-white/10 bg-[#F6F5F1]/60 dark:bg-[#1B222A]"
                         >
-                          {leetcodeStatus === 'syncing' ? '...' : leetcodeStatus === 'connected' ? 'Linked' : 'Link'}
-                        </button>
-                      </div>
+                          <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.08)] dark:border-white/12 flex items-center justify-center p-1.5 shrink-0">
+                            <img
+                              src={item.logo}
+                              alt={`${item.name} logo`}
+                              className={`w-full h-full object-contain ${item.invertInDark ? 'dark:invert' : ''}`}
+                            />
+                          </div>
 
-                      {/* Codeforces Input */}
-                      <div className="flex gap-2 items-center">
-                        <div className="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 flex items-center justify-center shrink-0">
-                          <Trophy size={16} />
+                          <input
+                            type="text"
+                            aria-label={item.placeholder}
+                            placeholder={item.placeholder}
+                            value={handles[item.key]}
+                            onChange={(e) =>
+                              setHandles((prev) => ({ ...prev, [item.key]: e.target.value }))
+                            }
+                            disabled={isConnected || isSyncing}
+                            className="min-w-0 flex-1 px-3 py-2 bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.1)] dark:border-white/12 rounded-xl text-xs font-medium text-[#111315] dark:text-[#F3F5F7] placeholder:text-[#5A5E66] dark:placeholder:text-[#8C98A8] focus:outline-none focus:border-[#0F766E] dark:focus:border-[#34D399]"
+                          />
+
+                          <button
+                            type="button"
+                            onClick={() => handleConnectPlatform(item.key)}
+                            disabled={isConnected || isSyncing || !handles[item.key].trim()}
+                            className={`shrink-0 px-3.5 py-2 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                              isConnected
+                                ? 'bg-[#ECFDF5] dark:bg-emerald-500/20 text-[#0F766E] dark:text-[#34D399] border border-[#0F766E]/30 dark:border-emerald-400/35'
+                                : 'bg-[#0F766E] dark:bg-[#10B981] text-white dark:text-[#052E16] hover:opacity-95'
+                            }`}
+                          >
+                            {isSyncing ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : isConnected ? (
+                              'Linked ✓'
+                            ) : (
+                              'Link'
+                            )}
+                          </button>
                         </div>
-                        <input
-                          type="text"
-                          placeholder="Codeforces username"
-                          value={codeforcesUser}
-                          onChange={(e) => setCodeforcesUser(e.target.value)}
-                          className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#8B5CF6]"
-                          disabled={codeforcesStatus === 'connected'}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleConnectPlatform('codeforces', codeforcesUser)}
-                          className={`px-3 py-1.5 rounded-xl text-[10px] font-extrabold uppercase tracking-wide transition-all border ${
-                            codeforcesStatus === 'connected'
-                              ? 'bg-emerald-500 border-emerald-500 text-white'
-                              : 'bg-[#8B5CF6] border-[#8B5CF6] text-white hover:shadow-md'
-                          }`}
-                          disabled={codeforcesStatus === 'connected' || codeforcesStatus === 'syncing'}
-                        >
-                          {codeforcesStatus === 'syncing' ? '...' : codeforcesStatus === 'connected' ? 'Linked' : 'Link'}
-                        </button>
-                      </div>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
 
-                      {/* GitHub Input */}
-                      <div className="flex gap-2 items-center">
-                        <div className="w-8 h-8 rounded-lg bg-zinc-900/10 text-zinc-800 flex items-center justify-center shrink-0">
-                          <Github size={16} />
-                        </div>
-                        <input
-                          type="text"
-                          placeholder="GitHub username"
-                          value={githubUser}
-                          onChange={(e) => setGithubUser(e.target.value)}
-                          className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#8B5CF6]"
-                          disabled={githubStatus === 'connected'}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleConnectPlatform('github', githubUser)}
-                          className={`px-3 py-1.5 rounded-xl text-[10px] font-extrabold uppercase tracking-wide transition-all border ${
-                            githubStatus === 'connected'
-                              ? 'bg-emerald-500 border-emerald-500 text-white'
-                              : 'bg-[#8B5CF6] border-[#8B5CF6] text-white hover:shadow-md'
-                          }`}
-                          disabled={githubStatus === 'connected' || githubStatus === 'syncing'}
-                        >
-                          {githubStatus === 'syncing' ? '...' : githubStatus === 'connected' ? 'Linked' : 'Link'}
-                        </button>
-                      </div>
+              {/* STEP 3: READY TO LAUNCH */}
+              {currentStepIdx === 2 && (
+                <motion.div
+                  key="ready"
+                  initial={{ opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.18 }}
+                  className="space-y-5"
+                >
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#ECFDF5] dark:bg-[#10B981]/16 text-[#0F766E] dark:text-[#34D399] text-[10.5px] font-bold uppercase tracking-[0.14em] mb-2.5">
+                      <Check className="w-3 h-3 stroke-[3]" />
+                      <span>Studio Configured</span>
                     </div>
-                  </motion.div>
-                )}
+                    <h2
+                      id="onboarding-step-title"
+                      className="text-xl sm:text-2xl font-bold text-[#111315] dark:text-[#F3F5F7] tracking-tight leading-snug"
+                    >
+                      You&apos;re all set to build.
+                    </h2>
+                    <p className="text-[13px] text-[#5A5E66] dark:text-[#A6B0BD] mt-1.5 leading-relaxed">
+                      Configured for <strong className="text-[#111315] dark:text-[#F3F5F7]">{selectedTrackLabel}</strong> at{' '}
+                      <strong className="text-[#111315] dark:text-[#F3F5F7]">{focusGoal} / day</strong>
+                      {linkedCount > 0 ? ` with ${linkedCount} linked profile${linkedCount > 1 ? 's' : ''}.` : '.'}
+                    </p>
+                  </div>
 
-                {/* STEP 3: PERSONALIZATION & CALIBRATION */}
-                {currentStepIdx === 2 && (
-                  <motion.div
-                    key="personalize"
-                    initial={{ opacity: 0, x: 15 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -15 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-5"
-                  >
-                    <div>
-                      <h2 className="text-xl font-black text-slate-800 tracking-tight">
-                        Calibrate your daily targets.
-                      </h2>
-                      <p className="text-[11px] font-semibold text-slate-500 mt-1 leading-relaxed">
-                        Customize focus targets and languages to tailor notifications and achievements.
-                      </p>
-                    </div>
-
-                    <div className="space-y-4">
-                      {/* Focus hours picker */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#F6F5F1]/80 dark:bg-[#1B222A] border border-[rgba(17,19,21,0.08)] dark:border-white/10">
+                      <CalendarDays className="w-4 h-4 text-[#0F766E] dark:text-[#34D399] mt-0.5 shrink-0" />
                       <div>
-                        <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-2">Daily Focus Target</span>
-                        <div className="flex gap-2">
-                          {['1h', '2h', '4h', '6h'].map((time) => (
-                            <button
-                              key={time}
-                              onClick={() => setFocusGoal(time)}
-                              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                                focusGoal === time
-                                  ? 'bg-[#8B5CF6]/10 border-[#8B5CF6] text-[#8B5CF6]'
-                                  : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
-                              }`}
-                            >
-                              {time}
-                            </button>
-                          ))}
-                        </div>
+                        <p className="text-[12.5px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
+                          Upcoming DSA Contests &amp; Reminders
+                        </p>
+                        <p className="text-[11px] text-[#5A5E66] dark:text-[#A6B0BD] mt-0.5">
+                          Weekly schedule across LeetCode, Codeforces, CodeChef, and AtCoder.
+                        </p>
                       </div>
+                    </div>
 
-                      {/* Main focus type */}
+                    <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#F6F5F1]/80 dark:bg-[#1B222A] border border-[rgba(17,19,21,0.08)] dark:border-white/10">
+                      <Timer className="w-4 h-4 text-[#0F766E] dark:text-[#34D399] mt-0.5 shrink-0" />
                       <div>
-                        <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-2">Primary Objective</span>
-                        <div className="flex gap-2">
-                          {[
-                            { id: 'dsa', label: 'DSA Prep' },
-                            { id: 'dev', label: 'App Building' },
-                            { id: 'competitive', label: 'Codeforces' }
-                          ].map((t) => (
-                            <button
-                              key={t.id}
-                              onClick={() => setFocusTarget(t.id)}
-                              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                                focusTarget === t.id
-                                  ? 'bg-[#8B5CF6]/10 border-[#8B5CF6] text-[#8B5CF6]'
-                                  : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
-                              }`}
-                            >
-                              {t.label}
-                            </button>
-                          ))}
-                        </div>
+                        <p className="text-[12.5px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
+                          Focus Sprints &amp; Rhythm
+                        </p>
+                        <p className="text-[11px] text-[#5A5E66] dark:text-[#A6B0BD] mt-0.5">
+                          Track 25m / 50m / 90m deep-work blocks and build your 7-day cadence.
+                        </p>
                       </div>
+                    </div>
 
-                      {/* Coding Languages */}
+                    <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#F6F5F1]/80 dark:bg-[#1B222A] border border-[rgba(17,19,21,0.08)] dark:border-white/10">
+                      <Compass className="w-4 h-4 text-[#0F766E] dark:text-[#34D399] mt-0.5 shrink-0" />
                       <div>
-                        <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-2">Preferred Languages</span>
-                        <div className="flex flex-wrap gap-2">
-                          {['javascript', 'python', 'go', 'rust', 'cpp', 'java'].map((lang) => {
-                            const selected = selectedLangs.includes(lang);
-                            return (
-                              <button
-                                key={lang}
-                                onClick={() => toggleLanguage(lang)}
-                                className={`px-3 py-1 rounded-xl text-xs font-bold transition-all border uppercase tracking-wider ${
-                                  selected
-                                    ? 'bg-slate-800 border-slate-800 text-white'
-                                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
-                                }`}
-                              >
-                                {lang}
-                              </button>
-                            );
-                          })}
-                        </div>
+                        <p className="text-[12.5px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
+                          Concept Spine &amp; Project Boards
+                        </p>
+                        <p className="text-[11px] text-[#5A5E66] dark:text-[#A6B0BD] mt-0.5">
+                          Pair Core CS / System Design lessons with tracked engineering builds.
+                        </p>
                       </div>
                     </div>
-                  </motion.div>
-                )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
-                {/* STEP 4: MOMENTUM SYSTEM MAP */}
-                {currentStepIdx === 3 && (
-                  <motion.div
-                    key="momentum"
-                    initial={{ opacity: 0, x: 15 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -15 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-5"
-                  >
-                    <div>
-                      <h2 className="text-xl font-black text-slate-800 tracking-tight">
-                        The Momentum Mechanics.
-                      </h2>
-                      <p className="text-[11px] font-semibold text-slate-500 mt-1 leading-relaxed">
-                        Consistency drives retention. Keep these core concepts in mind:
-                      </p>
-                    </div>
+          {/* Pinned Footer Controls — Never clipped on mobile */}
+          <div className="px-5 sm:px-7 py-4 border-t border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-white dark:bg-[#14191F] flex items-center justify-between gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (currentStepIdx > 0) setCurrentStepIdx((prev) => prev - 1);
+              }}
+              disabled={currentStepIdx === 0}
+              className={`inline-flex items-center gap-1 text-xs font-semibold text-[#5A5E66] dark:text-[#A6B0BD] hover:text-[#111315] dark:hover:text-[#F3F5F7] transition-colors cursor-pointer ${
+                currentStepIdx === 0 ? 'opacity-0 pointer-events-none' : ''
+              }`}
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
 
-                    <div className="space-y-3.5">
-                      <div className="flex gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
-                          <Flame className="w-4.5 h-4.5 text-orange-500" />
-                        </div>
-                        <div>
-                          <h4 className="text-[11px] font-extrabold text-slate-800 uppercase tracking-wide">Activity Streaks</h4>
-                          <p className="text-[10px] font-semibold text-slate-400 mt-0.5 leading-normal">
-                            Code daily to grow your streak. A 24-hour absence puts your streak at risk!
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0">
-                          <Trophy className="w-4.5 h-4.5 text-[#8B5CF6]" />
-                        </div>
-                        <div>
-                          <h4 className="text-[11px] font-extrabold text-slate-800 uppercase tracking-wide">XP and Levels</h4>
-                          <p className="text-[10px] font-semibold text-slate-400 mt-0.5 leading-normal">
-                            Unlock achievements and complete problems to earn XP. Ascend to higher tiers.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-                          <Target className="w-4.5 h-4.5 text-emerald-500" />
-                        </div>
-                        <div>
-                          <h4 className="text-[11px] font-extrabold text-slate-800 uppercase tracking-wide">Calibration & Missions</h4>
-                          <p className="text-[10px] font-semibold text-slate-400 mt-0.5 leading-normal">
-                            Complete daily and weekly missions to secure massive progression bonuses.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* STEP 5: FINAL ACTIVATION CALL TO ACTION */}
-                {currentStepIdx === 4 && (
-                  <motion.div
-                    key="launch"
-                    initial={{ opacity: 0, x: 15 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -15 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-6 text-center"
-                  >
-                    <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-500 flex items-center justify-center shadow-inner mx-auto">
-                      <Check size={28} className="stroke-[3]" />
-                    </div>
-                    <div>
-                      <h2 className="text-2xl font-black text-slate-800 tracking-tight leading-tight">
-                        Calibration Complete!
-                      </h2>
-                      <p className="text-xs font-semibold text-slate-500 mt-2 leading-relaxed max-w-sm mx-auto">
-                        Your developer ecosystem is initialized. You have been awarded 50 XP as a welcome bonus!
-                      </p>
-                    </div>
-
-                    <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center gap-3 text-left">
-                      <div className="w-8 h-8 rounded-lg bg-[#8B5CF6] text-white flex items-center justify-center shrink-0">
-                        <Play size={14} className="fill-white pl-0.5" />
-                      </div>
-                      <div>
-                        <h4 className="text-[11px] font-extrabold text-[#8B5CF6] uppercase tracking-wide">First Action CTA</h4>
-                        <p className="text-[10px] font-bold text-slate-500">Trigger your first platform sync or start a focus timer to activate your streaks.</p>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-
-              </AnimatePresence>
-            </div>
-
-            {/* BUTTON CONTROLS FOOTER */}
-            <div className="flex justify-between items-center mt-6 pt-4 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  if (currentStepIdx > 0) {
-                    setCurrentStepIdx(prev => prev - 1);
-                  }
-                }}
-                className={`text-[11px] font-extrabold uppercase tracking-wider text-slate-400 hover:text-slate-800 transition-colors ${
-                  currentStepIdx === 0 ? 'opacity-0 pointer-events-none' : ''
-                }`}
-              >
-                Back
-              </button>
-
-              <button
-                type="button"
-                onClick={handleNext}
-                className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-[#8B5CF6] to-[#7C3AED] hover:from-[#7C3AED] hover:to-[#6D28D9] text-white rounded-full text-xs font-black shadow-md hover:shadow-lg transition-all active:scale-95 uppercase tracking-wider"
-              >
-                {currentStepIdx === steps.length - 1 ? 'Launch Engine' : 'Next Step'}
-                <ChevronRight size={14} className="stroke-[2.5]" />
-              </button>
-            </div>
-
+            <button
+              type="button"
+              onClick={handleNext}
+              className="sd-gradient-bg inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold text-white shadow-[0_10px_24px_-10px_rgba(15,118,110,0.6)] hover:opacity-95 transition-opacity cursor-pointer"
+            >
+              <span>{currentStepIdx === STEPS.length - 1 ? 'Enter Dashboard' : 'Continue'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         </motion.div>
       </div>

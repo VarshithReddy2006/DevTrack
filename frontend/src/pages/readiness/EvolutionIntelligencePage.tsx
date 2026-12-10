@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import { TrendingUp, Zap, AlertTriangle, ArrowRight, Activity, Calendar } from 'lucide-react';
 import { useReadinessDomain } from '../../features/readiness/hooks/useReadinessData';
 import { WorkspaceHeader } from '../../features/readiness/components/WorkspaceHeader';
-import { TrustConfidenceLayer } from '../../features/readiness/components/TrustConfidenceLayer';
 import type { EvolutionIntelligenceNormalized } from '../../services/readinessService';
 import { EmptyState } from '../../components/shared/EmptyState';
 import { useNavigate } from 'react-router-dom';
@@ -83,11 +82,11 @@ const EvolutionIntelligencePage: React.FC = () => {
             
             <motion.div 
               initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
-              className="rounded-2xl bg-gradient-to-br from-indigo-900 to-slate-900 p-6 text-white shadow-lg"
+              className="rounded-2xl bg-gradient-to-br from-[#111315] to-[#172623] p-6 text-white shadow-lg border border-white/10"
             >
               <div className="flex items-center gap-2 mb-4">
-                <Zap size={16} className="text-indigo-400" />
-                <h3 className="text-sm font-bold text-indigo-100">Evolution Summary</h3>
+                <Zap size={16} className="text-teal-400" />
+                <h3 className="text-sm font-bold text-teal-100">Evolution Summary</h3>
               </div>
               <div className="space-y-4">
                 <div className="flex justify-between items-center border-b border-white/10 pb-3">
@@ -187,7 +186,7 @@ const EvolutionIntelligencePage: React.FC = () => {
             className="rounded-2xl bg-white border border-slate-200/60 p-6 shadow-sm flex-1"
           >
             <div className="flex items-center gap-2 mb-8">
-              <Calendar size={16} className="text-indigo-500" />
+              <Calendar size={16} className="text-teal-500" />
               <h3 className="text-sm font-bold text-slate-800">Growth Timeline</h3>
             </div>
             
@@ -209,8 +208,8 @@ const EvolutionIntelligencePage: React.FC = () => {
                     key={idx} 
                     className="relative pl-6"
                   >
-                    <div className="absolute -left-[9px] top-1 w-4 h-4 rounded-full bg-white border-2 border-indigo-400 shadow-sm" />
-                    <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-1">
+                    <div className="absolute -left-[9px] top-1 w-4 h-4 rounded-full bg-white border-2 border-teal-400 shadow-sm" />
+                    <div className="text-[10px] font-bold text-teal-400 uppercase tracking-wider mb-1">
                       {new Date(item.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                     </div>
                     <div className="text-sm font-bold text-slate-700">{item.event}</div>
@@ -219,8 +218,6 @@ const EvolutionIntelligencePage: React.FC = () => {
               </div>
             )}
           </motion.div>
-
-          <TrustConfidenceLayer confidence={100} verificationCoverage={100} />
         </div>
       </div>
     </div>

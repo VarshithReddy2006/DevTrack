@@ -29,38 +29,6 @@ export const workerDefinitions: { role: Role; queueName?: string; load(): Promis
     const m = await import('../shared/jobs/maintenanceWorker.js');
     return { start: async () => { m.startMaintenanceWorker(); await m.scheduleMaintenanceTasks(); }, stop: m.stopMaintenanceWorker };
   } },
-  { role: 'resume-intelligence', queueName: 'resume-generation', load: async () => {
-    const m = await import('../modules/resume/workers/resume-generation.worker.js');
-    return { start: m.startResumeGenerationWorker, stop: m.stopResumeGenerationWorker };
-  } },
-  { role: 'resume-intelligence', queueName: 'ats-analysis', load: async () => {
-    const m = await import('../modules/resume/workers/ats-analysis.worker.js');
-    return { start: m.startATSAnalysisWorker, stop: m.stopATSAnalysisWorker };
-  } },
-  { role: 'resume-intelligence', queueName: 'resume-export', load: async () => {
-    const m = await import('../modules/resume/workers/resume-export.worker.js');
-    return { start: m.startResumeExportWorker, stop: m.stopResumeExportWorker };
-  } },
-  { role: 'resume-intelligence', queueName: 'credibility-recalculation', load: async () => {
-    const m = await import('../modules/resume/workers/credibility-recalculation.worker.js');
-    return { start: m.startCredibilityWorker, stop: m.stopCredibilityWorker };
-  } },
-  { role: 'resume-intelligence', queueName: 'variant-generation', load: async () => {
-    const m = await import('../modules/resume/workers/variant-generation.worker.js');
-    return { start: m.startVariantGenerationWorker, stop: m.stopVariantGenerationWorker };
-  } },
-  { role: 'resume-intelligence', queueName: 'evidence-graph', load: async () => {
-    const m = await import('../modules/resume/workers/phase4-workers.js');
-    return { start: m.startEvidenceGraphWorker, stop: m.stopEvidenceGraphWorker };
-  } },
-  { role: 'resume-intelligence', queueName: 'embedding-generation', load: async () => {
-    const m = await import('../modules/resume/workers/phase4-workers.js');
-    return { start: m.startEmbeddingWorker, stop: m.stopEmbeddingWorker };
-  } },
-  { role: 'resume-intelligence', queueName: 'github-analysis', load: async () => {
-    const m = await import('../modules/resume/workers/phase4-workers.js');
-    return { start: m.startGithubAnalysisWorker, stop: m.stopGithubAnalysisWorker };
-  } },
   { role: 'resume-intelligence', queueName: 'resume-upload', load: async () => {
     const m = await import('./worker-resume-upload.js');
     return { start: m.startResumeUploadWorker, stop: m.stopResumeUploadWorker };
@@ -82,10 +50,6 @@ export const workerDefinitions: { role: Role; queueName?: string; load(): Promis
   { role: 'render', queueName: 'dossier-render', load: async () => {
     const m = await import('../modules/profile/workers/dossierRender.worker.js');
     return { start: m.startDossierRenderWorker, stop: m.stopDossierRenderWorker };
-  } },
-  { role: 'render', queueName: 'resume-render', load: async () => {
-    const m = await import('./worker-render.js');
-    return { start: m.startResumeRenderWorker, stop: m.stopResumeRenderWorker };
   } },
   { role: 'ai', queueName: 'jd-fetch', load: async () => {
     const m = await import('../modules/job-targets/workers/jobTargetFetch.worker.js');

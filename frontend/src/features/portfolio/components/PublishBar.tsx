@@ -35,7 +35,7 @@ export const PublishBar: React.FC<Props> = ({ published, slug, canPublish, handl
           type="button"
           disabled={!canPublish || busy}
           onClick={onPublish}
-          className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {published ? 'Update handle' : 'Publish'}
         </button>

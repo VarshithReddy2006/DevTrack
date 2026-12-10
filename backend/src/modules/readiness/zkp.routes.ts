@@ -1,10 +1,24 @@
 import { Router, type Request, type Response } from 'express';
+import { z } from 'zod';
 import { authMiddleware, type AuthenticatedRequest } from '../../middleware/auth.js';
+import { validateBody } from '../../middleware/validation.js';
 import { zkpVerifierService } from './zkpVerifier.service.js';
 import { VerifiedClaimProof } from '../../db/models/verifiedClaimProof.model.js';
 import { asyncHandler } from '../../middleware/error.js';
 
 export const zkpRoutes = Router();
+
+const generateProofSchema = z
+  .object({
+    claimType: z.string().trim().min(1).max(64).default('readinessScore'),
+    threshold: z.preprocess(
+      (val) => (typeof val === 'string' && val.trim() !== '' ? Number(val) : val),
+      z.number().finite().nonnegative()
+    ),
+    operator: z.literal('>=').default('>='),
+    sessionNonce: z.string().trim().min(1).max(128).optional(),
+  })
+  .strict();
 
 /**
  * POST /api/v2/readiness/zkp/generate
@@ -14,6 +28,7 @@ export const zkpRoutes = Router();
 zkpRoutes.post(
   '/generate',
   authMiddleware,
+  validateBody(generateProofSchema),
   asyncHandler(async (req: Request, res: Response) => {
     const authReq = req as AuthenticatedRequest;
     const userId = authReq.user?.id || authReq.user?.clerkId;
@@ -26,20 +41,7 @@ zkpRoutes.post(
       return;
     }
 
-    const body = req.body || {};
-    const claimType = body.claimType || 'readinessScore';
-    const threshold = Number(body.threshold);
-    const operator = body.operator || '>=';
-    const sessionNonce = body.sessionNonce;
-    const customMetricValue = body.customMetricValue !== undefined ? Number(body.customMetricValue) : undefined;
-
-    if (isNaN(threshold) || threshold < 0) {
-      res.status(400).json({
-        success: false,
-        error: 'Invalid threshold: must be a non-negative number.',
-      });
-      return;
-    }
+    const { claimType, threshold, operator, sessionNonce } = req.body as z.infer<typeof generateProofSchema>;
 
     try {
       const generated = await zkpVerifierService.generateProofForUser(userId, {
@@ -47,7 +49,6 @@ zkpRoutes.post(
         threshold,
         operator,
         sessionNonce,
-        customMetricValue,
       });
 
       res.status(200).json({

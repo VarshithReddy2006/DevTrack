@@ -1,5 +1,16 @@
-import { useState, useEffect, useRef } from 'react';
-import { Play, Pause, RotateCcw, Activity, Clock, Target, ChevronDown, BarChart2, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  CheckCircle2,
+  ChevronDown,
+  Coffee,
+  SkipForward,
+  Maximize2,
+  Minus,
+  Plus,
+} from 'lucide-react';
 import { motion } from 'framer-motion';
 
 import { ConfirmationModal } from '../ui/ConfirmationModal';
@@ -9,54 +20,27 @@ import type { FocusSessionState } from '../../services/activityService';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMissionStore } from '../../store/missionStore';
 import { AmbientSoundControl } from '../../features/focus/components/AmbientSoundControl';
+import { FocusZenOverlay } from '../../features/focus/components/FocusZenOverlay';
+import {
+  playBreakDoneBell,
+  playCompleteBell,
+  playPauseClick,
+  playStartChime,
+  playTick,
+} from '../../features/focus/audio/soundEffects';
 
-// Web Audio API Synthesizer for high-fidelity notification sound
-const playFocusChime = () => {
-  try {
-     
-    const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContext) return;
-    const ctx = new AudioContext();
-    
-    // Note 1: E5
-    const osc1 = ctx.createOscillator();
-    const gain1 = ctx.createGain();
-    osc1.connect(gain1);
-    gain1.connect(ctx.destination);
-    osc1.frequency.value = 659.25; // E5
-    osc1.type = 'sine';
-    gain1.gain.setValueAtTime(0, ctx.currentTime);
-    gain1.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 0.08);
-    gain1.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.5);
-    
-    // Note 2: A5
-    const osc2 = ctx.createOscillator();
-    const gain2 = ctx.createGain();
-    osc2.connect(gain2);
-    gain2.connect(ctx.destination);
-    osc2.frequency.value = 880.00; // A5
-    osc2.type = 'sine';
-    gain2.gain.setValueAtTime(0, ctx.currentTime + 0.18);
-    gain2.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 0.26);
-    gain2.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 2.0);
-    
-    osc1.start(ctx.currentTime);
-    osc1.stop(ctx.currentTime + 1.5);
-    osc2.start(ctx.currentTime + 0.18);
-    osc2.stop(ctx.currentTime + 2.0);
-  } catch (e) {
-    console.error('Audio synthesizer error:', e);
-  }
-};
+const AUTO_BREAK_STORAGE_KEY = 'devtrack:focus-autobreak-v1';
 
-const SESSION_MODES = [
-  { id: 'deep_work', label: 'Deep Work', color: 'text-violet-600', bg: 'bg-violet-500', hoverBg: 'hover:bg-violet-600', stroke: '#8b5cf6', dur: 90 },
-  { id: 'backend', label: 'Backend Build', color: 'text-blue-600', bg: 'bg-blue-500', hoverBg: 'hover:bg-blue-600', stroke: '#3b82f6', dur: 50 },
-  { id: 'dsa', label: 'DSA Sprint', color: 'text-emerald-600', bg: 'bg-emerald-500', hoverBg: 'hover:bg-emerald-600', stroke: '#10b981', dur: 45 },
-  { id: 'debug', label: 'Debugging', color: 'text-amber-600', bg: 'bg-amber-500', hoverBg: 'hover:bg-amber-600', stroke: '#f59e0b', dur: 25 },
-  { id: 'learn', label: 'Learning', color: 'text-rose-600', bg: 'bg-rose-500', hoverBg: 'hover:bg-rose-600', stroke: '#f43f5e', dur: 60 },
-  { id: 'arch', label: 'Architecture', color: 'text-cyan-600', bg: 'bg-cyan-500', hoverBg: 'hover:bg-cyan-600', stroke: '#06b6d4', dur: 120 },
+export const SESSION_MODES = [
+  { id: 'deep_work', label: 'Deep Work', color: 'text-[#0F766E] dark:text-[#10B981]', bg: 'bg-[#0F766E] dark:bg-[#10B981]', hoverBg: 'hover:bg-[#0D645D] dark:hover:bg-[#059669]', stroke: '#0F766E', dur: 90 },
+  { id: 'backend', label: 'Backend Build', color: 'text-[#111315] dark:text-zinc-200', bg: 'bg-[#111315] dark:bg-zinc-200', hoverBg: 'hover:bg-[#1E2226]', stroke: '#111315', dur: 50 },
+  { id: 'dsa', label: 'DSA Sprint', color: 'text-emerald-700 dark:text-emerald-300', bg: 'bg-emerald-600', hoverBg: 'hover:bg-emerald-700', stroke: '#10b981', dur: 45 },
+  { id: 'debug', label: 'Debugging', color: 'text-amber-700 dark:text-amber-300', bg: 'bg-amber-600', hoverBg: 'hover:bg-amber-700', stroke: '#D97706', dur: 25 },
+  { id: 'learn', label: 'Learning', color: 'text-teal-700 dark:text-teal-300', bg: 'bg-teal-600', hoverBg: 'hover:bg-teal-700', stroke: '#0D9488', dur: 60 },
+  { id: 'arch', label: 'Architecture', color: 'text-slate-700 dark:text-slate-300', bg: 'bg-slate-700', hoverBg: 'hover:bg-slate-800', stroke: '#334155', dur: 120 },
 ];
+
+export const DURATION_PRESETS = [15, 25, 45, 60, 90] as const;
 
 export function focusRemainingSeconds(session: FocusSessionState, now = Date.now()): number {
   const totalMs = (session.duration ?? 0) * 60_000;
@@ -66,48 +50,151 @@ export function focusRemainingSeconds(session: FocusSessionState, now = Date.now
   return Math.max(0, Math.ceil((totalMs - activeMs - (Number.isFinite(runningMs) ? runningMs : 0)) / 1000));
 }
 
+function readAutoBreakPref(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage?.getItem(AUTO_BREAK_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export interface PomodoroTimerProps {
+  showAmbientSound?: boolean;
+  onSessionComplete?: (session: any) => void;
+  initialModeId?: string;
+  initialDuration?: number;
+  muted?: boolean;
+  onToggleMute?: () => void;
+  isZenOpen?: boolean;
+  onToggleZen?: () => void;
+  onRunningChange?: (running: boolean) => void;
+  desktopNotify?: boolean;
+  disableShortcuts?: boolean;
+}
+
 export const PomodoroTimer = ({
   showAmbientSound = false,
   onSessionComplete,
-}: {
-  showAmbientSound?: boolean;
-  onSessionComplete?: (session: any) => void;
-}) => {
+  initialModeId,
+  initialDuration,
+  muted = false,
+  onToggleMute,
+  isZenOpen = false,
+  onToggleZen,
+  onRunningChange,
+  desktopNotify = false,
+  disableShortcuts = false,
+}: PomodoroTimerProps) => {
   const { data: runtimeState } = useRuntimeState();
   const queryClient = useQueryClient();
-  const getActiveMission = useMissionStore(state => state.getActiveMission);
+  const getActiveMission = useMissionStore((state) => state.getActiveMission);
   const activeMission = getActiveMission();
 
-  const [activeMode, setActiveMode] = useState(SESSION_MODES[0]);
-  const [selectedDuration, setSelectedDuration] = useState<number>(SESSION_MODES[0].dur);
-  const [timeLeft, setTimeLeft] = useState<number>(SESSION_MODES[0].dur * 60);
+  const resolvedInitialMode = SESSION_MODES.find((m) => m.id === initialModeId) || SESSION_MODES[0];
+  const resolvedInitialDuration =
+    initialDuration && initialDuration > 0 ? Math.min(180, Math.max(5, initialDuration)) : resolvedInitialMode.dur;
+
+  const [activeMode, setActiveMode] = useState(resolvedInitialMode);
+  const [selectedDuration, setSelectedDuration] = useState<number>(resolvedInitialDuration);
+  const [timeLeft, setTimeLeft] = useState<number>(resolvedInitialDuration * 60);
   const [status, setStatus] = useState<'idle' | 'running' | 'paused' | 'finished'>('idle');
   const [changing, setChanging] = useState(false);
-  
+
+  // Client-side break cycle state (never alters server work XP accounting)
+  const [phase, setPhase] = useState<'work' | 'break'>('work');
+  const [breakDurationMins, setBreakDurationMins] = useState<number>(5);
+  const [completedSprintsCount, setCompletedSprintsCount] = useState<number>(0);
+  const [autoBreak, setAutoBreak] = useState<boolean>(() => readAutoBreakPref());
+  const [breakOfferMins, setBreakOfferMins] = useState<number | null>(null);
+
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  
+  const originalTitleRef = useRef<string | null>(null);
+
   const [modeConfirmOpen, setModeConfirmOpen] = useState(false);
   const [pendingMode, setPendingMode] = useState<typeof SESSION_MODES[0] | null>(null);
+  const [localZen, setLocalZen] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
-  // Recovery logic: Sync with backend session state
+  const serverSyncedRef = useRef(true);
+  const localSessionActiveRef = useRef(false);
+  const finishingRef = useRef(false);
+  const lastTickWallMsRef = useRef<number>(Date.now());
+  const appliedDeepLinkKeyRef = useRef<string | null>(null);
+
+  const zenVisible = onToggleZen ? isZenOpen : localZen;
+  const toggleZen = useCallback(() => {
+    if (onToggleZen) {
+      onToggleZen();
+    } else {
+      setLocalZen((v) => !v);
+    }
+  }, [onToggleZen]);
+
   useEffect(() => {
+    try {
+      window.localStorage?.setItem(AUTO_BREAK_STORAGE_KEY, String(autoBreak));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [autoBreak]);
+
+  // Report running state upward so companion/audio tracks both focus & break cleanly
+  useEffect(() => {
+    onRunningChange?.(status === 'running');
+  }, [onRunningChange, status]);
+
+  // Apply deep-linked focus parameters once per deep link while idle in work phase
+  useEffect(() => {
+    if (runtimeState?.sessionContext?.isActive || status !== 'idle' || phase !== 'work') return;
+    if (!initialModeId && !initialDuration) return;
+    const key = `${initialModeId ?? ''}:${initialDuration ?? ''}`;
+    if (appliedDeepLinkKeyRef.current === key) return;
+    appliedDeepLinkKeyRef.current = key;
+    const nextMode = SESSION_MODES.find((m) => m.id === initialModeId) || SESSION_MODES[0];
+    const nextDuration =
+      initialDuration && initialDuration > 0 ? Math.min(180, Math.max(5, initialDuration)) : nextMode.dur;
+    setActiveMode(nextMode);
+    setSelectedDuration(nextDuration);
+    setTimeLeft(nextDuration * 60);
+  }, [initialModeId, initialDuration, phase, runtimeState?.sessionContext?.isActive, status]);
+
+  // Sync with backend runtime session recovery
+  useEffect(() => {
+    if (localSessionActiveRef.current || finishingRef.current || phase === 'break') return;
     if (runtimeState?.sessionContext?.isActive) {
       const session = runtimeState.sessionContext;
       const remaining = focusRemainingSeconds(session);
       const modeId = session.mode;
-      const mode = SESSION_MODES.find(m => m.id === modeId) || SESSION_MODES[0];
-      
+      const mode = SESSION_MODES.find((m) => m.id === modeId) || SESSION_MODES[0];
+
+      serverSyncedRef.current = true;
+      setPhase('work');
+      setBreakOfferMins(null);
       setActiveMode(mode);
       setSelectedDuration(session.duration ?? mode.dur);
       setTimeLeft(remaining);
       setStatus(session.status === 'paused' ? 'paused' : remaining > 0 ? 'running' : 'finished');
     }
-  }, [runtimeState]);
+  }, [phase, runtimeState]);
+
+  const sendDesktopAlert = useCallback(
+    (title: string, body: string) => {
+      if (!desktopNotify || typeof Notification === 'undefined') return;
+      if (Notification.permission !== 'granted') return;
+      try {
+        new Notification(title, { body });
+      } catch {
+        // Ignore Notification errors in headless/restricted contexts
+      }
+    },
+    [desktopNotify]
+  );
 
   const applySession = (session: FocusSessionState) => {
-    queryClient.setQueryData<RuntimeState>(['runtime-state'], previous => previous
-      ? { ...previous, sessionContext: { ...previous.sessionContext, ...session } } : previous);
+    queryClient.setQueryData<RuntimeState>(['runtime-state'], (previous) =>
+      previous ? { ...previous, sessionContext: { ...previous.sessionContext, ...session } } : previous
+    );
     if (session.isActive) {
       setTimeLeft(focusRemainingSeconds(session));
       setStatus(session.status === 'paused' ? 'paused' : 'running');
@@ -116,39 +203,137 @@ export const PomodoroTimer = ({
     }
   };
 
+  const activateLocalSession = (noticeMessage: string) => {
+    serverSyncedRef.current = false;
+    localSessionActiveRef.current = true;
+    lastTickWallMsRef.current = Date.now();
+    setPhase('work');
+    setBreakOfferMins(null);
+    setTimeLeft(selectedDuration * 60);
+    setStatus('running');
+    setSyncNotice(noticeMessage);
+    if (!muted) playStartChime();
+  };
+
   const handleStartFocus = async () => {
     if (changing) return;
+    setBreakOfferMins(null);
+    setSyncNotice(null);
     setChanging(true);
     try {
-      const response = await activityService.startFocusSession(selectedDuration, activeMode.id);
-      applySession(response.data);
-      void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
+      let response: Awaited<ReturnType<typeof activityService.startFocusSession>>;
+      try {
+        response = await activityService.startFocusSession(selectedDuration, activeMode.id);
+      } catch (firstErr: any) {
+        const isConflict =
+          firstErr?.statusCode === 409 || firstErr?.code === 'FOCUS_SESSION_ALREADY_OPEN';
+        if (isConflict) {
+          await activityService.cancelFocusSession().catch(() => undefined);
+          response = await activityService.startFocusSession(selectedDuration, activeMode.id);
+        } else {
+          throw firstErr;
+        }
+      }
+
+      if (response?.data?.isActive) {
+        serverSyncedRef.current = true;
+        localSessionActiveRef.current = false;
+        lastTickWallMsRef.current = Date.now();
+        if (!muted) playStartChime();
+        applySession(response.data);
+        void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
+      } else {
+        activateLocalSession('Running locally — server session state unavailable.');
+      }
     } catch (err) {
-      console.error('Failed to start focus session', err);
+      console.warn('Starting local focus timer fallback after startFocusSession error:', err);
+      activateLocalSession('Running locally — server sync unavailable right now.');
     } finally {
       setChanging(false);
     }
   };
 
+  const startLocalBreak = useCallback(
+    (mins: number) => {
+      serverSyncedRef.current = false;
+      localSessionActiveRef.current = true;
+      lastTickWallMsRef.current = Date.now();
+      setPhase('break');
+      setBreakDurationMins(mins);
+      setBreakOfferMins(null);
+      setTimeLeft(mins * 60);
+      setStatus('running');
+      if (!muted) playStartChime();
+    },
+    [muted]
+  );
+
+  const skipBreak = useCallback(() => {
+    localSessionActiveRef.current = false;
+    serverSyncedRef.current = true;
+    setPhase('work');
+    setStatus('idle');
+    setTimeLeft(selectedDuration * 60);
+    setBreakOfferMins(null);
+  }, [selectedDuration]);
+
   const handleStopFocus = async () => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
     try {
-      const res = await activityService.stopFocusSession();
-      setStatus('idle');
-      setTimeLeft(selectedDuration * 60);
-      void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      let serverResultData: Partial<FocusSessionState> | undefined;
+      if (serverSyncedRef.current) {
+        try {
+          const res = await activityService.stopFocusSession();
+          serverResultData = res?.data;
+          void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
+          void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+        } catch (err) {
+          console.warn('Server stopFocusSession failed; logging sprint locally:', err);
+          setSyncNotice('Completed locally — could not reach server to sync XP.');
+        }
+      }
+
+      const nextCount = completedSprintsCount + 1;
+      setCompletedSprintsCount(nextCount);
+      const nextBreakMins = nextCount % 4 === 0 ? 15 : 5;
+
+      const currentMission = useMissionStore.getState().getActiveMission();
+      if (currentMission) {
+        useMissionStore
+          .getState()
+          .logFocusSession(currentMission.id, selectedDuration, activeMode.id);
+      }
+
+      if (!muted) playCompleteBell();
+      sendDesktopAlert(
+        'Focus Sprint Complete',
+        `${activeMode.label} finished (${selectedDuration}m).`
+      );
+
       if (onSessionComplete) {
         onSessionComplete({
           plannedSec: selectedDuration * 60,
           mode: activeMode.id,
-          xpAwarded: 25,
-          xpReason: 'qualified',
+          xpAwarded: serverSyncedRef.current ? 25 : 0,
+          xpReason: serverSyncedRef.current ? 'qualified' : 'offline_local',
           status: 'completed',
-          ...(res?.data || {}),
+          ...(serverResultData || {}),
         });
       }
-    } catch (err) {
-      console.error('Failed to stop focus session', err);
+
+      localSessionActiveRef.current = false;
+      serverSyncedRef.current = true;
+
+      if (autoBreak) {
+        startLocalBreak(nextBreakMins);
+      } else {
+        setStatus('idle');
+        setTimeLeft(selectedDuration * 60);
+        setBreakOfferMins(nextBreakMins);
+      }
+    } finally {
+      finishingRef.current = false;
     }
   };
 
@@ -156,53 +341,52 @@ export const PomodoroTimer = ({
     if (changing) return false;
     setChanging(true);
     try {
-      await activityService.cancelFocusSession();
+      if (serverSyncedRef.current) {
+        await activityService.cancelFocusSession().catch(() => undefined);
+        void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
+      }
+      localSessionActiveRef.current = false;
+      serverSyncedRef.current = true;
+      setSyncNotice(null);
+      setPhase('work');
       setStatus('idle');
       setTimeLeft(selectedDuration * 60);
-      void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
       return true;
-    } catch (err) {
-      console.error('Failed to cancel focus session', err);
-      void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
-      return false;
     } finally {
       setChanging(false);
     }
   };
 
-  const handleFinished = () => {
-    setStatus('finished');
-    playFocusChime();
-    
-    // Log session to the active mission
-    const currentMission = useMissionStore.getState().getActiveMission();
-    if (currentMission) {
-      // Pass duration in minutes and the mode ID
-      useMissionStore.getState().logFocusSession(currentMission.id, selectedDuration, activeMode.id);
+  const handleFinished = useCallback(() => {
+    if (phase === 'break') {
+      if (!muted) playBreakDoneBell();
+      sendDesktopAlert('Break Complete', 'Rest interval finished — ready for your next sprint.');
+      skipBreak();
+      return;
     }
-
-
-    
-    handleStopFocus();
-  };
+    setStatus('finished');
+    void handleStopFocus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, muted, sendDesktopAlert, skipBreak]);
 
   useEffect(() => {
     if (status === 'running') {
-      // Main timer
+      lastTickWallMsRef.current = Date.now();
       timerRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            handleFinished();
-            return 0;
-          }
-          return prev - 1;
-        });
+        const now = Date.now();
+        const elapsedMs = Math.max(0, now - lastTickWallMsRef.current);
+        lastTickWallMsRef.current = now;
+        const stepSec = elapsedMs >= 2500 ? Math.max(1, Math.floor(elapsedMs / 1000)) : 1;
+
+        if (!muted) playTick();
+        setTimeLeft((prev) => Math.max(0, prev - stepSec));
       }, 1000);
 
-      // Heartbeat for persistence recovery
-      heartbeatRef.current = setInterval(() => {
-        activityService.heartbeatFocusSession().catch(() => {});
-      }, 30000);
+      if (phase === 'work' && serverSyncedRef.current) {
+        heartbeatRef.current = setInterval(() => {
+          activityService.heartbeatFocusSession().catch(() => {});
+        }, 30000);
+      }
     } else {
       if (timerRef.current) clearInterval(timerRef.current);
       if (heartbeatRef.current) clearInterval(heartbeatRef.current);
@@ -211,50 +395,104 @@ export const PomodoroTimer = ({
       if (timerRef.current) clearInterval(timerRef.current);
       if (heartbeatRef.current) clearInterval(heartbeatRef.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
+  }, [status, phase, muted]);
+
+  useEffect(() => {
+    if (status === 'running' && timeLeft === 0 && !finishingRef.current) {
+      handleFinished();
+    }
+  }, [handleFinished, status, timeLeft]);
 
   const handleStartPause = async () => {
+    if (phase === 'break' || !serverSyncedRef.current) {
+      if (status === 'running') {
+        if (!muted) playPauseClick();
+        setStatus('paused');
+      } else {
+        lastTickWallMsRef.current = Date.now();
+        if (!muted) playStartChime();
+        setStatus('running');
+      }
+      return;
+    }
+
     if (changing) return;
     if (status === 'idle') {
       await handleStartFocus();
     } else if (status === 'running' || status === 'paused') {
       setChanging(true);
+      const nextFallbackStatus = status === 'running' ? 'paused' : 'running';
       try {
         await queryClient.cancelQueries({ queryKey: ['runtime-state'] });
-        const response = status === 'running'
-          ? await activityService.pauseFocusSession()
-          : await activityService.resumeFocusSession();
+        const response =
+          status === 'running'
+            ? await activityService.pauseFocusSession()
+            : await activityService.resumeFocusSession();
+        if (!muted) {
+          if (status === 'running') playPauseClick();
+          else playStartChime();
+        }
         applySession(response.data);
         void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
       } catch (err) {
-        console.error('Failed to change focus session state', err);
-        void queryClient.invalidateQueries({ queryKey: ['runtime-state'] });
+        console.warn('Focus pause/resume server request failed; continuing locally:', err);
+        serverSyncedRef.current = false;
+        localSessionActiveRef.current = true;
+        if (!muted) {
+          if (status === 'running') playPauseClick();
+          else playStartChime();
+        }
+        setStatus(nextFallbackStatus);
+        setSyncNotice('Running locally — server sync unavailable right now.');
       } finally {
         setChanging(false);
       }
     }
   };
-  
-  const handleReset = () => { 
+
+  const handleReset = () => {
+    if (phase === 'break') {
+      skipBreak();
+      return;
+    }
     if (status !== 'idle') {
       void handleCancelFocus();
       return;
     }
-    setStatus('idle'); 
-    setTimeLeft(selectedDuration * 60); 
+    localSessionActiveRef.current = false;
+    serverSyncedRef.current = true;
+    setSyncNotice(null);
+    setStatus('idle');
+    setTimeLeft(selectedDuration * 60);
+    setBreakOfferMins(null);
+  };
+
+  const updateIdleDuration = (minutes: number) => {
+    if (status !== 'idle' || phase === 'break') return;
+    const clamped = Math.max(5, Math.min(180, minutes));
+    setSelectedDuration(clamped);
+    setTimeLeft(clamped * 60);
+    setBreakOfferMins(null);
   };
 
   const selectMode = (mode: typeof SESSION_MODES[0]) => {
+    if (phase === 'break') return;
     if (status === 'idle') {
       setActiveMode(mode);
       setSelectedDuration(mode.dur);
       setStatus('idle');
       setTimeLeft(mode.dur * 60);
+      setBreakOfferMins(null);
     } else {
       setPendingMode(mode);
       setModeConfirmOpen(true);
     }
+  };
+
+  const cycleModeFromRing = () => {
+    const idx = SESSION_MODES.findIndex((m) => m.id === activeMode.id);
+    const next = SESSION_MODES[(idx + 1) % SESSION_MODES.length]!;
+    selectMode(next);
   };
 
   const handleConfirmModeChange = async () => {
@@ -262,244 +500,410 @@ export const PomodoroTimer = ({
     const mode = pendingMode;
     setModeConfirmOpen(false);
     setPendingMode(null);
-    if (!await handleCancelFocus()) return;
+    if (!(await handleCancelFocus())) return;
     setActiveMode(mode);
     setSelectedDuration(mode.dur);
     setStatus('idle');
     setTimeLeft(mode.dur * 60);
   };
 
-  const formatTime = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  const totalSeconds = selectedDuration * 60;
-  const progressPercent = ((totalSeconds - timeLeft) / totalSeconds) * 100;
+  const formatTime = (seconds: number) =>
+    `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+
+  const breakLabel = breakDurationMins >= 15 ? 'Long Break' : 'Short Break';
+  const totalSeconds = (phase === 'break' ? breakDurationMins : selectedDuration) * 60;
+  const progressPercent = totalSeconds > 0 ? ((totalSeconds - timeLeft) / totalSeconds) * 100 : 0;
   const radius = 110;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (progressPercent / 100) * circumference;
 
+  // Live Browser Tab Countdown (restored cleanly on idle or unmount)
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (originalTitleRef.current === null) {
+      originalTitleRef.current = document.title;
+    }
+
+    if (status === 'running' || status === 'paused') {
+      const label = phase === 'break' ? breakLabel : activeMode.label;
+      document.title = `${formatTime(timeLeft)} · ${label} — DevTrack`;
+    } else if (originalTitleRef.current !== null) {
+      document.title = originalTitleRef.current;
+    }
+  }, [activeMode.label, breakLabel, phase, status, timeLeft]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof document !== 'undefined' && originalTitleRef.current !== null) {
+        document.title = originalTitleRef.current;
+      }
+    };
+  }, []);
+
+  // Keyboard Shortcuts: Space (Play/Pause), R (Reset), F (Zen), M (Mute)
+  const shortcutHandlersRef = useRef({
+    handleStartPause,
+    handleReset,
+    toggleZen,
+    onToggleMute,
+  });
+  shortcutHandlersRef.current = { handleStartPause, handleReset, toggleZen, onToggleMute };
+
+  useEffect(() => {
+    if (disableShortcuts) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (modeConfirmOpen) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+        const tag = target.tagName;
+        if ((tag === 'BUTTON' || tag === 'A') && event.key === ' ') return;
+      }
+
+      if (event.key === ' ') {
+        event.preventDefault();
+        void shortcutHandlersRef.current.handleStartPause();
+      } else if (event.key === 'r' || event.key === 'R') {
+        event.preventDefault();
+        shortcutHandlersRef.current.handleReset();
+      } else if (event.key === 'f' || event.key === 'F') {
+        event.preventDefault();
+        shortcutHandlersRef.current.toggleZen();
+      } else if (event.key === 'm' || event.key === 'M') {
+        if (shortcutHandlersRef.current.onToggleMute) {
+          event.preventDefault();
+          shortcutHandlersRef.current.onToggleMute();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [disableShortcuts, modeConfirmOpen]);
+
+  const activeStroke = phase === 'break' ? '#10b981' : activeMode.stroke;
+  const activeGoalTitle = activeMission?.title ?? 'Deep Focus Sprint';
+
   return (
     <>
-      <div className={`bg-white/60 backdrop-blur-3xl rounded-[40px] p-6 lg:p-8 relative overflow-hidden flex flex-col group transition-all duration-700 w-full shadow-[0_8px_40px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_60px_rgba(0,0,0,0.08)] border border-white/60 shadow-inner ${status === 'running' ? 'ring-2 ring-white/50' : ''}`}>
-        
-        {/* Top Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10 mb-6">
-          <div className="flex items-center gap-4">
-            <div className={`w-14 h-14 rounded-[20px] bg-violet-50 flex items-center justify-center text-violet-600 shadow-sm border border-violet-100/50`}>
-              <Sparkles size={24} className="opacity-90" />
-            </div>
-            <div>
-              <h3 className="text-2xl font-black text-slate-800 tracking-tight leading-none mb-1">Focus Engine</h3>
-              <p className="text-[12px] font-bold text-slate-400">Tactical Timer &bull; {activeMode.label} Mode</p>
-            </div>
-          </div>
-          
-          <div className="flex items-center gap-4">
-            <button 
-              onClick={() => document.getElementById('mission-control-rail')?.scrollIntoView({ behavior: 'smooth' })}
-              className="flex items-center gap-3 bg-white/50 backdrop-blur-xl border border-white/60 rounded-[20px] px-5 py-3 shadow-[0_2px_10px_rgba(15,23,42,0.02)] transition-all hover:bg-white/70 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+      <div
+        className={`bg-white/95 dark:bg-[#121216]/95 backdrop-blur-2xl rounded-[32px] p-6 sm:p-8 relative overflow-hidden flex flex-col items-center transition-all duration-300 w-full shadow-sm border border-[#E5E3DC] dark:border-white/10 ${
+          status === 'running' ? 'ring-2 ring-[#0F766E]/35 dark:ring-[#10B981]/35' : ''
+        }`}
+      >
+        {/* Top Phase & Auto Break Bar */}
+        <div className="w-full flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider border ${
+                phase === 'break'
+                  ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-[#0F766E]/25 dark:border-[#10B981]/30 bg-[#ECFDF5] dark:bg-[#10B981]/15 text-[#0F766E] dark:text-[#10B981]'
+              }`}
             >
-              <div className="w-8 h-8 rounded-full bg-violet-100/50 flex items-center justify-center border border-violet-200/50 shrink-0">
-                <Target size={14} className="text-violet-600" />
-              </div>
-              <div className="flex flex-col pr-2 text-left">
-                <span className="text-[9px] font-black text-violet-600 uppercase tracking-[0.2em]">Active Mission</span>
-                <span className="text-[12px] font-bold text-slate-800 leading-tight truncate max-w-[200px]">{activeMission?.title ?? 'No Active Mission'}</span>
-              </div>
+              {phase === 'break' ? <Coffee size={13} /> : null}
+              {phase === 'break' ? breakLabel : `${activeMode.label} Mode`}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={autoBreak}
+              onClick={() => setAutoBreak((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                autoBreak
+                  ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+            >
+              <Coffee size={13} />
+              Auto Break (5m)
+            </button>
+
+            {onToggleZen && (
+              <button
+                type="button"
+                onClick={toggleZen}
+                aria-label="Open Zen Mode"
+                className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                title="Zen Mode (F)"
+              >
+                <Maximize2 size={13} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showAmbientSound && (
+          <div className="w-full mb-5">
+            <AmbientSoundControl
+              running={status === 'running'}
+              muted={muted}
+              onToggleMute={onToggleMute}
+            />
+          </div>
+        )}
+
+        {/* Centered Radial Timer Ring */}
+        <div className="relative w-[272px] h-[272px] flex items-center justify-center my-2">
+          {status === 'running' && (
+            <motion.div
+              animate={{ scale: [1, 1.04, 1], opacity: [0.14, 0.24, 0.14] }}
+              transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute inset-0 rounded-full blur-2xl"
+              style={{ backgroundColor: activeStroke }}
+            />
+          )}
+
+          <svg className="w-full h-full transform -rotate-90 relative z-10">
+            <circle
+              cx="136"
+              cy="136"
+              r={radius}
+              fill="transparent"
+              stroke="currentColor"
+              className="text-slate-100 dark:text-white/10"
+              strokeWidth="12"
+            />
+            <motion.circle
+              cx="136"
+              cy="136"
+              r={radius}
+              fill="transparent"
+              stroke={activeStroke}
+              strokeWidth="12"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeDashoffset}
+              strokeLinecap="round"
+              className="transition-all duration-500"
+            />
+            {Array.from({ length: 12 }).map((_, i) => (
+              <circle
+                cx={136 + (radius + 18) * Math.cos((i * Math.PI) / 6)}
+                cy={136 + (radius + 18) * Math.sin((i * Math.PI) / 6)}
+                r="1.5"
+                fill="currentColor"
+                className="text-slate-300 dark:text-slate-600"
+                key={i}
+              />
+            ))}
+            <motion.circle
+              cx={136 + radius * Math.cos(2 * Math.PI * (progressPercent / 100))}
+              cy={136 + radius * Math.sin(2 * Math.PI * (progressPercent / 100))}
+              r="7.5"
+              fill="white"
+              stroke={activeStroke}
+              strokeWidth="4"
+              className="transition-all duration-500"
+            />
+          </svg>
+
+          {/* Ring Interior */}
+          <div className="absolute inset-0 flex flex-col items-center justify-center z-20">
+            <button
+              type="button"
+              onClick={cycleModeFromRing}
+              disabled={phase === 'break'}
+              aria-label={`Cycle focus mode (${activeMode.label})`}
+              className={`flex items-center gap-1 text-[11px] font-black mb-1 hover:opacity-80 transition-opacity cursor-pointer disabled:cursor-default ${
+                phase === 'break' ? 'text-emerald-600 dark:text-emerald-400' : activeMode.color
+              }`}
+            >
+              {phase === 'break' ? breakLabel : activeMode.label}
+              {phase === 'work' && <ChevronDown size={13} />}
+            </button>
+
+            <span className="text-[4.25rem] font-black text-slate-900 dark:text-slate-100 tracking-tighter tabular-nums leading-none mb-1.5">
+              {formatTime(timeLeft)}
+            </span>
+
+            <span
+              className={`text-[11px] font-black uppercase tracking-[0.22em] ${
+                status === 'running'
+                  ? phase === 'break'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : activeMode.color
+                  : 'text-slate-400 dark:text-slate-400'
+              }`}
+            >
+              {status === 'running'
+                ? 'In Progress'
+                : status === 'paused'
+                ? 'Paused'
+                : status === 'finished'
+                ? 'Complete'
+                : 'Ready To Focus'}
+            </span>
+          </div>
+        </div>
+
+        {/* 1-Click Duration Presets & -5m / +5m Adjustment Bar (Idle Only) */}
+        <div
+          className="flex flex-wrap items-center justify-center gap-1.5 my-4"
+          role="group"
+          aria-label="Duration presets"
+        >
+          <button
+            type="button"
+            disabled={status !== 'idle' || phase === 'break' || selectedDuration <= 5}
+            onClick={() => updateIdleDuration(selectedDuration - 5)}
+            aria-label="Decrease duration by 5 minutes"
+            className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] px-2.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Minus size={11} />
+            5m
+          </button>
+
+          {DURATION_PRESETS.map((mins) => {
+            const isActivePreset = selectedDuration === mins && phase === 'work';
+            return (
+              <button
+                key={mins}
+                type="button"
+                disabled={status !== 'idle' || phase === 'break'}
+                aria-pressed={isActivePreset}
+                onClick={() => updateIdleDuration(mins)}
+                className={`rounded-full px-3 py-1 text-xs font-bold border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  isActivePreset
+                    ? 'bg-[#111315] dark:bg-[#10B981] text-white dark:text-[#052E16] border-[#111315] dark:border-[#10B981]'
+                    : 'bg-[#F6F5F1] dark:bg-white/[0.04] text-[#5A5E66] dark:text-slate-300 border-[#E5E3DC] dark:border-white/10 hover:border-[#0F766E]/40 dark:hover:border-white/20'
+                }`}
+              >
+                {mins}m
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            disabled={status !== 'idle' || phase === 'break' || selectedDuration >= 180}
+            onClick={() => updateIdleDuration(selectedDuration + 5)}
+            aria-label="Increase duration by 5 minutes"
+            className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] px-2.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Plus size={11} />
+            5m
+          </button>
+        </div>
+
+        {/* Three Clear Primary Controls */}
+        <div className="flex flex-wrap items-center justify-center gap-2.5 w-full max-w-md">
+          <button
+            type="button"
+            onClick={() => void handleStartPause()}
+            disabled={changing || status === 'finished'}
+            className={`min-w-[155px] flex-1 py-3 px-6 rounded-2xl text-sm font-black text-white flex items-center justify-center gap-2 transition-all duration-200 shadow-md cursor-pointer disabled:opacity-50 ${
+              status === 'running'
+                ? 'bg-amber-500 hover:bg-amber-600'
+                : phase === 'break'
+                ? 'bg-emerald-600 hover:bg-emerald-500'
+                : `${activeMode.bg} ${activeMode.hoverBg}`
+            }`}
+          >
+            {status === 'running' ? (
+              <>
+                <Pause size={16} fill="currentColor" />
+                Pause
+              </>
+            ) : (
+              <>
+                <Play size={16} fill="currentColor" />
+                {status === 'paused' ? 'Resume Focus' : 'Start Focus'}
+              </>
+            )}
+          </button>
+
+          {phase === 'break' ? (
+            <button
+              type="button"
+              onClick={skipBreak}
+              className="py-3 px-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.06] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/10 transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <SkipForward size={15} />
+              Skip Break
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={(status !== 'running' && status !== 'paused') || changing}
+              onClick={() => void handleStopFocus()}
+              className="py-3 px-4 rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <CheckCircle2 size={15} />
+              Finish &amp; Save
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={changing}
+            aria-label="Reset timer"
+            title="Reset / Cancel (R)"
+            className="w-11 h-11 rounded-2xl bg-white dark:bg-white/[0.06] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-white/10 disabled:opacity-40 transition-colors cursor-pointer"
+          >
+            <RotateCcw size={16} />
+          </button>
+        </div>
+
+        {syncNotice && (
+          <div
+            role="status"
+            className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200"
+          >
+            <span>{syncNotice}</span>
+            <button
+              type="button"
+              onClick={() => setSyncNotice(null)}
+              aria-label="Dismiss sync notice"
+              className="font-bold hover:opacity-75 cursor-pointer"
+            >
+              ×
             </button>
           </div>
-        </div>
+        )}
 
-        {showAmbientSound && <AmbientSoundControl running={status === 'running'} />}
-
-        {/* Main Grid Area */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center relative z-10 mb-6">
-          
-          {/* Left Panel: LIVE INTELLIGENCE */}
-          <motion.div 
-            animate={{ backgroundColor: `${activeMode.stroke}05`, borderColor: `${activeMode.stroke}15` }}
-            transition={{ duration: 0.5 }}
-            className="hidden lg:flex lg:col-span-3 flex-col gap-5 rounded-[28px] p-6 border shadow-[0_2px_15px_rgba(15,23,42,0.02)] h-full bg-white/40 backdrop-blur-md"
-          >
-            <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em] flex items-center gap-2">
-              <Activity size={14} className={activeMode.color} /> Live Intelligence
-            </h4>
-            
-            <div className="flex flex-col gap-5">
-              <div>
-                <span className="text-[11px] font-bold text-slate-400 block mb-1">Peak Focus Window</span>
-                <span className="text-[15px] font-black text-slate-800">10:00 - 12:30</span>
-              </div>
-              
-              <div>
-                <span className="text-[11px] font-bold text-slate-400 block mb-1.5">Focus Efficiency</span>
-                <div className="flex items-center gap-3">
-                  <span className="text-[15px] font-black text-emerald-500">92%</span>
-                  <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                    <motion.div initial={{ width: 0 }} animate={{ width: '92%' }} transition={{ duration: 1, ease: 'easeOut' }} className="h-full bg-emerald-500 rounded-full" />
-                  </div>
-                </div>
-              </div>
-              
-              <div>
-                <span className="text-[11px] font-bold text-slate-400 block mb-1">Distraction Level</span>
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
-                  <span className="text-[14px] font-bold text-slate-700">Low</span>
-                </div>
-              </div>
-
-              <div>
-                <span className="text-[11px] font-bold text-slate-400 block mb-1">Session Consistency</span>
-                <div className="flex items-center justify-between">
-                  <span className={`text-[14px] font-bold ${activeMode.color}`}>Great</span>
-                  <motion.svg animate={{ stroke: activeMode.stroke }} transition={{ duration: 0.5 }} width="60" height="20" viewBox="0 0 60 20" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M 0 15 Q 5 10, 10 12 T 20 8 T 30 14 T 40 5 T 50 10 T 60 2" />
-                  </motion.svg>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Center Area: RADIAL TIMER */}
-          <div className="col-span-1 lg:col-span-6 flex flex-col items-center justify-center">
-             <div className="relative w-[280px] h-[280px] flex items-center justify-center mb-6 mt-2">
-                {/* Ambient breathing glow when running */}
-                {status === 'running' && (
-                  <motion.div animate={{ scale: [1, 1.05, 1], opacity: [0.15, 0.25, 0.15] }} transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }} className={`absolute inset-0 rounded-full blur-2xl`} style={{ backgroundColor: activeMode.stroke }} />
-                )}
-                
-                {/* SVG Radial Progress */}
-                <svg className="w-full h-full transform -rotate-90 relative z-10 filter drop-shadow-[0_0_15px_rgba(15,23,42,0.05)]">
-                  {/* Background Track */}
-                  <circle cx="140" cy="140" r={radius} fill="transparent" stroke="#f1f5f9" strokeWidth="12" />
-                  
-                  {/* Animated Progress Ring */}
-                  <motion.circle
-                    cx="140" cy="140" r={radius} fill="transparent" stroke={activeMode.stroke} strokeWidth="12"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={strokeDashoffset}
-                    strokeLinecap="round"
-                    className="transition-all duration-500"
-                  />
-                  
-                  {/* Subtle orbit dots on the ring background */}
-                  {Array.from({length: 12}).map((_, i) => (
-                      <circle cx={140 + (radius + 20) * Math.cos(i * Math.PI / 6)} cy={140 + (radius + 20) * Math.sin(i * Math.PI / 6)} r="1.5" fill="#cbd5e1" key={i} />
-                  ))}
-                  
-                  {/* Thumb indicator on the progress ring */}
-                  <motion.circle 
-                     cx={140 + radius * Math.cos(2 * Math.PI * (progressPercent / 100))}
-                     cy={140 + radius * Math.sin(2 * Math.PI * (progressPercent / 100))}
-                     r="8"
-                     fill="white"
-                     stroke={activeMode.stroke}
-                     strokeWidth="4"
-                     className="transition-all duration-500"
-                  />
-                </svg>
-
-                {/* Center Content */}
-                <div className="absolute inset-0 flex flex-col items-center justify-center z-20">
-                  <button className={`flex items-center gap-1 text-[11px] font-black ${activeMode.color} mb-1 hover:opacity-80 transition-opacity`}>
-                    {activeMode.label} <ChevronDown size={14} />
-                  </button>
-                  <motion.span 
-                    animate={{ scale: status === 'running' ? [1, 1.02, 1] : 1 }} 
-                    transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                    className="text-[4.5rem] font-black text-slate-800 tracking-tighter tabular-nums leading-none mb-1 filter drop-shadow-sm"
-                  >
-                    {formatTime(timeLeft)}
-                  </motion.span>
-                  <span className={`text-[11px] font-black uppercase tracking-[0.25em] ${status === 'running' ? activeMode.color : 'text-slate-400'}`}>
-                    {status === 'running' ? 'In Progress' : status === 'paused' ? 'Paused' : status === 'finished' ? 'Complete' : 'Ready To Focus'}
-                  </span>
-                </div>
-             </div>
-
-             {/* Primary Controls */}
-             <div className="flex items-center gap-3 w-full max-w-[280px] px-2">
-               <button
-                 onClick={handleStartPause}
-                 disabled={changing || status === 'finished'}
-                 className={`flex-1 py-3 px-6 rounded-[18px] text-[14px] font-black text-white flex items-center justify-center gap-2 transition-all duration-300 shadow-md ${
-                   status === 'running' ? 'bg-amber-500 hover:bg-amber-600 hover:shadow-lg hover:-translate-y-0.5' : `${activeMode.bg} ${activeMode.hoverBg} hover:shadow-[0_10px_25px_rgba(15,23,42,0.15)] hover:-translate-y-0.5`
-                 }`}
-               >
-                 {status === 'running' ? <><Pause size={16} fill="currentColor" /> Pause</> : <><Play size={16} fill="currentColor" /> {status === 'paused' ? 'Resume Focus' : 'Start Focus'}</>}
-               </button>
-               <button
-                 onClick={handleReset} disabled={status === 'idle' || changing}
-                 className="w-[50px] h-[50px] rounded-[18px] bg-white border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-800 hover:shadow-md disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-300 shadow-sm"
-               >
-                 <RotateCcw size={16} />
-               </button>
-             </div>
+        {/* On-Demand Break Offer after finishing work sprint cleanly */}
+        {breakOfferMins && status === 'idle' && phase === 'work' && (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 px-4 py-2.5 text-xs">
+            <span className="font-semibold text-emerald-800 dark:text-emerald-200">
+              Sprint logged! Ready for a {breakOfferMins}m recharge?
+            </span>
+            <button
+              type="button"
+              onClick={() => startLocalBreak(breakOfferMins)}
+              className="rounded-lg bg-emerald-600 px-3 py-1 font-bold text-white hover:bg-emerald-500 transition-colors cursor-pointer"
+            >
+              Start {breakOfferMins}m Break
+            </button>
+            <button
+              type="button"
+              onClick={() => setBreakOfferMins(null)}
+              className="rounded-lg px-2 py-1 font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 cursor-pointer"
+            >
+              Dismiss
+            </button>
           </div>
+        )}
 
-          {/* Right Panel: SESSION MEMORY */}
-          <motion.div 
-            animate={{ backgroundColor: `${activeMode.stroke}05`, borderColor: `${activeMode.stroke}15` }}
-            transition={{ duration: 0.5 }}
-            className="hidden lg:flex lg:col-span-3 flex-col gap-5 rounded-[28px] p-6 border shadow-[0_2px_15px_rgba(15,23,42,0.02)] h-full bg-white/40 backdrop-blur-md"
-          >
-             <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em] flex items-center gap-2">
-               <Clock size={14} className={activeMode.color} /> Session Memory
-             </h4>
-             
-             <div className="flex flex-col gap-4 flex-1">
-               <div>
-                 <span className="text-[11px] font-bold text-slate-400 block mb-1">Current Mode</span>
-                 <span className="text-[14px] font-black text-slate-800 line-clamp-1">{activeMode.label}</span>
-               </div>
-               
-               <div className="flex flex-col gap-3">
-                 <div className="flex items-center justify-between">
-                   <span className="text-[12px] font-bold text-slate-400">Duration</span>
-                   <span className="text-[13px] font-black text-slate-800">{selectedDuration}m</span>
-                 </div>
-                 <div className="flex items-center justify-between">
-                   <span className="text-[12px] font-bold text-slate-400">Session XP</span>
-                   <span className="text-[13px] font-black text-emerald-500">+{runtimeState?.sessionContext?.xpThisSession ?? 0}</span>
-                 </div>
-                 <div className="flex items-center justify-between">
-                   <span className="text-[12px] font-bold text-slate-400">Problems</span>
-                   <span className="text-[13px] font-black text-slate-800">{runtimeState?.sessionContext?.problemsThisSession ?? 0}</span>
-                 </div>
-                 <div className="flex items-center justify-between">
-                   <span className="text-[12px] font-bold text-slate-400">Focus Score</span>
-                   <span className={`text-[13px] font-black ${
-                     status === 'running' ? 'text-emerald-500 animate-pulse' : 'text-slate-400'
-                   }`}>
-                     {status === 'running' ? 'Active' : status === 'finished' ? '100%' : 'Ready'}
-                   </span>
-                 </div>
-               </div>
-
-                <motion.button 
-                  animate={{ backgroundColor: `${activeMode.stroke}10`, color: activeMode.stroke, borderColor: `${activeMode.stroke}20` }}
-                  whileHover={{ backgroundColor: `${activeMode.stroke}15` }}
-                  className="mt-auto w-full py-3 rounded-[16px] font-bold text-[12px] flex items-center justify-center gap-2 transition-colors border shadow-sm"
-                >
-                 <BarChart2 size={14} /> View Session History
-               </motion.button>
-             </div>
-          </motion.div>
-        </div>
-
-        {/* Bottom Mode Selector */}
-        <div className="flex justify-center mt-4 relative z-10">
-          <div className="flex flex-wrap items-center justify-center gap-2 bg-white/40 backdrop-blur-md border border-white/60 rounded-full px-2 py-2 shadow-inner">
-            {SESSION_MODES.map(mode => {
+        {/* Mode Selector Pills */}
+        <div className="flex justify-center mt-6 w-full">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 bg-slate-100/70 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/10 rounded-2xl p-1.5 max-w-full">
+            {SESSION_MODES.map((mode) => {
               const isSelected = activeMode.id === mode.id;
               return (
                 <button
                   key={mode.id}
+                  type="button"
                   onClick={() => selectMode(mode)}
-                  className={`relative px-5 py-2.5 rounded-full text-[13px] font-bold transition-all duration-300 flex items-center gap-2 hover:-translate-y-0.5 ${
-                    isSelected ? `bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)] ${mode.color}` : 'bg-transparent text-slate-500 hover:text-slate-800'
+                  className={`relative px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    isSelected
+                      ? `bg-white dark:bg-[#1E1E28] shadow-xs ${mode.color}`
+                      : 'bg-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
-                  <div className={`w-1.5 h-1.5 rounded-full ${isSelected ? mode.bg : 'bg-transparent'}`} />
+                  <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isSelected ? mode.bg : 'bg-transparent'}`} />
                   {mode.label}
                 </button>
               );
@@ -507,7 +911,29 @@ export const PomodoroTimer = ({
           </div>
         </div>
 
+        <p className="mt-4 text-[11px] text-slate-400 dark:text-slate-500 font-medium text-center">
+          Shortcuts: Space play/pause · R reset · F zen · M mute
+        </p>
       </div>
+
+      {/* Distraction-Free Zen Overlay */}
+      <FocusZenOverlay
+        isOpen={zenVisible}
+        onClose={toggleZen}
+        goalTitle={activeGoalTitle}
+        phase={phase}
+        phaseLabel={phase === 'break' ? breakLabel : 'Focus'}
+        modeLabel={activeMode.label}
+        formattedTime={formatTime(timeLeft)}
+        progressPercent={progressPercent}
+        strokeColor={activeStroke}
+        status={status}
+        muted={muted}
+        onTogglePlayPause={() => void handleStartPause()}
+        onFinish={() => void handleStopFocus()}
+        onSkipBreak={phase === 'break' ? skipBreak : undefined}
+        onToggleMute={onToggleMute ?? (() => {})}
+      />
 
       <ConfirmationModal
         isOpen={modeConfirmOpen}

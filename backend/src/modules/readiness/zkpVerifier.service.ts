@@ -68,7 +68,6 @@ export interface ZkpGenerateOptions {
   threshold: number;
   operator?: string;
   sessionNonce?: string;
-  customMetricValue?: number;
 }
 
 export interface ZkpProofSubmission {
@@ -113,41 +112,38 @@ export class ZkpVerifierService {
     }
 
     if (normalizedType === 'problemssolved' || normalizedType === 'totalsolved') {
-      try {
-        const dsaProfiles = await DSAProfile.find({ userId }).lean().exec();
-        if (dsaProfiles && dsaProfiles.length > 0) {
-          const maxSolved = Math.max(...dsaProfiles.map((p: any) => p.totalSolved || 0));
-          if (maxSolved > 0) return maxSolved;
-        }
-
-        const stats = await PlatformStats.find({ userId }).lean().exec();
-        if (stats && stats.length > 0) {
-          return stats.reduce((sum: number, s: any) => sum + (s.totalSolved || 0), 0);
-        }
-      } catch (err) {
-        logger.warn('Failed to query solved problems for ZKP:', { error: err instanceof Error ? err.message : String(err) });
-      }
-      return 0;
+      return this.sumSolved(userId, 'totalSolved');
     }
 
     if (normalizedType === 'hardproblemssolved' || normalizedType === 'hardsolved') {
-      try {
-        const dsaProfiles = await DSAProfile.find({ userId }).lean().exec();
-        if (dsaProfiles && dsaProfiles.length > 0) {
-          return dsaProfiles.reduce((sum: number, p: any) => sum + (p.hardSolved || 0), 0);
-        }
-
-        const stats = await PlatformStats.find({ userId }).lean().exec();
-        if (stats && stats.length > 0) {
-          return stats.reduce((sum: number, s: any) => sum + (s.hardSolved || 0), 0);
-        }
-      } catch (err) {
-        logger.warn('Failed to query hard solved problems for ZKP:', { error: err instanceof Error ? err.message : String(err) });
-      }
-      return 0;
+      return this.sumSolved(userId, 'hardSolved');
     }
 
     return 0;
+  }
+
+  /**
+   * Adds a solved count across platforms. Both claim types read the same source,
+   * so the hard count cannot exceed the total because of how they were combined.
+   */
+  private async sumSolved(userId: string, field: 'totalSolved' | 'hardSolved'): Promise<number> {
+    try {
+      const profiles: Array<{ totalSolved?: number; hardSolved?: number }> =
+        (await DSAProfile.find({ userId }).lean().exec()) ?? [];
+      if (profiles.some((p) => (p.totalSolved || 0) > 0)) {
+        return profiles.reduce((sum, p) => sum + (p[field] || 0), 0);
+      }
+
+      const stats: Array<{ platformName?: string; totalSolved?: number; hardSolved?: number }> =
+        (await PlatformStats.find({ userId }).lean().exec()) ?? [];
+      // GitHub rows store the public repository count in totalSolved.
+      return stats
+        .filter((s) => s.platformName !== 'github')
+        .reduce((sum, s) => sum + (s[field] || 0), 0);
+    } catch (err) {
+      logger.warn(`Failed to query ${field} for ZKP:`, { error: err instanceof Error ? err.message : String(err) });
+      return 0;
+    }
   }
 
   /**
@@ -329,11 +325,8 @@ export class ZkpVerifierService {
     // Session nonce: prevents replay attacks across candidates and verification sessions
     const sessionNonce = options.sessionNonce?.trim() || crypto.randomBytes(16).toString('hex');
 
-    // Retrieve verified metric value
-    const verifiedValue =
-      options.customMetricValue !== undefined
-        ? options.customMetricValue
-        : await this.getUserMetric(userId, claimType);
+    // Retrieve verified metric value from the database
+    const verifiedValue = await this.getUserMetric(userId, claimType);
 
     if (verifiedValue < threshold) {
       throw new Error(

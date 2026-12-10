@@ -30,7 +30,8 @@ export interface SyncResult {
   error?: string;
 }
 
-export async function syncAllPlatforms(userId: string): Promise<SyncResult[]> {
+export async function syncAllPlatforms(userId: string, options?: { force?: boolean }): Promise<SyncResult[]> {
+  if (!Types.ObjectId.isValid(userId)) throw new Error('Invalid user id');
   const t0 = Date.now();
   const platforms = await ConnectedPlatform.find({
     userId: new Types.ObjectId(userId),
@@ -42,7 +43,7 @@ export async function syncAllPlatforms(userId: string): Promise<SyncResult[]> {
 
   for (const platform of platforms) {
     try {
-      const result = await syncPlatform(userId, platform.platformName);
+      const result = await syncPlatform(userId, platform.platformName, options);
       results.push(result);
     } catch (error) {
       logger.error(`Sync failed for ${platform.platformName}`, error);
@@ -78,7 +79,10 @@ export async function syncAllPlatforms(userId: string): Promise<SyncResult[]> {
   return results;
 }
 
-export async function syncPlatform(userId: string, platformName: string): Promise<SyncResult> {
+export async function syncPlatform(userId: string, platformName: string, options?: { force?: boolean }): Promise<SyncResult> {
+  if (!Types.ObjectId.isValid(userId)) {
+    return { platform: platformName, success: false, error: 'Invalid user id' };
+  }
   const lockAcquired = await acquireSyncLockWithRetry(userId, platformName, 10);
   
   if (!lockAcquired) {
@@ -95,14 +99,27 @@ export async function syncPlatform(userId: string, platformName: string): Promis
   }
 
   try {
-    const result = await syncPlatformWithLock(userId, platformName);
+    const result = await syncPlatformWithLock(userId, platformName, options);
     if (result.success && platformName === 'github') await VerifiedProjectIngestionService.queueRefresh(userId);
     if (result.success && ['leetcode', 'codeforces', 'codechef'].includes(platformName)) {
+      let queued = false;
       try {
         await getReadinessDsaQueue().add('post-sync-readiness', { userId, platform: platformName });
+        queued = true;
       } catch (error) {
         logger.warn('[sync] DSA readiness enqueue failed (non-fatal)', {
           userId, platform: platformName, error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      try {
+        const { isRedisConfigured } = await import('../../shared/redis/client.js');
+        if (!queued || !isRedisConfigured()) {
+          const { DsaIntelligenceEngine } = await import('../readiness/intelligence/DsaIntelligenceEngine.js');
+          await DsaIntelligenceEngine.generateIntelligence({ userId, platform: platformName as 'leetcode' | 'codeforces' | 'codechef' });
+        }
+      } catch (intelErr) {
+        logger.warn('[sync] Inline DSA readiness generation failed (non-fatal)', {
+          userId, platform: platformName, error: intelErr instanceof Error ? intelErr.message : String(intelErr),
         });
       }
     }
@@ -129,7 +146,7 @@ export async function syncPlatform(userId: string, platformName: string): Promis
  * Internal sync implementation — MUST be called with lock held
  * Do not call directly; use syncPlatform() which handles locking
  */
-async function syncPlatformWithLock(userId: string, platformName: string): Promise<SyncResult> {
+async function syncPlatformWithLock(userId: string, platformName: string, options?: { force?: boolean }): Promise<SyncResult> {
   const syncStartedAt = Date.now();
   const platform = await ConnectedPlatform.findOne({ userId: new Types.ObjectId(userId), platformName, isConnected: true });
 
@@ -137,10 +154,20 @@ async function syncPlatformWithLock(userId: string, platformName: string): Promi
     return { platform: platformName, success: false, error: 'Platform not connected' };
   }
 
+  const existingStats = await PlatformStats.findOne({
+    userId: new Types.ObjectId(userId),
+    platformName,
+  }).lean();
+
+  const missingLeetCodeTagCounts =
+    platformName === 'leetcode' &&
+    Boolean(existingStats && existingStats.totalSolved > 0) &&
+    !(existingStats?.rawData as Record<string, unknown> | undefined)?.tagProblemCounts;
+
   const COOLDOWN_MS = 5 * 60 * 1000;
   const timeSinceLastSync = platform.lastSyncedAt ? Date.now() - new Date(platform.lastSyncedAt).getTime() : Infinity;
 
-  if (timeSinceLastSync < COOLDOWN_MS && platform.syncStatus === 'success') {
+  if (!options?.force && !missingLeetCodeTagCounts && timeSinceLastSync < COOLDOWN_MS && platform.syncStatus === 'success') {
     const remainingSec = Math.ceil((COOLDOWN_MS - timeSinceLastSync) / 1000);
     logger.info(`Sync cooldown active for ${platformName}`, { userId, remainingSec });
     return {
@@ -151,10 +178,6 @@ async function syncPlatformWithLock(userId: string, platformName: string): Promi
   }
 
   await ConnectedPlatform.updateOne({ _id: platform._id }, { syncStatus: 'syncing', syncError: null });
-  const existingStats = await PlatformStats.findOne({
-    userId: new Types.ObjectId(userId),
-    platformName,
-  }).lean();
   const previousSolved = existingStats?.totalSolved ?? 0;
   const isFirstSync = !existingStats;
 
@@ -170,6 +193,10 @@ async function syncPlatformWithLock(userId: string, platformName: string): Promi
     const adapter = getAdapter(platformName);
     const result = await adapter.sync(platform.username);
     if (!result.success) throw new Error(result.error || 'Platform adapter sync failed');
+    // The handle can be cleared or replaced while the provider is being fetched.
+    if (!await ConnectedPlatform.exists({ _id: platform._id, isConnected: true, username: platform.username })) {
+      throw new Error('Platform connection changed during sync. Sync again.');
+    }
     const fetched: FetchedPlatformStats = {
       username: platform.username, totalSolved: result.stats.totalSolved,
       easySolved: result.stats.easySolved, mediumSolved: result.stats.mediumSolved,
@@ -283,8 +310,9 @@ async function syncPlatformWithLock(userId: string, platformName: string): Promi
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
 
+    // A connection that changed meanwhile keeps its own sync state.
     await ConnectedPlatform.findOneAndUpdate(
-      { userId: new Types.ObjectId(userId), platformName },
+      { _id: platform._id, isConnected: true, username: platform.username },
       { syncStatus: 'error', syncError: errorMessage }
     );
 

@@ -108,6 +108,11 @@ export const env = {
 
 
 
+  // Slow query log: queries at or over the threshold are logged with their winning plan
+  // (IXSCAN or COLLSCAN). On by default outside production; set to true to use it in staging.
+  SLOW_QUERY_PROFILING: getEnvVar('SLOW_QUERY_PROFILING', IS_PROD ? 'false' : 'true') === 'true',
+  SLOW_QUERY_THRESHOLD_MS: getEnvVarNumber('SLOW_QUERY_THRESHOLD_MS', 100),
+
   // Platform Tokens
   GITHUB_TOKEN: getEnvVar('GITHUB_TOKEN', ''),
   GITHUB_TOKENS: (process.env.GITHUB_TOKENS || process.env.GITHUB_TOKEN || '')
@@ -127,12 +132,20 @@ export const env = {
   // Unset in production means previews keep the static image.
   PUBLIC_API_URL: getEnvVar('PUBLIC_API_URL', IS_PROD ? '' : `http://localhost:${getEnvVarNumber('PORT', 3001)}`),
 
-  // Reverse proxy hops (Render / nginx = 1). Unset = not behind a proxy.
-  TRUST_PROXY: parseTrustProxy(process.env.TRUST_PROXY),
+  // Custom portfolio domains must be a CNAME for this edge hostname.
+  CUSTOM_DOMAIN_CNAME_TARGET: getEnvVar('CUSTOM_DOMAIN_CNAME_TARGET', 'cname.devtrack.sh'),
+
+  // Reverse proxy hops (Render / nginx = 1). Automatically uses 1 on Render if TRUST_PROXY is unset.
+  TRUST_PROXY:
+    process.env.TRUST_PROXY !== undefined && process.env.TRUST_PROXY.trim() !== ''
+      ? parseTrustProxy(process.env.TRUST_PROXY)
+      : process.env.RENDER === 'true'
+        ? 1
+        : undefined,
 
   // Rate Limiting
   RATE_LIMIT_WINDOW_MS: getEnvVarNumber('RATE_LIMIT_WINDOW_MS', 900000), // 15 minutes
-  RATE_LIMIT_MAX_REQUESTS: getEnvVarNumber('RATE_LIMIT_MAX_REQUESTS', 100),
+  RATE_LIMIT_MAX_REQUESTS: getEnvVarNumber('RATE_LIMIT_MAX_REQUESTS', 1000),
 
   // Auth-specific rate limiting (stricter for auth endpoints)
   AUTH_RATE_LIMIT_WINDOW_MS: getEnvVarNumber('AUTH_RATE_LIMIT_WINDOW_MS', 900000), // 15 min
@@ -162,6 +175,14 @@ export const env = {
   // AI/ML API Keys - REQUIRED for production intelligence
   // In development, warn but allow startup with degraded mode
   GEMINI_API_KEY: getEnvVar('GEMINI_API_KEY', ''),
+
+  // WebRTC TURN shared HMAC secret (required in production for multi-replica credential validation)
+  TURN_SECRET: getEnvVar('TURN_SECRET', ''),
+
+  // Semantic Cache Configuration
+  SEMANTIC_CACHE_ENABLED: getEnvVar('SEMANTIC_CACHE_ENABLED', 'true') === 'true',
+  SEMANTIC_CACHE_SIMILARITY_THRESHOLD: Number(process.env.SEMANTIC_CACHE_SIMILARITY_THRESHOLD ?? 0.95),
+  SEMANTIC_CACHE_TTL_SECONDS: getEnvVarNumber('SEMANTIC_CACHE_TTL_SECONDS', 7 * 24 * 60 * 60), // 7 days default
 };
 
 export default env;

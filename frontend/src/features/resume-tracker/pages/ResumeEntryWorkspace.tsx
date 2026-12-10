@@ -38,21 +38,21 @@ const INTELLIGENCE_CAPABILITIES = [
     title: 'Engineering Credibility Assessment',
     description: 'Verify technical depth through project evidence, contribution signals, and engineering vocabulary analysis.',
     accent: 'rgba(34, 197, 94, 0.07)',
-    iconColor: 'text-emerald-600',
+    iconColor: 'text-emerald-600 dark:text-emerald-400',
   },
   {
     icon: Target,
     title: 'Role Alignment Analysis',
     description: 'Semantic matching against target role requirements to surface gaps and alignment strengths.',
     accent: 'rgba(59, 130, 246, 0.07)',
-    iconColor: 'text-blue-600',
+    iconColor: 'text-blue-600 dark:text-blue-400',
   },
   {
     icon: Lightbulb,
     title: 'Actionable Hiring Recommendations',
     description: 'Concrete improvements ranked by impact — what to fix, what to emphasize, what to restructure.',
     accent: 'rgba(245, 158, 11, 0.07)',
-    iconColor: 'text-amber-600',
+    iconColor: 'text-amber-600 dark:text-amber-400',
   },
 ];
 
@@ -105,12 +105,12 @@ export const ResumeEntryWorkspace: React.FC = () => {
   };
 
   return (
-    <div className="w-full min-h-[calc(100vh-64px)] bg-[#FAFAFC] flex flex-col text-slate-900 relative overflow-hidden overflow-y-auto">
+    <div className="w-full bg-[#FAFAFC] dark:bg-transparent flex flex-col text-slate-900 dark:text-slate-100 relative overflow-x-clip">
       
       {/* ── Ambient Background ── */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#8B5CF60A_1px,transparent_1px),linear-gradient(to_bottom,#8B5CF60A_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none" />
-      <div className="absolute -top-40 -right-40 w-[500px] h-[500px] bg-violet-500/[0.04] rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute -bottom-40 -left-40 w-[400px] h-[400px] bg-indigo-500/[0.03] rounded-full blur-[100px] pointer-events-none" />
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#0F766E0A_1px,transparent_1px),linear-gradient(to_bottom,#0F766E0A_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none" />
+      <div className="absolute -top-40 -right-40 w-[500px] h-[500px] bg-emerald-500/[0.04] rounded-full blur-[100px] pointer-events-none" />
+      <div className="absolute -bottom-40 -left-40 w-[400px] h-[400px] bg-teal-500/[0.03] rounded-full blur-[100px] pointer-events-none" />
 
       <div className="flex-1 w-full max-w-6xl mx-auto flex flex-col px-6 lg:px-10 py-10 lg:py-14 relative z-10">
         {!isScanning ? (
@@ -137,12 +137,12 @@ export const ResumeEntryWorkspace: React.FC = () => {
                 Upload your resume and receive a professional ATS, credibility and role-fit assessment.
               </p>
               {isEnabled(JOB_TARGET_FLAG) && (
-                <Link to="/resume/targets" className="mt-4 inline-flex items-center gap-2 rounded-lg border border-violet-200 px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50">
+                <Link to="/resume/targets" className="mt-4 inline-flex items-center gap-2 rounded-lg border border-emerald-200 dark:border-emerald-500/30 px-3 py-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15">
                   <Target aria-hidden="true" size={16} /> Job targets
                 </Link>
               )}
               {isEnabled(ATS_LIVE_EDITOR_FLAG) && (
-                <Link to="/resume/editor" className="ml-3 mt-4 inline-flex items-center gap-2 rounded-lg border border-violet-200 px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50">Edit resume bullets</Link>
+                <Link to="/resume/editor" className="ml-3 mt-4 inline-flex items-center gap-2 rounded-lg border border-emerald-200 dark:border-emerald-500/30 px-3 py-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15">Edit resume bullets</Link>
               )}
             </motion.div>
 
@@ -175,11 +175,11 @@ export const ResumeEntryWorkspace: React.FC = () => {
                       }}
                       className="
                         group relative
-                        bg-white rounded-2xl p-5
-                        border border-[rgba(124,92,252,0.06)]
-                        shadow-[0_2px_12px_rgba(0,0,0,0.02)]
-                        hover:shadow-[0_8px_30px_rgba(124,92,252,0.08)]
-                        hover:border-[rgba(124,92,252,0.14)]
+                        bg-white dark:bg-[#121216] rounded-2xl p-5
+                        border border-[rgba(124,92,252,0.06)] dark:border-white/10
+                        shadow-[0_2px_12px_rgba(0,0,0,0.02)] dark:shadow-none
+                        hover:shadow-[0_8px_30px_rgba(124,92,252,0.08)] dark:hover:shadow-none
+                        hover:border-[rgba(124,92,252,0.14)] dark:hover:border-emerald-500/30
                         hover:-translate-y-0.5
                         transition-all duration-300
                         cursor-default
@@ -238,9 +238,9 @@ export const ResumeEntryWorkspace: React.FC = () => {
               </p>
 
               <div className="
-                bg-white rounded-2xl
-                border border-[rgba(124,92,252,0.06)]
-                shadow-[0_2px_12px_rgba(0,0,0,0.02)]
+                bg-white dark:bg-[#121216] rounded-2xl
+                border border-[rgba(124,92,252,0.06)] dark:border-white/10
+                shadow-[0_2px_12px_rgba(0,0,0,0.02)] dark:shadow-none
                 px-6 lg:px-10 py-7
               ">
                 {/* Desktop: horizontal timeline */}

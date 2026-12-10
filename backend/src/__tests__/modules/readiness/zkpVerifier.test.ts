@@ -314,6 +314,16 @@ describe('ZkpVerifierService & ZKP HTTP Routes', () => {
       ).rejects.toThrow(/Claim threshold not met/);
     });
 
+    it('sums multi-platform profiles the same way for total and hard counts', async () => {
+      findMock.mockReturnValue([
+        { platform: 'leetcode', totalSolved: 200, hardSolved: 40 },
+        { platform: 'codeforces', totalSolved: 150, hardSolved: 30 },
+      ]);
+
+      await expect(zkpVerifierService.getUserMetric('multi', 'problemsSolved')).resolves.toBe(350);
+      await expect(zkpVerifierService.getUserMetric('multi', 'hardProblemsSolved')).resolves.toBe(70);
+    });
+
     it('queries problemsSolved from DsaProfile for eligible candidate', async () => {
       findMock.mockReturnValue([{ totalSolved: 320, hardSolved: 45 }]);
       createMock.mockResolvedValue({ proofId: 'zkp_456' });
@@ -461,6 +471,121 @@ describe('ZkpVerifierService & ZKP HTTP Routes', () => {
       });
 
       expect(findOneMock).toHaveBeenCalled();
+    });
+
+    it('POST /generate rejects client-supplied customMetricValue with 400 and does not mint a proof', async () => {
+      findOneMock.mockReturnValue({ overallScore: 10000 });
+
+      const req = {
+        method: 'POST',
+        url: '/api/v2/readiness/zkp/generate',
+        body: {
+          claimType: 'readinessScore',
+          threshold: 9999,
+          customMetricValue: 10000,
+        },
+        headers: { 'content-type': 'application/json' },
+      };
+
+      let resData: any;
+      let resStatus = 200;
+      await new Promise<void>((resolve) => {
+        const res = createMockRes(() => {});
+        res.json = (p: any) => {
+          resData = p;
+          resStatus = res.statusCode;
+          resolve();
+          return res;
+        };
+        (app as any).handle(req, res, () => resolve());
+      });
+
+      expect(resStatus).toBe(400);
+      expect(resData?.success).toBe(false);
+      expect(resData?.code).toBe('VALIDATION_ERROR');
+      expect(findOneMock).not.toHaveBeenCalled();
+      expect(createMock).not.toHaveBeenCalled();
+    });
+
+    it('POST /generate rejects invalid threshold or unsupported operator with 400 VALIDATION_ERROR', async () => {
+      for (const body of [
+        { claimType: 'readinessScore', threshold: -10 },
+        { claimType: 'readinessScore', threshold: 800, operator: '<=' },
+      ]) {
+        const req = {
+          method: 'POST',
+          url: '/api/v2/readiness/zkp/generate',
+          body,
+          headers: { 'content-type': 'application/json' },
+        };
+
+        let resData: any;
+        let resStatus = 200;
+        await new Promise<void>((resolve) => {
+          const res = createMockRes(() => {});
+          res.json = (p: any) => {
+            resData = p;
+            resStatus = res.statusCode;
+            resolve();
+            return res;
+          };
+          (app as any).handle(req, res, () => resolve());
+        });
+
+        expect(resStatus).toBe(400);
+        expect(resData?.success).toBe(false);
+        expect(resData?.code).toBe('VALIDATION_ERROR');
+      }
+
+      expect(findOneMock).not.toHaveBeenCalled();
+      expect(createMock).not.toHaveBeenCalled();
+    });
+
+    it('POST /generate fails with 400 when candidate real DB metric is below threshold', async () => {
+      findOneMock.mockReturnValue({ overallScore: 450 });
+
+      const req = {
+        method: 'POST',
+        url: '/api/v2/readiness/zkp/generate',
+        body: {
+          claimType: 'readinessScore',
+          threshold: 800,
+        },
+        headers: { 'content-type': 'application/json' },
+      };
+
+      let resData: any;
+      let resStatus = 200;
+      await new Promise<void>((resolve) => {
+        const res = createMockRes(() => {});
+        res.json = (p: any) => {
+          resData = p;
+          resStatus = res.statusCode;
+          resolve();
+          return res;
+        };
+        (app as any).handle(req, res, () => resolve());
+      });
+
+      expect(resStatus).toBe(400);
+      expect(resData?.success).toBe(false);
+      expect(resData?.error).toMatch(/Claim threshold not met/i);
+      expect(createMock).not.toHaveBeenCalled();
+    });
+
+    it('generateProofForUser ignores runtime customMetricValue and enforces DB metric', async () => {
+      findOneMock.mockReturnValue({ overallScore: 500 });
+
+      await expect(
+        zkpVerifierService.generateProofForUser('cand-bypass-attempt', {
+          claimType: 'readinessScore',
+          threshold: 9999,
+          customMetricValue: 10000,
+        } as any)
+      ).rejects.toThrow(/Claim threshold not met/);
+
+      expect(findOneMock).toHaveBeenCalled();
+      expect(createMock).not.toHaveBeenCalled();
     });
 
     it('POST /verify allows external verifier/recruiter to cryptographically verify a proof in < 50ms', async () => {

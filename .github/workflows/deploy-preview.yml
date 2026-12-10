@@ -1,13 +1,11 @@
-name: Vercel Preview Deployment
-
-# Automatically builds and deploys a preview environment on Vercel for every PR,
-# including PRs submitted from external forks, without requiring manual approval.
+name: Vercel Staging Preview
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - 'frontend/**'
+      - 'packages/ats-core/**'
       - 'packages/contracts/**'
       - '.github/workflows/deploy-preview.yml'
 
@@ -17,62 +15,79 @@ concurrency:
 
 jobs:
   deploy-preview:
-    name: Deploy Preview to Vercel
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    name: Deploy frontend to Vercel staging
     runs-on: ubuntu-latest
+    environment: staging
     permissions:
       contents: read
       pull-requests: write
-      deployments: write
 
     steps:
-      - name: Check Configuration
-        id: check-secrets
-        run: |
-          if [ -z "${{ secrets.VERCEL_TOKEN }}" ] || [ -z "${{ secrets.VERCEL_ORG_ID }}" ] || [ -z "${{ secrets.VERCEL_PROJECT_ID }}" ]; then
-            echo "missing=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Vercel Secrets Missing::VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID is not configured in GitHub Secrets. Preview deployment skipped."
-            echo "To enable automated preview deployments without approval:"
-            echo "1. Go to https://vercel.com/account/tokens and create a token (save as VERCEL_TOKEN)"
-            echo "2. Find Project ID at https://vercel.com/varshithreddy6147-4234s-projects/dev-track/settings (save as VERCEL_PROJECT_ID)"
-            echo "3. Find your Org/User ID under Account Settings (save as VERCEL_ORG_ID)"
-            echo "4. Add all three to GitHub Repository Settings -> Secrets and variables -> Actions"
-          else
-            echo "missing=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Checkout PR Code
-        if: steps.check-secrets.outputs.missing == 'false'
+      - name: Check out PR revision
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 1
+          persist-credentials: false
 
-      - name: Setup Node.js
-        if: steps.check-secrets.outputs.missing == 'false'
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Deploy Preview to Vercel
-        if: steps.check-secrets.outputs.missing == 'false'
-        id: vercel-deploy
+      - name: Configure staging API
+        id: staging
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          STAGING_API_ORIGIN: ${{ vars.STAGING_API_ORIGIN }}
         run: |
-          PREVIEW_URL=$(npx --yes vercel@latest deploy --yes --token="$VERCEL_TOKEN")
-          echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
-          echo "✅ Deployed preview: $PREVIEW_URL"
+          if [[ -z "$STAGING_API_ORIGIN" ]]; then
+            echo "::notice::Staging preview skipped because STAGING_API_ORIGIN is unset in the staging environment."
+            exit 0
+          fi
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'frontend/vercel.json';
+          const config = JSON.parse(readFileSync(path, 'utf8'));
+          const target = new URL(process.env.STAGING_API_ORIGIN);
+          const production = new URL(config.env.VITE_API_BASE_URL);
+          if (target.protocol !== 'https:' || target.username || target.password ||
+              target.pathname !== '/' || target.search || target.hash ||
+              target.hostname === production.hostname) {
+            throw new Error('STAGING_API_ORIGIN must be a distinct HTTPS backend origin.');
+          }
+          for (const route of config.routes) {
+            if (route.dest?.startsWith(production.origin + '/')) {
+              route.dest = target.origin + route.dest.slice(production.origin.length);
+            }
+          }
+          config.env.VITE_API_BASE_URL = '/api';
+          writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
+          NODE
+          echo 'configured=true' >> "$GITHUB_OUTPUT"
 
-      - name: Comment Preview URL on PR
-        if: steps.check-secrets.outputs.missing == 'false' && steps.vercel-deploy.outputs.preview_url != ''
+      - name: Deploy staging preview
+        if: steps.staging.outputs.configured == 'true'
+        id: deploy
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PREVIEW_URL: ${{ steps.vercel-deploy.outputs.preview_url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_STAGING_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_STAGING_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_STAGING_PROJECT_ID }}
         run: |
-          gh pr comment "${{ github.event.pull_request.number }}" \
-            --repo "${{ github.repository }}" \
-            --body "### ▲ Vercel Preview Deployed
-          **Preview URL:** $PREVIEW_URL
-          **Commit:** \`${{ github.event.pull_request.head.sha }}\`"
+          if [[ -z "$VERCEL_TOKEN" || -z "$VERCEL_ORG_ID" || -z "$VERCEL_PROJECT_ID" ]]; then
+            echo "::error::Set the dedicated Vercel staging token, organization, and project in the staging environment."
+            exit 1
+          fi
+          preview_url=$(npx --yes vercel@latest deploy --yes --token="$VERCEL_TOKEN" --build-env 'VITE_API_BASE_URL=/api')
+          if [[ ! "$preview_url" =~ ^https://[a-zA-Z0-9.-]+$ ]]; then
+            echo "::error::Vercel did not return a preview URL."
+            exit 1
+          fi
+          echo "url=$preview_url" >> "$GITHUB_OUTPUT"
+
+      - name: Comment preview URL on PR
+        if: steps.deploy.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Staging preview $PREVIEW_URL"

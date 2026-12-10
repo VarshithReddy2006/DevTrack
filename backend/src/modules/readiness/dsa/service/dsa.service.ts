@@ -6,6 +6,10 @@ import { confidenceEngine } from '../scoring/ConfidenceEngine.js';
 import { trendEngine } from '../trend-engine/TrendEngine.js';
 import { recommendationEngine } from '../recommendation-engine/RecommendationEngine.js';
 import { DSAIntelligenceInput, DSAIntelligenceOutput, Platform, TopicBreakdown } from '../types/dsa.types';
+import { syncAllPlatforms } from '../../../platform-sync/sync.service.js';
+import { DsaIntelligenceEngine } from '../../intelligence/DsaIntelligenceEngine.js';
+import { TrustAwareReadinessScoringEngine } from '../../scoring/TrustAwareReadinessScoringEngine.js';
+import { logger } from '../../../../shared/logger.js';
 
 export class DSAService {
   /**
@@ -21,12 +25,15 @@ export class DSAService {
       dsaRepository.getTargetRole(userId),
     ]);
 
-    // Calculate consistency score
+    // Calculate consistency score. Frequency uses the existing rolling activity
+    // window (one solve per problem) rather than the time since the last solve.
     const consistencyScore = consistencyEngine.calculateConsistencyScore({
       currentStreak: dsaData.currentStreak,
       longestStreak: dsaData.longestStreak,
       lastSolvedDate: dsaData.lastSolvedDate,
       totalSolved: dsaData.totalSolved,
+      recentSolved: recentActivity.reduce((sum, solves) => sum + solves, 0),
+      recentWindowDays: recentActivity.length,
     });
 
     // Calculate readiness score
@@ -66,6 +73,12 @@ export class DSAService {
     const { strongTopics, weakTopics, nextTopics } = recommendationEngine.generateRecommendations({
       targetRole,
       topicBreakdown: dsaData.topicBreakdown,
+      difficultyDistribution: {
+        easy: dsaData.easySolved,
+        medium: dsaData.mediumSolved,
+        hard: dsaData.hardSolved,
+      },
+      topicDifficultyBreakdown: dsaData.topicDifficultyBreakdown,
     });
 
     // Calculate readiness impact (contribution to overall readiness)
@@ -147,6 +160,34 @@ export class DSAService {
     }
 
     return await dsaRepository.aggregateByUserId(userId);
+  }
+
+  /**
+   * Synchronize connected DSA platforms, recompute readiness intelligence,
+   * and return the updated DSA intelligence snapshot.
+   */
+  async syncAndGenerateDSAIntelligence(userId: string, platform?: Platform): Promise<DSAIntelligenceOutput> {
+    try {
+      await syncAllPlatforms(userId, { force: true });
+    } catch (error) {
+      logger.warn('[dsaService] Platform sync during on-demand refresh failed (continuing with local data)', {
+        userId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    try {
+      const enginePlatform = platform === 'leetcode' || platform === 'codeforces' ? platform : undefined;
+      await DsaIntelligenceEngine.generateIntelligence({ userId, platform: enginePlatform });
+      await TrustAwareReadinessScoringEngine.calculateReadinessScore({ userId, persist: true });
+    } catch (error) {
+      logger.warn('[dsaService] On-demand readiness recalculation failed (non-fatal)', {
+        userId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    return this.generateDSAIntelligence({ userId, platform });
   }
 }
 

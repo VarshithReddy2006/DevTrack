@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement } from 'react';
+import { createElement, useLayoutEffect } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AnswerComposer } from '../components/AnswerComposer';
@@ -57,6 +57,27 @@ it('accepts finalized phrases from the prefixed API and releases the microphone 
   expect(transcripts.mock.calls).toEqual([['Use a queue'], ['with retry limits']]);
   unmount();
   expect(recognition.abort).toHaveBeenCalledOnce();
+});
+
+it('sends transcripts to the latest onTranscript handler after a rerender', () => {
+  vi.stubGlobal('SpeechRecognition', FakeRecognition);
+  const first = vi.fn();
+  const second = vi.fn();
+  const { result: dictation, rerender } = renderHook(({ handler, emitOnCommit }) => {
+    const currentDictation = useSpeechDictation(handler);
+    useLayoutEffect(() => {
+      if (emitOnCommit) {
+        FakeRecognition.instance.onresult?.({ resultIndex: 0, results: [result('use a queue')] });
+      }
+    }, [emitOnCommit]);
+    return currentDictation;
+  }, {
+    initialProps: { handler: first, emitOnCommit: false },
+  });
+  act(() => dictation.current.start());
+  rerender({ handler: second, emitOnCommit: true });
+  expect(second).toHaveBeenCalledWith('use a queue');
+  expect(first).not.toHaveBeenCalled();
 });
 
 it('disables dictation after microphone access is denied', () => {

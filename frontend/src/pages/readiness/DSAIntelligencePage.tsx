@@ -1,93 +1,410 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Code2, Target, CheckCircle, Zap, Cpu, RefreshCw } from 'lucide-react';
-import { useDSAIntelligence } from '../../features/readiness/hooks/useDSAIntelligence';
-import { TrustConfidenceLayer } from '../../features/readiness/components/TrustConfidenceLayer';
+import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useInRouterContext, useSearchParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  CheckCircle,
+  Clock,
+  Code2,
+  Cpu,
+  Download,
+  FileText,
+  HelpCircle,
+  Layers,
+  Loader2,
+  RefreshCw,
+  Target,
+  TrendingUp,
+  Zap,
+} from 'lucide-react';
+import { useDSAIntelligence, useSyncDSAIntelligence } from '../../features/readiness/hooks/useDSAIntelligence';
 import { EmptyState } from '../../components/shared/EmptyState';
+import { DsaPatternFlowSection } from '../../features/readiness/components/DsaPatternFlowSection';
+import { RevisionNoteViewerModal } from '../../features/readiness/components/RevisionNoteViewerModal';
+import { DSA_FALLBACK_REVISION_ENTRY } from '../../features/readiness/dsaPatternCatalog';
+import { triggerBlobDownload } from '../../features/readiness/utils/conceptHelpers';
+import { readinessService, type RevisionSubjectEntry } from '../../services/readinessService';
+import type {
+  TopicDifficultyBreakdown,
+  TopicTier,
+} from '../../features/readiness/services/dsaIntelligenceService';
+import {
+  deriveTopicTier,
+  estimateProblemsToBridge,
+  formatTopicLabel,
+  getProblemSearchUrl,
+  TOPIC_CATALOG,
+} from '../../features/readiness/dsaTopicCatalog';
 
-// ─── Difficulty Distribution ───
+const DATA_STRUCTURE_KEYS = [
+  'arrays',
+  'hashing',
+  'strings',
+  'linkedList',
+  'stack',
+  'queue',
+  'trees',
+  'graphs',
+  'heaps',
+] as const;
+
+const ALGORITHM_KEYS = [
+  'dp',
+  'greedy',
+  'binarySearch',
+  'backtracking',
+  'recursion',
+] as const;
+
+const TIER_BADGE_CLASSES: Record<TopicTier, string> = {
+  Mastery: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+  Advanced: 'text-sky-700 bg-sky-50 border-sky-200',
+  Proficient: 'text-teal-700 bg-teal-50 border-teal-200',
+  Novice: 'text-amber-700 bg-amber-50 border-amber-200',
+};
+
+function barFillClass(mastery: number): string {
+  if (mastery >= 70) return 'bg-emerald-500';
+  if (mastery >= 40) return 'bg-teal-500';
+  if (mastery > 0) return 'bg-amber-500';
+  return 'bg-slate-300';
+}
+
+function badgeTextClass(mastery: number): string {
+  if (mastery >= 70) return 'text-emerald-700 bg-emerald-50 border-emerald-200';
+  if (mastery >= 40) return 'text-teal-700 bg-teal-50 border-teal-200';
+  if (mastery > 0) return 'text-amber-700 bg-amber-50 border-amber-200';
+  return 'text-slate-500 bg-slate-50 border-slate-200';
+}
+
+const UNRATED_TOOLTIP =
+  'Problems solved in unrated platforms or contests without standard LeetCode difficulty tags';
+
 const DifficultyChart: React.FC<{ dist: { easy: number; medium: number; hard: number; total: number } }> = ({ dist }) => {
-  const total = dist.total || 1;
   const isZeroState = dist.total === 0;
+  const knownSum = dist.easy + dist.medium + dist.hard;
+  const unrated = Math.max(0, dist.total - knownSum);
+  const denom = Math.max(1, dist.total, knownSum + unrated);
+
+  const buckets = [
+    {
+      label: 'Easy',
+      value: dist.easy,
+      pct: Math.round((dist.easy / denom) * 100),
+      barClass: 'bg-emerald-500',
+      badgeClass: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+      tooltip: 'Solved Easy problems tagged on synced platforms',
+    },
+    {
+      label: 'Medium',
+      value: dist.medium,
+      pct: Math.round((dist.medium / denom) * 100),
+      barClass: 'bg-amber-500',
+      badgeClass: 'text-amber-700 bg-amber-50 border-amber-200',
+      tooltip: 'Solved Medium problems tagged on synced platforms',
+    },
+    {
+      label: 'Hard',
+      value: dist.hard,
+      pct: Math.round((dist.hard / denom) * 100),
+      barClass: 'bg-rose-500',
+      badgeClass: 'text-rose-700 bg-rose-50 border-rose-200',
+      tooltip: 'Solved Hard problems tagged on synced platforms',
+    },
+    {
+      label: 'Unrated / Contest',
+      value: unrated,
+      pct: Math.round((unrated / denom) * 100),
+      barClass: 'bg-slate-400',
+      badgeClass: 'text-slate-600 bg-slate-100 border-slate-200',
+      tooltip: UNRATED_TOOLTIP,
+    },
+  ];
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-black/40 backdrop-blur-xl border border-white/10 p-4 sm:p-8 shadow-2xl group hover:border-white/20 transition-all duration-500">
-      <div className="absolute top-0 right-0 -mr-20 -mt-20 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl opacity-50 group-hover:opacity-100 transition-opacity duration-700" />
-      
-      <div className="relative z-10">
-        <h3 className="text-lg font-black text-white tracking-tight mb-6">Difficulty Distribution</h3>
-        
-        {isZeroState ? (
-           <div className="flex flex-col items-center justify-center py-6">
-             <Cpu className="w-12 h-12 text-gray-600 mb-3 animate-pulse" />
-             <p className="text-gray-400 font-medium tracking-wide">Awaiting initial telemetry...</p>
-           </div>
-        ) : (
-          <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:gap-6">
-            {[
-              { label: 'Easy', value: dist.easy, color: 'bg-emerald-400', glow: 'shadow-[0_0_15px_rgba(52,211,153,0.5)]', pct: Math.round((dist.easy / total) * 100) },
-              { label: 'Medium', value: dist.medium, color: 'bg-amber-400', glow: 'shadow-[0_0_15px_rgba(251,191,36,0.5)]', pct: Math.round((dist.medium / total) * 100) },
-              { label: 'Hard', value: dist.hard, color: 'bg-rose-400', glow: 'shadow-[0_0_15px_rgba(244,63,94,0.5)]', pct: Math.round((dist.hard / total) * 100) },
-            ].map((d) => (
-              <div key={d.label} className="min-w-0 flex-1">
-                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2">
-                  <span className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">{d.label}</span>
-                  <span className="text-2xl font-black text-white">{d.value}</span>
+    <section className="rounded-2xl bg-white border border-slate-200 p-6 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Difficulty Distribution</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Breakdown of solved problems across difficulty tiers and unrated contests
+          </p>
+        </div>
+        {!isZeroState && (
+          <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
+            <span className="text-xs font-medium text-slate-500">Total Analyzed</span>
+            <span className="text-sm font-bold text-slate-900 tabular-nums">{dist.total}</span>
+          </div>
+        )}
+      </div>
+
+      {isZeroState ? (
+        <div className="flex flex-col items-center justify-center py-8 rounded-xl border border-dashed border-slate-200 bg-slate-50/50">
+          <Cpu className="w-8 h-8 text-slate-400 mb-2" />
+          <p className="text-sm font-medium text-slate-500">Awaiting initial telemetry...</p>
+        </div>
+      ) : (
+        <>
+          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex mb-6">
+            {buckets.map((b) => (
+              <div
+                key={b.label}
+                className={`${b.barClass} h-full transition-all duration-500`}
+                style={{ width: `${(b.value / denom) * 100}%` }}
+                title={`${b.label}: ${b.value} (${b.pct}%) — ${b.tooltip}`}
+              />
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {buckets.map((d) => (
+              <div
+                key={d.label}
+                title={d.tooltip}
+                className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4"
+              >
+                <div className="flex items-baseline justify-between gap-2 mb-2">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    {d.label}
+                    {d.label === 'Unrated / Contest' && (
+                      <HelpCircle
+                        size={12}
+                        className="text-slate-400 shrink-0"
+                        aria-label={UNRATED_TOOLTIP}
+                      />
+                    )}
+                  </span>
+                  <span className="text-2xl font-bold text-slate-900 tabular-nums">{d.value}</span>
                 </div>
-                <div className="w-full h-2.5 bg-black/50 rounded-full overflow-hidden border border-white/5">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${d.pct}%` }}
-                    transition={{ delay: 0.4, duration: 1, type: 'spring' }}
-                    className={`h-full ${d.color} ${d.glow} rounded-full`}
-                  />
+                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mb-2">
+                  <div className={`h-full ${d.barClass} rounded-full`} style={{ width: `${d.pct}%` }} />
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-500">Share of solved</span>
+                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${d.badgeClass}`}>
+                    {d.pct}%
+                  </span>
                 </div>
               </div>
             ))}
           </div>
-        )}
-        
-        {!isZeroState && (
-          <div className="mt-6 pt-4 border-t border-white/5 flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500">Total Analyzed</span>
-            <span className="text-sm font-black text-white bg-white/10 px-3 py-1 rounded-full">{dist.total}</span>
-          </div>
-        )}
-      </div>
-    </div>
+        </>
+      )}
+    </section>
   );
 };
 
-// ─── Main Page ───
+interface CategoryTopicItem {
+  topic: string;
+  label: string;
+  solved: number;
+  mastery: number;
+  tier: TopicTier;
+  difficulty?: TopicDifficultyBreakdown;
+  isEstimatedDifficulty?: boolean;
+}
+
+const ESTIMATED_DIFFICULTY_TOOLTIP =
+  'Estimated from overall platform difficulty distribution';
+
+const CategoryBreakdownCard: React.FC<{
+  title: string;
+  subtitle: string;
+  items: CategoryTopicItem[];
+}> = ({ title, subtitle, items }) => {
+  const avgMastery = items.length
+    ? Math.round(items.reduce((sum, item) => sum + item.mastery, 0) / items.length)
+    : 0;
+  const totalTaggedSolves = items.reduce((sum, item) => sum + item.solved, 0);
+
+  return (
+    <section className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs flex flex-col min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-2 mb-5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center shrink-0">
+            <Layers size={16} className="text-teal-600" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-slate-900">{title}</h2>
+            <p className="text-xs text-slate-500">{subtitle}</p>
+          </div>
+        </div>
+        <span className="text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md shrink-0 tabular-nums">
+          Avg {avgMastery}% · {totalTaggedSolves} tagged
+        </span>
+      </div>
+
+      <div className="space-y-4">
+        {items.map((item) => (
+          <div key={item.topic} className="space-y-1.5">
+            {/* Line 1: Topic label + Tier badge (left), Mastery % pill (right) */}
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-medium text-slate-800 truncate">{item.label}</span>
+                {item.solved > 0 && (
+                  <span
+                    className={`inline-flex shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded border ${TIER_BADGE_CLASSES[item.tier]}`}
+                  >
+                    {item.tier}
+                  </span>
+                )}
+              </div>
+              <span className={`shrink-0 text-xs font-semibold px-2 py-0.5 rounded border tabular-nums ${badgeTextClass(item.mastery)}`}>
+                {item.mastery}%
+              </span>
+            </div>
+
+            {/* Line 2: Full-width smooth progress bar */}
+            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${barFillClass(item.mastery)}`}
+                style={{ width: `${Math.min(100, Math.max(0, item.mastery))}%` }}
+              />
+            </div>
+
+            {/* Line 3 (caption): X solved (left) + [ E | M | H ] breakdown (right) */}
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span className="tabular-nums">{item.solved} solved</span>
+              {item.difficulty && (
+                <span
+                  title={item.isEstimatedDifficulty ? ESTIMATED_DIFFICULTY_TOOLTIP : undefined}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+                  aria-label={`${item.isEstimatedDifficulty ? 'Estimated ' : ''}Easy ${item.difficulty.easy}, Medium ${item.difficulty.medium}, Hard ${item.difficulty.hard}`}
+                >
+                  {item.isEstimatedDifficulty && (
+                    <span className="text-slate-400" aria-hidden="true">~</span>
+                  )}
+                  <span className="text-slate-400">[</span>
+                  <span className="text-emerald-600">E: {item.difficulty.easy}</span>
+                  <span className="text-slate-300">|</span>
+                  <span className="text-amber-600">M: {item.difficulty.medium}</span>
+                  <span className="text-slate-300">|</span>
+                  <span className="text-rose-600">H: {item.difficulty.hard}</span>
+                  <span className="text-slate-400">]</span>
+                </span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+};
+
+type DsaWorkspaceTab = 'telemetry' | 'patterns';
+
+const DsaQuerySync: React.FC<{
+  onQueryChange: (tab: DsaWorkspaceTab, topic: string | null) => void;
+}> = ({ onQueryChange }) => {
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const topicParam = searchParams.get('topic');
+
+  useEffect(() => {
+    const trimmedTopic = topicParam?.trim() || null;
+    const nextTab: DsaWorkspaceTab =
+      tabParam === 'patterns' || Boolean(trimmedTopic) ? 'patterns' : 'telemetry';
+    onQueryChange(nextTab, trimmedTopic);
+  }, [tabParam, topicParam, onQueryChange]);
+
+  return null;
+};
+
 const DSAIntelligencePage: React.FC = () => {
-  const { data, isLoading, isFetching, isRefetchError, error, refetch } = useDSAIntelligence();
+  const inRouter = useInRouterContext();
+  const [showAllStrong, setShowAllStrong] = useState(false);
+  const [activeTab, setActiveTab] = useState<DsaWorkspaceTab>(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('tab') === 'patterns' || Boolean(sp.get('topic')?.trim())) {
+        return 'patterns';
+      }
+    }
+    return 'telemetry';
+  });
+  const [selectedTopicSlug, setSelectedTopicSlug] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('topic')?.trim() || null;
+    }
+    return null;
+  });
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+
+  const { data, isLoading, isFetching, isRefetchError, error } = useDSAIntelligence();
+  const syncMutation = useSyncDSAIntelligence();
+  const isSyncing = isFetching || syncMutation.isPending;
+  const hasSyncError = (isRefetchError || syncMutation.isError) && !isSyncing;
+
+  const catalogQuery = useQuery<RevisionSubjectEntry[]>({
+    queryKey: ['revisionNotesCatalog'],
+    queryFn: ({ signal }) => readinessService.getRevisionNotesCatalog({ signal }),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const dsaSubjectEntry =
+    catalogQuery.data?.find((entry) => entry.slug === 'dsa') ?? DSA_FALLBACK_REVISION_ENTRY;
+
+  const handleQuerySync = React.useCallback((tab: DsaWorkspaceTab, topic: string | null) => {
+    setActiveTab(tab);
+    if (topic) setSelectedTopicSlug(topic);
+  }, []);
+
+  const handleReviewPattern = React.useCallback((topicSlug: string) => {
+    setSelectedTopicSlug(topicSlug);
+    setActiveTab('patterns');
+  }, []);
+
+  const handleDownloadDsaPdf = async () => {
+    if (downloadingPdf) return;
+    try {
+      setDownloadingPdf(true);
+      setPdfError(null);
+      const { blob, filename } = await readinessService.fetchRevisionNotePdf('dsa', 'attachment');
+      triggerBlobDownload(blob, filename);
+    } catch (err) {
+      setPdfError(
+        err instanceof Error && err.message ? err.message : 'Unable to download DSA PDF right now.'
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-6 max-w-[1400px] mx-auto w-full pb-16 px-4 animate-pulse pt-8">
-        <div className="h-16 w-64 bg-indigo-900/20 rounded-2xl border border-indigo-500/20" />
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => <div key={i} className="h-32 bg-white/5 rounded-3xl border border-white/10" />)}
+      <div className="flex flex-col gap-6 max-w-[1400px] mx-auto w-full pb-28 px-4 pt-6 animate-pulse">
+        <div className="h-14 w-72 bg-slate-200 rounded-xl" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="h-28 bg-white rounded-2xl border border-slate-200" />
+          ))}
         </div>
-        <div className="h-64 bg-white/5 rounded-3xl border border-white/10" />
+        <div className="h-56 bg-white rounded-2xl border border-slate-200" />
       </div>
     );
   }
 
   if (!data) {
     return (
-      <div className="flex flex-col items-center justify-center h-[60vh] bg-[#0a0a0a] text-white">
-        <EmptyState 
-          size="lg" 
-          icon="alert" 
-          title="Neural Link Severed" 
-          description={error?.message || "Could not load algorithmic analysis."} 
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-slate-800">
+        <EmptyState
+          size="lg"
+          icon="alert"
+          title="Unable to Load DSA Intelligence"
+          description={error?.message || 'Could not load algorithmic analysis.'}
           action={
-            <button 
-              onClick={() => refetch()} 
-              className="px-6 py-2 bg-indigo-500 text-white font-bold rounded-xl hover:bg-indigo-600 transition-colors shadow-[0_0_15px_rgba(99,102,241,0.4)]"
+            <button
+              type="button"
+              onClick={() => syncMutation.mutate()}
+              className="px-5 py-2.5 bg-teal-600 text-white text-sm font-semibold rounded-xl hover:bg-teal-700 transition-colors"
             >
-              Re-establish Connection
+              Retry Connection
             </button>
           }
         />
@@ -95,223 +412,536 @@ const DSAIntelligencePage: React.FC = () => {
     );
   }
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.1 }
+  const isZeroState =
+    data.readinessScore === 0 &&
+    data.consistencyScore === 0 &&
+    data.difficultyDistribution.total === 0;
+
+  // Merge strongTopics + weakTopics into a single map for categorized rendering
+  const topicMap = new Map<
+    string,
+    { solved: number; mastery: number; tier: TopicTier; difficulty?: TopicDifficultyBreakdown; isEstimatedDifficulty?: boolean }
+  >();
+  for (const t of [...(data.strongTopics ?? []), ...(data.weakTopics ?? [])]) {
+    if (typeof t === 'string') {
+      if (!topicMap.has(t)) topicMap.set(t, { solved: 0, mastery: 0, tier: 'Novice' });
+    } else {
+      topicMap.set(t.topic, {
+        solved: t.solved,
+        mastery: t.mastery,
+        tier: deriveTopicTier(t.mastery, t.tier),
+        difficulty: t.difficulty,
+        isEstimatedDifficulty: t.isEstimatedDifficulty,
+      });
     }
-  };
+  }
 
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    show: { opacity: 1, y: 0, transition: { type: "spring" as const, stiffness: 300, damping: 24 } }
-  };
+  const buildCategoryItems = (keys: readonly string[]): CategoryTopicItem[] =>
+    keys.map((key) => {
+      const entry = topicMap.get(key) ?? { solved: 0, mastery: 0, tier: 'Novice' as TopicTier };
+      return {
+        topic: key,
+        label: formatTopicLabel(key),
+        solved: entry.solved,
+        mastery: entry.mastery,
+        tier: entry.tier,
+        difficulty: entry.difficulty,
+        isEstimatedDifficulty: entry.isEstimatedDifficulty,
+      };
+    });
 
-  const isZeroState = data.readinessScore === 0 && data.consistencyScore === 0 && data.difficultyDistribution.total === 0;
+  const dataStructureItems = buildCategoryItems(DATA_STRUCTURE_KEYS);
+  const algorithmItems = buildCategoryItems(ALGORITHM_KEYS);
+  const strongTopics = data.strongTopics ?? [];
+  const visibleStrongTopics = showAllStrong ? strongTopics : strongTopics.slice(0, 6);
+  const weakTopics = data.weakTopics ?? [];
+  const nextTopicSet = new Set(data.nextTopics ?? []);
+  const remainingWeakTopics = weakTopics.filter((t) => {
+    const key = typeof t === 'string' ? t : t.topic;
+    return !nextTopicSet.has(key);
+  });
+
+  const statusMeta: Record<string, { label: string; className: string }> = {
+    improving: { label: 'Improving Trend', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    declining: { label: 'Declining Trend', className: 'bg-rose-50 text-rose-700 border-rose-200' },
+    stable: { label: 'Steady Pace', className: 'bg-slate-100 text-slate-700 border-slate-200' },
+  };
+  const currentStatus = statusMeta[data.status] ?? statusMeta.stable;
+
+  const kpiCards = [
+    {
+      label: 'Readiness Core',
+      value: data.readinessScore,
+      suffix: '%',
+      helper: 'Problem volume, difficulty mix & topic depth',
+      icon: <Target className="w-4 h-4 text-teal-600" />,
+      iconBg: 'bg-teal-50 border-teal-100',
+    },
+    {
+      label: 'Consistency',
+      value: data.consistencyScore,
+      suffix: '%',
+      helper: 'Active streak & recent solve frequency',
+      icon: <Zap className="w-4 h-4 text-emerald-600" />,
+      iconBg: 'bg-emerald-50 border-emerald-100',
+    },
+    {
+      label: 'Hard Progress',
+      value: data.hardProgressScore,
+      suffix: '%',
+      helper: 'Hard problem share & recent trajectory',
+      icon: <TrendingUp className="w-4 h-4 text-rose-600" />,
+      iconBg: 'bg-rose-50 border-rose-100',
+    },
+    {
+      label: 'Impact Factor',
+      value: data.readinessImpact,
+      suffix: 'pts',
+      helper: 'Contribution to overall placement score',
+      icon: <CheckCircle className="w-4 h-4 text-sky-600" />,
+      iconBg: 'bg-sky-50 border-sky-100',
+    },
+  ];
+
+  const backLink = inRouter ? (
+    <Link
+      to="/readiness"
+      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors mb-2"
+    >
+      <ArrowLeft size={14} />
+      Readiness Overview
+    </Link>
+  ) : (
+    <a
+      href="/readiness"
+      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors mb-2"
+    >
+      <ArrowLeft size={14} />
+      Readiness Overview
+    </a>
+  );
 
   return (
-    <div className="min-h-screen bg-[#050505] text-white selection:bg-indigo-500/30 pb-16 px-4 md:px-8 relative overflow-hidden font-sans">
-      
-      {/* Ambient Background */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-600/10 rounded-full blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-violet-600/10 rounded-full blur-[120px]" />
-      </div>
-
-      <div className="max-w-[1400px] mx-auto w-full relative z-10 pt-8">
-        
-        {/* We use a custom header to perfectly match the dark theme, skipping the default WorkspaceHeader if it clashes, 
-            but for compatibility we'll render it and wrap it if needed. The prompt allows us to "build it to next level". */}
-        <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="mb-10 flex items-center gap-4">
-           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-[0_0_30px_rgba(99,102,241,0.4)]">
-             <Code2 className="w-6 h-6 text-white" />
-           </div>
-           <div>
-             <h1 className="text-3xl font-black tracking-tight text-white">DSA Intelligence</h1>
-             <p className="text-sm font-semibold text-indigo-300 uppercase tracking-widest mt-1">Algorithmic Maturity Engine</p>
-           </div>
-        </motion.div>
-
-        {isZeroState && (
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="mb-8 flex flex-col gap-4 rounded-3xl border border-indigo-500/20 bg-indigo-500/10 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6"
-          >
-            <div className="flex items-center gap-4">
-              <div className="shrink-0 rounded-xl bg-indigo-500/20 p-3">
-                <Cpu className="w-6 h-6 text-indigo-400" />
+    <div className="min-h-screen bg-[#F6F5F1] dark:bg-[#09090B] text-slate-900 pb-28 md:pb-24 overflow-x-hidden">
+      {inRouter && <DsaQuerySync onQueryChange={handleQuerySync} />}
+      <div className="max-w-[1400px] mx-auto w-full px-4 md:px-6 pt-4 flex flex-col gap-6 min-w-0">
+        {/* Header */}
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            {backLink}
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center shrink-0">
+                <Code2 className="w-5 h-5 text-teal-600" />
               </div>
               <div>
-                <h3 className="text-white font-bold text-lg">Zero-Gravity Mode Active</h3>
-                <p className="text-indigo-200/70 text-sm">We are awaiting your first telemetry packet. Solve a problem to ignite the engine.</p>
+                <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">DSA Intelligence</h1>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-0.5">
+                  Algorithmic Readiness, Topic Mastery &amp; Pattern Flow
+                </p>
               </div>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className={`inline-flex items-center px-3 py-1.5 rounded-lg border text-xs font-semibold ${currentStatus.className}`}>
+              {currentStatus.label}
+            </span>
             <button
               type="button"
-              onClick={() => void refetch({ cancelRefetch: false })}
-              disabled={isFetching}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-6 py-2 font-bold text-black transition-transform enabled:hover:scale-105 disabled:opacity-70"
+              onClick={() => setPdfModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 cursor-pointer"
             >
-              {isFetching && <RefreshCw size={16} aria-hidden="true" className="motion-safe:animate-spin" />}
-              {isFetching ? 'Syncing…' : 'Sync Data'}
+              <FileText size={14} aria-hidden="true" className="text-teal-600" />
+              View DSA PDF
             </button>
-          </motion.div>
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              onClick={() => void handleDownloadDsaPdf()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-teal-700 disabled:opacity-60 cursor-pointer"
+            >
+              {downloadingPdf ? (
+                <Loader2 size={14} aria-hidden="true" className="animate-spin" />
+              ) : (
+                <Download size={14} aria-hidden="true" />
+              )}
+              {downloadingPdf ? 'Preparing PDF…' : 'Download PDF'}
+            </button>
+            {!isZeroState && (
+              <button
+                type="button"
+                onClick={() => syncMutation.mutate()}
+                disabled={isSyncing}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw size={15} aria-hidden="true" className={isSyncing ? 'motion-safe:animate-spin' : ''} />
+                {isSyncing ? 'Syncing…' : 'Refresh Telemetry'}
+              </button>
+            )}
+          </div>
+        </header>
+
+        {pdfError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-800 flex items-center justify-between gap-2"
+          >
+            <span>{pdfError}</span>
+            <button
+              type="button"
+              onClick={() => setPdfError(null)}
+              className="font-bold hover:underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
         )}
 
-        {isRefetchError && !isFetching && (
-          <p role="alert" className="mb-4 text-sm text-rose-300">
+        {/* Clean 2-Tab Switch */}
+        <nav
+          role="tablist"
+          aria-label="DSA workspace sections"
+          className="inline-flex flex-wrap items-center gap-1.5 self-start rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'telemetry'}
+            onClick={() => setActiveTab('telemetry')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'telemetry'
+                ? 'bg-slate-900 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Target size={14} aria-hidden="true" />
+            Telemetry &amp; Gaps
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'patterns'}
+            onClick={() => setActiveTab('patterns')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'patterns'
+                ? 'bg-teal-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <BookOpen size={14} aria-hidden="true" />
+            DSA Pattern Flow
+          </button>
+        </nav>
+
+        {activeTab === 'patterns' ? (
+          <DsaPatternFlowSection
+            selectedTopicSlug={selectedTopicSlug}
+            onViewPdf={() => setPdfModalOpen(true)}
+            onDownloadPdf={() => void handleDownloadDsaPdf()}
+            isDownloadingPdf={downloadingPdf}
+          />
+        ) : (
+          <>
+            {/* Empty State Sync Callout */}
+            {isZeroState && (
+              <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-start sm:items-center gap-3.5">
+                  <div className="shrink-0 rounded-xl bg-teal-100 p-2.5">
+                    <Cpu className="w-5 h-5 text-teal-600" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">No DSA practice telemetry synced yet</h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Connect your LeetCode or Codeforces handle in Profile → Platforms &amp; Links, or sync now to extract solved problems and topic tags.
+                    </p>
+                  </div>
+                </div>
+            <button
+              type="button"
+              onClick={() => syncMutation.mutate()}
+              disabled={isSyncing}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-teal-700 disabled:opacity-70"
+            >
+              {isSyncing && <RefreshCw size={15} aria-hidden="true" className="motion-safe:animate-spin" />}
+              {isSyncing ? 'Syncing…' : 'Sync Data'}
+            </button>
+          </div>
+        )}
+
+        {hasSyncError && (
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">
             Could not refresh DSA data. Showing the last loaded results.
           </p>
         )}
 
-        <motion.div variants={containerVariants} initial="hidden" animate="show" className="flex flex-col gap-8">
-          
-          {/* ─── Key Metrics ─── */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {[
-              { label: 'Readiness Core', value: data.readinessScore, suffix: '%', icon: <Target className="w-5 h-5 text-indigo-400" />, color: 'from-indigo-500/20 to-indigo-900/10', border: 'hover:border-indigo-500/30' },
-              { label: 'Consistency', value: data.consistencyScore, suffix: '%', icon: <Zap className="w-5 h-5 text-emerald-400" />, color: 'from-emerald-500/20 to-emerald-900/10', border: 'hover:border-emerald-500/30' },
-              { label: 'Hard Progress', value: data.hardProgressScore, suffix: '%', icon: <Cpu className="w-5 h-5 text-rose-400" />, color: 'from-rose-500/20 to-rose-900/10', border: 'hover:border-rose-500/30' },
-              { label: 'Impact Factor', value: data.readinessImpact, suffix: 'pts', icon: <CheckCircle className="w-5 h-5 text-cyan-400" />, color: 'from-cyan-500/20 to-cyan-900/10', border: 'hover:border-cyan-500/30' },
-            ].map((m) => (
-              <motion.div
-                key={m.label}
-                variants={itemVariants}
-                className={`rounded-3xl bg-gradient-to-br ${m.color} border border-white/5 p-3 sm:p-4 xl:p-6 backdrop-blur-md shadow-lg ${m.border} transition-all duration-300 hover:-translate-y-1 group relative overflow-hidden`}
-              >
-                <div className="flex justify-between items-start mb-4">
-                  <div className="p-2 bg-black/20 rounded-lg border border-white/5">{m.icon}</div>
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{m.label}</p>
-                  <div className="flex flex-wrap items-baseline gap-x-1">
-                    <span className="min-w-0 break-all text-2xl font-black text-white sm:text-3xl md:text-4xl">{m.value}</span>
-                    <span className="text-sm font-bold text-gray-500">{m.suffix}</span>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
-          </div>
-
-          {/* ─── Difficulty Distribution ─── */}
-          <motion.div variants={itemVariants} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-12">
-              <DifficultyChart dist={data.difficultyDistribution} />
-            </div>
-          </motion.div>
-
-          {/* ─── Intelligence Cards (Empty Center Area) ─── */}
-          <motion.div variants={itemVariants} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* Strong Areas */}
-            <div className="rounded-3xl bg-black/40 backdrop-blur-xl border border-white/10 p-6 shadow-xl hover:border-emerald-500/30 transition-colors group">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="p-2 bg-emerald-500/10 rounded-lg">
-                  <CheckCircle size={18} className="text-emerald-400" />
-                </div>
-                <h3 className="text-sm font-bold text-white uppercase tracking-widest">Fortified Domains</h3>
+        {/* KPI Cards */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {kpiCards.map((m) => (
+            <div
+              key={m.label}
+              className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs hover:border-slate-300 transition-colors"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">{m.label}</span>
+                <div className={`p-2 rounded-lg border ${m.iconBg}`}>{m.icon}</div>
               </div>
-              {data.strongTopics && data.strongTopics.length > 0 ? (
-                <div className="space-y-3">
-                  {data.strongTopics.map((t, i) => (
-                    <div key={i} className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white/5 border border-white/5 group-hover:bg-emerald-500/5 transition-colors">
-                      <span className="text-sm font-bold text-gray-300">{typeof t === 'string' ? t : t.topic}</span>
-                      {typeof t !== 'string' && (
-                         <div className="flex items-center gap-2">
-                           <div className="w-16 h-1.5 bg-black/50 rounded-full overflow-hidden">
-                             <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${t.mastery}%` }} />
-                           </div>
-                           <span className="text-xs font-black text-emerald-400">{t.mastery}%</span>
-                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="py-8 text-center border border-dashed border-white/10 rounded-2xl">
-                  <p className="text-xs text-gray-500 font-medium">Insufficient data for domain profiling.</p>
-                </div>
-              )}
-            </div>
-
-            {/* Weak Areas */}
-            <div className="rounded-3xl bg-black/40 backdrop-blur-xl border border-white/10 p-6 shadow-xl hover:border-rose-500/30 transition-colors group">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="p-2 bg-rose-500/10 rounded-lg">
-                  <Target size={18} className="text-rose-400" />
-                </div>
-                <h3 className="text-sm font-bold text-white uppercase tracking-widest">Vulnerable Sectors</h3>
+              <div className="flex items-baseline gap-1">
+                <span className="text-3xl font-bold tracking-tight text-slate-900">{m.value}</span>
+                <span className="text-sm font-semibold text-slate-500">{m.suffix}</span>
               </div>
-              {data.weakTopics && data.weakTopics.length > 0 ? (
-                <div className="space-y-3">
-                  {data.weakTopics.map((t, i) => (
-                    <div key={i} className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white/5 border border-white/5 group-hover:bg-rose-500/5 transition-colors">
-                      <span className="text-sm font-bold text-gray-300">{typeof t === 'string' ? t : t.topic}</span>
-                      {typeof t !== 'string' && (
-                         <div className="flex items-center gap-2">
-                           <div className="w-16 h-1.5 bg-black/50 rounded-full overflow-hidden">
-                             <div className="h-full bg-rose-400 rounded-full" style={{ width: `${t.mastery}%` }} />
-                           </div>
-                           <span className="text-xs font-black text-rose-400">{t.mastery}%</span>
-                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="py-8 text-center border border-dashed border-white/10 rounded-2xl">
-                  <p className="text-xs text-gray-500 font-medium">No critical vulnerabilities detected.</p>
-                </div>
-              )}
+              <p className="text-xs text-slate-500 mt-2">{m.helper}</p>
             </div>
+          ))}
+        </section>
 
-            {/* Recommended Next Topics */}
-            <div className="rounded-3xl bg-gradient-to-br from-indigo-900/40 to-violet-900/40 backdrop-blur-xl border border-indigo-500/30 p-6 shadow-xl relative overflow-hidden group">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/20 rounded-full blur-2xl group-hover:bg-indigo-500/30 transition-colors" />
-              <div className="relative z-10">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="p-2 bg-indigo-500/20 rounded-lg">
-                    <Zap size={18} className="text-indigo-400" />
+        {/* Difficulty Distribution */}
+        <DifficultyChart dist={data.difficultyDistribution} />
+
+        {/* Categorized Data Structures & Algorithms Mastery */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <CategoryBreakdownCard
+            title="Data Structures Mastery"
+            subtitle="Extracted from solved problem tags across connected platforms"
+            items={dataStructureItems}
+          />
+          <CategoryBreakdownCard
+            title="Algorithmic Paradigms"
+            subtitle="Core problem-solving patterns weighted by interview benchmarks"
+            items={algorithmItems}
+          />
+        </div>
+
+        {/* Balanced Bottom Workspace: Topic Health Summary (Left) + Actionable Practice Cards (Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Column: Strong Topics + Remaining Topics Below 60% */}
+          <div className="lg:col-span-5 flex flex-col gap-6 min-w-0">
+            <section className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs min-w-0">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-100 shrink-0">
+                    <CheckCircle size={16} className="text-emerald-600" />
                   </div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-widest">Tactical Directives</h3>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold text-slate-900">Strong Topics</h2>
+                    <p className="text-xs text-slate-500">Topics with 60%+ difficulty-weighted mastery</p>
+                  </div>
                 </div>
-                {data.nextTopics && data.nextTopics.length > 0 ? (
-                  <div className="space-y-3">
-                    {data.nextTopics.map((topic, i) => (
-                      <div key={i} className="flex items-center gap-3 bg-black/30 border border-white/5 rounded-2xl p-4 hover:border-indigo-500/50 transition-colors cursor-default">
-                        <div className="w-6 h-6 rounded-full bg-indigo-500/20 flex items-center justify-center text-[10px] font-black text-indigo-300">
-                          {i + 1}
-                        </div>
-                        <h4 className="text-sm font-bold text-gray-200">{topic}</h4>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="py-8 text-center border border-dashed border-white/10 rounded-2xl">
-                    <p className="text-xs text-gray-500 font-medium">Awaiting algorithmic processing...</p>
-                  </div>
+                {strongTopics.length > 6 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllStrong((prev) => !prev)}
+                    className="text-xs font-semibold text-teal-600 hover:text-teal-800 px-2.5 py-1 rounded-lg hover:bg-teal-50 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+                  >
+                    {showAllStrong ? 'Show top 6' : `Show all (${strongTopics.length})`}
+                  </button>
                 )}
               </div>
-            </div>
-          </motion.div>
+              {strongTopics.length > 0 ? (
+                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                  {visibleStrongTopics.map((t, i) => {
+                    const topicKey = typeof t === 'string' ? t : t.topic;
+                    const tier = typeof t === 'string' ? 'Novice' : deriveTopicTier(t.mastery, t.tier);
+                    return (
+                      <div
+                        key={topicKey || i}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-emerald-50/40 border border-emerald-100"
+                      >
+                        <span className="text-sm font-medium text-slate-800 truncate min-w-0">
+                          {formatTopicLabel(topicKey)}
+                        </span>
+                        {typeof t !== 'string' && (
+                          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+                            <span className="text-xs font-bold text-emerald-700 tabular-nums">
+                              {t.solved} solved ({t.mastery}%)
+                            </span>
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${TIER_BADGE_CLASSES[tier]}`}
+                            >
+                              {tier}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-6 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                  <p className="text-xs text-slate-500 font-medium">Solve more weighted problems to unlock strong domains.</p>
+                </div>
+              )}
+            </section>
 
-          {/* ─── Trust ─── */}
-          <motion.div variants={itemVariants}>
-            <div className="rounded-3xl bg-black/40 backdrop-blur-xl border border-white/10 p-6">
-               {/* Re-using the TrustConfidenceLayer but wrapping it in dark styling to ensure it fits */}
-               <div className="opacity-90 grayscale-[0.2]">
-                 <TrustConfidenceLayer
-                    confidence={data.confidenceScore}
-                    verificationCoverage={data.verificationCoverage}
-                  />
-               </div>
+            {remainingWeakTopics.length > 0 && (
+              <section className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs min-w-0">
+                <div className="flex items-center gap-2.5 mb-4">
+                  <div className="p-2 rounded-lg bg-amber-50 border border-amber-100 shrink-0">
+                    <Target size={16} className="text-amber-600" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold text-slate-900">Additional Gaps Below 60%</h2>
+                    <p className="text-xs text-slate-500">Secondary topics outside your top action cards</p>
+                  </div>
+                </div>
+                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                  {remainingWeakTopics.map((t, i) => {
+                    const topicKey = typeof t === 'string' ? t : t.topic;
+                    const tier = typeof t === 'string' ? 'Novice' : deriveTopicTier(t.mastery, t.tier);
+                    return (
+                      <div
+                        key={topicKey || i}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70"
+                      >
+                        <span className="text-sm font-medium text-slate-800 truncate min-w-0">
+                          {formatTopicLabel(topicKey)}
+                        </span>
+                        {typeof t !== 'string' && (
+                          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+                            <span className="text-xs font-semibold text-amber-700 tabular-nums">
+                              {t.solved} solved ({t.mastery}%)
+                            </span>
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${TIER_BADGE_CLASSES[tier]}`}
+                            >
+                              {tier}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </div>
+
+          {/* Right Column: Actionable Next Topic Practice Cards */}
+          <section className="lg:col-span-7 rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-teal-50 border border-teal-100">
+                  <Zap size={16} className="text-teal-600" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Recommended Next Topics</h2>
+                  <p className="text-xs text-slate-500">
+                    Actionable practice plan prioritized for your target role
+                  </p>
+                </div>
+              </div>
+              {data.nextTopics && data.nextTopics.length > 0 && (
+                <span className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md">
+                  {data.nextTopics.length} High-Leverage Targets
+                </span>
+              )}
             </div>
-          </motion.div>
-          
-        </motion.div>
+
+            {data.nextTopics && data.nextTopics.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {data.nextTopics.map((topic, i) => {
+                  const catalog = TOPIC_CATALOG[topic];
+                  const topicLabel = formatTopicLabel(topic);
+                  const entry = topicMap.get(topic);
+                  const currentMastery = entry?.mastery ?? 0;
+                  const gapEstimate = estimateProblemsToBridge(topic, currentMastery);
+                  const priorityLabel = i === 0 ? 'Top Priority · High Impact' : catalog?.priorityBadge ?? 'High Impact';
+                  const curated = catalog?.curatedProblem;
+                  const problemText = curated
+                    ? `${curated.title} (${curated.difficulty})`
+                    : `${topicLabel} Practice Set`;
+                  const problemUrl = getProblemSearchUrl(topic);
+                  const focusMission = `Master ${topicLabel}`;
+                  const focusPath = `/focus?mission=${encodeURIComponent(focusMission)}&duration=25&mode=dsa`;
+
+                  return (
+                    <article
+                      key={topic}
+                      className="rounded-xl border border-teal-100 bg-gradient-to-br from-[#ECFDF5]/60 via-white to-[#F6F5F1] dark:from-[#12221E]/60 dark:via-[#121216] dark:to-[#18181D] p-4 flex flex-col justify-between gap-3.5 hover:border-teal-200 transition-colors"
+                    >
+                      <div className="space-y-2.5 min-w-0">
+                        <div className="flex flex-col gap-2 min-w-0">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-6 h-6 rounded-full bg-teal-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                              {i + 1}
+                            </span>
+                            <h3 className="text-sm font-bold text-slate-900 leading-snug break-words">{topicLabel}</h3>
+                          </div>
+                          <span className="inline-flex w-fit text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-md border border-teal-200 bg-teal-50 text-teal-700">
+                            {priorityLabel}
+                          </span>
+                        </div>
+
+                        <div className="rounded-lg bg-white/90 border border-slate-200/80 px-3 py-2">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Recommended Problem
+                          </p>
+                          <p className="text-xs font-semibold text-slate-800 mt-0.5">{problemText}</p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                          <span className="whitespace-nowrap">
+                            Mastery: <strong className="text-slate-700 tabular-nums">{currentMastery}%</strong>
+                          </span>
+                          <span className="font-medium text-amber-700 whitespace-nowrap">{gapEstimate}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <a
+                          href={problemUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex flex-1 min-w-[120px] items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-700 transition-colors"
+                        >
+                          Solve Problem
+                          <ArrowUpRight size={13} aria-hidden="true" />
+                        </a>
+                        {inRouter ? (
+                          <Link
+                            to={focusPath}
+                            className="inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
+                          >
+                            <Clock size={13} aria-hidden="true" className="text-teal-600" />
+                            Start 25m Focus Block
+                          </Link>
+                        ) : (
+                          <a
+                            href={focusPath}
+                            className="inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
+                          >
+                            <Clock size={13} aria-hidden="true" className="text-teal-600" />
+                            Start 25m Focus Block
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleReviewPattern(topic)}
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-100 transition-colors cursor-pointer"
+                        >
+                          Review Pattern
+                          <ArrowRight size={12} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-10 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                <p className="text-xs text-slate-500 font-medium">No pending topic recommendations — you are on track!</p>
+              </div>
+            )}
+          </section>
+        </div>
+          </>
+        )}
       </div>
+
+      <RevisionNoteViewerModal
+        subject={pdfModalOpen ? dsaSubjectEntry : null}
+        initialTab="pdf"
+        onClose={() => setPdfModalOpen(false)}
+      />
     </div>
   );
 };

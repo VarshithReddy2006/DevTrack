@@ -2,6 +2,7 @@
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../../middleware/auth.js';
 import * as service from './dsa.service.js';
+import { getRecommendations } from './recommendation/topicMastery.service.js';
 import { successResponse, commonErrors, deleteResponse, mutationResponse } from '../../shared/response.js';
 
 export async function getProblems(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -75,13 +76,15 @@ export async function getStats(req: AuthenticatedRequest, res: Response): Promis
 }
 
 export async function getDashboard(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const data = await service.getDashboard(req.user!.id);
+  const timezone = typeof req.query.timezone === 'string' && req.query.timezone.length > 0 ? req.query.timezone : undefined;
+  const data = await service.getDashboard(req.user!.id, timezone);
   successResponse(res, data, 'Dashboard data retrieved successfully');
 }
 
 export async function getHeatmap(req: AuthenticatedRequest, res: Response): Promise<void> {
   const year = req.query.year ? parseInt(req.query.year as string, 10) : undefined;
-  const data = await service.getHeatmap(req.user!.id, year);
+  const timezone = typeof req.query.timezone === 'string' && req.query.timezone.length > 0 ? req.query.timezone : undefined;
+  const data = await service.getHeatmap(req.user!.id, year, timezone);
   successResponse(res, data, 'Heatmap data retrieved successfully');
 }
 
@@ -115,4 +118,8 @@ export async function getTopicAnalytics(req: AuthenticatedRequest, res: Response
 export async function getDistribution(req: AuthenticatedRequest, res: Response): Promise<void> {
   const data = await service.getProblemDistribution(req.user!.id);
   successResponse(res, data, 'Problem distribution retrieved successfully');
+}
+export async function getRecommendedProblems(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const data = await getRecommendations(req.user!.id, 3);
+  successResponse(res, { recommendations: data }, 'Recommendations retrieved successfully');
 }

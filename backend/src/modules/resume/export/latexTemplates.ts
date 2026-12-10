@@ -77,6 +77,14 @@ export interface PaginationOptions {
   sectionSpacingPt?: number;
 }
 
+export const TYPST_FONT_SIZE_MIN_PT = 6;
+export const TYPST_FONT_SIZE_MAX_PT = 16;
+export const TYPST_LINE_LEADING_MIN_EM = 0.2;
+export const TYPST_LINE_LEADING_MAX_EM = 2.0;
+const TYPST_MARGIN_MIN_CM = 0.2;
+const TYPST_MARGIN_MAX_CM = 5.0;
+const UNSAFE_TYPST_URL_CHARS = /[\s"\\<>`\u0000-\u001f\u007f]/;
+
 /**
  * Escapes characters that have syntactic significance in Typst markup
  */
@@ -84,6 +92,7 @@ export function escapeTypst(text: string | null | undefined): string {
   if (!text) return '';
   return String(text)
     .replace(/\\/g, '\\\\')
+    .replace(/\/{2,}/g, (slashes) => slashes.replace(/\//g, '\\/'))
     .replace(/@/g, '\\@')
     .replace(/#/g, '\\#')
     .replace(/\$/g, '\\$')
@@ -95,6 +104,188 @@ export function escapeTypst(text: string | null | undefined): string {
     .replace(/>/g, '\\>')
     .replace(/~/g, '\\~')
     .replace(/`/g, '\\`');
+}
+
+/**
+ * Escapes characters that can break out of or corrupt Typst double-quoted string literals.
+ */
+export function escapeTypstString(text: string | null | undefined): string {
+  if (!text) return '';
+  return String(text)
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"');
+}
+
+/**
+ * Validates and returns a trimmed http(s) URL without Typst-breaking or control characters.
+ */
+export function parseSafeHttpUrl(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 2048 || UNSAFE_TYPST_URL_CHARS.test(trimmed)) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      !parsed.hostname ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return null;
+    }
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeProfileHandle(
+  value: string | null | undefined,
+  config: {
+    hostnamePattern: RegExp;
+    bareHostOnlyPattern: RegExp;
+    barePrefixPattern: RegExp;
+    urlPathPrefixPattern: RegExp;
+    safePathPattern: RegExp;
+  }
+): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 512 || UNSAFE_TYPST_URL_CHARS.test(trimmed)) {
+    return null;
+  }
+
+  let rawPath: string;
+  if (trimmed.includes(':')) {
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      return null;
+    }
+    if (
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash ||
+      !config.hostnamePattern.test(parsed.hostname) ||
+      !config.urlPathPrefixPattern.test(parsed.pathname)
+    ) {
+      return null;
+    }
+    rawPath = parsed.pathname
+      .replace(config.urlPathPrefixPattern, '')
+      .replace(/^\/+|\/+$/g, '');
+  } else {
+    if (config.bareHostOnlyPattern.test(trimmed)) {
+      return null;
+    }
+    rawPath = trimmed
+      .replace(config.barePrefixPattern, '')
+      .replace(/^\/+|\/+$/g, '');
+  }
+
+  if (!rawPath || !config.safePathPattern.test(rawPath)) {
+    return null;
+  }
+  const segments = rawPath.split('/');
+  if (segments.some((seg) => !seg || seg === '.' || seg === '..')) {
+    return null;
+  }
+  return rawPath;
+}
+
+/**
+ * Validates and normalizes a GitHub username/path or http(s) GitHub URL.
+ */
+export function normalizeGitHubHandle(value: string | null | undefined): string | null {
+  return normalizeProfileHandle(value, {
+    hostnamePattern: /^(?:www\.)?github\.com$/i,
+    bareHostOnlyPattern: /^(?:www\.)?github\.com\/?$/i,
+    barePrefixPattern: /^(?:www\.)?github\.com\//i,
+    urlPathPrefixPattern: /^\//,
+    safePathPattern: /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/,
+  });
+}
+
+/**
+ * Validates and normalizes a LinkedIn /in/ handle or http(s) LinkedIn profile URL.
+ */
+export function normalizeLinkedInHandle(value: string | null | undefined): string | null {
+  return normalizeProfileHandle(value, {
+    hostnamePattern: /^(?:www\.|[a-z]{2}\.)?linkedin\.com$/i,
+    bareHostOnlyPattern: /^(?:www\.|[a-z]{2}\.)?linkedin\.com(?:\/in)?\/?$/i,
+    barePrefixPattern: /^(?:www\.|[a-z]{2}\.)?linkedin\.com\/in\//i,
+    urlPathPrefixPattern: /^\/in\//i,
+    safePathPattern: /^[A-Za-z0-9._~%-]+(?:\/[A-Za-z0-9._~%-]+)*$/,
+  });
+}
+
+function isSafeEmailForLink(email: string): boolean {
+  return (
+    email.length <= 320 &&
+    !UNSAFE_TYPST_URL_CHARS.test(email) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  );
+}
+
+function sanitizeNumericOption(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function resolveTypstLayoutOptions(
+  options: PaginationOptions,
+  defaults: {
+    fontSizePt: number;
+    topMarginCm: number;
+    bottomMarginCm: number;
+    sideMarginCm: number;
+    lineLeadingEm: number;
+  }
+) {
+  return {
+    paper: options.paperSize === 'us-letter' ? 'us-letter' : 'a4',
+    fontSize: sanitizeNumericOption(
+      options.fontSizePt,
+      defaults.fontSizePt,
+      TYPST_FONT_SIZE_MIN_PT,
+      TYPST_FONT_SIZE_MAX_PT
+    ),
+    topMargin: sanitizeNumericOption(
+      options.marginCm?.top,
+      defaults.topMarginCm,
+      TYPST_MARGIN_MIN_CM,
+      TYPST_MARGIN_MAX_CM
+    ),
+    bottomMargin: sanitizeNumericOption(
+      options.marginCm?.bottom,
+      defaults.bottomMarginCm,
+      TYPST_MARGIN_MIN_CM,
+      TYPST_MARGIN_MAX_CM
+    ),
+    sideMargin: sanitizeNumericOption(
+      options.marginCm?.left,
+      defaults.sideMarginCm,
+      TYPST_MARGIN_MIN_CM,
+      TYPST_MARGIN_MAX_CM
+    ),
+    leading: sanitizeNumericOption(
+      options.lineLeadingEm,
+      defaults.lineLeadingEm,
+      TYPST_LINE_LEADING_MIN_EM,
+      TYPST_LINE_LEADING_MAX_EM
+    ),
+  };
 }
 
 /**
@@ -143,20 +334,38 @@ export function normalizeSkills(
  */
 function buildLinksLine(header: ResumeHeader): string {
   const parts: string[] = [];
-  if (header.email) parts.push(`#link("mailto:${header.email}")[${escapeTypst(header.email)}]`);
+  if (header.email) {
+    const cleanEmail = header.email.trim();
+    if (isSafeEmailForLink(cleanEmail)) {
+      parts.push(`#link("mailto:${escapeTypstString(cleanEmail)}")[${escapeTypst(cleanEmail)}]`);
+    } else if (cleanEmail) {
+      parts.push(escapeTypst(cleanEmail));
+    }
+  }
   if (header.phone) parts.push(escapeTypst(header.phone));
   if (header.location) parts.push(escapeTypst(header.location));
   if (header.github) {
-    const ghClean = header.github.replace(/^https?:\/\/(www\.)?github\.com\//, '');
-    parts.push(`#link("https://github.com/${ghClean}")[github.com/${escapeTypst(ghClean)}]`);
+    const ghClean = normalizeGitHubHandle(header.github);
+    if (ghClean) {
+      parts.push(
+        `#link("${escapeTypstString(`https://github.com/${ghClean}`)}")[github.com/${escapeTypst(ghClean)}]`
+      );
+    }
   }
   if (header.linkedin) {
-    const liClean = header.linkedin.replace(/^https?:\/\/(www\.)?linkedin\.com\/in\//, '');
-    parts.push(`#link("https://linkedin.com/in/${liClean}")[linkedin.com/in/${escapeTypst(liClean)}]`);
+    const liClean = normalizeLinkedInHandle(header.linkedin);
+    if (liClean) {
+      parts.push(
+        `#link("${escapeTypstString(`https://linkedin.com/in/${liClean}`)}")[linkedin.com/in/${escapeTypst(liClean)}]`
+      );
+    }
   }
   if (header.website) {
-    const webClean = header.website.replace(/^https?:\/\//, '');
-    parts.push(`#link("${header.website}")[${escapeTypst(webClean)}]`);
+    const safeWebsite = parseSafeHttpUrl(header.website);
+    if (safeWebsite) {
+      const webClean = safeWebsite.replace(/^https?:\/\//i, '');
+      parts.push(`#link("${escapeTypstString(safeWebsite)}")[${escapeTypst(webClean)}]`);
+    }
   }
   return parts.join(' | ');
 }
@@ -168,12 +377,14 @@ export function generateClassicAcademicTypst(
   resume: StructuredResume,
   options: PaginationOptions = {}
 ): string {
-  const paper = options.paperSize === 'us-letter' ? 'us-letter' : 'a4';
-  const fontSize = options.fontSizePt ?? 9.5;
-  const topMargin = options.marginCm?.top ?? 1.2;
-  const bottomMargin = options.marginCm?.bottom ?? 1.2;
-  const sideMargin = options.marginCm?.left ?? 1.5;
-  const leading = options.lineLeadingEm ?? 0.52;
+  const { paper, fontSize, topMargin, bottomMargin, sideMargin, leading } =
+    resolveTypstLayoutOptions(options, {
+      fontSizePt: 9.5,
+      topMarginCm: 1.2,
+      bottomMarginCm: 1.2,
+      sideMarginCm: 1.5,
+      lineLeadingEm: 0.52,
+    });
   const header = resume.header;
   const links = buildLinksLine(header);
   const normalizedSkills = normalizeSkills(resume.skills);
@@ -245,7 +456,8 @@ ${escapeTypst(resume.summary)}
   if (resume.projects && resume.projects.length > 0) {
     doc += `\n== Projects\n`;
     for (const proj of resume.projects) {
-      const projLink = proj.url ? ` (#link("${proj.url}")[#text(size: 0.85em)[Link]])` : '';
+      const safeProjUrl = proj.url ? parseSafeHttpUrl(proj.url) : null;
+      const projLink = safeProjUrl ? ` (#link("${escapeTypstString(safeProjUrl)}")[#text(size: 0.85em)[Link]])` : '';
       const dateRange = proj.startDate || proj.endDate ? `${escapeTypst(proj.startDate || '')} -- ${escapeTypst(proj.endDate || '')}` : '';
       doc += `
 #grid(
@@ -311,12 +523,14 @@ export function generateModernTechTypst(
   resume: StructuredResume,
   options: PaginationOptions = {}
 ): string {
-  const paper = options.paperSize === 'us-letter' ? 'us-letter' : 'a4';
-  const fontSize = options.fontSizePt ?? 9.2;
-  const topMargin = options.marginCm?.top ?? 1.1;
-  const bottomMargin = options.marginCm?.bottom ?? 1.1;
-  const sideMargin = options.marginCm?.left ?? 1.4;
-  const leading = options.lineLeadingEm ?? 0.50;
+  const { paper, fontSize, topMargin, bottomMargin, sideMargin, leading } =
+    resolveTypstLayoutOptions(options, {
+      fontSizePt: 9.2,
+      topMarginCm: 1.1,
+      bottomMarginCm: 1.1,
+      sideMarginCm: 1.4,
+      lineLeadingEm: 0.50,
+    });
   const header = resume.header;
   const links = buildLinksLine(header);
   const normalizedSkills = normalizeSkills(resume.skills);
@@ -395,7 +609,8 @@ ${escapeTypst(resume.summary)}
   if (resume.projects && resume.projects.length > 0) {
     doc += `\n== Key Engineering Projects\n`;
     for (const proj of resume.projects) {
-      const projLink = proj.url ? ` [#link("${proj.url}")[↗ View Code]]` : '';
+      const safeProjUrl = proj.url ? parseSafeHttpUrl(proj.url) : null;
+      const projLink = safeProjUrl ? ` [#link("${escapeTypstString(safeProjUrl)}")[↗ View Code]]` : '';
       const dateRange = proj.startDate || proj.endDate ? `${escapeTypst(proj.startDate || '')} -- ${escapeTypst(proj.endDate || '')}` : '';
       doc += `
 #grid(
@@ -451,12 +666,14 @@ export function generateMinimalSingleColumnTypst(
   resume: StructuredResume,
   options: PaginationOptions = {}
 ): string {
-  const paper = options.paperSize === 'us-letter' ? 'us-letter' : 'a4';
-  const fontSize = options.fontSizePt ?? 9.0;
-  const topMargin = options.marginCm?.top ?? 1.0;
-  const bottomMargin = options.marginCm?.bottom ?? 1.0;
-  const sideMargin = options.marginCm?.left ?? 1.3;
-  const leading = options.lineLeadingEm ?? 0.48;
+  const { paper, fontSize, topMargin, bottomMargin, sideMargin, leading } =
+    resolveTypstLayoutOptions(options, {
+      fontSizePt: 9.0,
+      topMarginCm: 1.0,
+      bottomMarginCm: 1.0,
+      sideMarginCm: 1.3,
+      lineLeadingEm: 0.48,
+    });
   const header = resume.header;
   const links = buildLinksLine(header);
   const normalizedSkills = normalizeSkills(resume.skills);
@@ -527,7 +744,8 @@ ${escapeTypst(resume.summary)}
   if (resume.projects && resume.projects.length > 0) {
     doc += `\n== Projects\n`;
     for (const proj of resume.projects) {
-      const projLink = proj.url ? ` (${escapeTypst(proj.url)})` : '';
+      const safeProjUrl = proj.url ? parseSafeHttpUrl(proj.url) : null;
+      const projLink = safeProjUrl ? ` (${escapeTypst(safeProjUrl)})` : '';
       const dateRange = proj.startDate || proj.endDate ? `${escapeTypst(proj.startDate || '')} -- ${escapeTypst(proj.endDate || '')}` : '';
       doc += `
 #grid(

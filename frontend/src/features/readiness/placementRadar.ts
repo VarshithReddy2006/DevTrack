@@ -24,6 +24,7 @@ export interface PlacementRadarReport {
   }>;
   signals: {
     contestRatings: number[];
+    contestPlatforms?: Array<{ platform: string; rating: number }>;
     retentionPercent: number | null;
     reviews7d: number;
     consistencyPercent: number | null;
@@ -31,10 +32,16 @@ export interface PlacementRadarReport {
 }
 // Explicit product practice goals, not measured company benchmarks or percentile data.
 export const PRACTICE_GOALS = {
-  foundation: 50,
+  beginner: 45,
   intermediate: 65,
-  advanced: 80,
+  advanced: 85,
 } as const;
+
+export const PRACTICE_GOAL_LABELS: Record<keyof typeof PRACTICE_GOALS, string> = {
+  beginner: "Beginner",
+  intermediate: "Intermediate",
+  advanced: "Advanced",
+};
 export function radarReportText(
   report: PlacementRadarReport,
   goal: number,
@@ -51,7 +58,5 @@ export function radarReportText(
     `Contest ratings (platform scales differ): ${report.signals.contestRatings.join(", ") || "Unknown"}`,
     `Review retention: ${report.signals.retentionPercent ?? "Unknown"}%; reviews: ${report.signals.reviews7d}`,
     `Solve consistency: ${report.signals.consistencyPercent ?? "Unknown"}%`,
-    "Seven-day practice plan",
-    ...report.plan.map((p) => `Day ${p.day} (${p.minutes} min): ${p.task}`),
   ].join("\n");
 }

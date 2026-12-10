@@ -3,11 +3,16 @@ import { validateFormatting, validateParserSafety } from './formatting.js';
 import { checkKeywordCoverage, sanitizeKeywords } from './keywords.js';
 import { validateSections } from './sections.js';
 
+export type BulletSource =
+  | { kind: 'task' | 'milestone'; projectId: string; itemId: string; title: string }
+  | { kind: 'pull_request'; repository: string; number: number; title: string };
+
 export interface BulletEdit {
   section: string;
   bulletIndex: number;
   originalText: string;
   editedText: string;
+  source?: BulletSource;
 }
 
 export interface BulletScoringContext {

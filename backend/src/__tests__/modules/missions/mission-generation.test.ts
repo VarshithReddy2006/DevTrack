@@ -99,7 +99,7 @@ describe('period mission generation', () => {
 });
 
 describe('scheduled mission sweep', () => {
-  it('skips a competing replica and preserves the period lock on successful completion', async () => {
+  it('skips a competing replica and short-circuits the period via the durable checkpoint after completion', async () => {
     const now = new Date('2026-11-12T00:05:00Z');
     let owner: string | undefined;
     redis.set.mockImplementation(async (_key, token: string) => {
@@ -118,16 +118,17 @@ describe('scheduled mission sweep', () => {
     );
 
     const first = runScheduledMissionSweep('daily', now);
+    await vi.waitFor(() => expect(daily).toHaveBeenCalledOnce());
     await runScheduledMissionSweep('daily', now);
     expect(daily).toHaveBeenCalledExactlyOnceWith(now);
     expect(redis.set).toHaveBeenCalledWith('missions:scheduler:daily:2026-11-12', owner, 'PX', 900_000, 'NX');
     finish();
     await first;
-    // On success, the lock is preserved across workers throughout its TTL and NOT deleted.
-    expect(redis.eval).not.toHaveBeenCalled();
-    expect(owner).toBeDefined();
+    // On success the lock is released and the period is recorded durably in MongoDB.
+    expect(redis.eval).toHaveBeenCalledWith(expect.any(String), 1, 'missions:scheduler:daily:2026-11-12', expect.any(String));
+    expect(owner).toBeUndefined();
 
-    // A competing replica triggering after completion is still blocked by the period lock
+    // A later tick is blocked by the checkpoint, not by a Redis marker.
     await runScheduledMissionSweep('daily', now);
     expect(daily).toHaveBeenCalledTimes(1);
   });
@@ -141,5 +142,31 @@ describe('scheduled mission sweep', () => {
     const [key, token] = redis.set.mock.calls[0];
     expect(key).toBe('missions:scheduler:weekly:2026-11-09');
     expect(redis.eval).toHaveBeenCalledWith(expect.any(String), 1, key, token);
+  });
+
+  it('isolates per-user failures in generateDailyMissions so healthy users still receive missions', async () => {
+    const now = new Date();
+    const [u1, u2, u3] = await User.create([
+      { clerkId: 'm_iso_1', username: 'miso1', displayName: 'M1', email: 'miso1@example.test', lastActiveAt: now },
+      { clerkId: 'm_iso_2', username: 'miso2', displayName: 'M2', email: 'miso2@example.test', lastActiveAt: now },
+      { clerkId: 'm_iso_3', username: 'miso3', displayName: 'M3', email: 'miso3@example.test', lastActiveAt: now },
+    ]);
+
+    const origFindOne = UserXp.findOne.bind(UserXp);
+    const spy = vi.spyOn(UserXp, 'findOne').mockImplementation(((filter: any) => {
+      if (filter?.userId?.toString() === u2._id.toString()) {
+        return { lean: async () => { throw new Error('Transient UserXp read failure'); } } as any;
+      }
+      return origFindOne(filter);
+    }) as any);
+
+    try {
+      await expect(generator.generateDailyMissions(now)).rejects.toThrow('Transient UserXp read failure');
+      expect(await Mission.countDocuments({ userId: u1._id })).toBe(3);
+      expect(await Mission.countDocuments({ userId: u2._id })).toBe(0);
+      expect(await Mission.countDocuments({ userId: u3._id })).toBe(3);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -5,10 +5,8 @@ import {
   Activity, 
   Users, 
   CheckCircle, 
-  AlertTriangle, 
-  AlertCircle, 
-  Mail, 
-  Plus, 
+  AlertTriangle,
+  AlertCircle,
   RefreshCw,
   XOctagon,
   Radio,
@@ -24,55 +22,39 @@ import { useUIStore } from '../store/uiStore';
 import { FeatureFlagsDashboard } from '../features/admin/FeatureFlagsDashboard';
 import { adminFlagKeys } from '../features/admin/hooks/useAdminFlags';
 
-type Tab = 
-  | 'retention' | 'beta' | 'feature-gates' | 'kill-switches' | 'system'
-  | 'profile-integrity' | 'trust-scores' | 'verification-audits' | 'anomaly-detection' | 'timeline-integrity' | 'recruiter-signals'
-  | 'cache-health' | 'public-apis' | 'seo-health' | 'traffic-monitoring'
-  | 'suspicious-accounts' | 'abuse-investigations' | 'verification-locks' | 'manual-overrides';
+type Tab =
+  | 'system'
+  | 'feature-gates'
+  | 'kill-switches'
+  | 'retention'
+  | 'trust-scores'
+  | 'verification-audits'
+  | 'cache-health'
+  | 'manual-overrides';
 
 const CATEGORIES = [
   {
-    name: 'Operations',
+    name: 'Core Operations',
     tabs: [
-      { id: 'retention', label: 'Retention' },
+      { id: 'system', label: 'System Health' },
       { id: 'feature-gates', label: 'Feature Flags' },
       { id: 'kill-switches', label: 'Kill Switches' },
-      { id: 'system', label: 'System Health' },
-    ]
+      { id: 'retention', label: 'Retention' },
+    ],
   },
   {
-    name: 'Trust Infrastructure',
+    name: 'Trust & Recovery',
     tabs: [
-      { id: 'profile-integrity', label: 'Profile Integrity' },
       { id: 'trust-scores', label: 'Trust Scores' },
       { id: 'verification-audits', label: 'Verification Audits' },
-      { id: 'anomaly-detection', label: 'Anomaly Detection' },
-      { id: 'timeline-integrity', label: 'Timeline Integrity' },
-      { id: 'recruiter-signals', label: 'Recruiter Signals' },
-    ]
-  },
-  {
-    name: 'Public Systems',
-    tabs: [
       { id: 'cache-health', label: 'Cache Health' },
-      { id: 'public-apis', label: 'Public APIs' },
-      { id: 'seo-health', label: 'SEO Health' },
-      { id: 'traffic-monitoring', label: 'Traffic Monitoring' },
-    ]
+      { id: 'manual-overrides', label: 'Recovery Actions' },
+    ],
   },
-  {
-    name: 'Moderation',
-    tabs: [
-      { id: 'suspicious-accounts', label: 'Suspicious Accounts' },
-      { id: 'abuse-investigations', label: 'Abuse Investigations' },
-      { id: 'verification-locks', label: 'Verification Locks' },
-      { id: 'manual-overrides', label: 'Manual Overrides' },
-    ]
-  }
 ];
 
 export const AdminPage = () => {
-  const [activeTab, setActiveTab] = useState<Tab>('retention');
+  const [activeTab, setActiveTab] = useState<Tab>('system');
   const queryClient = useQueryClient();
   const telemetry = getTelemetryBuffer().slice(-8).reverse();
   const { connectionStatus } = useSse();
@@ -86,14 +68,6 @@ export const AdminPage = () => {
       return data;
     },
     refetchInterval: 15000,
-  });
-
-  const { data: betaData, isLoading: loadingBeta, refetch: refetchBeta } = useQuery({
-    queryKey: ['ops-beta'],
-    queryFn: async () => {
-      const { data } = await axiosClient.get('/ops/beta/status');
-      return data;
-    },
   });
 
   const { data: killSwitchesData, isLoading: loadingSwitches, refetch: refetchSwitches } = useQuery({
@@ -125,79 +99,82 @@ export const AdminPage = () => {
     },
   });
 
-  const generateInviteMutation = useMutation({
-    mutationFn: async (payload: { email: string; cohortId: string }) => {
-      const { data } = await axiosClient.post('/ops/beta/invites', payload);
-      return data;
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['ops-beta'] }),
-  });
-
-  const createCohortMutation = useMutation({
-    mutationFn: async (payload: { name: string; description: string; type: string; targetSize: number }) => {
-      const { data } = await axiosClient.post('/ops/beta/cohorts', payload);
-      return data;
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['ops-beta'] }),
-  });
-
-  // ─── Forms State ───
-  const [inviteForm, setInviteForm] = useState({ email: '', cohortId: '' });
-  const [cohortForm, setCohortForm] = useState({ name: '', description: '', type: 'alpha', targetSize: 50 });
   const [switchReason, setSwitchReason] = useState<Record<string, string>>({});
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 pb-24 px-4 font-sans text-zinc-100 flex flex-col min-h-[calc(100vh-80px)]">
+    <div className="max-w-7xl mx-auto space-y-6 pb-24 px-4 font-sans text-[#111315] dark:text-zinc-100 flex flex-col min-h-[calc(100vh-80px)]">
       {/* ─── Header ─── */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800/60 pb-5 pt-4">
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[rgba(17,19,21,0.08)] dark:border-zinc-800/60 pb-5 pt-4">
         <div>
-          <div className="flex items-center gap-2 text-emerald-400 mb-1.5">
-            <Shield size={16} />
-            <span className="text-[10px] font-bold uppercase tracking-widest">Platform Trust Operations</span>
+          <div className="flex items-center gap-2 text-[#0F766E] dark:text-emerald-400 mb-1.5">
+            <Shield size={15} />
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em]">Platform Operations</span>
           </div>
-          <h1 className="text-2xl font-bold text-zinc-50 tracking-tight">Trust & Platform Ops</h1>
-          <p className="text-xs text-zinc-500 mt-1 max-w-xl">
-            Internal visibility layer for public credibility systems, profile integrity, queue orchestration, and anomaly tracking.
+          <h1 className="text-2xl sm:text-[1.85rem] font-semibold text-[#111315] dark:text-zinc-50 tracking-tight">
+            Trust &amp; Platform Ops
+          </h1>
+          <p className="text-[13px] text-[#5A5E66] dark:text-zinc-400 mt-1 max-w-xl">
+            Manage feature rollouts, circuit breakers, system health, trust scores, and cache recovery.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 shrink-0">
           <Badge variant={connectionStatus === 'connected' ? 'success' : 'warning'} className="px-3 py-1 text-xs">
-            SSE Link: {connectionStatus}
+            SSE: {connectionStatus}
           </Badge>
-          <Button 
-            variant="secondary" 
-            size="sm" 
+          <button
+            type="button"
             onClick={() => {
               refetchRetention();
-              refetchBeta();
               void queryClient.invalidateQueries({ queryKey: adminFlagKeys.all });
               refetchSwitches();
               refetchMetrics();
             }}
-            className="border-zinc-800/80 hover:bg-zinc-950/60 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(17,19,21,0.12)] dark:border-white/10 bg-white dark:bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-[#111315] dark:text-zinc-100 hover:border-[#0F766E]/40 transition-colors cursor-pointer"
           >
-            <RefreshCw size={14} className="mr-2 animate-spin-hover" />
-            Sync Now
-          </Button>
+            <RefreshCw size={13} />
+            <span>Sync Now</span>
+          </button>
         </div>
       </header>
 
+      {/* Mobile Tab Pills */}
+      <nav aria-label="Admin sections" className="flex md:hidden items-center gap-1.5 overflow-x-auto pb-1">
+        {CATEGORIES.flatMap((c) => c.tabs).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id as Tab)}
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+              activeTab === tab.id
+                ? 'bg-[#111315] dark:bg-[#10B981] text-white dark:text-[#052E16] border-[#111315] dark:border-[#10B981]'
+                : 'bg-white dark:bg-zinc-900 text-[#5A5E66] dark:text-[#5A5E66] dark:text-zinc-300 border-[rgba(17,19,21,0.1)] dark:border-white/10'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
       <div className="flex flex-1 gap-8">
         {/* ─── Navigation Sidebar ─── */}
-        <div className="w-56 shrink-0 space-y-6 border-r border-zinc-800/60 pr-4 hidden md:block">
-          {CATEGORIES.map(category => (
+        <div className="w-52 shrink-0 space-y-6 border-r border-[rgba(17,19,21,0.08)] dark:border-zinc-800/60 pr-4 hidden md:block">
+          {CATEGORIES.map((category) => (
             <div key={category.name}>
-              <h3 className="text-[10px] uppercase font-bold tracking-widest text-zinc-500 mb-2">{category.name}</h3>
+              <h3 className="text-[10px] uppercase font-bold tracking-[0.14em] text-[#5A5E66] dark:text-zinc-500 mb-2 px-2">
+                {category.name}
+              </h3>
               <div className="flex flex-col gap-1">
-                {category.tabs.map(tab => (
+                {category.tabs.map((tab) => (
                   <button
                     key={tab.id}
+                    type="button"
                     onClick={() => setActiveTab(tab.id as Tab)}
                     className={`
-                      text-left px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-200
-                      ${activeTab === tab.id 
-                        ? 'bg-zinc-900 border border-zinc-800/50 text-emerald-400 shadow-sm' 
-                        : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/30 border border-transparent'
+                      text-left px-3 py-2 text-xs font-semibold rounded-xl transition-all duration-200 cursor-pointer
+                      ${
+                        activeTab === tab.id
+                          ? 'bg-[#ECFDF5] dark:bg-emerald-500/15 border border-[#0F766E]/20 dark:border-emerald-500/30 text-[#0F766E] dark:text-emerald-300 shadow-2xs'
+                          : 'text-[#5A5E66] dark:text-zinc-400 hover:text-[#111315] dark:hover:text-[#111315] dark:text-zinc-200 hover:bg-white/70 dark:hover:bg-zinc-900/30 border border-transparent'
                       }
                     `}
                   >
@@ -214,51 +191,39 @@ export const AdminPage = () => {
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.25 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
             >
               {activeTab === 'retention' && <RetentionDashboard data={retentionData} loading={loadingRetention} />}
-              
-              {activeTab === 'beta' && (
-                <BetaManagementTab 
-                  data={betaData} loading={loadingBeta}
-                  inviteForm={inviteForm} setInviteForm={setInviteForm}
-                  cohortForm={cohortForm} setCohortForm={setCohortForm}
-                  generateInvite={generateInviteMutation} createCohort={createCohortMutation}
-                />
-              )}
 
               {activeTab === 'feature-gates' && <FeatureFlagsDashboard />}
 
               {activeTab === 'kill-switches' && (
-                <KillSwitchesTab 
-                  data={killSwitchesData} loading={loadingSwitches}
-                  toggleSwitch={toggleKillSwitchMutation} switchReason={switchReason} setSwitchReason={setSwitchReason}
+                <KillSwitchesTab
+                  data={killSwitchesData}
+                  loading={loadingSwitches}
+                  toggleSwitch={toggleKillSwitchMutation}
+                  switchReason={switchReason}
+                  setSwitchReason={setSwitchReason}
                 />
               )}
 
               {activeTab === 'system' && (
-                <SystemTab 
-                  metrics={systemMetrics} loading={loadingMetrics}
-                  telemetry={telemetry} sseStatus={sseStatus} connectionStatus={connectionStatus}
+                <SystemTab
+                  metrics={systemMetrics}
+                  loading={loadingMetrics}
+                  telemetry={telemetry}
+                  sseStatus={sseStatus}
+                  connectionStatus={connectionStatus}
                 />
               )}
-              
+
               {activeTab === 'cache-health' && <CacheHealthTab />}
               {activeTab === 'trust-scores' && <TrustScoresTab />}
               {activeTab === 'verification-audits' && <VerificationAuditsTab />}
               {activeTab === 'manual-overrides' && <ManualOverridesTab />}
-
-              {/* Placeholder for new tabs */}
-              {![...CATEGORIES[0].tabs.map(t=>t.id), 'beta', 'cache-health', 'trust-scores', 'verification-audits', 'manual-overrides'].includes(activeTab) && (
-                <div className="flex flex-col items-center justify-center py-32 text-center border border-dashed border-zinc-800 rounded-xl">
-                  <Activity className="text-zinc-600 mb-3" size={24} />
-                  <p className="text-sm font-bold text-zinc-300 capitalize">{activeTab.replace('-', ' ')}</p>
-                  <p className="text-xs text-zinc-500 mt-1">Component coming online...</p>
-                </div>
-              )}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -293,8 +258,8 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* ─── Operational Alerts ─── */}
         <div className="lg:col-span-2 space-y-6">
-          <Card className="bg-zinc-950/40 border-zinc-800/80">
-            <CardHeader className="pb-3 border-b border-zinc-900">
+          <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+            <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
                   <AlertTriangle size={15} className="text-yellow-500" />
@@ -320,7 +285,7 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
                           <AlertCircle size={14} />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-zinc-200 capitalize">{alert.system} Engine Out of Bound</p>
+                          <p className="text-xs font-bold text-[#111315] dark:text-zinc-200 capitalize">{alert.system} Engine Out of Bound</p>
                           <p className="text-[11px] text-zinc-500 mt-0.5">{alert.message}</p>
                         </div>
                       </div>
@@ -335,8 +300,8 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
           </Card>
 
           {/* ─── Cohort Segmentation Analysis ─── */}
-          <Card className="bg-zinc-950/40 border-zinc-800/80">
-            <CardHeader className="pb-3 border-b border-zinc-900">
+          <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+            <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <Users size={15} className="text-emerald-400" />
                 Active Cohort Retentiveness (D7 Rolling)
@@ -348,7 +313,7 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
                   <div key={i} className="space-y-1.5">
                     <div className="flex justify-between text-xs">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-zinc-300 font-mono">{cohort.cohortDate}</span>
+                        <span className="font-bold text-[#5A5E66] dark:text-zinc-300 font-mono">{cohort.cohortDate}</span>
                         <span className="text-[10px] text-zinc-500">({cohort.totalUsers} users)</span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -373,8 +338,8 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
 
         {/* ─── Retention Diagnostic Stats ─── */}
         <div className="space-y-6">
-          <Card className="bg-zinc-950/40 border-zinc-800/80">
-            <CardHeader className="pb-3 border-b border-zinc-900">
+          <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+            <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <Activity size={15} className="text-purple-400" />
                 Retention Diagnostics
@@ -387,11 +352,11 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
                 <MiniStat label="D30 Retention" value={`${metrics.retentionD30}%`} color="blue" />
               </div>
 
-              <div className="border-t border-zinc-900 pt-4 space-y-3.5">
+              <div className="border-t border-[rgba(17,19,21,0.07)] dark:border-white/10 pt-4 space-y-3.5">
                 <div>
                   <div className="flex justify-between text-xs mb-1">
                     <span className="text-zinc-500 font-semibold">User Fatigue Risk (High)</span>
-                    <span className="font-bold font-mono text-zinc-300">{metrics.fatigueIndicators.high}%</span>
+                    <span className="font-bold font-mono text-[#5A5E66] dark:text-zinc-300">{metrics.fatigueIndicators.high}%</span>
                   </div>
                   <div className="h-1.5 w-full bg-zinc-900 rounded-full overflow-hidden">
                     <div className="h-full bg-red-500 rounded-full" style={{ width: `${metrics.fatigueIndicators.high}%` }} />
@@ -401,7 +366,7 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
                 <div>
                   <div className="flex justify-between text-xs mb-1">
                     <span className="text-zinc-500 font-semibold">Goal Completion Velocity</span>
-                    <span className="font-bold font-mono text-zinc-300">Active</span>
+                    <span className="font-bold font-mono text-[#5A5E66] dark:text-zinc-300">Active</span>
                   </div>
                   <p className="text-[11px] text-zinc-500">Adaptive task pacer scale: dynamic.</p>
                 </div>
@@ -409,7 +374,7 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
                 <div>
                   <div className="flex justify-between text-xs mb-1">
                     <span className="text-zinc-500 font-semibold">Economy Stability (Power XP Users)</span>
-                    <span className="font-bold font-mono text-zinc-300">{metrics.xpDistribution.power}%</span>
+                    <span className="font-bold font-mono text-[#5A5E66] dark:text-zinc-300">{metrics.xpDistribution.power}%</span>
                   </div>
                   <div className="h-1.5 w-full bg-zinc-900 rounded-full overflow-hidden">
                     <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${metrics.xpDistribution.power}%` }} />
@@ -419,257 +384,6 @@ const RetentionDashboard: React.FC<RetentionDashboardProps> = ({ data, loading }
             </CardContent>
           </Card>
         </div>
-      </div>
-    </div>
-  );
-};
-
-/* ─── TAB 2: BETA & COHORTS MANAGEMENT ─── */
-interface BetaManagementTabProps {
-  data: any;
-  loading: boolean;
-  inviteForm: any;
-  setInviteForm: any;
-  cohortForm: any;
-  setCohortForm: any;
-  generateInvite: any;
-  createCohort: any;
-}
-
-const BetaManagementTab: React.FC<BetaManagementTabProps> = ({
-  data,
-  loading,
-  inviteForm,
-  setInviteForm,
-  cohortForm,
-  setCohortForm,
-  generateInvite,
-  createCohort,
-}) => {
-  if (loading) return <TabLoader />;
-  if (!data?.success) return <TabError error="Could not load closed beta structures." />;
-
-  const { stats } = data;
-
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* ─── Invite Controls & Cohort Creators ─── */}
-      <div className="space-y-6">
-        {/* Generate Invite */}
-        <Card className="bg-zinc-950/40 border-zinc-800/80">
-          <CardHeader className="pb-3 border-b border-zinc-900">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <Mail size={15} className="text-emerald-400" />
-              Generate Beta Invite Code
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <form 
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!inviteForm.email || !inviteForm.cohortId) return;
-                generateInvite.mutate(inviteForm, {
-                  onSuccess: () => setInviteForm({ email: '', cohortId: '' })
-                });
-              }}
-              className="space-y-4"
-            >
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Candidate Email</label>
-                <input 
-                  type="email" 
-                  value={inviteForm.email}
-                  onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
-                  placeholder="e.g. pilot@devtrack.io" 
-                  required
-                  className="w-full bg-zinc-900/60 border border-zinc-800/80 rounded-xl px-3 py-2.5 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-700 font-bold"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Assigned Cohort</label>
-                <select 
-                  value={inviteForm.cohortId}
-                  onChange={(e) => setInviteForm({ ...inviteForm, cohortId: e.target.value })}
-                  required
-                  className="w-full bg-zinc-900/60 border border-zinc-800/80 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-zinc-700 font-semibold"
-                >
-                  <option value="">Select a Cohort</option>
-                  {stats.activeCohorts?.map((c: any) => (
-                    <option key={c.id} value={c.id}>{c.name} ({c.type})</option>
-                  ))}
-                </select>
-              </div>
-
-              <Button 
-                type="submit" 
-                disabled={generateInvite.isPending}
-                className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs rounded-xl"
-              >
-                {generateInvite.isPending ? 'Generating Code...' : 'Create Invite Link'}
-              </Button>
-
-              {generateInvite.isSuccess && (
-                <div className="bg-zinc-900/60 border border-zinc-800 p-3 rounded-xl mt-3 space-y-1">
-                  <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">Generated Invite Code:</p>
-                  <div className="flex items-center justify-between gap-2">
-                    <code className="text-xs font-mono font-bold text-emerald-400 select-all">{generateInvite.data.invite.code}</code>
-                    <Badge variant="success" className="text-[9px] px-1 py-0.5">Ready</Badge>
-                  </div>
-                </div>
-              )}
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* Create Cohort */}
-        <Card className="bg-zinc-950/40 border-zinc-800/80">
-          <CardHeader className="pb-3 border-b border-zinc-900">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <Plus size={15} className="text-purple-400" />
-              Spin Up Beta Cohort
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <form 
-              onSubmit={(e) => {
-                e.preventDefault();
-                createCohort.mutate(cohortForm, {
-                  onSuccess: () => setCohortForm({ name: '', description: '', type: 'alpha', targetSize: 50 })
-                });
-              }}
-              className="space-y-4"
-            >
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Cohort Identifier</label>
-                <input 
-                  type="text" 
-                  value={cohortForm.name}
-                  onChange={(e) => setCohortForm({ ...cohortForm, name: e.target.value })}
-                  placeholder="e.g. Cohort Echo" 
-                  required
-                  className="w-full bg-zinc-900/60 border border-zinc-800/80 rounded-xl px-3 py-2.5 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-700 font-bold"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Description</label>
-                <input 
-                  type="text" 
-                  value={cohortForm.description}
-                  onChange={(e) => setCohortForm({ ...cohortForm, description: e.target.value })}
-                  placeholder="e.g. Early tester group for pacer systems" 
-                  className="w-full bg-zinc-900/60 border border-zinc-800/80 rounded-xl px-3 py-2.5 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-700 font-semibold"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Type</label>
-                  <select 
-                    value={cohortForm.type}
-                    onChange={(e) => setCohortForm({ ...cohortForm, type: e.target.value })}
-                    className="w-full bg-zinc-900/60 border border-zinc-800/80 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-zinc-700 font-semibold"
-                  >
-                    <option value="alpha">Alpha</option>
-                    <option value="beta">Beta</option>
-                    <option value="pilot">Pilot</option>
-                    <option value="graduated">Graduated</option>
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Target Size</label>
-                  <input 
-                    type="number" 
-                    value={cohortForm.targetSize}
-                    onChange={(e) => setCohortForm({ ...cohortForm, targetSize: parseInt(e.target.value) || 50 })}
-                    required
-                    className="w-full bg-zinc-900/60 border border-zinc-800/80 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-zinc-700 font-mono font-bold"
-                  />
-                </div>
-              </div>
-
-              <Button 
-                type="submit" 
-                disabled={createCohort.isPending}
-                className="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl"
-              >
-                {createCohort.isPending ? 'Provisioning Cohort...' : 'Initialize Cohort'}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* ─── Cohorts Registry & Status ─── */}
-      <div className="lg:col-span-2 space-y-6">
-        {/* Cohort Stats Grid */}
-        <div className="grid grid-cols-3 gap-4">
-          <motion.div className="rounded-xl border border-zinc-800 bg-zinc-900/20 p-4">
-            <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-500">Total Beta Users</p>
-            <p className="text-xl font-bold text-zinc-200 mt-1">{stats.totalBetaUsers || 0}</p>
-          </motion.div>
-          <motion.div className="rounded-xl border border-zinc-800 bg-zinc-900/20 p-4">
-            <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-500">Active Invites</p>
-            <p className="text-xl font-bold text-zinc-200 mt-1">{stats.totalPendingInvites || 0}</p>
-          </motion.div>
-          <motion.div className="rounded-xl border border-zinc-800 bg-zinc-900/20 p-4">
-            <p className="text-[10px] uppercase font-bold tracking-wider text-zinc-500">Total Feedback Loops</p>
-            <p className="text-xl font-bold text-zinc-200 mt-1">{stats.totalFeedbackIssues || 0}</p>
-          </motion.div>
-        </div>
-
-        {/* Cohorts Registry */}
-        <Card className="bg-zinc-950/40 border-zinc-800/80">
-          <CardHeader className="pb-3 border-b border-zinc-900">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <Users size={15} className="text-zinc-400" />
-              Closed Beta Cohorts Registry
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-zinc-900 text-zinc-500 font-bold">
-                    <th className="py-2.5">Name</th>
-                    <th className="py-2.5">Type</th>
-                    <th className="py-2.5 text-center">Status</th>
-                    <th className="py-2.5 text-right">Size / Target</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-900/40">
-                  {stats.activeCohorts?.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="py-8 text-center text-zinc-500">No cohorts found. Register a new one.</td>
-                    </tr>
-                  ) : (
-                    stats.activeCohorts?.map((cohort: any) => (
-                      <tr key={cohort.id} className="hover:bg-zinc-900/10">
-                        <td className="py-3.5">
-                          <p className="font-bold text-zinc-200">{cohort.name}</p>
-                          <p className="text-[10px] text-zinc-500 mt-0.5">{cohort.description}</p>
-                        </td>
-                        <td className="py-3.5">
-                          <Badge variant="default" className="capitalize text-[10px] px-1.5 py-0">
-                            {cohort.type}
-                          </Badge>
-                        </td>
-                        <td className="py-3.5 text-center">
-                          <span className={`inline-block w-1.5 h-1.5 rounded-full ${cohort.status === 'active' ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
-                          <span className="text-[10px] font-bold text-zinc-400 ml-1.5 capitalize">{cohort.status}</span>
-                        </td>
-                        <td className="py-3.5 text-right font-mono font-bold text-zinc-300">
-                          {cohort.currentSize || 0} <span className="text-zinc-650">/</span> {cohort.targetSize || 50}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
       </div>
     </div>
   );
@@ -704,7 +418,7 @@ const KillSwitchesTab: React.FC<KillSwitchesTabProps> = ({
       <Card className={`border-2 ${isEmergency ? 'border-red-500 bg-red-950/15' : 'border-zinc-800 bg-zinc-950/40'}`}>
         <CardContent className="pt-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-1.5 text-center md:text-left">
-            <h2 className="text-base font-bold text-zinc-100 flex items-center justify-center md:justify-start gap-2">
+            <h2 className="text-base font-bold text-[#111315] dark:text-zinc-100 flex items-center justify-center md:justify-start gap-2">
               <XOctagon className={isEmergency ? 'text-red-500 animate-pulse' : 'text-zinc-500'} size={18} />
               Global Safety Control Center
             </h2>
@@ -723,11 +437,11 @@ const KillSwitchesTab: React.FC<KillSwitchesTabProps> = ({
       {/* ─── Individual Kill Switches ─── */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {data.switches?.map((s: any) => (
-          <Card key={s.id} className="bg-zinc-950/40 border-zinc-800/80">
+          <Card key={s.id} className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
             <CardContent className="pt-4 flex flex-col justify-between h-full gap-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h3 className="text-xs font-bold text-zinc-200 tracking-tight">{s.name}</h3>
+                  <h3 className="text-xs font-bold text-[#111315] dark:text-zinc-200 tracking-tight">{s.name}</h3>
                   <p className="text-[11px] text-zinc-500 mt-1">{s.description}</p>
                 </div>
                 <Badge variant={s.state === 'active' ? 'success' : 'error'} className="text-[9px] uppercase px-1.5">
@@ -815,104 +529,113 @@ const SystemTab: React.FC<SystemTabProps> = ({
   const workerData = metrics?.workers?.xp || {};
   const sseData = metrics?.sse || {};
   const aiLatency = metrics?.aiLatency || { gemini: 0, openai: 0 };
+  const formatLatency = (ms?: number) => (typeof ms === 'number' && ms > 0 ? `${ms} ms` : 'Idle');
 
   return (
     <div className="space-y-6">
-      {/* Real-time Diagnostics Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      {/* Real-time Diagnostics Grid (2x2 spacious layout) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* AI Provider Latency */}
-        <Card className="bg-zinc-950/40 border-zinc-800/80">
-          <CardHeader className="pb-3 border-b border-zinc-900">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <Zap size={15} className="text-emerald-400" />
+        <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+          <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
+            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-[#F3F5F7]">
+              <Zap size={15} className="text-[#0F766E] dark:text-[#34D399] shrink-0" />
               AI Latencies (Avg)
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 space-y-3 text-xs">
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Gemini 1.5 Pro:</span>
-              <span className="font-bold text-emerald-400 font-mono">{aiLatency.gemini || 'N/A'} ms</span>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Primary LLM (Gemini):</span>
+              <span className="font-bold text-[#0F766E] dark:text-[#34D399] font-mono whitespace-nowrap">
+                {formatLatency(aiLatency.gemini)}
+              </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">OpenAI GPT-4o:</span>
-              <span className="font-bold text-blue-400 font-mono">{aiLatency.openai || 'N/A'} ms</span>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Fallback LLM (OpenAI):</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">
+                {formatLatency(aiLatency.openai)}
+              </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Active Routing:</span>
-              <Badge variant="success" className="px-1.5 py-0 text-[10px]">Deterministic</Badge>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Active Routing:</span>
+              <Badge variant="success" className="px-2 py-0.5 text-[10px] whitespace-nowrap">
+                Deterministic
+              </Badge>
             </div>
           </CardContent>
         </Card>
 
         {/* SSE State */}
-        <Card className="bg-zinc-950/40 border-zinc-800/80">
-          <CardHeader className="pb-3 border-b border-zinc-900">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <Radio size={15} className="text-teal-400" />
+        <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+          <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
+            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-[#F3F5F7]">
+              <Radio size={15} className="text-[#0F766E] dark:text-[#34D399] shrink-0" />
               Real-time SSE Status
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 space-y-3 text-xs">
-            <div className="flex justify-between">
-              <span className="text-zinc-500">SSE Hook:</span>
-              <span className="font-bold text-zinc-300 capitalize">{sseStatus}</span>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">SSE Hook:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] capitalize whitespace-nowrap">{sseStatus}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">SSE Store:</span>
-              <span className="font-bold text-zinc-300 capitalize">{connectionStatus}</span>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">SSE Store:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] capitalize whitespace-nowrap">{connectionStatus}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Active Connections:</span>
-              <span className="font-bold text-zinc-300 font-mono">{sseData.activeConnections || 0}</span>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Active Connections:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">{sseData.activeConnections || 0}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Total Dispatch Events:</span>
-              <span className="font-bold text-zinc-300 font-mono">{sseData.eventsPublished || 0}</span>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Total Dispatch Events:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">{sseData.eventsPublished || 0}</span>
             </div>
           </CardContent>
         </Card>
 
         {/* Worker Diagnostics */}
-        <Card className="bg-zinc-950/40 border-zinc-800/80">
-          <CardHeader className="pb-3 border-b border-zinc-900">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <Zap size={15} className="text-yellow-400" />
+        <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+          <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
+            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-[#F3F5F7]">
+              <Zap size={15} className="text-amber-500 shrink-0" />
               XP Pacing Workers
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 space-y-3 text-xs">
-            <div className="flex justify-between">
-              <span className="text-zinc-500">XP Processor:</span>
-              <Badge variant={workerData.running ? 'success' : 'warning'} className="px-1.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">XP Processor:</span>
+              <Badge variant={workerData.running ? 'success' : 'warning'} className="px-2 py-0.5 text-[10px] whitespace-nowrap">
                 {workerData.running ? 'Running' : 'Stopped'}
               </Badge>
             </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Processed Jobs:</span>
-              <span className="font-bold text-zinc-300 font-mono">{workerData.processed || 0}</span>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Processed Jobs:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">{workerData.processed || 0}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Awarded Events:</span>
-              <span className="font-bold text-zinc-300 font-mono">{workerData.awarded || 0}</span>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Awarded Events:</span>
+              <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">{workerData.awarded || 0}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Deduped Duplicates:</span>
-              <span className="font-bold text-zinc-300 font-mono text-emerald-400">{workerData.duplicates || 0}</span>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Deduped Duplicates:</span>
+              <span className="font-bold font-mono text-[#0F766E] dark:text-[#34D399] whitespace-nowrap">{workerData.duplicates || 0}</span>
             </div>
           </CardContent>
         </Card>
 
         {/* Queue Statuses */}
-        <Card className="bg-zinc-950/40 border-zinc-800/80">
-          <CardHeader className="pb-3 border-b border-zinc-900">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <Server size={15} className="text-purple-400" />
+        <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+          <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
+            <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#111315] dark:text-[#F3F5F7]">
+              <Server size={15} className="text-[#0F766E] dark:text-[#34D399] shrink-0" />
               Queue Monitors
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 space-y-3.5">
             {queueData.length === 0 ? (
-              <p className="text-xs text-zinc-500 text-center py-4">No job queues registered.</p>
+              <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD] text-center py-6">
+                {metrics ? 'No active job queues registered.' : 'Ops metrics offline — connect backend to inspect queues.'}
+              </p>
             ) : (
               queueData.map((q: any) => (
                 <div key={q.name} className="space-y-1.5 text-xs">
@@ -947,8 +670,8 @@ const SystemTab: React.FC<SystemTabProps> = ({
       </div>
 
       {/* Telemetry Logger */}
-      <Card className="bg-zinc-950/40 border-zinc-800/80">
-        <CardHeader className="pb-3 border-b border-zinc-900">
+      <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+        <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
           <CardTitle className="text-sm font-bold flex items-center gap-2">
             <Activity size={15} className="text-zinc-400" />
             Client Telemetry Buffer
@@ -976,18 +699,22 @@ const SystemTab: React.FC<SystemTabProps> = ({
 
   // ─── UTILS & SMALL SUB-COMPONENTS ─── */
 const TabLoader = () => (
-  <div className="flex flex-col items-center justify-center py-24 text-center">
-    <RefreshCw size={24} className="text-zinc-650 animate-spin mb-3" />
-    <p className="text-xs text-zinc-500 font-bold tracking-widest uppercase">Fetching Diagnostics...</p>
+  <div className="flex flex-col items-center justify-center py-20 text-center rounded-2xl bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.08)] dark:border-white/10">
+    <RefreshCw size={22} className="text-[#0F766E] dark:text-[#10B981] animate-spin mb-3" />
+    <p className="text-xs text-[#5A5E66] dark:text-zinc-400 font-bold tracking-widest uppercase">
+      Loading Diagnostics…
+    </p>
   </div>
 );
 
 const TabError = ({ error }: { error: string }) => (
-  <div className="flex items-start gap-3 rounded-xl bg-red-950/15 border border-red-900 p-4 max-w-xl mx-auto">
-    <AlertCircle className="text-red-500 shrink-0 mt-0.5" size={16} />
+  <div className="flex items-start gap-3 rounded-2xl bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.09)] dark:border-white/10 p-5 shadow-xs max-w-xl">
+    <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 flex items-center justify-center shrink-0">
+      <AlertCircle className="text-amber-600 dark:text-amber-400" size={16} />
+    </div>
     <div>
-      <p className="text-xs font-bold text-red-400">Connection Interruption</p>
-      <p className="text-[11px] text-zinc-500 mt-0.5">{error}</p>
+      <p className="text-xs font-bold text-[#111315] dark:text-white">Backend Ops Unavailable</p>
+      <p className="text-xs text-[#5A5E66] dark:text-zinc-400 mt-0.5">{error}</p>
     </div>
   </div>
 );
@@ -1015,25 +742,25 @@ const CacheHealthTab = () => {
         <HealthMetricCard label="Memory Used" value={data.memoryUsed} status="healthy" />
       </div>
 
-      <Card className="bg-zinc-950/40 border-zinc-800/80">
-        <CardHeader className="pb-3 border-b border-zinc-900">
+      <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+        <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
           <CardTitle className="text-sm font-bold flex items-center gap-2">
             <Server size={15} className="text-emerald-400" />
             Cache Diagnostics (L2 Public API)
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-4 space-y-3 text-xs">
-          <div className="flex justify-between border-b border-zinc-900 pb-2">
+          <div className="flex justify-between border-b border-[rgba(17,19,21,0.07)] dark:border-white/10 pb-2">
             <span className="text-zinc-500">Uptime:</span>
-            <span className="font-bold text-zinc-300 font-mono">{data.uptime} seconds</span>
+            <span className="font-bold text-[#5A5E66] dark:text-zinc-300 font-mono">{data.uptime} seconds</span>
           </div>
-          <div className="flex justify-between border-b border-zinc-900 pb-2">
+          <div className="flex justify-between border-b border-[rgba(17,19,21,0.07)] dark:border-white/10 pb-2">
             <span className="text-zinc-500">Connected Clients:</span>
-            <span className="font-bold text-zinc-300 font-mono">{data.connectedClients}</span>
+            <span className="font-bold text-[#5A5E66] dark:text-zinc-300 font-mono">{data.connectedClients}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-zinc-500">Memory Fragmentation:</span>
-            <span className="font-bold text-zinc-300 font-mono">{data.memoryFragmentationRatio}</span>
+            <span className="font-bold text-[#5A5E66] dark:text-zinc-300 font-mono">{data.memoryFragmentationRatio}</span>
           </div>
         </CardContent>
       </Card>
@@ -1062,8 +789,8 @@ const TrustScoresTab = () => {
         <HealthMetricCard label="Low Trust Profiles (<400)" value={data.aggregates?.lowTrustProfiles?.toString() || '0'} status={data.aggregates?.lowTrustProfiles > 0 ? 'warning' : 'healthy'} />
       </div>
 
-      <Card className="bg-zinc-950/40 border-zinc-800/80">
-        <CardHeader className="pb-3 border-b border-zinc-900">
+      <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+        <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
           <CardTitle className="text-sm font-bold flex items-center gap-2">
             <Shield size={15} className="text-purple-400" />
             Active Trust Profiles
@@ -1072,7 +799,7 @@ const TrustScoresTab = () => {
         <CardContent className="pt-4 overflow-x-auto">
           <table className="w-full text-xs text-left border-collapse">
             <thead>
-              <tr className="border-b border-zinc-900 text-zinc-500 font-bold">
+              <tr className="border-b border-[rgba(17,19,21,0.07)] dark:border-white/10 text-zinc-500 font-bold">
                 <th className="py-2.5">User</th>
                 <th className="py-2.5">Trust Score</th>
                 <th className="py-2.5">Status</th>
@@ -1082,8 +809,8 @@ const TrustScoresTab = () => {
             <tbody className="divide-y divide-zinc-900/40">
               {data.profiles?.map((p: any) => (
                 <tr key={p.userId} className="hover:bg-zinc-900/10">
-                  <td className="py-3.5 font-bold text-zinc-200">{p.username}</td>
-                  <td className="py-3.5 font-mono text-zinc-300">
+                  <td className="py-3.5 font-bold text-[#111315] dark:text-zinc-200">{p.username}</td>
+                  <td className="py-3.5 font-mono text-[#5A5E66] dark:text-zinc-300">
                     <span className={p.verification?.trustScore < 400 ? 'text-red-400' : 'text-emerald-400'}>
                       {p.verification?.trustScore || 0}
                     </span>
@@ -1119,8 +846,8 @@ const VerificationAuditsTab = () => {
   if (!data) return <TabError error="Could not load verification audit logs." />;
 
   return (
-    <Card className="bg-zinc-950/40 border-zinc-800/80">
-      <CardHeader className="pb-3 border-b border-zinc-900">
+    <Card className="bg-white dark:bg-[#14191F] border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-2xs">
+      <CardHeader className="pb-3 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
         <CardTitle className="text-sm font-bold flex items-center gap-2">
           <CheckCircle size={15} className="text-emerald-400" />
           Verification Audit Trail
@@ -1129,7 +856,7 @@ const VerificationAuditsTab = () => {
       <CardContent className="pt-4 overflow-x-auto">
         <table className="w-full text-xs text-left border-collapse">
           <thead>
-            <tr className="border-b border-zinc-900 text-zinc-500 font-bold">
+            <tr className="border-b border-[rgba(17,19,21,0.07)] dark:border-white/10 text-zinc-500 font-bold">
               <th className="py-2.5">Time</th>
               <th className="py-2.5">User ID</th>
               <th className="py-2.5">Action</th>
@@ -1141,7 +868,7 @@ const VerificationAuditsTab = () => {
             {data.logs?.map((log: any) => (
               <tr key={log._id} className="hover:bg-zinc-900/10">
                 <td className="py-3.5 text-zinc-500 font-mono whitespace-nowrap">{new Date(log.createdAt).toLocaleString()}</td>
-                <td className="py-3.5 font-mono text-zinc-300">{log.userId}</td>
+                <td className="py-3.5 font-mono text-[#5A5E66] dark:text-zinc-300">{log.userId}</td>
                 <td className="py-3.5">
                   <Badge variant="default" className="text-[9px] uppercase px-1.5 py-0">
                     {log.action}
@@ -1191,9 +918,9 @@ const ManualOverridesTab = () => {
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-6 space-y-4">
-          <div className="flex items-center justify-between p-4 bg-zinc-950/50 border border-zinc-900 rounded-xl">
+          <div className="flex items-center justify-between p-4 bg-zinc-950/50 border border-[rgba(17,19,21,0.07)] dark:border-white/10 rounded-xl">
             <div>
-              <p className="text-xs font-bold text-zinc-200">Global Profile Rebuild</p>
+              <p className="text-xs font-bold text-[#111315] dark:text-zinc-200">Global Profile Rebuild</p>
               <p className="text-[10px] text-zinc-500 mt-1">Enqueues all profiles for a full snapshot recreation via BullMQ.</p>
             </div>
             <Button variant="danger" size="sm" onClick={() => setModalState({ isOpen: true, action: 'rebuild-all', title: 'Global Profile Rebuild', desc: 'This will enqueue thousands of jobs and may impact database performance.' })}>
@@ -1201,9 +928,9 @@ const ManualOverridesTab = () => {
             </Button>
           </div>
 
-          <div className="flex items-center justify-between p-4 bg-zinc-950/50 border border-zinc-900 rounded-xl">
+          <div className="flex items-center justify-between p-4 bg-zinc-950/50 border border-[rgba(17,19,21,0.07)] dark:border-white/10 rounded-xl">
             <div>
-              <p className="text-xs font-bold text-zinc-200">Invalidate L2 Cache</p>
+              <p className="text-xs font-bold text-[#111315] dark:text-zinc-200">Invalidate L2 Cache</p>
               <p className="text-[10px] text-zinc-500 mt-1">Purges all public_profile:* keys from Redis, forcing immediate read-throughs.</p>
             </div>
             <Button variant="danger" size="sm" onClick={() => setModalState({ isOpen: true, action: 'invalidate-cache', title: 'Invalidate L2 Cache', desc: 'This will cause a spike in database reads as public profiles are re-cached.' })}>
@@ -1238,7 +965,7 @@ const DestructiveActionModal = ({ title, description, onConfirm, onCancel }: { t
         animate={{ opacity: 1, scale: 1 }}
         className="w-full max-w-md bg-zinc-950 border border-red-900/50 rounded-2xl shadow-2xl overflow-hidden"
       >
-        <div className="p-5 border-b border-zinc-900">
+        <div className="p-5 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
           <h3 className="text-lg font-bold text-red-500 flex items-center gap-2">
             <AlertTriangle size={18} />
             Confirm Destructive Action
@@ -1249,7 +976,7 @@ const DestructiveActionModal = ({ title, description, onConfirm, onCancel }: { t
         <div className="p-5 space-y-4 bg-zinc-900/30">
           <div className="space-y-2">
             <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">
-              Type <span className="text-zinc-200 font-mono select-all px-1 bg-zinc-800 rounded">{title}</span> to confirm
+              Type <span className="text-[#111315] dark:text-zinc-200 font-mono select-all px-1 bg-zinc-800 rounded">{title}</span> to confirm
             </label>
             <input
               type="text"
@@ -1261,7 +988,7 @@ const DestructiveActionModal = ({ title, description, onConfirm, onCancel }: { t
           </div>
         </div>
 
-        <div className="flex items-center gap-3 p-5 border-t border-zinc-900 bg-zinc-950">
+        <div className="flex items-center gap-3 p-5 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10 bg-zinc-950">
           <Button variant="secondary" className="flex-1" onClick={onCancel}>Cancel</Button>
           <Button 
             variant="danger" 
@@ -1287,14 +1014,14 @@ const HealthMetricCard: React.FC<HealthMetricCardProps> = ({ label, value, statu
   return (
     <motion.div
       layout
-      className="rounded-xl border border-zinc-800/80 bg-zinc-950/30 p-4 relative overflow-hidden"
+      className="rounded-2xl border border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-white dark:bg-[#14191F] p-4 relative overflow-hidden shadow-2xs"
     >
-      <p className="text-[9px] uppercase font-bold tracking-wider text-zinc-500">{label}</p>
-      <p className="text-xl font-bold text-zinc-100 mt-1 capitalize">{value}</p>
-      <div 
-        className={`absolute bottom-0 left-0 right-0 h-[2px] 
-          ${status === 'healthy' ? 'bg-emerald-500' : status === 'warning' ? 'bg-yellow-500' : 'bg-red-500'}
-        `} 
+      <p className="text-[10px] uppercase font-bold tracking-wider text-[#5A5E66] dark:text-zinc-400">{label}</p>
+      <p className="text-xl font-bold text-[#111315] dark:text-[#111315] dark:text-zinc-100 mt-1 capitalize">{value}</p>
+      <div
+        className={`absolute bottom-0 left-0 right-0 h-[2px]
+          ${status === 'healthy' ? 'bg-[#10B981]' : status === 'warning' ? 'bg-amber-500' : 'bg-rose-500'}
+        `}
       />
     </motion.div>
   );

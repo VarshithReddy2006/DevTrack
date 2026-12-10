@@ -61,14 +61,9 @@ vi.mock('./FocusPage', () => ({ default: () => null }));
 vi.mock('../hooks/useDashboardData', () => ({
   useDashboardData: () => ({ data: null, loading: false, error: 'Dashboard unavailable', refetch: vi.fn() }),
 }));
-vi.mock('../hooks/useDailyChallenge', () => ({ useDailyChallenge: () => ({ challenge: null }) }));
 vi.mock('../services/settingsService', () => ({
   getSettings: vi.fn(() => new Promise(() => {})),
   updateSettings: vi.fn(),
-}));
-vi.mock('../features/settings/components/SystemHealthBar', () => ({ SystemHealthBar: () => null }));
-vi.mock('../services/dsaService', () => ({
-  fetchDsaContests: vi.fn().mockResolvedValue({ success: true, data: { contests: [] } }),
 }));
 vi.mock('../components/profile/ProfileHeader', () => ({ ProfileHeader: () => null }));
 vi.mock('../components/profile/PersonalInfoCard', () => ({ PersonalInfoCard: () => null }));
@@ -124,14 +119,17 @@ afterEach(() => {
 });
 
 const controls = [
-  ['/profile', 'Terminate Session', '/'],
+  ['/profile', 'Sign Out', '/'],
   ['/dashboard', 'Log Out', '/login'],
-  ['/settings', 'Terminate Session', '/login'],
 ] as const;
 
 async function openControl(path: string, label: string) {
   window.history.replaceState({}, '', path);
   const view = render(<App />);
+  if (path === '/profile') {
+    const identityTab = await screen.findByRole('tab', { name: /Identity, Goals & Preferences/i }, { timeout: 5000 });
+    fireEvent.click(identityTab);
+  }
   const button = await screen.findByRole('button', { name: label }, { timeout: 5000 });
   return { ...view, button };
 }
@@ -246,20 +244,21 @@ describe.each(controls)('%s custom logout', (path, label, redirect) => {
   });
 });
 
-it('keeps the Settings session active when confirmation is cancelled', async () => {
-  vi.mocked(window.confirm).mockReturnValueOnce(false);
-  const { button } = await openControl('/settings', 'Terminate Session');
-  fireEvent.click(button);
-  expect(window.confirm).toHaveBeenCalledOnce();
-  expect(clerk.signOut).not.toHaveBeenCalled();
-  expect(useUserStore.getState().isAuthenticated).toBe(true);
-  expect(window.location.pathname).toBe('/settings');
+it('redirects legacy /settings bookmarks to /profile?tab=identity with the Sign Out control available', async () => {
+  window.history.replaceState({}, '', '/settings');
+  render(<App />);
+  const signOutButton = await screen.findByRole('button', { name: 'Sign Out' }, { timeout: 5000 });
+  expect(signOutButton).toBeTruthy();
+  expect(window.location.pathname).toBe('/profile');
+  expect(window.location.search).toBe('?tab=identity');
+  expect(screen.getByRole('tab', { name: /Identity, Goals & Preferences/i }).getAttribute('aria-selected')).toBe('true');
 });
 
 it('does not render a custom logout control on the public profile view', async () => {
   const { default: ProfilePage } = await import('./ProfilePage');
   const { MemoryRouter } = await import('react-router-dom');
   render(<MemoryRouter><ProfilePage isPublicView /></MemoryRouter>);
+  expect(screen.queryByRole('button', { name: 'Sign Out' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Terminate Session' })).toBeNull();
   expect(clerk.signOut).not.toHaveBeenCalled();
 });
