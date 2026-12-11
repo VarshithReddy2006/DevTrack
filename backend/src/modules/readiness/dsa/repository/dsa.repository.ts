@@ -1,13 +1,12 @@
 import { isObjectIdOrHexString, Types } from 'mongoose';
 import { CareerIntent } from '../../../../db/models/careerIntent.model.js';
 import { ConnectedPlatform } from '../../../../db/models/connectedPlatform.model.js';
-import { DailyActivity } from '../../../../db/models/dailyActivity.model.js';
 import { DsaProblem } from '../../../../db/models/dsaProblem.model.js';
 import { DSAProfile, IDSAProfile } from '../../../../db/models/dsaProfile.model.js';
 import { DsaSubmission } from '../../../../db/models/dsaSubmission.model.js';
 import { PlatformStats } from '../../../../db/models/platformStats.model.js';
-import { ReadinessDsa } from '../../../../db/models/readinessDsa.model.js';
 import { UserProfile } from '../../../../db/models/userProfile.model.js';
+import { dsaProblemIdentity } from '../../../dsa/dsa-problem-identity.js';
 import { reconcileUserDsaSummary } from '../../../dsa/dsa-reconciliation.js';
 import { Platform, TopicBreakdown, TopicDifficultyBreakdown, TopicDifficultyBreakdownMap } from '../types/dsa.types';
 
@@ -72,7 +71,6 @@ const TOPIC_SYNONYMS: Record<string, keyof TopicBreakdown> = {
   'heap (priority queue)': 'heaps',
   'heap-priority-queue': 'heaps',
   'priority queue': 'heaps',
-  'data structures': 'heaps',
   recursion: 'recursion',
   'divide and conquer': 'recursion',
   'divide-and-conquer': 'recursion',
@@ -173,6 +171,13 @@ export interface IDSARepository {
 
 export interface AggregatedDSAData {
   totalSolved: number;
+  unknownSolved?: number;
+  identifiedSolved?: number;
+  solvedProblemKeys?: string[];
+  pendingSources?: number;
+  staleSources?: number;
+  failedSources?: number;
+  topicExamples?: Record<string, Array<{ title: string; url: string }>>;
   easySolved: number;
   mediumSolved: number;
   hardSolved: number;
@@ -269,221 +274,115 @@ export class DSARepository implements IDSARepository {
   async aggregateByUserId(userId: string): Promise<AggregatedDSAData> {
     const profiles = await DSAProfile.find({ userId }).lean() as any[];
 
-    if (profiles.length === 0) {
-      const emptyResult: AggregatedDSAData = {
-        totalSolved: 0,
-        easySolved: 0,
-        mediumSolved: 0,
-        hardSolved: 0,
-        currentStreak: 0,
-        longestStreak: 0,
-        lastSolvedDate: null,
-        topicBreakdown: createEmptyTopicBreakdown(),
-        isVerified: false,
-        lastSyncedAt: null,
-        platforms: [],
-      };
-
-      if (!isObjectIdOrHexString(userId)) {
-        return emptyResult;
-      }
-
+    if (isObjectIdOrHexString(userId)) {
       const owner = new Types.ObjectId(userId);
-      const [summary, platformStats, connectedPlatforms, readinessDsa, allProblems, acceptedSubmissions, dailyActivities] =
-        await Promise.all([
-          reconcileUserDsaSummary(userId),
-          PlatformStats.find({ userId: owner, platformName: { $in: ['leetcode', 'codeforces', 'codechef'] } }).lean(),
-          ConnectedPlatform.find({ userId: owner, isConnected: true, platformName: { $in: ['leetcode', 'codeforces', 'codechef'] } })
-            .select('platformName username lastSyncedAt')
-            .lean(),
-          ReadinessDsa.findOne({ userId }).lean(),
-          DsaProblem.find({ userId: owner }).select('tags category status difficulty difficultyKnown').lean(),
-          DsaSubmission.find({ userId: owner, status: 'accepted' })
-            .select('problemId submittedAt topicTags platform')
-            .sort({ submittedAt: -1 })
-            .limit(1000)
-            .lean(),
-          DailyActivity.find({ userId: owner, totalActivities: { $gt: 0 } })
-            .select('date')
-            .sort({ date: -1 })
-            .limit(365)
-            .lean(),
-        ]);
+      const dsaPlatforms = ['leetcode', 'codeforces', 'codechef'];
+      const [summary, stats, connections, problems, submissions] = await Promise.all([
+        reconcileUserDsaSummary(userId),
+        PlatformStats.find({ userId: owner, platformName: { $in: dsaPlatforms } }).lean(),
+        ConnectedPlatform.find({ userId: owner, platformName: { $in: dsaPlatforms } })
+          .select('platformName username lastSyncedAt syncStatus isConnected').lean(),
+        DsaProblem.find({ userId: owner })
+          .select('platform problemKey externalId title url tags category status difficulty difficultyKnown').lean(),
+        DsaSubmission.aggregate<{ _id: Types.ObjectId; tags: string[][]; dates: string[] }>([
+          { $match: { userId: owner, status: 'accepted' } },
+          { $group: {
+            _id: '$problemId',
+            tags: { $addToSet: '$topicTags' },
+            dates: { $addToSet: { $dateToString: { format: '%Y-%m-%d', date: '$submittedAt' } } },
+          } },
+        ]),
+      ]);
 
-      // Lazy backfill: if a LeetCode PlatformStats record predates tagProblemCounts extraction,
-      // fetch the user's tag counts once in production/dev and cache them on PlatformStats.
-      if (process.env.NODE_ENV !== 'test') {
-        for (const stat of platformStats) {
-          const raw = stat.rawData as Record<string, any> | undefined;
-          if (stat.platformName === 'leetcode' && stat.totalSolved > 0 && !raw?.tagProblemCounts && stat.username) {
-            try {
-              const { fetchLeetCodeTagProblemCounts } = await import('../../../platform-sync/adapters/leetcode.data.js');
-              const tagCounts = await fetchLeetCodeTagProblemCounts(stat.username);
-              if (tagCounts) {
-                stat.rawData = { ...(raw ?? {}), tagProblemCounts: tagCounts };
-                await PlatformStats.updateOne(
-                  { _id: stat._id },
-                  { $set: { 'rawData.tagProblemCounts': tagCounts } }
-                );
-              }
-            } catch {
-              // Non-fatal: external LeetCode GraphQL rate limit or offline fallback
+      const activeConnections = connections.filter(connection => connection.isConnected);
+      // Legacy-only users can still read their manually entered counts.
+      if (summary.platformOverview.length || summary.identifiedSolved || connections.length || profiles.length === 0) {
+        const acceptedById = new Map(submissions.map(submission => [String(submission._id), submission]));
+        const topicBreakdown = createEmptyTopicBreakdown();
+        const leetcodeTopics = createEmptyTopicBreakdown();
+        const topicExamples: NonNullable<AggregatedDSAData['topicExamples']> = {};
+        const topicDifficultyBreakdown: TopicDifficultyBreakdownMap = {};
+        const seen = new Map<string, Set<keyof TopicBreakdown>>();
+        for (const problem of problems) {
+          const id = String(problem._id);
+          const accepted = acceptedById.get(id);
+          if (problem.status !== 'solved' && !accepted) continue;
+          const identity = dsaProblemIdentity(problem);
+          const key = problem.problemKey ?? identity.key ?? id;
+          const platform = key.includes(':') ? key.split(':', 1)[0] : identity.platform;
+          const counted = seen.get(key) ?? new Set<keyof TopicBreakdown>();
+          seen.set(key, counted);
+          for (const tag of [...(problem.tags ?? []), ...(accepted?.tags.flat() ?? []), problem.category]) {
+            if (!tag) continue;
+            const topic = mapTagToTopicKey(tag);
+            if (!topic || counted.has(topic)) continue;
+            counted.add(topic);
+            const counts = platform === 'leetcode' ? leetcodeTopics : topicBreakdown;
+            counts[topic]++;
+            if (platform !== 'codeforces' && platform !== 'codechef' && problem.difficultyKnown !== false) {
+              const difficulty = topicDifficultyBreakdown[topic] ?? { easy: 0, medium: 0, hard: 0 };
+              difficulty[problem.difficulty]++;
+              topicDifficultyBreakdown[topic] = difficulty;
+            }
+            if (/^https?:\/\//i.test(problem.url)) {
+              const examples = topicExamples[topic] ??= [];
+              if (examples.length < 5) examples.push({ title: problem.title, url: problem.url });
             }
           }
         }
-      }
 
-      const topicBreakdown = createEmptyTopicBreakdown();
-
-      // 1) Map problem-level and accepted-submission-level tags per unique solved problem
-      const acceptedByProblem = new Map<string, string[]>();
-      for (const sub of acceptedSubmissions) {
-        if (sub.problemId) {
-          const pid = sub.problemId.toString();
-          const list = acceptedByProblem.get(pid) ?? [];
-          if (Array.isArray(sub.topicTags) && sub.topicTags.length) {
-            list.push(...sub.topicTags);
-          }
-          acceptedByProblem.set(pid, list);
-        }
-      }
-
-      const problemTopicCounts = createEmptyTopicBreakdown();
-      const problemTopicDifficultyCounts: TopicDifficultyBreakdownMap = {};
-      for (const key of Object.keys(topicBreakdown) as Array<keyof TopicBreakdown>) {
-        problemTopicDifficultyCounts[key] = { easy: 0, medium: 0, hard: 0 };
-      }
-      for (const prob of allProblems) {
-        const pid = prob._id.toString();
-        const isSolved = prob.status === 'solved' || acceptedByProblem.has(pid);
-        if (!isSolved) continue;
-        const subTags = acceptedByProblem.get(pid) ?? [];
-        const diff = prob.difficultyKnown !== false &&
-          (prob.difficulty === 'easy' || prob.difficulty === 'medium' || prob.difficulty === 'hard')
-          ? prob.difficulty
-          : null;
-        const seenForProblem = new Set<keyof TopicBreakdown>();
-        for (const tag of [...(prob.tags ?? []), ...subTags, ...(prob.category ? [prob.category] : [])]) {
-          const mapped = mapTagToTopicKey(tag);
-          if (mapped && !seenForProblem.has(mapped)) {
-            seenForProblem.add(mapped);
-            problemTopicCounts[mapped] += 1;
-            if (diff && problemTopicDifficultyCounts[mapped]) {
-              problemTopicDifficultyCounts[mapped]![diff] += 1;
+        const currentStats = stats.filter(stat => {
+          const connection = connections.find(item => item.platformName === stat.platformName);
+          return !connection || (connection.isConnected && connection.username.toLowerCase() === stat.username.toLowerCase());
+        });
+        const reportedTopics = createEmptyTopicBreakdown();
+        const raw = currentStats.find(stat => stat.platformName === 'leetcode')?.rawData as {
+          tagProblemCounts?: Record<string, Array<{ tagSlug?: string; tagName?: string; problemsSolved?: number }>>;
+        } | undefined;
+        for (const bucket of Object.values(raw?.tagProblemCounts ?? {})) {
+          if (!Array.isArray(bucket)) continue;
+          for (const entry of bucket) {
+            const topic = mapTagToTopicKey(entry.tagSlug ?? entry.tagName ?? '');
+            const count = entry.problemsSolved;
+            if (topic && typeof count === 'number' && Number.isInteger(count) && count >= 0) {
+              reportedTopics[topic] = Math.max(reportedTopics[topic], count);
             }
           }
         }
-      }
-      for (const key of Object.keys(topicBreakdown) as Array<keyof TopicBreakdown>) {
-        topicBreakdown[key] = problemTopicCounts[key];
-      }
-
-      // 2) Merge LeetCode GraphQL tagProblemCounts & submissionCalendar from PlatformStats
-      const dateKeys = new Set<string>();
-      for (const stat of platformStats) {
-        const raw = stat.rawData as Record<string, any> | undefined;
-        const tagCounts = raw?.tagProblemCounts;
-        if (tagCounts && typeof tagCounts === 'object') {
-          const buckets = [
-            ...(Array.isArray(tagCounts.fundamental) ? tagCounts.fundamental : []),
-            ...(Array.isArray(tagCounts.intermediate) ? tagCounts.intermediate : []),
-            ...(Array.isArray(tagCounts.advanced) ? tagCounts.advanced : []),
-          ];
-          const lcTopicCounts = createEmptyTopicBreakdown();
-          for (const item of buckets) {
-            const count = typeof item?.problemsSolved === 'number' ? item.problemsSolved : 0;
-            if (count <= 0) continue;
-            const mapped =
-              (item.tagSlug ? mapTagToTopicKey(String(item.tagSlug)) : null) ??
-              (item.tagName ? mapTagToTopicKey(String(item.tagName)) : null);
-            if (mapped) {
-              lcTopicCounts[mapped] = Math.max(lcTopicCounts[mapped], count);
-            }
-          }
-          for (const key of Object.keys(topicBreakdown) as Array<keyof TopicBreakdown>) {
-            topicBreakdown[key] = Math.max(topicBreakdown[key], lcTopicCounts[key]);
-          }
+        for (const topic of Object.keys(topicBreakdown) as Array<keyof TopicBreakdown>) {
+          topicBreakdown[topic] += Math.max(leetcodeTopics[topic], reportedTopics[topic]);
         }
 
-        const cal = raw?.submissionCalendar;
-        if (cal && typeof cal === 'object') {
-          for (const [dateStr, count] of Object.entries(cal)) {
-            if (typeof count === 'number' && count > 0 && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-              dateKeys.add(dateStr);
-            }
-          }
-        }
+        const days = new Set(submissions.flatMap(submission => submission.dates));
+        const streaks = computeStreaksFromDateKeys(days);
+        const timestamps = activeConnections.map(connection => connection.lastSyncedAt)
+          .concat(currentStats.map(stat => stat.fetchedAt))
+          .filter((date): date is Date => date instanceof Date);
+        const { easy, medium, hard, unknown } = summary.readinessDifficulty;
+        return {
+          totalSolved: summary.totals.solved,
+          easySolved: easy,
+          mediumSolved: medium,
+          hardSolved: hard,
+          unknownSolved: unknown,
+          identifiedSolved: summary.identifiedSolved,
+          solvedProblemKeys: summary.solvedProblemKeys,
+          topicExamples,
+          pendingSources: activeConnections.filter(connection => !connection.lastSyncedAt).length,
+          staleSources: activeConnections.filter(connection =>
+            connection.lastSyncedAt && Date.now() - connection.lastSyncedAt.getTime() >= 7 * DAY_MS
+          ).length,
+          failedSources: activeConnections.filter(connection => connection.syncStatus === 'error').length,
+          ...streaks,
+          topicBreakdown,
+          topicDifficultyBreakdown,
+          isVerified: currentStats.length > 0 || submissions.length > 0,
+          lastSyncedAt: timestamps.length ? new Date(Math.max(...timestamps.map(date => date.getTime()))) : null,
+          platforms: summary.platformOverview
+            .map(item => item.platform)
+            .filter((platform): platform is 'leetcode' | 'codeforces' => platform !== 'codechef'),
+        };
       }
-
-      // 3) Supplement from ReadinessDsa computed topics if available
-      if (readinessDsa?.topics?.length) {
-        for (const t of readinessDsa.topics) {
-          const mapped = t.name ? mapTagToTopicKey(t.name) : null;
-          if (mapped && topicBreakdown[mapped] === 0 && (t.masteryLevel ?? 0) > 0) {
-            topicBreakdown[mapped] = Math.max(1, Math.round((t.masteryLevel ?? 0) / 5));
-          }
-        }
-      }
-
-      // 4) Collect active days from accepted submissions and daily activity logs
-      for (const sub of acceptedSubmissions) {
-        if (sub.submittedAt instanceof Date && Number.isFinite(sub.submittedAt.getTime())) {
-          dateKeys.add(sub.submittedAt.toISOString().split('T')[0]);
-        }
-      }
-      for (const act of dailyActivities) {
-        if (act.date instanceof Date && Number.isFinite(act.date.getTime())) {
-          dateKeys.add(act.date.toISOString().split('T')[0]);
-        }
-      }
-
-      const streakInfo = computeStreaksFromDateKeys(dateKeys);
-      const lastSolvedDate =
-        acceptedSubmissions[0]?.submittedAt instanceof Date
-          ? acceptedSubmissions[0].submittedAt
-          : streakInfo.lastSolvedDate;
-
-      // 5) Determine latest sync timestamp
-      const syncDates: Date[] = [];
-      for (const cp of connectedPlatforms) {
-        if (cp.lastSyncedAt instanceof Date) syncDates.push(cp.lastSyncedAt);
-      }
-      for (const stat of platformStats) {
-        if (stat.fetchedAt instanceof Date) syncDates.push(stat.fetchedAt);
-      }
-      if (readinessDsa?.computedAt instanceof Date) syncDates.push(readinessDsa.computedAt);
-      const lastSyncedAt = syncDates.length > 0 ? new Date(Math.max(...syncDates.map((d) => d.getTime()))) : null;
-
-      // 6) Collect active platform identifiers compatible with ConfidenceEngine
-      const platformSet = new Set<Platform>();
-      for (const cp of connectedPlatforms) {
-        if (cp.platformName === 'leetcode' || cp.platformName === 'codeforces') {
-          platformSet.add(cp.platformName);
-        }
-      }
-      for (const stat of platformStats) {
-        if (stat.platformName === 'leetcode' || stat.platformName === 'codeforces') {
-          platformSet.add(stat.platformName);
-        }
-      }
-      if (platformSet.size === 0 && summary.totals.solved > 0) {
-        platformSet.add('manual');
-      }
-
-      return {
-        totalSolved: summary.totals.solved,
-        easySolved: summary.solvedByDifficulty.easy,
-        mediumSolved: summary.solvedByDifficulty.medium,
-        hardSolved: summary.solvedByDifficulty.hard,
-        currentStreak: streakInfo.currentStreak,
-        longestStreak: streakInfo.longestStreak,
-        lastSolvedDate,
-        topicBreakdown,
-        topicDifficultyBreakdown: problemTopicDifficultyCounts,
-        isVerified: connectedPlatforms.length > 0 || platformStats.length > 0 || acceptedSubmissions.length > 0,
-        lastSyncedAt,
-        platforms: Array.from(platformSet),
-      };
     }
 
     // Aggregate across all platforms

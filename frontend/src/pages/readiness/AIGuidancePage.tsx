@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useInRouterContext, useSearchParams } from 'react-router-dom';
+import { useInRouterContext, useLocation, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   MessageSquare,
@@ -15,6 +15,7 @@ import {
 import { useReadinessDomain, useReadinessData } from '../../features/readiness/hooks/useReadinessData';
 import { WorkspaceHeader } from '../../features/readiness/components/WorkspaceHeader';
 import { EmptyState } from '../../components/shared/EmptyState';
+import EducationCopilot from '../../features/readiness/components/EducationCopilot';
 import { readinessService } from '../../services/readinessService';
 
 type Message = {
@@ -36,7 +37,7 @@ const PromptQueryPrefill: React.FC<{ onPrefill: (prompt: string) => void }> = ({
   return null;
 };
 
-const AIGuidancePage: React.FC = () => {
+const CareerCopilot: React.FC = () => {
   const inRouter = useInRouterContext();
   const { data: copilotData, loading: copilotLoading, error: copilotError } = useReadinessDomain('copilot');
   const { data: dsaData } = useReadinessDomain('dsa');
@@ -173,7 +174,9 @@ const AIGuidancePage: React.FC = () => {
       setMessages(prev => [...prev, { 
         id: (Date.now() + 1).toString(),
         role: 'assistant', 
-        content: 'Unable to generate guidance. Please try again.', 
+        content: error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 503
+          ? 'AI Guidance is temporarily unavailable. Please try again later.'
+          : 'Unable to generate guidance. Please try again.',
         isError: true 
       }]);
     } finally {
@@ -374,4 +377,22 @@ const AIGuidancePage: React.FC = () => {
   );
 };
 
-export default AIGuidancePage;
+export default function AIGuidancePage() {
+  const { search } = useLocation();
+  const [view, setView] = useState<'education' | 'career'>(() => {
+    const params = new URLSearchParams(search);
+    return params.has('q') || params.has('prompt') ? 'career' : 'education';
+  });
+  const active = view === 'education';
+
+  return (
+    <div>
+      <nav aria-label="Copilot workspace" className="mx-auto flex max-w-5xl gap-2 px-4 py-5 sm:px-8">
+        <button type="button" aria-pressed={active} onClick={() => setView('education')} className="rounded-lg px-4 py-2 text-sm font-semibold aria-pressed:bg-teal-700 aria-pressed:text-white">Education</button>
+        <button type="button" aria-pressed={!active} onClick={() => setView('career')} className="rounded-lg px-4 py-2 text-sm font-semibold aria-pressed:bg-teal-700 aria-pressed:text-white">Career guidance</button>
+      </nav>
+      <EducationCopilot active={active} />
+      {!active && <CareerCopilot />}
+    </div>
+  );
+}

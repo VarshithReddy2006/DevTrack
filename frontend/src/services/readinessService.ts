@@ -397,7 +397,7 @@ function formatMilestoneDateRange(generatedAt: string, startWeek: number, endWee
   const start = new Date(base.getTime() + (startWeek - 1) * 7 * dayMs);
   const end = new Date(base.getTime() + endWeek * 7 * dayMs);
   const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  return `${fmt(start)} – ${fmt(end)}`;
+  return `${fmt(start)} - ${fmt(end)}`;
 }
 
 function taskShortcut(
@@ -618,8 +618,10 @@ export const readinessService = {
     const res = await axiosClient.post('/readiness/guidance/chat', {
       prompt,
       threadId,
-    });
-    return res.data?.data?.answer || '';
+    }, { timeout: 105_000 });
+    const answer = res.data?.data?.answer;
+    if (typeof answer !== 'string' || !answer.trim()) throw new Error('AI Guidance returned an empty response.');
+    return answer;
   },
 
   async getCopilotHistory(threadId: string = 'career-copilot'): Promise<Array<{ id: string; role: 'user' | 'assistant'; content: string }>> {

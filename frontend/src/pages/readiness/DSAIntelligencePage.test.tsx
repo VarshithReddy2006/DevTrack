@@ -1,10 +1,9 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { fetchDsaIntelligence, syncDsaIntelligence, type DsaIntelligenceResponse } from '../../features/readiness/services/dsaIntelligenceService';
-import { useUIStore } from '../../store/uiStore';
 import DSAIntelligencePage from './DSAIntelligencePage';
 
 vi.mock('../../store/userStore', () => ({ useUserStore: () => ({ user: { id: 'test-user' } }) }));
@@ -24,154 +23,93 @@ vi.mock('../../services/readinessService', () => ({
 
 const fetchData = vi.mocked(fetchDsaIntelligence);
 const syncData = vi.mocked(syncDsaIntelligence);
-const zeroState: DsaIntelligenceResponse = {
-  readinessScore: 0,
-  consistencyScore: 0,
-  hardProgressScore: 0,
-  readinessImpact: 0,
-  difficultyDistribution: { easy: 0, medium: 0, hard: 0, total: 0 },
-  strongTopics: [],
-  weakTopics: [],
-  nextTopics: [],
-  confidenceScore: 0,
-  verificationCoverage: 0,
-  status: 'ready',
-  lastUpdated: '',
-};
-const activeState: DsaIntelligenceResponse = {
-  ...zeroState,
-  readinessScore: 87,
-  readinessImpact: 120,
-  confidenceScore: 92,
+const snapshot: DsaIntelligenceResponse = {
+  readinessScore: 67,
+  consistencyScore: 48,
+  hardProgressScore: 40,
+  readinessImpact: 13,
+  difficultyDistribution: { easy: 174, medium: 262, hard: 32, unknown: 195, total: 663 },
+  identifiedSolved: 130,
+  strongTopics: [{ topic: 'dp', solved: 60, mastery: 100 }],
+  weakTopics: [{ topic: 'heaps', solved: 1, mastery: 4, difficulty: { easy: 1, medium: 0, hard: 0 } }],
+  nextTopics: ['heaps'],
+  confidenceScore: 65,
   verificationCoverage: 100,
-  difficultyDistribution: { easy: 284, medium: 248, hard: 27, total: 639 },
+  status: 'stable',
+  lastUpdated: '2026-12-10T14:00:00Z',
 };
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   fetchData.mockReset();
   syncData.mockReset();
-  useUIStore.setState({ sseStatus: 'disconnected', isOnline: true, isInfrastructureDegraded: false });
 });
 
-function renderPage(withRouter = false) {
+function renderPage(route = '/readiness/dsa') {
   const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0, gcTime: 0 } } });
-  const content = withRouter ? (
-    <MemoryRouter>
-      <DSAIntelligencePage />
-    </MemoryRouter>
-  ) : (
-    <DSAIntelligencePage />
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[route]}><DSAIntelligencePage /></MemoryRouter>
+    </QueryClientProvider>
   );
-  render(<QueryClientProvider client={client}>{content}</QueryClientProvider>);
 }
 
-it('renders the empty state and disables Sync Data until the sync mutation completes', async () => {
-  fetchData.mockResolvedValueOnce(zeroState);
-  let finishSync!: (data: DsaIntelligenceResponse) => void;
-  syncData.mockImplementationOnce(() => new Promise((resolve) => { finishSync = resolve; }));
+it('shows the combined count and reported difficulty without repeating profile cards', async () => {
+  fetchData.mockResolvedValueOnce(snapshot);
   renderPage();
 
-  const sync = await screen.findByRole('button', { name: 'Sync Data' });
-  expect(screen.getByText('Awaiting initial telemetry...')).toBeInTheDocument();
-  fireEvent.click(sync);
-  expect(await screen.findByRole('button', { name: 'Syncing…' })).toBeDisabled();
-  expect(syncData).toHaveBeenCalledTimes(1);
-
-  finishSync({
-    ...activeState,
-    difficultyDistribution: { easy: 12, medium: 10, hard: 3, total: 25 },
-  });
-  expect(await screen.findByText('Total Analyzed')).toBeInTheDocument();
-  expect(screen.getByText('25')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Sync Data' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Refresh Telemetry' })).toBeEnabled();
-});
-
-it('reconciles difficulty distribution including Unrated / Contest bucket so sum matches Total Analyzed', async () => {
-  fetchData.mockResolvedValueOnce(activeState);
-  renderPage();
-
-  expect(await screen.findByText('87')).toBeInTheDocument();
-  expect(screen.getByText('120')).toBeInTheDocument();
-  expect(screen.getByText('639')).toBeInTheDocument();
-
-  for (const [label, count] of [
-    ['Easy', '284'],
-    ['Medium', '248'],
-    ['Hard', '27'],
-    ['Unrated / Contest', '80'],
-  ]) {
+  expect(await screen.findByText('663')).toBeInTheDocument();
+  for (const [label, count] of [['Easy', '174'], ['Medium', '262'], ['Hard', '32'], ['Other scale or unknown', '195']]) {
     expect(screen.getByText(label).closest('div')).toHaveTextContent(count);
   }
-  expect(
-    screen.getByLabelText('Problems solved in unrated platforms or contests without standard LeetCode difficulty tags')
-  ).toBeInTheDocument();
+  expect(screen.getByText(/130 of 663 solves/)).toBeInTheDocument();
+  expect(screen.queryByText('Connected Platforms')).toBeNull();
 });
 
-it('renders categorized Data Structures and Algorithms with difficulty pills, tiers, and actionable practice cards', async () => {
-  fetchData.mockResolvedValueOnce({
-    ...activeState,
-    strongTopics: [
-      { topic: 'arrays', solved: 253, mastery: 94, tier: 'Mastery', difficulty: { easy: 120, medium: 110, hard: 23 } },
-      { topic: 'hashing', solved: 40, mastery: 90, tier: 'Mastery', difficulty: { easy: 20, medium: 16, hard: 4 } },
-      { topic: 'strings', solved: 35, mastery: 85, tier: 'Advanced', difficulty: { easy: 18, medium: 15, hard: 2 } },
-      { topic: 'linkedList', solved: 20, mastery: 75, tier: 'Advanced', difficulty: { easy: 10, medium: 8, hard: 2 } },
-      { topic: 'stack', solved: 18, mastery: 72, tier: 'Advanced', difficulty: { easy: 8, medium: 9, hard: 1 } },
-      { topic: 'trees', solved: 32, mastery: 80, tier: 'Advanced', difficulty: { easy: 12, medium: 16, hard: 4 } },
-      { topic: 'binarySearch', solved: 22, mastery: 76, tier: 'Advanced', difficulty: { easy: 10, medium: 10, hard: 2 } },
-    ],
-    weakTopics: [
-      { topic: 'heaps', solved: 6, mastery: 55, tier: 'Proficient', difficulty: { easy: 2, medium: 3, hard: 1 } },
-      { topic: 'dp', solved: 5, mastery: 20, tier: 'Novice', difficulty: { easy: 3, medium: 2, hard: 0 } },
-    ],
-    nextTopics: ['heaps', 'dp'],
-  });
-  renderPage(true);
+it('lets users inspect recorded topic evidence', async () => {
+  fetchData.mockResolvedValueOnce(snapshot);
+  renderPage('/readiness/dsa?tab=topics');
 
-  expect(await screen.findByText('Data Structures Mastery')).toBeInTheDocument();
-  expect(screen.getByText('Algorithmic Paradigms')).toBeInTheDocument();
-  expect(screen.getByText('253 solved')).toBeInTheDocument();
-  expect(screen.getByLabelText('Easy 120, Medium 110, Hard 23')).toHaveTextContent('[E: 120|M: 110|H: 23]');
-  expect(screen.getByText('94%')).toBeInTheDocument();
+  const search = await screen.findByRole('searchbox', { name: 'Search topics' });
+  fireEvent.change(search, { target: { value: 'heap' } });
+  expect(screen.queryByText('Dynamic Programming')).toBeNull();
+  fireEvent.click(screen.getByText('Heaps & Priority Queues'));
+  expect(screen.getByText('Recorded difficulties · Easy 1 · Medium 0 · Hard 0')).toBeVisible();
+});
 
-  // Strong topics list capped at 6 initially with Show all toggle
-  expect(screen.queryByText('76%')).toBeInTheDocument(); // Still in category card
-  const showAllBtn = screen.getByRole('button', { name: 'Show all (7)' });
-  fireEvent.click(showAllBtn);
-  expect(screen.getByRole('button', { name: 'Show top 6' })).toBeInTheDocument();
-
-  // Actionable practice cards
-  expect(screen.getByText('Top K Frequent Elements (Medium)')).toBeInTheDocument();
-  expect(screen.getByText('Coin Change (Medium)')).toBeInTheDocument();
-
-  const solveLinks = screen.getAllByRole('link', { name: /Solve Problem/ });
-  expect(solveLinks[0]).toHaveAttribute('href', 'https://leetcode.com/problems/top-k-frequent-elements/');
-
-  const focusLinks = screen.getAllByRole('link', { name: /Start 25m Focus Block/ });
-  expect(focusLinks[0]).toHaveAttribute(
-    'href',
-    '/focus?mission=Master%20Heaps%20%26%20Priority%20Queues&duration=25&mode=dsa'
+it('restores a swapped assignment and advances when sync confirms the solve', async () => {
+  fetchData.mockResolvedValue(snapshot);
+  const firstView = renderPage('/readiness/dsa?tab=practice');
+  expect(await screen.findByRole('heading', { name: 'Last Stone Weight' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Swap question' }));
+  expect(screen.getByRole('link', { name: 'Solve question' })).toHaveAttribute(
+    'href', 'https://leetcode.com/problems/top-k-frequent-elements/'
   );
+  expect(screen.getByRole('link', { name: /focus session/i })).toHaveAttribute(
+    'href', '/focus?mission=Top%20K%20Frequent%20Elements&duration=25&mode=dsa'
+  );
+  firstView.unmount();
+
+  renderPage('/readiness/dsa?tab=practice');
+  expect(await screen.findByRole('heading', { name: 'Top K Frequent Elements' })).toBeVisible();
+  syncData.mockResolvedValueOnce({ ...snapshot, solvedProblemKeys: ['leetcode:top-k-frequent-elements'] });
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }));
+  expect(await screen.findByRole('heading', { name: 'Find Median from Data Stream' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Already solved' }));
+  expect(screen.queryByRole('heading', { name: 'Find Median from Data Stream' })).toBeNull();
 });
 
-it('omits the legacy Trust & Confidence strip from DSA Intelligence', async () => {
-  useUIStore.setState({ sseStatus: 'reconnecting' });
-  fetchData.mockResolvedValueOnce(activeState);
+it('keeps the last snapshot visible during refresh and reports a partial failure', async () => {
+  fetchData.mockResolvedValueOnce(snapshot);
+  let finish!: (data: DsaIntelligenceResponse) => void;
+  syncData.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   renderPage();
-
-  expect(await screen.findByText('Total Analyzed')).toBeInTheDocument();
-  expect(screen.queryByText('Trust & Confidence')).toBeNull();
-  expect(screen.queryByText('Reconnecting…')).toBeNull();
-});
-
-it('keeps the zero state visible and makes Sync Data available after a failed sync', async () => {
-  fetchData.mockResolvedValueOnce(zeroState);
-  syncData.mockRejectedValueOnce(new Error('Offline'));
-  renderPage();
-
-  fireEvent.click(await screen.findByRole('button', { name: 'Sync Data' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh DSA data');
-  expect(screen.getByText('Awaiting initial telemetry...')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Sync Data' })).toBeEnabled();
+  expect(await screen.findByText('663')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }));
+  expect(await screen.findByRole('button', { name: 'Refreshing…' })).toBeDisabled();
+  expect(screen.getByText('663')).toBeVisible();
+  finish({ ...snapshot, failedSources: 1 });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Some DSA data could not be refreshed');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh data' })).toBeEnabled());
 });

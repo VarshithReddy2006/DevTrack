@@ -27,6 +27,7 @@ export interface DsaIntelligenceResponse {
     medium: number;
     hard: number;
     total: number;
+    unknown?: number;
   };
   strongTopics: DsaTopicAnalysisItem[];
   weakTopics: DsaTopicAnalysisItem[];
@@ -34,7 +35,13 @@ export interface DsaIntelligenceResponse {
   confidenceScore: number;
   verificationCoverage: number;
   status: string;
-  lastUpdated: string;
+  lastUpdated: string | null;
+  identifiedSolved?: number;
+  solvedProblemKeys?: string[];
+  topicExamples?: Record<string, Array<{ title: string; url: string }>>;
+  pendingSources?: number;
+  staleSources?: number;
+  failedSources?: number;
 }
 
 export const fetchDsaIntelligence = async (): Promise<DsaIntelligenceResponse> => {

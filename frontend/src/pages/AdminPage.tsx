@@ -528,7 +528,7 @@ const SystemTab: React.FC<SystemTabProps> = ({
   const queueData = metrics?.queues || [];
   const workerData = metrics?.workers?.xp || {};
   const sseData = metrics?.sse || {};
-  const aiLatency = metrics?.aiLatency || { gemini: 0, openai: 0 };
+  const aiLatency = metrics?.aiLatency || { nvidia: 0, groq: 0 };
   const formatLatency = (ms?: number) => (typeof ms === 'number' && ms > 0 ? `${ms} ms` : 'Idle');
 
   return (
@@ -545,15 +545,15 @@ const SystemTab: React.FC<SystemTabProps> = ({
           </CardHeader>
           <CardContent className="pt-4 space-y-3 text-xs">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Primary LLM (Gemini):</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Primary LLM (NVIDIA):</span>
               <span className="font-bold text-[#0F766E] dark:text-[#34D399] font-mono whitespace-nowrap">
-                {formatLatency(aiLatency.gemini)}
+                {formatLatency(aiLatency.nvidia)}
               </span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Fallback LLM (OpenAI):</span>
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">Fallback LLM (Groq):</span>
               <span className="font-bold text-[#111315] dark:text-[#F3F5F7] font-mono whitespace-nowrap">
-                {formatLatency(aiLatency.openai)}
+                {formatLatency(aiLatency.groq)}
               </span>
             </div>
             <div className="flex items-center justify-between gap-3">

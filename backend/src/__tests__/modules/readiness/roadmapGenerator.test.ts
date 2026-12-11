@@ -94,8 +94,8 @@ afterAll(async () => {
 beforeEach(async () => {
   mocks.complete.mockReset();
   mocks.aiLimited = 0;
-  vi.stubEnv('GEMINI_API_KEY', '');
-  vi.stubEnv('OPENAI_API_KEY', '');
+  vi.stubEnv('GROQ_API_KEY', '');
+  vi.stubEnv('NVIDIA_API_KEY', '');
   // Backend Developer requires 11 skills; these four are already covered.
   await ResumeProfile.create({ userId: user, targetRole: 'Backend', selectedSkills: ['NodeJS', 'Express', 'Mongo'] });
   await UserSkillProgress.create({ userId: user, skill: 'sql', completed: true });
@@ -170,7 +170,7 @@ describe('POST /api/v2/readiness/roadmap/generate', () => {
   });
 
   it('uses the latest parsed job target skills and the model output when a provider answers', async () => {
-    vi.stubEnv('GEMINI_API_KEY', 'test-key');
+    vi.stubEnv('GROQ_API_KEY', 'test-key');
     await ReadinessInput.create({
       userId: new Types.ObjectId(user),
       jobTargets: {
@@ -209,7 +209,7 @@ describe('POST /api/v2/readiness/roadmap/generate', () => {
     ['the reply is not JSON', () => mocks.complete.mockResolvedValue(gatewayReply('Here is your roadmap!')), 'invalid_output'],
     ['the reply has the wrong milestone count', () => mocks.complete.mockResolvedValue(gatewayReply(JSON.stringify({ milestones: [aiMilestone(1)] }))), 'invalid_output'],
   ])('uses the rule-based template when %s', async (_case, arrange, reason) => {
-    vi.stubEnv('GEMINI_API_KEY', 'test-key');
+    vi.stubEnv('GROQ_API_KEY', 'test-key');
     arrange();
 
     const { status, body } = await generate({ targetRoleId: 'Backend Developer', targetDeadlineWeeks: 4 });

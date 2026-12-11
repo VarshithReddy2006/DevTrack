@@ -150,13 +150,14 @@ export class RecommendationEngine {
     weakTopics: TopicAnalysis[];
     nextTopics: string[];
   } {
-    const { targetRole, topicBreakdown, difficultyDistribution, topicDifficultyBreakdown } = input;
+    const { targetRole, topicBreakdown, difficultyDistribution, topicDifficultyBreakdown, evidenceOnly } = input;
 
     // Calculate difficulty-weighted topic mastery for all topics
     const allTopics = this.calculateAllTopicMastery(
       topicBreakdown,
       difficultyDistribution,
-      topicDifficultyBreakdown
+      topicDifficultyBreakdown,
+      evidenceOnly
     );
 
     // Separate into strong and weak topics
@@ -180,17 +181,18 @@ export class RecommendationEngine {
   private calculateAllTopicMastery(
     topicBreakdown: TopicBreakdown,
     difficultyDistribution?: { easy: number; medium: number; hard: number },
-    topicDifficultyBreakdown?: TopicDifficultyBreakdownMap
+    topicDifficultyBreakdown?: TopicDifficultyBreakdownMap,
+    evidenceOnly = false
   ): TopicAnalysis[] {
     const topics: TopicAnalysis[] = [];
 
     Object.entries(topicBreakdown).forEach(([topic, solved]) => {
-      const { difficulty, isEstimated } = resolveTopicDifficulty(
-        solved,
-        topicDifficultyBreakdown?.[topic as keyof TopicBreakdown],
-        difficultyDistribution
-      );
-      const weightedSolves =
+      const recorded = topicDifficultyBreakdown?.[topic as keyof TopicBreakdown];
+      const { difficulty, isEstimated } = evidenceOnly
+        ? { difficulty: recorded ?? { easy: 0, medium: 0, hard: 0 }, isEstimated: false }
+        : resolveTopicDifficulty(solved, recorded, difficultyDistribution);
+      const unclassified = evidenceOnly ? Math.max(0, solved - difficulty.easy - difficulty.medium - difficulty.hard) : 0;
+      const weightedSolves = unclassified +
         DIFFICULTY_WEIGHTS.easy * difficulty.easy +
         DIFFICULTY_WEIGHTS.medium * difficulty.medium +
         DIFFICULTY_WEIGHTS.hard * difficulty.hard;
@@ -198,10 +200,10 @@ export class RecommendationEngine {
       let mastery = Math.min(100, Math.round((weightedSolves / baseline) * 100));
 
       // Minimum Medium/Hard depth gate: prevent inflated 90-100% Mastery without deep problems
-      if (difficulty.hard < 3) {
+      if (!evidenceOnly && difficulty.hard < 3) {
         mastery = Math.min(mastery, 79);
       }
-      if (CORE_INTERVIEW_TOPICS.has(topic) && difficulty.medium + difficulty.hard < 8) {
+      if (!evidenceOnly && CORE_INTERVIEW_TOPICS.has(topic) && difficulty.medium + difficulty.hard < 8) {
         mastery = Math.min(mastery, 64);
       }
 

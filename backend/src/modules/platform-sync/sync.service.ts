@@ -30,12 +30,13 @@ export interface SyncResult {
   error?: string;
 }
 
-export async function syncAllPlatforms(userId: string, options?: { force?: boolean }): Promise<SyncResult[]> {
+export async function syncAllPlatforms(userId: string, options?: { force?: boolean; dsaOnly?: boolean }): Promise<SyncResult[]> {
   if (!Types.ObjectId.isValid(userId)) throw new Error('Invalid user id');
   const t0 = Date.now();
   const platforms = await ConnectedPlatform.find({
     userId: new Types.ObjectId(userId),
     isConnected: true,
+    ...(options?.dsaOnly ? { platformName: { $in: ['leetcode', 'codeforces', 'codechef'] } } : {}),
   });
   logger.perf('syncAllPlatforms_find_connected', Date.now() - t0, { userId, count: platforms.length });
 

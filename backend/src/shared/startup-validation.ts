@@ -1,6 +1,6 @@
 import { logger } from './logger.js';
 import { getRedisClient } from './redis/index.js';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { isInferenceConfigured } from '../config/inferenceProviders.js';
 import { Queue } from 'bullmq';
 import { QueueNames } from './jobs/types.js';
 
@@ -55,19 +55,8 @@ export async function validateStartup() {
     logger.warn('[StartupValidation] Redis not configured - running without Redis (queues and SSE will be degraded)');
   }
 
-  // 3. Gemini Connectivity (non-blocking in local simulation)
-  if (!process.env.GEMINI_API_KEY) {
-    logger.warn('[StartupValidation] GEMINI_API_KEY not set - AI features will operate in degraded mode');
-  } else {
-    try {
-      const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-      genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-      logger.info('[StartupValidation] Gemini AI configuration verified.');
-    } catch (err) {
-      logger.warn('[StartupValidation] Gemini API validation warning', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+  if (!isInferenceConfigured()) {
+    logger.warn('[StartupValidation] Set NVIDIA_API_KEY or GROQ_API_KEY to enable AI providers');
   }
 
   logger.info('[StartupValidation] All startup checks passed successfully.');

@@ -34,6 +34,7 @@ export interface DifficultyDistribution {
   medium: number;
   hard: number;
   total: number;
+  unknown?: number;
 }
 
 export interface TopicAnalysis {
@@ -62,7 +63,13 @@ export interface DSAIntelligenceOutput {
   confidenceScore: number;
   verificationCoverage: number;
   status: TrendStatus;
-  lastUpdated: Date;
+  lastUpdated: Date | null;
+  identifiedSolved?: number;
+  solvedProblemKeys?: string[];
+  topicExamples?: Record<string, Array<{ title: string; url: string }>>;
+  pendingSources?: number;
+  staleSources?: number;
+  failedSources?: number;
 }
 
 export interface ReadinessScoreInput {
@@ -108,6 +115,7 @@ export interface TrendInput {
 }
 
 export interface RecommendationInput {
+  evidenceOnly?: boolean;
   targetRole?: string;
   topicBreakdown: TopicBreakdown;
   difficultyDistribution?: {

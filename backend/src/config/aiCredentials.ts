@@ -16,11 +16,12 @@ export function isLocalOrigin(origin: string): boolean {
 export function aiCredentialAction(opts: {
   isProd: boolean;
   corsOrigin: string;
-  hasOpenAi: boolean;
-  hasGemini: boolean;
+  hasNvidia: boolean;
+  hasGroq: boolean;
+  hasOllama?: boolean;
   requireAi?: boolean;
 }): AiCredentialAction {
-  if (opts.hasOpenAi || opts.hasGemini) return 'ok';
+  if (opts.hasNvidia || opts.hasGroq || opts.hasOllama) return 'ok';
   if (opts.requireAi) return 'exit';
   return 'warn';
 }

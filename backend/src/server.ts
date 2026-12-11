@@ -1,3 +1,4 @@
+import { inferenceKey, isInferenceProviderConfigured } from './config/inferenceProviders.js';
 // DevTrack HTTP server
 import { shutdownTelemetry } from './instrumentation.js';
 import { aiCredentialAction } from './config/aiCredentials.js';
@@ -148,16 +149,17 @@ async function bootstrap() {
   const aiAction = aiCredentialAction({
     isProd: env.IS_PROD,
     corsOrigin: env.CORS_ORIGIN,
-    hasOpenAi: Boolean(process.env.OPENAI_API_KEY),
-    hasGemini: Boolean(env.GEMINI_API_KEY),
+    hasNvidia: Boolean(inferenceKey('nvidia')),
+    hasGroq: Boolean(inferenceKey('groq')),
+    hasOllama: isInferenceProviderConfigured('ollama'),
     requireAi: process.env.REQUIRE_AI_KEYS === 'true',
   });
   if (aiAction === 'exit') {
-    logger.error('CRITICAL: At least one AI API key (OPENAI_API_KEY or GEMINI_API_KEY) must be set when REQUIRE_AI_KEYS is enabled');
+    logger.error('CRITICAL: Set NVIDIA_API_KEY, GROQ_API_KEY, or enable local Ollama when REQUIRE_AI_KEYS is enabled');
     process.exit(1);
   } else if (aiAction === 'warn') {
     logger.warn('WARNING: No AI API keys set. Intelligence features will operate in degraded mode (deterministic fallbacks).');
-    logger.warn('Set OPENAI_API_KEY or GEMINI_API_KEY for full intelligence capabilities.');
+    logger.warn('Set NVIDIA_API_KEY, GROQ_API_KEY, or enable local Ollama for model inference.');
   }
 
   const { app, mountAllRoutes } = createBaseApp();
@@ -169,7 +171,7 @@ async function bootstrap() {
     logger.info(`DevTrack backend listening on ${host}:${port}`);
     logger.info(`Environment: ${env.NODE_ENV}`);
     logger.info(`API base path: ${API_BASE_PATH}`);
-    logger.info(`AI Provider: ${process.env.OPENAI_API_KEY ? 'OpenAI configured' : env.GEMINI_API_KEY ? 'Gemini configured' : 'None (degraded mode)'}`);
+    logger.info(`AI Provider: ${isInferenceProviderConfigured('ollama') ? 'Ollama configured' : inferenceKey('nvidia') ? 'NVIDIA configured' : inferenceKey('groq') ? 'Groq configured' : 'None (degraded mode)'}`);
   });
 
   server.on('error', (err: unknown) => {
