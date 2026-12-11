@@ -1,10 +1,12 @@
 // src/modules/ops/ops.routes.ts — Operational routes (admin)
 import { Router } from 'express';
+import { timingSafeEqual } from 'node:crypto';
 import { authMiddleware, adminMiddleware, opsAuditorMiddleware } from '../../middleware/auth.js';
 import opsController from './ops.controller.js';
 import { opsFlagRoutes } from '../flags/flags.routes.js';
 import { adminAuditRoutes } from './adminAudit.routes.js';
 import { outboxAdminRoutes } from './outboxAdmin.routes.js';
+import { contestReminderEmailEnabled, runContestEmailReminders } from '../notifications/contestReminderEmail.service.js';
 
 const router = Router();
 
@@ -46,6 +48,27 @@ router.post('/recovery/rebuild-all', authMiddleware, adminMiddleware, opsControl
 router.post('/recovery/invalidate-cache', authMiddleware, adminMiddleware, opsController.invalidateL2Cache);
 router.post('/trust/:userId/recalculate', authMiddleware, adminMiddleware, opsController.recalculateTrust);
 router.post('/contests/refresh', authMiddleware, adminMiddleware, opsController.refreshContests);
+
+// Optional external scheduler for deployments that do not run the maintenance worker.
+let contestEmailSweep: Promise<number> | undefined;
+router.post('/contests/email-reminders/run', async (req, res) => {
+  const token = process.env.CONTEST_REMINDER_CRON_TOKEN?.trim();
+  if (!token || token.length < 32 || !contestReminderEmailEnabled()) {
+    res.sendStatus(503);
+    return;
+  }
+
+  const expected = Buffer.from(`Bearer ${token}`);
+  const provided = Buffer.from(req.get('authorization') ?? '');
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    res.sendStatus(401);
+    return;
+  }
+
+  contestEmailSweep ??= runContestEmailReminders().finally(() => { contestEmailSweep = undefined; });
+  const sent = await contestEmailSweep;
+  res.json({ success: true, sent });
+});
   router.get('/ai/audits', authMiddleware, opsAuditorMiddleware, opsController.getAIAuditLogs);
   router.get('/providers/health', authMiddleware, opsAuditorMiddleware, opsController.getProviderHealth);
   

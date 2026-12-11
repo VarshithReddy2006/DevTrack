@@ -11,6 +11,8 @@ export interface UpcomingContest {
   phase: string;
   kind: 'scheduled';
   registered?: boolean;
+  emailReminder?: boolean;
+  emailReminderAvailable?: boolean;
   stale?: boolean;
   fetchedAt?: string | null;
 }

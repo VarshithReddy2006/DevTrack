@@ -451,6 +451,12 @@ export function startMaintenanceWorker(): Worker<SystemMaintenanceJobData> {
             await runCheckContestStartingSoon();
           }, { ttlMs: 2 * 60 * 1000 });
           break;
+        case 'check_contest_email_reminders':
+          await withDistributedLock('check_contest_email_reminders', async () => {
+            const { runContestEmailReminders } = await import('../../modules/notifications/contestReminderEmail.service.js');
+            await runContestEmailReminders();
+          }, { ttlMs: 5 * 60 * 1000 });
+          break;
         case 'check_contest_reminders':
           await withDistributedLock('check_contest_reminders', async () => {
             await runCheckContestReminders();
@@ -782,6 +788,17 @@ export async function scheduleMaintenanceTasks(): Promise<void> {
     {
       repeat: { every: 60 * 1000 },
       jobId: 'maintenance-contest-starting-soon',
+      removeOnComplete: { count: 5 },
+      removeOnFail: { count: 10 },
+    }
+  );
+
+  await _queue.add(
+    'check-contest-email-reminders',
+    { task: 'check_contest_email_reminders' },
+    {
+      repeat: { every: 60 * 1000 },
+      jobId: 'maintenance-check-contest-email-reminders',
       removeOnComplete: { count: 5 },
       removeOnFail: { count: 10 },
     }

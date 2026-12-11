@@ -259,6 +259,25 @@ describe('ContestHubPage integration', () => {
     });
   });
 
+  it('saves and cancels an email reminder independently of the browser reminder', async () => {
+    vi.mocked(contestsService.getUpcomingContests).mockResolvedValue([
+      { ...mockContests[0], emailReminderAvailable: true, emailReminder: false },
+    ]);
+    const update = vi.spyOn(contestsService, 'updateContestEmailReminder')
+      .mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    renderWithClient(<ContestHubPage />);
+
+    const email = await screen.findByRole('button', { name: 'Email reminder for LeetCode Weekly Contest 400' });
+    fireEvent.click(email);
+    await waitFor(() => expect(email.getAttribute('aria-pressed')).toBe('true'));
+    expect(update).toHaveBeenCalledWith('leetcode', 'weekly-contest-400', true);
+    expect(screen.getByRole('button', { name: /Set reminder for/i }).getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(email);
+    await waitFor(() => expect(email.getAttribute('aria-pressed')).toBe('false'));
+    expect(update).toHaveBeenLastCalledWith('leetcode', 'weekly-contest-400', false);
+  });
+
   it('displays empty state when no contests match and allows resetting filters', async () => {
     renderWithClient(<ContestHubPage />);
 

@@ -4,6 +4,10 @@ import { z } from 'zod';
 import { asyncHandler, authMiddleware, validateBody } from '../../middleware/index.js';
 import type { AuthenticatedRequest } from '../../middleware/auth.js';
 import { ContestRegistration } from '../../db/models/contestRegistration.model.js';
+import { DsaContest } from '../../db/models/dsaContest.model.js';
+import { User } from '../../db/models/user.model.js';
+import { UserSettings } from '../../db/models/userSettings.model.js';
+import { contestReminderEmailEnabled, contestReminderUrl } from '../notifications/contestReminderEmail.service.js';
 import { commonErrors, successResponse } from '../../shared/response.js';
 import { contestRefreshService } from './contests/contestRefresh.service.js';
 import type { ContestPlatform } from './contests/ContestSource.js';
@@ -36,26 +40,85 @@ router.get(
     );
 
     const userId = (req as AuthenticatedRequest).user?.id;
-    let registrationMap = new Map<string, boolean>();
+    let registrationMap = new Map<string, { registered: boolean; emailReminder?: boolean }>();
     if (userId && Types.ObjectId.isValid(userId)) {
       const registrations = await ContestRegistration.find({
         userId: new Types.ObjectId(userId),
-        registered: true,
+        $or: [{ registered: true }, { emailReminder: true }],
       })
-        .select('platform externalId')
+        .select('platform externalId registered emailReminder')
         .lean();
       registrationMap = new Map(
-        registrations.map((r) => [`${r.platform}:${r.externalId}`, true])
+        registrations.map((r) => [`${r.platform}:${r.externalId}`, r])
       );
     }
 
-    const enriched = contests.map((c) => ({
-      ...c,
-      registered: registrationMap.get(`${c.platform}:${c.externalId}`) ?? false,
-    }));
+    const emailEnabled = contestReminderEmailEnabled();
+    const enriched = contests.map((c) => {
+      const registration = registrationMap.get(`${c.platform}:${c.externalId}`);
+      return {
+        ...c,
+        registered: registration?.registered ?? false,
+        emailReminder: registration?.emailReminder ?? false,
+        emailReminderAvailable: emailEnabled && Boolean(contestReminderUrl(c.url)),
+      };
+    });
 
     successResponse(res, enriched, 'Upcoming contests retrieved');
   })
+);
+
+router.patch(
+  '/:platform/:externalId/email-reminder',
+  authMiddleware,
+  validateBody(z.object({ enabled: z.boolean() }).strict()),
+  asyncHandler(async (req, res) => {
+    const platform = String(req.params.platform ?? '') as ContestPlatform;
+    const externalId = String(req.params.externalId ?? '').trim();
+    const userId = (req as AuthenticatedRequest).user!.id;
+    if (!supportedPlatforms.includes(platform) || !externalId || externalId.length > 160 || !Types.ObjectId.isValid(userId)) {
+      commonErrors.badRequest(res, 'Invalid contest platform or identifier');
+      return;
+    }
+
+    const key = { userId: new Types.ObjectId(userId), platform, externalId };
+    const enabled: boolean = req.body.enabled;
+    if (enabled) {
+      if (!contestReminderEmailEnabled()) {
+        res.status(503).json({ success: false, message: 'Contest email reminders are unavailable.' });
+        return;
+      }
+      const [contest, user, settings] = await Promise.all([
+        DsaContest.findOne({ platform, externalId, kind: 'scheduled', startTime: { $gt: new Date() } }).select('url').lean(),
+        User.exists({ _id: key.userId, isEmailVerified: true }),
+        UserSettings.findOne({ userId: key.userId }).select('notifications.emailNotifications').lean(),
+      ]);
+      if (!contest || !contestReminderUrl(contest.url)) {
+        commonErrors.badRequest(res, 'An upcoming contest with a direct link is required.');
+        return;
+      }
+      if (!user) {
+        commonErrors.badRequest(res, 'Verify your account email to enable reminders.');
+        return;
+      }
+      if (settings?.notifications?.emailNotifications === false) {
+        commonErrors.badRequest(res, 'Your account preferences disable email notifications.');
+        return;
+      }
+      try {
+        await ContestRegistration.updateOne(key, {
+          $set: { emailReminder: true },
+          $setOnInsert: { registered: false, registeredAt: null },
+        }, { upsert: true });
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) throw error;
+        await ContestRegistration.updateOne(key, { $set: { emailReminder: true } });
+      }
+    } else {
+      await ContestRegistration.updateOne(key, { $set: { emailReminder: false } });
+    }
+    successResponse(res, { emailReminder: enabled });
+  }),
 );
 
 router.patch(
