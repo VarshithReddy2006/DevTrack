@@ -85,7 +85,7 @@ describe.skipIf(!redisUrl)('resume upload with real BullMQ workers', () => {
           weaknesses: [], strengths: ['Built and tested a service'],
           semanticSummary: 'Software engineer', confidenceScore: malformed ? 101 : 80,
         }),
-      provider: 'openai', model: 'test-provider', tokensUsed: 0, latency: 0, cached: false, fallbackTriggered: false,
+      provider: 'nvidia', model: 'test-provider', tokensUsed: 0, latency: 0, cached: false, fallbackTriggered: false,
     }));
   }
 
@@ -137,7 +137,7 @@ describe.skipIf(!redisUrl)('resume upload with real BullMQ workers', () => {
       const status = await upload.getSessionStatus(result.sessionId);
       expect(status?.errors[0]).toContain('invalid structured analysis');
     } else {
-      expect(analysis?.provenance).toMatchObject({ provider: 'openai', model: 'test-provider' });
+      expect(analysis?.provenance).toMatchObject({ provider: 'nvidia', model: 'test-provider' });
     }
   }, 15_000);
 

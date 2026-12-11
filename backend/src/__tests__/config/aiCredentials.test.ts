@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { aiCredentialAction, isLocalOrigin } from '../../config/aiCredentials.js';
 
-const base = { isProd: true, corsOrigin: 'https://app.example.com', hasOpenAi: false, hasGemini: false };
+const base = { isProd: true, corsOrigin: 'https://app.example.com', hasNvidia: false, hasGroq: false };
 
 describe('aiCredentialAction', () => {
   it('is ok whenever a key exists', () => {
-    expect(aiCredentialAction({ ...base, hasOpenAi: true })).toBe('ok');
-    expect(aiCredentialAction({ ...base, hasGemini: true })).toBe('ok');
+    expect(aiCredentialAction({ ...base, hasNvidia: true })).toBe('ok');
+    expect(aiCredentialAction({ ...base, hasGroq: true })).toBe('ok');
   });
 
   it('stops deployment when AI keys are explicitly required', () => {

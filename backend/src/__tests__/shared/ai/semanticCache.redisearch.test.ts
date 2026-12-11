@@ -133,7 +133,7 @@ describe('SemanticCacheService RediSearch indexing', () => {
     expect(store.client.hashes.size).toBe(1);
     const [key, fields] = [...store.client.hashes][0] as [string, Record<string, any>];
     const entry = JSON.parse(fields.payload) as SemanticCacheEntry;
-    expect(key).toBe(`devtrack:ai:sem_cache_idx:${entry.id}`);
+    expect(key).toBe(`devtrack:ai:sem_cache_idx_local_v1:${entry.id}`);
     expect(fields.topicScope).toBe('bullet_rewrite');
     expect(Buffer.isBuffer(fields.vector)).toBe(true);
     expect(fields.vector).toEqual(Buffer.from(new Float32Array(embedding).buffer));
@@ -141,10 +141,10 @@ describe('SemanticCacheService RediSearch indexing', () => {
     expect(store.client.ttls.get(key)).toBe(600);
 
     // The linear-scan fallback keys are still written and the scope list stays capped
-    const fallbackKey = `devtrack:ai:sem_cache:bullet_rewrite:${entry.id}`;
+    const fallbackKey = `devtrack:ai:sem_cache_local_v1:bullet_rewrite:${entry.id}`;
     expect(store.client.strings.get(fallbackKey)).toBe(fields.payload);
-    expect(store.client.lists.get('devtrack:ai:sem_scope:bullet_rewrite')).toEqual([entry.id]);
-    expect(store.client.ltrim).toHaveBeenCalledWith('devtrack:ai:sem_scope:bullet_rewrite', 0, 199);
+    expect(store.client.lists.get('devtrack:ai:sem_scope_local_v1:bullet_rewrite')).toEqual([entry.id]);
+    expect(store.client.ltrim).toHaveBeenCalledWith('devtrack:ai:sem_scope_local_v1:bullet_rewrite', 0, 199);
   });
 
   it('serves a hit from FT.SEARCH to a process with an empty memory cache', async () => {
@@ -156,7 +156,7 @@ describe('SemanticCacheService RediSearch indexing', () => {
     expect(result.similarity).toBeCloseTo(1, 5);
     expect(result.entry?.completion).toBe('completion for bullet_rewrite');
     expect(store.client.call).toHaveBeenCalledWith(
-      'FT.SEARCH', 'idx:semantic_cache', expect.any(String),
+      'FT.SEARCH', 'idx:semantic_cache_local_v1', expect.any(String),
       'RETURN', '2', 'score', 'payload',
       'PARAMS', '2', 'BLOB', expect.any(Buffer),
       'SORTBY', 'score', 'DIALECT', '2'
@@ -181,7 +181,7 @@ describe('SemanticCacheService RediSearch indexing', () => {
     await createService().findSimilar('dsa:system-design', 'anything');
 
     expect(store.client.call).toHaveBeenCalledWith(
-      'FT.SEARCH', 'idx:semantic_cache',
+      'FT.SEARCH', 'idx:semantic_cache_local_v1',
       '(@topicScope:{dsa\\:system\\-design})=>[KNN 5 @vector $BLOB AS score]',
       'RETURN', '2', 'score', 'payload',
       'PARAMS', '2', 'BLOB', expect.any(Buffer),

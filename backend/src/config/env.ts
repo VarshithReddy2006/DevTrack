@@ -174,7 +174,6 @@ export const env = {
 
   // AI/ML API Keys - REQUIRED for production intelligence
   // In development, warn but allow startup with degraded mode
-  GEMINI_API_KEY: getEnvVar('GEMINI_API_KEY', ''),
 
   // WebRTC TURN shared HMAC secret (required in production for multi-replica credential validation)
   TURN_SECRET: getEnvVar('TURN_SECRET', ''),

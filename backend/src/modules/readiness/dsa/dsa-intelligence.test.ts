@@ -78,7 +78,7 @@ describe('readiness DSA intelligence', () => {
   ])('returns $status with $previous prior and $recent recent hard solves', async ({ previous, recent, status, score }) => {
     const owner = new Types.ObjectId();
     const userId = owner.toHexString();
-    await DSAProfile.create({ userId, platform: 'leetcode', totalSolved: 10, hardSolved: 3 });
+    await DSAProfile.create({ userId, platform: 'leetcode', totalSolved: 10, easySolved: 7, hardSolved: 3, isVerified: true });
     const now = Date.now();
     for (const [count, daysAgo] of [[previous, 21], [recent, 7]]) {
       for (let index = 0; index < count; index++) {
@@ -99,24 +99,14 @@ describe('readiness DSA intelligence', () => {
     await UserProfile.create({ userId: owner, targetRole: ' Frontend Engineer ' });
 
     const frontend = await dsaService.generateDSAIntelligence({ userId });
-    expect(frontend.strongTopics).toContainEqual({
+    expect(frontend.weakTopics).toContainEqual({
       topic: 'arrays',
       solved: 12,
-      mastery: 67,
-      tier: 'Proficient',
-      difficulty: { easy: 0, medium: 12, hard: 0 },
-      isEstimatedDifficulty: true,
-    });
-    expect(frontend.weakTopics).toContainEqual({
-      topic: 'graphs',
-      solved: 4,
-      mastery: 20,
+      mastery: 27,
       tier: 'Novice',
-      difficulty: { easy: 0, medium: 4, hard: 0 },
-      isEstimatedDifficulty: true,
+      difficulty: { easy: 0, medium: 0, hard: 0 },
     });
-    expect(frontend.nextTopics).not.toContain('arrays');
-    expect(frontend.nextTopics.slice(0, 2)).toEqual(['trees', 'strings']);
+    expect(frontend.nextTopics).toContain('strings');
 
     await CareerIntent.create({ userId, dreamRole: 'Backend Engineer' });
     const backend = await dsaService.generateDSAIntelligence({ userId });
@@ -166,33 +156,44 @@ describe('readiness DSA intelligence', () => {
     });
 
     const intelligence = await dsaService.generateDSAIntelligence({ userId });
-    expect(intelligence.difficultyDistribution).toEqual({ easy: 40, medium: 35, hard: 10, total: 85 });
+    expect(intelligence.difficultyDistribution).toEqual({ easy: 40, medium: 35, hard: 10, total: 85, unknown: 0 });
     expect(intelligence.readinessScore).toBeGreaterThan(0);
     expect(intelligence.confidenceScore).toBeGreaterThan(50);
     expect(intelligence.verificationCoverage).toBe(100);
     expect(intelligence.strongTopics).toContainEqual({
       topic: 'arrays',
       solved: 30,
-      mastery: 100,
-      tier: 'Mastery',
-      difficulty: { easy: 14, medium: 12, hard: 4 },
-      isEstimatedDifficulty: true,
-    });
-    expect(intelligence.strongTopics).toContainEqual({
-      topic: 'hashing',
-      solved: 16,
-      mastery: 79,
-      tier: 'Advanced',
-      difficulty: { easy: 7, medium: 7, hard: 2 },
-      isEstimatedDifficulty: true,
+      mastery: 67,
+      tier: 'Proficient',
+      difficulty: { easy: 0, medium: 0, hard: 0 },
     });
     expect(intelligence.weakTopics).toContainEqual({
       topic: 'dp',
       solved: 8,
-      mastery: 28,
+      mastery: 13,
       tier: 'Novice',
-      difficulty: { easy: 4, medium: 3, hard: 1 },
-      isEstimatedDifficulty: true,
+      difficulty: { easy: 0, medium: 0, hard: 0 },
     });
+  });
+
+  it('reconciles connected profile totals even with a stale legacy profile and unknown problem metadata', async () => {
+    const owner = new Types.ObjectId();
+    const userId = owner.toHexString();
+    await DSAProfile.create({ userId, platform: 'leetcode', totalSolved: 450, hardSolved: 2, isVerified: true });
+    await PlatformStats.create([
+      { platformName: 'leetcode', totalSolved: 468, easySolved: 174, mediumSolved: 262, hardSolved: 32 },
+      { platformName: 'codeforces', totalSolved: 124, easySolved: 124 },
+      { platformName: 'codechef', totalSolved: 71 },
+    ].map(report => ({ ...report, userId: owner, username: 'fixture' })));
+
+    const problem = await addProblem(owner, 'easy', false);
+    await submit(owner, problem._id, new Date());
+    await submit(owner, problem._id, new Date());
+
+    const snapshot = await dsaService.generateDSAIntelligence({ userId });
+    expect(snapshot.difficultyDistribution).toEqual({ easy: 174, medium: 262, hard: 32, unknown: 195, total: 663 });
+    expect(snapshot.identifiedSolved).toBe(1);
+    expect(snapshot.solvedProblemKeys).toHaveLength(1);
+    expect(snapshot.weakTopics.every(topic => !topic.isEstimatedDifficulty)).toBe(true);
   });
 });

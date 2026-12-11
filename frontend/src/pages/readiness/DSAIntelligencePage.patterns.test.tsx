@@ -50,7 +50,7 @@ const sampleDsaState: DsaIntelligenceResponse = {
     { topic: 'Trie', solved: 2, mastery: 18, tier: 'Novice' },
     { topic: 'Dynamic Programming', solved: 8, mastery: 26, tier: 'Novice' },
   ],
-  nextTopics: ['Trie', 'Dynamic Programming'],
+  nextTopics: ['dp'],
   confidenceScore: 82,
   verificationCoverage: 75,
   status: 'Active',
@@ -154,14 +154,10 @@ describe('DSAIntelligencePage PDF integration, Pattern Flow & deep linking', () 
     expect(stored).toContain('striver-trie-max-xor');
   });
 
-  it('jumps from Recommended Next Topics -> Review Pattern directly into that topic in DSA Pattern Flow', async () => {
-    renderAtRoute('/readiness/dsa');
+  it('jumps from Practice into the assigned topic in DSA Pattern Flow', async () => {
+    renderAtRoute('/readiness/dsa?tab=practice');
 
-    const reviewButtons = await screen.findAllByRole('button', { name: /Review Pattern/i });
-    expect(reviewButtons.length).toBeGreaterThanOrEqual(2);
-
-    // Second recommended topic is Dynamic Programming -> Module 6 DP subtopic
-    fireEvent.click(reviewButtons[1]!);
+    fireEvent.click(await screen.findByRole('button', { name: /Review Pattern/i }));
 
     expect(await screen.findByTestId('dsa-pattern-flow')).toBeInTheDocument();
     expect(

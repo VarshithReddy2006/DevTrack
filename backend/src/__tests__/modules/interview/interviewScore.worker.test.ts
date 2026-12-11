@@ -37,7 +37,7 @@ function fakeGateway(scripts: Script[]) {
       yield {
         type: 'done',
         response: {
-          content, model: 'test-model', provider: 'gemini', tokensUsed: 10, latencyMs: 1, cached: false,
+          content, model: 'test-model', provider: 'groq', tokensUsed: 10, latencyMs: 1, cached: false,
           cacheHit: false, cost: 0, fallbackTriggered: false, promptHash: 'h', ...script.done,
         },
       };
@@ -337,7 +337,7 @@ describe('interview-score worker: basic mode fallback (G8)', () => {
   });
 
   it('replaces a half-streamed reply with the checklist note when the provider drops mid-stream', async () => {
-    const t = setup([{ deltas: ['Half of a '], fail: new AIStreamInterruptedError('gemini', 'Half of a ', new Error('reset')) }]);
+    const t = setup([{ deltas: ['Half of a '], fail: new AIStreamInterruptedError('groq', 'Half of a ', new Error('reset')) }]);
     const session = t.port.add(scoringSession({ answers: [ANSWER, ANSWER], currentTurnIndex: 0 }));
 
     const outcome = await processInterviewScoreJob(t.job(session), t.deps);

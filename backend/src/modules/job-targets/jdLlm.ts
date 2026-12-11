@@ -1,3 +1,4 @@
+import { isInferenceConfigured } from '../../config/inferenceProviders.js';
 // The only way the job target workers reach a model: through the shared LLMGateway.
 
 import { llmGateway } from '../ai/provider/LLMGateway.js';
@@ -21,7 +22,7 @@ export const JD_LLM_TIMEOUT_MS = 45_000;
 
 export function createGatewayJdLlm(timeoutMs = JD_LLM_TIMEOUT_MS): JdLlm {
   return {
-    isConfigured: () => Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY),
+    isConfigured: isInferenceConfigured,
     async complete({ userId, systemPrompt, prompt, maxTokens }) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {

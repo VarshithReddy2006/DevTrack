@@ -1,4 +1,5 @@
-// src/modules/readiness/roadmapGenerator.service.ts — turns a user's skill gaps for a target
+import { isInferenceConfigured } from '../../config/inferenceProviders.js';
+// src/modules/readiness/roadmapGenerator.service.ts - turns a user's skill gaps for a target
 // role into a sequenced roadmap of 2-week milestones, and tracks task completion.
 //
 // The milestone structure (which skills land in which block) is always computed here. The
@@ -608,7 +609,7 @@ function buildPrompt(targetRole: string, plans: MilestonePlan[], readinessScore:
   ].join('\n');
 }
 
-const isAiConfigured = () => Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY);
+const isAiConfigured = isInferenceConfigured;
 
 async function aiMilestones(
   userId: string, targetRole: string, plans: MilestonePlan[], readinessScore: number | null,

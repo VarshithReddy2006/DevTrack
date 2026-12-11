@@ -226,13 +226,19 @@ export const ReadinessController = {
     const { prompt, threadId = 'career-copilot', targetRole, contextType = 'copilot' } = parsed.data;
 
     const { AIConversationService } = await import('../ai/conversation/AIConversationService.js');
+    const { AIProvidersUnavailableError } = await import('../ai/provider/AIProviderAdapter.js');
     const result = await AIConversationService.processQuestion({
       userId,
       question: prompt,
       threadId,
       targetRole,
       contextType,
+    }).catch(error => {
+      if (!(error instanceof AIProvidersUnavailableError)) throw error;
+      res.status(503).json({ success: false, message: 'AI Guidance is temporarily unavailable.' });
+      return null;
     });
+    if (!result) return;
 
     res.json({
       success: true,

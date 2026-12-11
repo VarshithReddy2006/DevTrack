@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useInRouterContext, useSearchParams } from 'react-router-dom';
+import { useInRouterContext, useLocation, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   MessageSquare,
@@ -15,6 +15,7 @@ import {
 import { useReadinessDomain, useReadinessData } from '../../features/readiness/hooks/useReadinessData';
 import { WorkspaceHeader } from '../../features/readiness/components/WorkspaceHeader';
 import { EmptyState } from '../../components/shared/EmptyState';
+import EducationCopilot from '../../features/readiness/components/EducationCopilot';
 import { readinessService } from '../../services/readinessService';
 
 type Message = {
@@ -36,7 +37,7 @@ const PromptQueryPrefill: React.FC<{ onPrefill: (prompt: string) => void }> = ({
   return null;
 };
 
-const AIGuidancePage: React.FC = () => {
+const CareerCopilot: React.FC = () => {
   const inRouter = useInRouterContext();
   const { data: copilotData, loading: copilotLoading, error: copilotError } = useReadinessDomain('copilot');
   const { data: dsaData } = useReadinessDomain('dsa');
@@ -173,7 +174,9 @@ const AIGuidancePage: React.FC = () => {
       setMessages(prev => [...prev, { 
         id: (Date.now() + 1).toString(),
         role: 'assistant', 
-        content: 'Unable to generate guidance. Please try again.', 
+        content: error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 503
+          ? 'AI Guidance is temporarily unavailable. Please try again later.'
+          : 'Unable to generate guidance. Please try again.',
         isError: true 
       }]);
     } finally {
@@ -226,7 +229,7 @@ const AIGuidancePage: React.FC = () => {
           )}
         </div>
 
-        {/* ─── Main Chat Container ─── */}
+        {/* ��� Main Chat Container ��� */}
         <div className="flex flex-col flex-1 bg-white/70 backdrop-blur-xl border border-white/60 rounded-[32px] shadow-[0_8px_40px_rgb(0,0,0,0.06)] overflow-hidden min-h-[650px] mb-8">
           
           {/* Messages List Area */}
@@ -341,7 +344,7 @@ const AIGuidancePage: React.FC = () => {
             )}
           </div>
 
-          {/* ─── Input Area ─── */}
+          {/* ��� Input Area ��� */}
           <div className="p-6 md:px-10 md:pb-8 md:pt-4 bg-white/50 backdrop-blur-lg border-t border-slate-100/50">
             <div className="max-w-4xl mx-auto">
               <div className="relative flex items-end gap-3 bg-white rounded-3xl p-2 shadow-[0_2px_12px_rgb(0,0,0,0.04)] border border-slate-200/80 focus-within:border-teal-300 focus-within:ring-4 focus-within:ring-teal-100/50 transition-all">
@@ -374,4 +377,22 @@ const AIGuidancePage: React.FC = () => {
   );
 };
 
-export default AIGuidancePage;
+export default function AIGuidancePage() {
+  const { search } = useLocation();
+  const [view, setView] = useState<'education' | 'career'>(() => {
+    const params = new URLSearchParams(search);
+    return params.has('q') || params.has('prompt') ? 'career' : 'education';
+  });
+  const active = view === 'education';
+
+  return (
+    <div>
+      <nav aria-label="Copilot workspace" className="mx-auto flex max-w-5xl gap-2 px-4 py-5 sm:px-8">
+        <button type="button" aria-pressed={active} onClick={() => setView('education')} className="rounded-lg px-4 py-2 text-sm font-semibold aria-pressed:bg-teal-700 aria-pressed:text-white">Education</button>
+        <button type="button" aria-pressed={!active} onClick={() => setView('career')} className="rounded-lg px-4 py-2 text-sm font-semibold aria-pressed:bg-teal-700 aria-pressed:text-white">Career guidance</button>
+      </nav>
+      <EducationCopilot active={active} />
+      {!active && <CareerCopilot />}
+    </div>
+  );
+}

@@ -8,7 +8,7 @@ import { AIProviderAdapter } from '../../ai/provider/AIProviderAdapter.js';
 /**
  * SemanticIntelligenceLayer
  * 
- * Orchestrates semantic understanding using real Gemini intelligence.
+ * Orchestrates semantic understanding using real the configured inference provider intelligence.
  */
 export class SemanticIntelligenceLayer {
   async analyzeResume(text: string, tenantScope: string) {
@@ -94,10 +94,10 @@ Schema requirements:
   }
 
   /**
-   * Match a resume against a job description semantically using Gemini 1.5 Flash
+   * Match a resume against a job description semantically using the configured inference provider
    */
   async matchResumeToJD(resumeContent: string, jdContent: string): Promise<number> {
-    logger.info('[SemanticLayer] Matching resume to JD using Gemini 1.5 Flash');
+    logger.info('[SemanticLayer] Matching resume to JD using the configured inference provider');
     
     const prompt = `You are an expert technical recruiter. Analyze the compatibility of the following candidate's resume with the job description.
     
@@ -117,8 +117,6 @@ Return your response strictly as JSON with this schema:
       const response = await AIProviderAdapter.generateResponse({
         prompt,
         systemPrompt: 'You are a precise technical matcher. Always output valid raw JSON matching the requested schema. Do not output markdown.',
-        providerPreference: 'gemini',
-        model: 'gemini-1.5-flash',
         cache: false,
         temperature: 0.1,
       });
@@ -128,13 +126,13 @@ Return your response strictly as JSON with this schema:
       logger.info(`[SemanticLayer] Resume-JD Match Score: ${score}`);
       return score;
     } catch (error) {
-      logger.error('[SemanticLayer] Failed semantic match using Gemini, returning default: ', error);
+      logger.error('[SemanticLayer] Failed semantic match using the configured inference provider, returning default: ', error);
       return 0.75; // Safe default matching score
     }
   }
 
   /**
-   * Extract skills using real Gemini-powered semantic classification
+   * Extract skills using real the configured inference provider semantic classification
    */
   async extractSkills(text: string): Promise<string[]> {
     return (await this.extractResumeSkills(text)).skills;
@@ -148,7 +146,7 @@ Return your response strictly as JSON with this schema:
     impact: string;
     suggestions: string[];
   }> {
-    logger.info('[SemanticLayer] Classifying bullet quality using Gemini');
+    logger.info('[SemanticLayer] Classifying bullet quality using the configured inference provider');
 
     const prompt = `Analyze this resume bullet point for engineering impact, verb strength, metrics, and technical detail. Provide a numeric quality score, impact classification, and up to 3 actionable suggestions for improvement.
 
@@ -166,8 +164,6 @@ Return your response strictly as JSON with this schema:
       const response = await AIProviderAdapter.generateResponse({
         prompt,
         systemPrompt: 'You are an expert resume reviewer. Always output valid raw JSON matching the requested schema. Do not output markdown.',
-        providerPreference: 'gemini',
-        model: 'gemini-1.5-flash',
         cache: false,
         temperature: 0.2,
       });

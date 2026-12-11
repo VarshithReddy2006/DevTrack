@@ -1,13 +1,11 @@
-// src/shared/ai/semanticCache.service.ts — Semantic Prompt Caching Service
+// src/shared/ai/semanticCache.service.ts - Semantic Prompt Caching Service
 // Evaluates embedding-based vector cosine similarity (threshold >= 0.95)
 // Supports Redis Vector Search (FT.SEARCH / JSON or HASH) with in-memory LRU vector cache fallback.
 
 import crypto from 'crypto';
-import { GoogleGenerativeAI, TaskType } from '@google/generative-ai';
 import { getRedisClient, isRedisConfigured } from '../redis/client.js';
 import { logger } from '../logger.js';
 import env from '../../config/env.js';
-import { AIProviderAdapter } from '../../modules/ai/provider/AIProviderAdapter.js';
 
 export interface SemanticCacheEntry {
   id: string;
@@ -35,8 +33,8 @@ export interface SemanticCacheOptions {
   maxMemoryEntries?: number;
 }
 
-const VECTOR_INDEX_NAME = 'idx:semantic_cache';
-const VECTOR_INDEX_PREFIX = 'devtrack:ai:sem_cache_idx:';
+const VECTOR_INDEX_NAME = 'idx:semantic_cache_local_v1';
+const VECTOR_INDEX_PREFIX = 'devtrack:ai:sem_cache_idx_local_v1:';
 const VECTOR_DIMENSIONS = 768;
 
 /**
@@ -88,40 +86,9 @@ export class SemanticCacheService {
     this.maxMemoryEntries = options.maxMemoryEntries ?? 1000;
   }
 
-  /**
-   * Generates a normalized embedding vector for the given text.
-   * Uses Gemini text-embedding-004 API when configured, or a deterministic fallback vector.
-   */
   async generateEmbedding(text: string): Promise<number[]> {
     const trimmed = text.trim();
-    if (!trimmed) {
-      return new Array(768).fill(0);
-    }
-
-    const apiKey = env.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
-    const isGeminiDown = typeof AIProviderAdapter?.getProviderHealth === 'function'
-      ? AIProviderAdapter.getProviderHealth('gemini')?.status === 'down'
-      : false;
-    if (apiKey && apiKey !== 'dummy_key_for_dev' && !isGeminiDown) {
-      try {
-        const genAI = new GoogleGenerativeAI(apiKey);
-        const embeddingModel = genAI.getGenerativeModel({ model: 'text-embedding-004' });
-        const res = await embeddingModel.embedContent({
-          content: { role: 'user', parts: [{ text: trimmed }] },
-          taskType: TaskType.SEMANTIC_SIMILARITY,
-        });
-        if (res.embedding?.values && Array.isArray(res.embedding.values) && res.embedding.values.length > 0) {
-          return res.embedding.values;
-        }
-      } catch (err) {
-        logger.warn('[SemanticCache] Gemini embedding generation failed, falling back to local generator', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-
-    // Local deterministic embedding fallback (768 dimensions)
-    return this.generateDeterministicEmbedding(trimmed);
+    return trimmed ? this.generateDeterministicEmbedding(trimmed) : new Array(VECTOR_DIMENSIONS).fill(0);
   }
 
   /**
@@ -358,13 +325,13 @@ export class SemanticCacheService {
   private async storeInRedis(entry: SemanticCacheEntry): Promise<void> {
     try {
       const redis = getRedisClient();
-      const redisKey = `devtrack:ai:sem_cache:${entry.topicScope}:${entry.id}`;
+      const redisKey = `devtrack:ai:sem_cache_local_v1:${entry.topicScope}:${entry.id}`;
       const payload = JSON.stringify(entry);
 
       await redis.set(redisKey, payload, 'EX', entry.ttlSeconds);
 
       // Also maintain a scoped index list of recent entries for fallback linear search
-      const scopeListKey = `devtrack:ai:sem_scope:${entry.topicScope}`;
+      const scopeListKey = `devtrack:ai:sem_scope_local_v1:${entry.topicScope}`;
       await redis.lpush(scopeListKey, entry.id);
       await redis.ltrim(scopeListKey, 0, 199); // Keep latest 200 items per scope
       await redis.expire(scopeListKey, entry.ttlSeconds);
@@ -493,13 +460,13 @@ export class SemanticCacheService {
       }
 
       // Fallback: Scoped linear scan over recent Redis entries in this topicScope
-      const scopeListKey = `devtrack:ai:sem_scope:${topicScope}`;
+      const scopeListKey = `devtrack:ai:sem_scope_local_v1:${topicScope}`;
       const recentIds = await redis.lrange(scopeListKey, 0, 99);
       if (!recentIds || recentIds.length === 0) {
         return null;
       }
 
-      const keys = recentIds.map((id) => `devtrack:ai:sem_cache:${topicScope}:${id}`);
+      const keys = recentIds.map((id) => `devtrack:ai:sem_cache_local_v1:${topicScope}:${id}`);
       const rawEntries = await redis.mget(...keys);
 
       let bestSimilarity = -1;

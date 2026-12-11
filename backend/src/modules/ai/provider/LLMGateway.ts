@@ -9,6 +9,7 @@ import { quotaService, AIQuotaExceededError } from '../quota.service.js';
 import { AIProviderAdapter, type AIRequest, type AIStreamOptions } from './AIProviderAdapter.js';
 import { AIStreamInterruptedError } from './AIStreamInterruptedError.js';
 import { semanticCacheService } from '../../../shared/ai/semanticCache.service.js';
+import { defaultInferenceProvider, inferenceModel, type AIProvider } from '../../../config/inferenceProviders.js';
 import env from '../../../config/env.js';
 
 export interface LLMCompletionRequest {
@@ -18,9 +19,11 @@ export interface LLMCompletionRequest {
   feature?: string;
   temperature?: number;
   maxTokens?: number;
+  reasoningEffort?: 'none';
   model?: string;
-  preferredProvider?: 'gemini' | 'openai';
+  preferredProvider?: AIProvider;
   bypassCache?: boolean;
+  cache?: boolean;
   heuristicFallback?: (prompt: string, systemPrompt?: string) => string;
 }
 
@@ -62,16 +65,9 @@ export class LLMGateway {
   /**
    * Calculates estimated inference cost based on model and token usage.
    */
-  estimateCost(provider: string, tokensUsed: number): number {
-    if (provider === 'gemini') {
-      // ~$0.00015 per 1,000 tokens
-      return Number(((tokensUsed / 1000) * 0.00015).toFixed(6));
-    }
-    if (provider === 'openai') {
-      // ~$0.00030 per 1,000 tokens
-      return Number(((tokensUsed / 1000) * 0.00030).toFixed(6));
-    }
-    return 0; // heuristic fallback is zero cost
+  estimateCost(_provider: string, _tokensUsed: number): number {
+    // Hosted inference costs depend on the configured model and account agreement.
+    return 0;
   }
 
   /**
@@ -90,13 +86,13 @@ export class LLMGateway {
       heuristicFallback,
     } = request;
 
-    const preferredProvider = request.preferredProvider || 'gemini';
-    const targetModel = request.model || (preferredProvider === 'gemini' ? 'gemini-1.5-flash' : 'gpt-4o-mini');
+    const preferredProvider = request.preferredProvider ?? defaultInferenceProvider();
+    const targetModel = request.model ?? inferenceModel(preferredProvider);
     const promptHash = this.computePromptHash(targetModel, systemPrompt, prompt);
     const cacheKey = `devtrack:ai:prompt_cache:${promptHash}`;
 
     // 1. Redis Prompt-Hash Cache Check
-    if (!bypassCache && isRedisConfigured()) {
+    if (request.cache !== false && !bypassCache && isRedisConfigured()) {
       try {
         const redis = getRedisClient();
         const cachedPayload = await redis.get(cacheKey);
@@ -141,7 +137,7 @@ export class LLMGateway {
     }
 
     // 2. Semantic Cache Check (Vector Cosine Similarity >= 0.95 within topicScope/feature)
-    if (!bypassCache && env.SEMANTIC_CACHE_ENABLED) {
+    if (request.cache !== false && !bypassCache && env.SEMANTIC_CACHE_ENABLED) {
       try {
         const semanticRes = await semanticCacheService.findSimilar(feature, prompt);
         if (semanticRes.hit && semanticRes.entry) {
@@ -195,14 +191,15 @@ export class LLMGateway {
     let tokensUsed = 0;
     let fallbackTriggered = false;
 
-    // Primary: Gemini
     try {
       const adapterReq: AIRequest = {
         prompt,
         systemPrompt,
         temperature,
         maxTokens,
+        reasoningEffort: request.reasoningEffort,
         providerPreference: preferredProvider,
+        model: request.model,
         tenantScope: userId,
         cache: false,
       };
@@ -213,54 +210,24 @@ export class LLMGateway {
       selectedProvider = res.provider;
       tokensUsed = res.tokensUsed;
       fallbackTriggered = res.fallbackTriggered;
-    } catch (primaryErr) {
-      logger.warn('[LLMGateway] Primary provider failed, attempting secondary provider', {
-        provider: preferredProvider,
-        error: primaryErr instanceof Error ? primaryErr.message : String(primaryErr),
+    } catch (error) {
+      logger.warn('[LLMGateway] AI providers unavailable', {
+        error: error instanceof Error ? error.message : String(error),
       });
-
-      // Secondary Fallback: OpenAI (or Gemini if OpenAI was preferred)
-      const secondaryProvider = preferredProvider === 'gemini' ? 'openai' : 'gemini';
-      try {
-        const adapterReq: AIRequest = {
-          prompt,
-          systemPrompt,
-          temperature,
-          maxTokens,
-          providerPreference: secondaryProvider,
-          tenantScope: userId,
-          cache: false,
-        };
-
-        const res = await AIProviderAdapter.generateResponse(adapterReq);
-        content = res.content;
-        selectedModel = res.model;
-        selectedProvider = res.provider;
-        tokensUsed = res.tokensUsed;
-        fallbackTriggered = true;
-      } catch (secondaryErr) {
-        logger.error('[LLMGateway] Secondary provider failed, triggering heuristic fallback', {
-          provider: secondaryProvider,
-          error: secondaryErr instanceof Error ? secondaryErr.message : String(secondaryErr),
-        });
-
-        // Heuristic Rule-Based Fallback (Guardrail G8). No provider answered, so give the unit back.
-        await refundQuota();
-        content = heuristicFallback
-          ? heuristicFallback(prompt, systemPrompt)
-          : this.defaultHeuristicFallback(prompt);
-        selectedModel = 'heuristic-rule-engine';
-        selectedProvider = 'heuristic';
-        tokensUsed = 0;
-        fallbackTriggered = true;
-      }
+      await refundQuota();
+      content = heuristicFallback
+        ? heuristicFallback(prompt, systemPrompt)
+        : this.defaultHeuristicFallback(prompt);
+      selectedModel = 'heuristic-rule-engine';
+      selectedProvider = 'heuristic';
+      fallbackTriggered = true;
     }
 
     const latencyMs = Math.max(1, Date.now() - startTime);
     const cost = this.estimateCost(selectedProvider, tokensUsed);
 
     // 5. Cache Response in Redis (Exact Hash Cache and Semantic Vector Cache)
-    if (isRedisConfigured() && content) {
+    if (request.cache !== false && isRedisConfigured() && content) {
       try {
         const redis = getRedisClient();
         await redis.set(
@@ -279,7 +246,7 @@ export class LLMGateway {
       }
     }
 
-    if (env.SEMANTIC_CACHE_ENABLED && content && selectedProvider !== 'heuristic') {
+    if (request.cache !== false && env.SEMANTIC_CACHE_ENABLED && content && selectedProvider !== 'heuristic') {
       try {
         await semanticCacheService.set({
           topicScope: feature,
@@ -357,12 +324,12 @@ export class LLMGateway {
       heuristicFallback,
     } = request;
 
-    const preferredProvider = request.preferredProvider || 'gemini';
-    const targetModel = request.model || (preferredProvider === 'gemini' ? 'gemini-1.5-flash' : 'gpt-4o-mini');
+    const preferredProvider = request.preferredProvider ?? defaultInferenceProvider();
+    const targetModel = request.model ?? inferenceModel(preferredProvider);
     const promptHash = this.computePromptHash(targetModel, systemPrompt, prompt);
     const cacheKey = `devtrack:ai:prompt_cache:${promptHash}`;
 
-    if (!bypassCache && isRedisConfigured()) {
+    if (request.cache !== false && !bypassCache && isRedisConfigured()) {
       try {
         const cachedPayload = await getRedisClient().get(cacheKey);
         if (cachedPayload) {
@@ -391,7 +358,7 @@ export class LLMGateway {
       }
     }
 
-    if (!bypassCache && env.SEMANTIC_CACHE_ENABLED) {
+    if (request.cache !== false && !bypassCache && env.SEMANTIC_CACHE_ENABLED) {
       try {
         const semanticRes = await semanticCacheService.findSimilar(feature, prompt);
         if (semanticRes.hit && semanticRes.entry) {
@@ -478,7 +445,7 @@ export class LLMGateway {
     const latencyMs = Math.max(1, Date.now() - startTime);
     const cost = this.estimateCost(selectedProvider, tokensUsed);
 
-    if (isRedisConfigured() && content && selectedProvider !== 'heuristic') {
+    if (request.cache !== false && isRedisConfigured() && content && selectedProvider !== 'heuristic') {
       try {
         await getRedisClient().set(
           cacheKey,
@@ -491,7 +458,7 @@ export class LLMGateway {
       }
     }
 
-    if (env.SEMANTIC_CACHE_ENABLED && content && selectedProvider !== 'heuristic') {
+    if (request.cache !== false && env.SEMANTIC_CACHE_ENABLED && content && selectedProvider !== 'heuristic') {
       try {
         await semanticCacheService.set({
           topicScope: feature,

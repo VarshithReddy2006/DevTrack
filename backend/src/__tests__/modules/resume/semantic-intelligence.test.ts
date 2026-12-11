@@ -40,8 +40,8 @@ describe('Issue #133: Semantic Intelligence Layer & Failover Diagnostics', () =>
           semanticSummary: 'Experienced software engineer specializing in web systems.',
           confidenceScore: 88,
         }),
-        provider: 'openai' as const,
-        model: 'gpt-4o-mini',
+        provider: 'nvidia' as const,
+        model: 'meta/llama-3.3-70b-instruct',
         tokensUsed: 450,
         latency: 120,
         cached: false,
@@ -56,7 +56,7 @@ describe('Issue #133: Semantic Intelligence Layer & Failover Diagnostics', () =>
       expect(result.analysis).toBeDefined();
       expect(result.analysis?.confidenceScore).toBe(88);
       expect(result.analysis?.extractedSkills.languages).toEqual(['TypeScript', 'Python']);
-      expect(result.provenance).toEqual({ provider: 'openai', model: 'gpt-4o-mini' });
+      expect(result.provenance).toEqual({ provider: 'nvidia', model: 'meta/llama-3.3-70b-instruct' });
     });
 
     it('returns explicit degradedReason when provider response fails Zod schema validation', async () => {
@@ -66,8 +66,8 @@ describe('Issue #133: Semantic Intelligence Layer & Failover Diagnostics', () =>
           extractedSkills: { languages: ['TypeScript'] },
           confidenceScore: 999, // Exceeds max 100
         }),
-        provider: 'openai' as const,
-        model: 'gpt-4o-mini',
+        provider: 'nvidia' as const,
+        model: 'meta/llama-3.3-70b-instruct',
         tokensUsed: 100,
         latency: 80,
         cached: false,
@@ -96,8 +96,8 @@ describe('Issue #133: Semantic Intelligence Layer & Failover Diagnostics', () =>
     it('returns extracted skills and provenance on valid structured AI output', async () => {
       vi.spyOn(AIProviderAdapter, 'generateResponse').mockResolvedValueOnce({
         content: JSON.stringify({ skills: ['Node.js', 'Redis', 'Docker'] }),
-        provider: 'gemini' as const,
-        model: 'gemini-1.5-flash',
+        provider: 'groq' as const,
+        model: 'llama-3.1-8b-instant',
         tokensUsed: 150,
         latency: 90,
         cached: false,
@@ -107,7 +107,7 @@ describe('Issue #133: Semantic Intelligence Layer & Failover Diagnostics', () =>
       const result = await semanticLayer.extractResumeSkills('Candidate with Node.js and Redis');
 
       expect(result.skills).toEqual(['Node.js', 'Redis', 'Docker']);
-      expect(result.provenance).toEqual({ provider: 'gemini', model: 'gemini-1.5-flash' });
+      expect(result.provenance).toEqual({ provider: 'groq', model: 'llama-3.1-8b-instant' });
       expect(result.degradedReason).toBeUndefined();
     });
 
