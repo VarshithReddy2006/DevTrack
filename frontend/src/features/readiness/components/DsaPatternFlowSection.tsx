@@ -5,13 +5,11 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
-  Clock,
   Code2,
   Copy,
   Download,
   ExternalLink,
   FileText,
-  Layers,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -170,26 +168,22 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-6" data-testid="dsa-pattern-flow">
-      {/* Top Banner + Quick Handbook / Striver Sheet Links */}
-      <section className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <div className="flex flex-col gap-5" data-testid="dsa-pattern-flow">
+      {/* Compact Header + Striver Sheet Links */}
+      <section className="rounded-2xl bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.09)] dark:border-white/10 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 border border-teal-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-700">
-              <Layers size={11} aria-hidden="true" />
-              6 Modules · Parent → Subtopic Flow
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] dark:bg-emerald-500/15 border border-emerald-200/80 dark:border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-[#0F766E] dark:text-[#34D399] tabular-nums">
+              <CheckCircle2 size={12} aria-hidden="true" />
+              {checkedProblems.size}/{totalStriverCount} Striver Checkpoints
             </span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700 tabular-nums">
-              <CheckCircle2 size={11} aria-hidden="true" />
-              {checkedProblems.size}/{totalStriverCount} Striver Sheet Checkpoints
+            <span className="text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
+              6 Pattern Modules · Auto-synced with solved problems
             </span>
           </div>
-          <h2 className="text-lg font-bold text-slate-900">
-            Systematic DSA Pattern Flow &amp; Striver Checklist
+          <h2 className="text-base font-bold text-[#111315] dark:text-[#F3F5F7]">
+            Pattern Flow &amp; Striver Sheet
           </h2>
-          <p className="text-xs text-slate-600 max-w-3xl">
-            Follow each parent topic linearly across pattern triggers, invariants, edge-case traps, C++ templates, and mapped Striver A2Z / SDE Sheet problems.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -197,7 +191,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
             href={STRIVER_A2Z_SHEET_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:border-teal-300 hover:text-teal-700 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[rgba(17,19,21,0.12)] dark:border-white/15 bg-[#FAF9F6] dark:bg-[#1B222A] px-3 py-1.5 text-xs font-semibold text-[#111315] dark:text-[#F3F5F7] hover:border-[#0F766E]/40 transition-colors"
           >
             Striver A2Z Sheet
             <ArrowUpRight size={13} aria-hidden="true" />
@@ -206,7 +200,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
             href={STRIVER_SDE_SHEET_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:border-teal-300 hover:text-teal-700 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[rgba(17,19,21,0.12)] dark:border-white/15 bg-[#FAF9F6] dark:bg-[#1B222A] px-3 py-1.5 text-xs font-semibold text-[#111315] dark:text-[#F3F5F7] hover:border-[#0F766E]/40 transition-colors"
           >
             Striver SDE Sheet
             <ArrowUpRight size={13} aria-hidden="true" />
@@ -214,8 +208,8 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
         </div>
       </section>
 
-      {/* 6 Parent Module Cards Selector Grid */}
-      <nav aria-label="DSA parent modules" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      {/* Sleek Horizontal Module Pill Bar (keeps subtopic workspace above the fold) */}
+      <nav aria-label="DSA parent modules" className="flex flex-wrap gap-2">
         {DSA_PATTERN_MODULES.map((mod) => {
           const isSelected = mod.id === activeModule.id;
           const modProblemIds = mod.subtopics.flatMap((s) => s.striverProblems.map((p) => p.id));
@@ -227,38 +221,23 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
               type="button"
               onClick={() => handleSelectModule(mod)}
               aria-pressed={isSelected}
-              style={{ borderLeft: `3.5px solid ${mod.stripeColor}` }}
-              className={`text-left rounded-xl border p-4 transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+              className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
                 isSelected
-                  ? 'border-teal-300 bg-teal-50/45 shadow-xs ring-1 ring-teal-200'
-                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
+                  ? 'border-[#0F766E] bg-[#0F766E] text-white shadow-xs'
+                  : 'border-[rgba(17,19,21,0.1)] dark:border-white/10 bg-white dark:bg-[#14191F] text-[#111315] dark:text-[#F3F5F7] hover:border-[#0F766E]/40'
               }`}
             >
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="text-[10px] font-extrabold uppercase tracking-wider"
-                    style={{ color: mod.accentHex }}
-                  >
-                    Module {mod.order} · {mod.pdfPageRange}
-                  </span>
-                  <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
-                    {modDoneCount}/{modProblemIds.length} solved
-                  </span>
-                </div>
-                <div className="text-sm font-bold text-slate-900">{mod.shortTitle}</div>
-                <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">{mod.tagline}</p>
-              </div>
-              <div className="flex items-center gap-3 pt-1 text-[11px] text-slate-500">
-                <span className="inline-flex items-center gap-1">
-                  <Layers size={11} aria-hidden="true" />
-                  {mod.subtopics.length} subtopics
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <Clock size={11} aria-hidden="true" />
-                  {mod.estimatedMinutes}m
-                </span>
-              </div>
+              <span className={`text-[10px] font-bold ${isSelected ? 'text-emerald-200' : 'text-[#5A5E66] dark:text-[#8C98A8]'}`}>
+                0{mod.order}
+              </span>
+              <span>{mod.shortTitle}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                  isSelected ? 'bg-white/20 text-white' : 'bg-[#F6F5F1] dark:bg-[#1B222A] text-[#5A5E66] dark:text-[#A6B0BD]'
+                }`}
+              >
+                {modDoneCount}/{modProblemIds.length}
+              </span>
             </button>
           );
         })}

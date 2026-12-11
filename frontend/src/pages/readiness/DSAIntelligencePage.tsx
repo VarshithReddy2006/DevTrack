@@ -238,6 +238,21 @@ function OverviewAndNextAction({
                     Review pattern template
                   </button>
                 </div>
+                {practice.priority.filter(t => t !== question.topic).length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-[rgba(17,19,21,0.06)] pt-3 dark:border-white/10">
+                    <span className="text-[11px] font-medium text-[#5A5E66] dark:text-[#8C98A8]">Up next:</span>
+                    {practice.priority.filter(t => t !== question.topic).slice(0, 3).map(t => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => practice.select(t)}
+                        className="rounded-lg bg-[#FAF9F6] px-2 py-1 text-[11px] font-semibold text-[#111315] hover:bg-[#ECFDF5] hover:text-[#0F766E] dark:bg-[#1B222A] dark:text-[#D5DCE4] dark:hover:text-[#34D399]"
+                      >
+                        {formatTopicLabel(t)}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </>
           ) : (
@@ -575,7 +590,7 @@ export default function DSAIntelligencePage() {
         </div>
       </header>
 
-      <nav aria-label="DSA Readiness views" className="flex flex-wrap gap-2 border-b border-[rgba(17,19,21,0.09)] dark:border-white/10">
+      <nav aria-label="DSA Readiness views" className="inline-flex flex-wrap gap-1 rounded-xl bg-[#EFECE4]/80 p-1 dark:bg-[#1B222A]">
         {([
           ['overview', 'Overview & Next Action'],
           ['topics', topicCount > 0 ? `Topic Mastery (${topicCount})` : 'Topic Mastery'],
@@ -585,10 +600,10 @@ export default function DSAIntelligencePage() {
             key={value}
             type="button"
             aria-current={view === value ? 'page' : undefined}
-            className={`min-h-11 border-b-2 px-3 py-2 text-sm font-semibold transition-colors ${
+            className={`min-h-9 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-all ${
               view === value
-                ? 'border-[#0F766E] text-[#0F766E] dark:border-[#34D399] dark:text-[#34D399]'
-                : `border-transparent hover:border-slate-300 ${muted}`
+                ? 'bg-white text-[#0F766E] shadow-xs dark:bg-[#14191F] dark:text-[#34D399]'
+                : `${muted} hover:text-[#111315] dark:hover:text-white`
             }`}
             onClick={() => navigate(value)}
           >
