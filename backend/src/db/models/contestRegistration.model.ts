@@ -6,6 +6,8 @@ export interface IContestRegistration extends Document {
   externalId: string;
   registered: boolean;
   registeredAt: Date | null;
+  emailReminder?: boolean;
+  emailReminderSentFor?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -37,6 +39,8 @@ const contestRegistrationSchema = new Schema<IContestRegistration>(
       type: Date,
       default: Date.now,
     },
+    emailReminder: { type: Boolean, default: false },
+    emailReminderSentFor: { type: Date, default: null },
   },
   {
     timestamps: true,
@@ -47,6 +51,7 @@ contestRegistrationSchema.index(
   { userId: 1, platform: 1, externalId: 1 },
   { unique: true }
 );
+contestRegistrationSchema.index({ platform: 1, externalId: 1, emailReminder: 1 });
 
 export const ContestRegistration = model<IContestRegistration>(
   'ContestRegistration',

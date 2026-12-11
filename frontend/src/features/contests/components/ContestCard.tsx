@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo, type FC, type MouseEvent } from 'react';
 import {
   Bell,
   BellRing,
+  Mail,
   Calendar,
   Clock,
   ExternalLink,
@@ -19,6 +20,9 @@ export interface ContestCardProps {
   contest: UpcomingContest;
   isReminderSet?: boolean;
   onToggleReminder?: (contest: UpcomingContest) => void;
+  onToggleEmailReminder?: (contest: UpcomingContest) => void;
+  emailReminderBusy?: boolean;
+  emailReminderError?: string;
   className?: string;
 }
 
@@ -120,6 +124,9 @@ export const ContestCard: FC<ContestCardProps> = ({
   contest,
   isReminderSet = false,
   onToggleReminder,
+  onToggleEmailReminder,
+  emailReminderBusy,
+  emailReminderError,
   className = '',
 }) => {
   const [now, setNow] = useState(() => Date.now());
@@ -280,6 +287,23 @@ export const ContestCard: FC<ContestCardProps> = ({
           </div>
         </div>
       </div>
+
+      {onToggleEmailReminder && (contest.emailReminder || (contest.emailReminderAvailable && countdown.state === 'upcoming')) && (
+        <div className="mt-3 space-y-1">
+          <button
+            type="button"
+            aria-pressed={Boolean(contest.emailReminder)}
+            aria-label={`Email reminder for ${contest.contestName}`}
+            disabled={emailReminderBusy}
+            onClick={() => onToggleEmailReminder(contest)}
+            className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 aria-pressed:border-emerald-300 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800 disabled:opacity-60"
+          >
+            <Mail size={14} aria-hidden="true" />
+            {contest.emailReminder ? 'Email reminder on' : 'Email me one hour before'}
+          </button>
+          {emailReminderError && <p role="alert" className="text-xs text-rose-700">{emailReminderError}</p>}
+        </div>
+      )}
 
       {/* Card Footer: Reminder Toggle & Calendar / Contest Actions */}
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-zinc-100 pt-3">

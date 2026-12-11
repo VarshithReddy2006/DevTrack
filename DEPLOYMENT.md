@@ -535,3 +535,7 @@ Redis outages do not enable an unlocked fallback when Redis is configured. When
 Redis is disabled, coordination is local to a process. Publication/privacy checks
 and individual view accounting remain per request. This guards obsolete or missing
 snapshots; a DTO cache TTL miss alone does not require an expensive rebuild.
+
+## Contest reminder email scheduling
+
+Set `RESEND_API_KEY` and `CONTEST_REMINDER_EMAIL_FROM` on Render. Use the maintenance worker when it runs continuously. For an API-only deployment, deploy `infra/contest-reminder-cron` on Cloudflare and set `DEVTRACK_API_ORIGIN` to the HTTPS origin of the Render backend. Store the same random `CONTEST_REMINDER_CRON_TOKEN` (at least 32 characters) as a secret in Render and Cloudflare. The Cloudflare Worker has no public URL and invokes the reminder sweep every minute.
