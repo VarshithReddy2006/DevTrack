@@ -75,7 +75,7 @@ AIProviderAdapter.generateResponse = async (request) => {
   return {
     content: JSON.stringify(payload),
     model: 'e2e-fixture-llm',
-    provider: 'openai',
+    provider: 'nvidia',
     tokensUsed: 0,
     latency: 1,
     cached: false,

@@ -1,4 +1,4 @@
-// src/__tests__/infrastructure/production-startup-ai.test.ts - Production startup simulation without AI credentials
+// src/__tests__/infrastructure/production-startup-ai.test.ts — Production startup simulation without AI credentials
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';

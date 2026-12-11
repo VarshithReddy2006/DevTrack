@@ -75,7 +75,7 @@ it('lets users inspect recorded topic evidence', async () => {
   fireEvent.change(search, { target: { value: 'heap' } });
   expect(screen.queryByText('Dynamic Programming')).toBeNull();
   fireEvent.click(screen.getByText('Heaps & Priority Queues'));
-  expect(screen.getByText('Recorded difficulties � Easy 1 � Medium 0 � Hard 0')).toBeVisible();
+  expect(screen.getByText('Recorded difficulties · Easy 1 · Medium 0 · Hard 0')).toBeVisible();
 });
 
 it('restores a swapped assignment and advances when sync confirms the solve', async () => {
@@ -107,7 +107,7 @@ it('keeps the last snapshot visible during refresh and reports a partial failure
   renderPage();
   expect(await screen.findByText('663')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }));
-  expect(await screen.findByRole('button', { name: 'Refreshing.' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Refreshing…' })).toBeDisabled();
   expect(screen.getByText('663')).toBeVisible();
   finish({ ...snapshot, failedSources: 1 });
   expect(await screen.findByRole('alert')).toHaveTextContent('Some DSA data could not be refreshed');

@@ -144,7 +144,7 @@ export async function syncPlatform(userId: string, platformName: string, options
 }
 
 /**
- * Internal sync implementation - MUST be called with lock held
+ * Internal sync implementation — MUST be called with lock held
  * Do not call directly; use syncPlatform() which handles locking
  */
 async function syncPlatformWithLock(userId: string, platformName: string, options?: { force?: boolean }): Promise<SyncResult> {

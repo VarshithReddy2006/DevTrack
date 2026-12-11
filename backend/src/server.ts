@@ -241,7 +241,7 @@ export function setupHealthEndpoints(
   syncState: { getSnapshot(): { status: string; lastSyncStartedAt: string | null; lastSyncCompletedAt: string | null; lastSyncStatus: 'success' | 'partial' | 'failed' | null; lastSyncDurationMs: number | null; totalSyncs: number; failedSyncs: number } },
   getInfrastructureState: () => InfrastructureState,
 ): void {
-  // Liveness probe - process is alive and responding
+  // Liveness probe — process is alive and responding
   app.get('/health/live', (_req, res) => {
     res.status(200).json({
       status: 'ok',
@@ -250,7 +250,7 @@ export function setupHealthEndpoints(
     });
   });
 
-  // Readiness probe - application is ready to accept user traffic
+  // Readiness probe — application is ready to accept user traffic
   app.get('/health/ready', (_req, res) => {
     try {
       const state = getInfrastructureState();
@@ -288,7 +288,7 @@ export function setupHealthEndpoints(
     }
   });
 
-  // Primary health check - overall service health, compatible with Render and frontend
+  // Primary health check — overall service health, compatible with Render and frontend
   app.get('/health', (_req, res) => {
     try {
       const state = getInfrastructureState();

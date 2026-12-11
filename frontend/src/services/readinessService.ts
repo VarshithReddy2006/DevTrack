@@ -58,7 +58,7 @@ export type CareerIntentInput = {
   targetDeadlineWeeks?: number;
 };
 
-// ��� Domain Intelligence Types ���
+// ─── Domain Intelligence Types ───
 
 export type DomainShared = {
   overallScore: number;

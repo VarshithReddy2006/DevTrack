@@ -15,13 +15,14 @@ function format(value: Fraction): string {
 
 /** Parses a small arithmetic grammar. User input is never executed as code. */
 export function calculateArithmetic(question: string): string | undefined {
-  const expression = question.replace(/^(?:calculate|evaluate|compute|what is)\s+/i, '').replace(/[?=]\s*$/, '').trim();
-  if (expression.length > 120 || !/^[0-9\s()+-*/x�.\-]+$/.test(expression) || !/[+-*/x�()\-]/.test(expression)) {
+  const expression = question.replace(/^(?:calculate|evaluate|compute|what is)\s+/i, '')
+    .replace(/[?=]\s*$/, '').trim()
+    .replace(/\u2212/g, '-').replace(/\u00d7/g, '*').replace(/\u00f7/g, '/');
+  if (expression.length > 120 || !/^[0-9\s()+*/.\-]+$/.test(expression) || !/[+*/()\-]/.test(expression)) {
     return undefined;
   }
 
-  const tokens = expression.replace(/[-x�]/g, char => ({ '-': '-', 'x': '*', '�': '/' }[char]!))
-    .match(/\d+(?:\.\d+)?|[^\s]/g) ?? [];
+  const tokens = expression.match(/\d+(?:\.\d+)?|[^\s]/g) ?? [];
   if (tokens.length > 40) return undefined;
   let position = 0;
   const steps: string[] = [];

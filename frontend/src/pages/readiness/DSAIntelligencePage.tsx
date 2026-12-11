@@ -117,7 +117,7 @@ function Topics({ data, review }: { data: DsaIntelligenceResponse; review: (topi
                 </summary>
                 <div className="space-y-3 px-5 py-3">
                   <p className={muted}>{difficulty && known > 0
-                    ? `Recorded difficulties � Easy ${difficulty.easy} � Medium ${difficulty.medium} � Hard ${difficulty.hard}`
+                    ? `Recorded difficulties · Easy ${difficulty.easy} · Medium ${difficulty.medium} · Hard ${difficulty.hard}`
                     : 'Individual difficulty details are unavailable.'}</p>
                   {known > 0 && known < row.solved && <p className={muted}>Difficulty details cover {known} of {row.solved} recorded solves.</p>}
                   {examples.length > 0 && (
@@ -142,7 +142,7 @@ function Practice({ data, practice, review }: {
   review: (topic: string) => void;
 }) {
   const question = practice.assigned;
-  if (!question) return <section className={panel}><h2 className="text-xl font-semibold">You've reached the end of this question pool</h2><p className={`mt-2 ${muted}`}>Review a pattern while you wait for more practice questions.</p><button className={`mt-4 ${button}`} onClick={() => review('')}>Open Pattern Flow</button></section>;
+  if (!question) return <section className={panel}><h2 className="text-xl font-semibold">You’ve reached the end of this question pool</h2><p className={`mt-2 ${muted}`}>Review a pattern while you wait for more practice questions.</p><button className={`mt-4 ${button}`} onClick={() => review('')}>Open Pattern Flow</button></section>;
 
   const topic = [...data.weakTopics, ...data.strongTopics].find(row => row.topic === question.topic);
   const limited = topic == null || topic.solved === 0 || (data.identifiedSolved ?? 0) < data.difficultyDistribution.total;
@@ -152,7 +152,7 @@ function Practice({ data, practice, review }: {
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <section className={panel} aria-labelledby="assigned-question">
-        <p className="mb-2 text-sm font-semibold text-teal-700 dark:text-teal-300">{formatTopicLabel(question.topic)} � {question.difficulty}</p>
+        <p className="mb-2 text-sm font-semibold text-teal-700 dark:text-teal-300">{formatTopicLabel(question.topic)} · {question.difficulty}</p>
         <h2 id="assigned-question" className="text-2xl font-semibold sm:text-3xl" aria-live="polite">{question.title}</h2>
         <p className={`mt-3 max-w-xl ${muted}`}>{limited
           ? 'This is an exploratory suggestion based on limited solve history.'
@@ -245,7 +245,7 @@ export default function DSAIntelligencePage() {
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">DSA Readiness</h1>
           {data?.lastUpdated && <p className={`mt-2 ${muted}`}>Latest successful sync <time dateTime={data.lastUpdated}>{new Date(data.lastUpdated).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time></p>}
         </div>
-        <button type="button" className={button} disabled={refreshing} onClick={() => sync.mutate()}><RefreshCw size={16} className={refreshing ? 'animate-spin' : undefined} />{refreshing ? 'Refreshing.' : 'Refresh data'}</button>
+        <button type="button" className={button} disabled={refreshing} onClick={() => sync.mutate()}><RefreshCw size={16} className={refreshing ? 'animate-spin' : undefined} />{refreshing ? 'Refreshing…' : 'Refresh data'}</button>
       </header>
 
       <nav aria-label="DSA Readiness views" className="flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-700">
@@ -261,12 +261,12 @@ export default function DSAIntelligencePage() {
       {view === 'patterns' && (
         <DsaPatternFlowSection selectedTopicSlug={topic} onViewPdf={() => setPdfOpen(true)} onDownloadPdf={() => void downloadPdf()} isDownloadingPdf={downloading} />
       )}
-      {view !== 'patterns' && !data && query.isLoading && <p className={panel} role="status">Loading DSA readiness.</p>}
+      {view !== 'patterns' && !data && query.isLoading && <p className={panel} role="status">Loading DSA readiness…</p>}
       {data && <ReadinessViews key={user?.id} userId={user?.id} data={data} view={view} navigate={navigate} />}
 
       {view !== 'patterns' && <div className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={() => setPdfOpen(true)}><BookOpen size={16} /> View DSA PDF</button>
-        <button type="button" className={button} onClick={() => void downloadPdf()} disabled={downloading}><Download size={16} /> {downloading ? 'Downloading.' : 'Download PDF'}</button>
+        <button type="button" className={button} onClick={() => void downloadPdf()} disabled={downloading}><Download size={16} /> {downloading ? 'Downloading…' : 'Download PDF'}</button>
       </div>}
       {pdfError && <p role="alert" className={muted}>Could not download the DSA PDF. Try again.</p>}
       <RevisionNoteViewerModal subject={pdfOpen ? subject : null} initialTab="pdf" onClose={() => setPdfOpen(false)} />

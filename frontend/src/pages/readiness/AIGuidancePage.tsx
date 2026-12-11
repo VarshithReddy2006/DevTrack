@@ -229,7 +229,7 @@ const CareerCopilot: React.FC = () => {
           )}
         </div>
 
-        {/* ��� Main Chat Container ��� */}
+        {/* ─── Main Chat Container ─── */}
         <div className="flex flex-col flex-1 bg-white/70 backdrop-blur-xl border border-white/60 rounded-[32px] shadow-[0_8px_40px_rgb(0,0,0,0.06)] overflow-hidden min-h-[650px] mb-8">
           
           {/* Messages List Area */}
@@ -344,7 +344,7 @@ const CareerCopilot: React.FC = () => {
             )}
           </div>
 
-          {/* ��� Input Area ��� */}
+          {/* ─── Input Area ─── */}
           <div className="p-6 md:px-10 md:pb-8 md:pt-4 bg-white/50 backdrop-blur-lg border-t border-slate-100/50">
             <div className="max-w-4xl mx-auto">
               <div className="relative flex items-end gap-3 bg-white rounded-3xl p-2 shadow-[0_2px_12px_rgb(0,0,0,0.04)] border border-slate-200/80 focus-within:border-teal-300 focus-within:ring-4 focus-within:ring-teal-100/50 transition-all">

@@ -1,5 +1,5 @@
 import { isInferenceConfigured } from '../../config/inferenceProviders.js';
-// src/modules/readiness/roadmapGenerator.service.ts - turns a user's skill gaps for a target
+// src/modules/readiness/roadmapGenerator.service.ts — turns a user's skill gaps for a target
 // role into a sequenced roadmap of 2-week milestones, and tracks task completion.
 //
 // The milestone structure (which skills land in which block) is always computed here. The

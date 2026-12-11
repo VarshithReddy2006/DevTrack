@@ -1,4 +1,4 @@
-// src/modules/ops/ops.controller.ts - Production monitoring + operational tooling
+// src/modules/ops/ops.controller.ts — Production monitoring + operational tooling
 // Phase-1 Hardening: Queue monitoring, health endpoints, operational visibility
 
 import { Response } from 'express';
@@ -58,7 +58,7 @@ interface SystemMetrics {
 }
 
 export const opsController = {
-  // ��� Health check endpoint ���������������������������������������������
+  // ─── Health check endpoint ─────────────────────────────────────────────
   async health(req: AuthenticatedRequest, res: Response): Promise<void> {
     const startTime = Date.now();
     const healthStatus: HealthStatus = {
@@ -126,7 +126,7 @@ export const opsController = {
     res.status(httpStatus).json(healthStatus);
   },
 
-  // ��� System metrics endpoint ��������������������������������������������
+  // ─── System metrics endpoint ────────────────────────────────────────────
   async metrics(req: AuthenticatedRequest, res: Response): Promise<void> {
     const redis = getRedisClient();
     const dbSize = (await redis.dbsize()) || 0;
@@ -202,7 +202,7 @@ export const opsController = {
     res.json(metrics);
   },
 
-  // ��� Global Queue metrics ���������������������������������������������
+  // ─── Global Queue metrics ─────────────────────────────────────────────
   async globalQueues(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const metrics = await QueueMetricsService.getGlobalMetrics();
@@ -213,7 +213,7 @@ export const opsController = {
     }
   },
 
-  // ��� Queue inspection �������������������������������������������������
+  // ─── Queue inspection ─────────────────────────────────────────────────
   async queueStatus(req: AuthenticatedRequest, res: Response): Promise<void> {
     const queueName = req.params.queueName as string;
 
@@ -236,7 +236,7 @@ export const opsController = {
     });
   },
 
-  // ��� Recent jobs ��������������������������������������������������������
+  // ─── Recent jobs ────────────────────────────────────────────────────────
   async recentJobs(req: AuthenticatedRequest, res: Response): Promise<void> {
     const queueName = req.params.queueName as string;
     const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
@@ -274,7 +274,7 @@ export const opsController = {
     });
   },
 
-  // ��� DLQ replay ���������������������������������������������������������
+  // ─── DLQ replay ─────────────────────────────────────────────────────────
   async replayDlqJob(req: AuthenticatedRequest, res: Response): Promise<void> {
     const queueName = req.params.queueName as string;
     const jobId = req.params.jobId as string;
@@ -325,7 +325,7 @@ export const opsController = {
     }
   },
 
-  // ��� Replay all failed jobs in queue / DLQ ������������������������������
+  // ─── Replay all failed jobs in queue / DLQ ──────────────────────────────
   async replayAllFailed(req: AuthenticatedRequest, res: Response): Promise<void> {
     const queueName = req.params.queueName as string;
     try {
@@ -364,7 +364,7 @@ export const opsController = {
     }
   },
 
-  // ��� Cache management �������������������������������������������������
+  // ─── Cache management ─────────────────────────────────────────────────
   async cacheStats(req: AuthenticatedRequest, res: Response): Promise<void> {
     const stats = await cacheManager.healthCheck();
     res.json(stats);
@@ -394,7 +394,7 @@ export const opsController = {
     });
   },
 
-  // ��� Logging level adjustment ������������������������������������������
+  // ─── Logging level adjustment ──────────────────────────────────────────
   setLogLevel(req: AuthenticatedRequest, res: Response): void {
     const { level } = req.body;
 
@@ -413,7 +413,7 @@ export const opsController = {
     });
   },
 
-  // ��� Trust & Verifications ����������������������������������������������
+  // ─── Trust & Verifications ──────────────────────────────────────────────
   async getTrustScores(req: AuthenticatedRequest, res: Response): Promise<void> {
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const skip = parseInt(req.query.skip as string) || 0;
@@ -449,7 +449,7 @@ export const opsController = {
     res.json({ logs });
   },
 
-  // ��� Operational Recovery Tooling �����������������������������������������
+  // ─── Operational Recovery Tooling ─────────────────────────────────────────
   async rebuildAll(req: AuthenticatedRequest, res: Response): Promise<void> {
     const queue = getQueue(QueueNames.PROFILE_REBUILD);
     if (!queue) {
@@ -505,7 +505,7 @@ export const opsController = {
     res.json({ success: true, message: `Trust recalculation queued for ${userId}` });
   },
 
-  // ��� AI & Provider Ops �������������������������������������������������
+  // ─── AI & Provider Ops ─────────────────────────────────────────────────
   async getAIAuditLogs(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { AIResponseAuditLog } = await import('../../db/models/aiResponseAuditLog.model.js');
@@ -533,7 +533,7 @@ export const opsController = {
     }
   },
 
-  // ��� Phase 6: Operational Diagnostics ������������������������������������
+  // ─── Phase 6: Operational Diagnostics ────────────────────────────────────
   async diagnostics(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const redis = getRedisClient();
@@ -566,7 +566,7 @@ export const opsController = {
     }
   },
 
-  // ��� Dataset Ingestion & Connections �������������������������������������
+  // ─── Dataset Ingestion & Connections ─────────────────────────────────────
   async listDatasets(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { datasetRegistry } = await import('../../core/datasets/DatasetRegistry.js');

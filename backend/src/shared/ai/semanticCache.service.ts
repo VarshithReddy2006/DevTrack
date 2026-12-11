@@ -1,4 +1,4 @@
-// src/shared/ai/semanticCache.service.ts - Semantic Prompt Caching Service
+// src/shared/ai/semanticCache.service.ts — Semantic Prompt Caching Service
 // Evaluates embedding-based vector cosine similarity (threshold >= 0.95)
 // Supports Redis Vector Search (FT.SEARCH / JSON or HASH) with in-memory LRU vector cache fallback.
 

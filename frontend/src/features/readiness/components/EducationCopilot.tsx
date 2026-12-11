@@ -72,7 +72,7 @@ export default function EducationCopilot({ active }: { active: boolean }) {
     <section hidden={!active} className="mx-auto max-w-5xl px-4 pb-16 sm:px-8">
       <header className="mb-6">
         <h1 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">Education Copilot</h1>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Study DSA and core CS with excerpts from DevTrack's revision handbooks.</p>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Study DSA and core CS with excerpts from DevTrack’s revision handbooks.</p>
       </header>
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-700" aria-label="Study mode">
         {(Object.keys(modes) as Mode[]).map(key => (
@@ -114,7 +114,7 @@ export default function EducationCopilot({ active }: { active: boolean }) {
                 ))}
               </>
             ) : busy && index === turns.length - 1 ? (
-              <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Finding relevant handbook sections.</p>
+              <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Finding relevant handbook sections…</p>
             ) : (
               <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700 dark:text-slate-200">
                 <p>Study guidance is temporarily unavailable.</p>
@@ -138,7 +138,7 @@ export default function EducationCopilot({ active }: { active: boolean }) {
               setSubject(event.target.value);
               setHistory(current => ({ ...current, notes: [] }));
             }}>
-              <option value="">{catalog.isLoading ? 'Loading handbooks.' : 'Select a handbook'}</option>
+              <option value="">{catalog.isLoading ? 'Loading handbooks…' : 'Select a handbook'}</option>
               {catalog.data?.map(item => <option key={item.slug} value={item.slug}>{item.title}</option>)}
             </select>
             {catalog.isError && <button className="mt-2 block underline" type="button" onClick={() => void catalog.refetch()}>Reload handbooks</button>}

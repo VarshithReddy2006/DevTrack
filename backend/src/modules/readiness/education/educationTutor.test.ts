@@ -19,6 +19,8 @@ describe('grounded Education Copilot', () => {
   it('checks arithmetic exactly and preserves notes-only scope', async () => {
     const result = await answer({ mode: 'learn', question: 'Calculate (0.1 + 0.2) * 5' });
     expect(result).toMatchObject({ status: 'verified_calculation', message: expect.stringContaining('Exact result: 3/2') });
+    const symbolic = await answer({ mode: 'learn', question: 'Calculate (8 \u2212 2) \u00d7 5 \u00f7 4' });
+    expect(symbolic).toMatchObject({ status: 'verified_calculation', message: expect.stringContaining('Exact result: 15/2') });
     expect((await answer({ mode: 'solve', detail: 'walkthrough', question: '10 / (4 - 4)' })).message)
       .toBe('Division by zero is undefined.');
     expect((await answer({ mode: 'notes', subject: 'dsa', question: 'Calculate 2 + 3' })).status)
