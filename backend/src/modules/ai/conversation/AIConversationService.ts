@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { AIProviderAdapter, AIRequest } from '../provider/AIProviderAdapter.js';
 import { ReadinessContextBuilder, ReadinessContext } from '../context/ReadinessContextBuilder.js';
 import { logger } from '../../../shared/logger.js';
+import type { CopilotIntent, CopilotSource } from '../../../db/models/aiConversation.model.js';
 
 export interface ConversationInput {
   userId: string;
@@ -16,6 +17,8 @@ export interface ConversationMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+  intent?: CopilotIntent;
+  sources?: CopilotSource[];
 }
 
 export interface ConversationResponse {
@@ -89,7 +92,8 @@ class AIConversationServiceClass {
         contextType,
         targetRole,
         aiResponse.tokensUsed,
-        confidence
+        confidence,
+        { intent: 'career' },
       );
       
       logger.info('[AIConversationService] Question processed', { 
@@ -127,7 +131,8 @@ class AIConversationServiceClass {
     contextType: 'copilot' | 'roadmap' | 'mentor' | 'general' = 'copilot',
     targetRole?: string,
     tokensUsed?: number,
-    confidence?: number
+    confidence?: number,
+    metadata?: { intent: CopilotIntent; sources?: CopilotSource[] },
   ): Promise<void> {
     const userMsg: ConversationMessage = {
       role: 'user',
@@ -138,6 +143,7 @@ class AIConversationServiceClass {
       role: 'assistant',
       content: answer,
       timestamp: new Date(),
+      ...metadata,
     };
 
     // Update in-memory cache
@@ -163,7 +169,7 @@ class AIConversationServiceClass {
             messages: {
               $each: [
                 { role: 'user', content: question, timestamp: userMsg.timestamp },
-                { role: 'assistant', content: answer, timestamp: assistantMsg.timestamp, tokensUsed, confidence },
+                { ...assistantMsg, tokensUsed, confidence },
               ],
               $slice: -this.maxHistoryLength * 2,
             },
@@ -195,6 +201,8 @@ class AIConversationServiceClass {
           role: m.role,
           content: m.content,
           timestamp: new Date(m.timestamp),
+          intent: m.intent,
+          sources: m.sources,
         }));
         this.conversationHistory.set(cacheKey, msgs);
         return msgs;

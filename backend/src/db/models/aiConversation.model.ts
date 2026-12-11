@@ -1,12 +1,17 @@
 // src/db/models/aiConversation.model.ts
 import { Schema, model, Document, Types } from 'mongoose';
 
+export type CopilotIntent = 'career' | 'learn' | 'solve' | 'notes';
+export type CopilotSource = { id: string; title: string; handbook: string; href: string };
+
 export interface IConversationTurn {
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
   tokensUsed?: number;
   confidence?: number;
+  intent?: CopilotIntent;
+  sources?: CopilotSource[];
 }
 
 export interface IAIConversation extends Document {
@@ -20,6 +25,13 @@ export interface IAIConversation extends Document {
   updatedAt: Date;
 }
 
+const copilotSourceSchema = new Schema<CopilotSource>({
+  id: String,
+  title: String,
+  handbook: String,
+  href: String,
+}, { _id: false, id: false });
+
 const conversationTurnSchema = new Schema<IConversationTurn>(
   {
     role: { type: String, enum: ['user', 'assistant'], required: true },
@@ -27,6 +39,8 @@ const conversationTurnSchema = new Schema<IConversationTurn>(
     timestamp: { type: Date, default: Date.now },
     tokensUsed: { type: Number },
     confidence: { type: Number },
+    intent: { type: String, enum: ['career', 'learn', 'solve', 'notes'] },
+    sources: { type: [copilotSourceSchema], default: undefined },
   },
   { _id: false }
 );

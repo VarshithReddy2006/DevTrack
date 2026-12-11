@@ -1,6 +1,9 @@
 import axiosClient from '../utils/axiosClient';
 import type { RoadmapMilestone } from '../features/readiness/components/roadmapTimeline.types';
 
+export type CopilotSource = { id: string; title: string; handbook: string; href: string };
+export type CopilotMessage = { id: string; role: 'user' | 'assistant'; content: string; sources?: CopilotSource[] };
+
 export type ReadinessSnapshot = {
   dynamicState: {
     progressionState: string;
@@ -609,22 +612,17 @@ export const readinessService = {
     return res.data;
   },
 
-  async sendCopilotChatRequest(
-    prompt: string,
-    _context?: any,
-    _history?: Array<{ role: string; content: string }>,
-    threadId: string = 'career-copilot'
-  ): Promise<string> {
+  async sendCopilotChatRequest(prompt: string, threadId = 'career-copilot'): Promise<{ answer: string; sources?: CopilotSource[] }> {
     const res = await axiosClient.post('/readiness/guidance/chat', {
       prompt,
       threadId,
     }, { timeout: 105_000 });
     const answer = res.data?.data?.answer;
     if (typeof answer !== 'string' || !answer.trim()) throw new Error('AI Guidance returned an empty response.');
-    return answer;
+    return { answer, sources: res.data?.data?.sources };
   },
 
-  async getCopilotHistory(threadId: string = 'career-copilot'): Promise<Array<{ id: string; role: 'user' | 'assistant'; content: string }>> {
+  async getCopilotHistory(threadId: string = 'career-copilot'): Promise<CopilotMessage[]> {
     try {
       const res = await axiosClient.get(`/readiness/guidance/history?threadId=${encodeURIComponent(threadId)}`);
       return res.data?.data?.messages || [];

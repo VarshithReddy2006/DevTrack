@@ -211,7 +211,7 @@ export const ReadinessController = {
 
   chatGuidance: withAuth('[readiness]', 'copilot chat guidance', async (userId, req, res) => {
     const ChatGuidanceSchema = z.object({
-      prompt: z.string().min(1),
+      prompt: z.string().trim().min(1).max(2400),
       threadId: z.string().optional(),
       targetRole: z.string().optional(),
       contextType: z.enum(['copilot', 'roadmap', 'mentor', 'general']).optional(),
@@ -225,9 +225,9 @@ export const ReadinessController = {
 
     const { prompt, threadId = 'career-copilot', targetRole, contextType = 'copilot' } = parsed.data;
 
-    const { AIConversationService } = await import('../ai/conversation/AIConversationService.js');
+    const { answerCopilot } = await import('./copilotGuidance.js');
     const { AIProvidersUnavailableError } = await import('../ai/provider/AIProviderAdapter.js');
-    const result = await AIConversationService.processQuestion({
+    const result = await answerCopilot({
       userId,
       question: prompt,
       threadId,
@@ -247,6 +247,7 @@ export const ReadinessController = {
         threadId: result.threadId,
         confidence: result.confidence,
         model: result.model,
+        sources: result.sources,
       },
     });
   }),
@@ -265,6 +266,7 @@ export const ReadinessController = {
           role: m.role,
           content: m.content,
           timestamp: m.timestamp,
+          sources: m.sources,
         })),
       },
     });
