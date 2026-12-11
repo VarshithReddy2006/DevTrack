@@ -28,14 +28,18 @@ export const Navbar: React.FC = () => {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Scroll to the section named in the URL hash once the homepage has rendered
+  // (e.g. after navigating to "/#path" from a subpage).
+  useEffect(() => {
+    if (location.pathname !== '/' || !location.hash) return;
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+  }, [location.pathname, location.hash]);
+
   const handleNavClick = (item: NavItem) => {
     setMobileOpen(false);
     if (item.hashId) {
       if (location.pathname !== '/') {
-        navigate('/');
-        setTimeout(() => {
-          document.getElementById(item.hashId!)?.scrollIntoView({ behavior: 'smooth' });
-        }, 80);
+        navigate(item.to);
       } else {
         document.getElementById(item.hashId)?.scrollIntoView({ behavior: 'smooth' });
       }
