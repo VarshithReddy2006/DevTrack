@@ -51,8 +51,52 @@ const DIFFICULTY_STYLES: Record<'Easy' | 'Medium' | 'Hard', string> = {
   Hard: 'border-rose-200 bg-rose-50 text-rose-700',
 };
 
+function normalizeSlug(raw: string): string {
+  return raw
+    .replace(/^(?:leetcode|codeforces|codechef|striver):/i, '')
+    .replace(/\([^)]*\)/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function getAutoMatchedStriverIds(solvedProblemKeys?: string[]): Set<string> {
+  const matched = new Set<string>();
+  if (!solvedProblemKeys?.length) return matched;
+  const normalizedSolved = solvedProblemKeys.map(normalizeSlug).filter(Boolean);
+  const solvedSet = new Set(normalizedSolved);
+  for (const mod of DSA_PATTERN_MODULES) {
+    for (const sub of mod.subtopics) {
+      for (const prob of sub.striverProblems) {
+        const idSlug = normalizeSlug(prob.id);
+        const titleSlug = normalizeSlug(prob.title);
+        if (
+          solvedSet.has(idSlug) ||
+          solvedSet.has(titleSlug) ||
+          normalizedSolved.some((s) => s.length >= 5 && (titleSlug.startsWith(s) || s.startsWith(titleSlug)))
+        ) {
+          matched.add(prob.id);
+        }
+      }
+    }
+  }
+  return matched;
+}
+
+export function computeStriverProgress(solvedProblemKeys?: string[]): { completed: number; total: number } {
+  const manual = loadCheckedIds();
+  const auto = getAutoMatchedStriverIds(solvedProblemKeys);
+  const combined = new Set([...manual, ...auto]);
+  const total = DSA_PATTERN_MODULES.reduce(
+    (sum, mod) => sum + mod.subtopics.reduce((s2, sub) => s2 + sub.striverProblems.length, 0),
+    0
+  );
+  return { completed: combined.size, total };
+}
+
 export interface DsaPatternFlowSectionProps {
   selectedTopicSlug?: string | null;
+  solvedProblemKeys?: string[];
   onViewPdf?: () => void;
   onDownloadPdf?: () => void;
   isDownloadingPdf?: boolean;
@@ -60,6 +104,7 @@ export interface DsaPatternFlowSectionProps {
 
 export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
   selectedTopicSlug,
+  solvedProblemKeys,
   onViewPdf,
   onDownloadPdf,
   isDownloadingPdf = false,
@@ -67,7 +112,9 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
   const initialTarget = useMemo(() => resolvePatternTarget(selectedTopicSlug), [selectedTopicSlug]);
   const [activeModuleId, setActiveModuleId] = useState<string>(initialTarget.module.id);
   const [activeSubtopicId, setActiveSubtopicId] = useState<string>(initialTarget.subtopic.id);
-  const [checkedProblems, setCheckedProblems] = useState<Set<string>>(() => loadCheckedIds());
+  const [manualChecked, setManualChecked] = useState<Set<string>>(() => loadCheckedIds());
+  const autoMatched = useMemo(() => getAutoMatchedStriverIds(solvedProblemKeys), [solvedProblemKeys]);
+  const checkedProblems = useMemo(() => new Set([...manualChecked, ...autoMatched]), [manualChecked, autoMatched]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -98,7 +145,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
   );
 
   const toggleProblem = (problemId: string) => {
-    setCheckedProblems((prev) => {
+    setManualChecked((prev) => {
       const next = new Set(prev);
       if (next.has(problemId)) next.delete(problemId);
       else next.add(problemId);

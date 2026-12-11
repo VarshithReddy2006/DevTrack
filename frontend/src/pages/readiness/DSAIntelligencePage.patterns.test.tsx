@@ -110,8 +110,8 @@ describe('DSAIntelligencePage PDF integration, Pattern Flow & deep linking', () 
   it('opens the email-stamped DSA handbook viewer on [View DSA PDF] and downloads on [Download PDF]', async () => {
     renderAtRoute('/readiness/dsa');
 
-    const viewBtn = await screen.findByRole('button', { name: /View DSA PDF/i });
-    const downloadBtn = screen.getByRole('button', { name: /Download PDF/i });
+    const viewBtn = await screen.findByRole('button', { name: /DSA Handbook PDF/i });
+    const downloadBtn = screen.getByRole('button', { name: /Download DSA PDF/i });
 
     fireEvent.click(viewBtn);
     await waitFor(() => {

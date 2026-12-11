@@ -60,7 +60,7 @@ it('shows the combined count and reported difficulty without repeating profile c
   renderPage();
 
   expect(await screen.findByText('663')).toBeInTheDocument();
-  for (const [label, count] of [['Easy', '174'], ['Medium', '262'], ['Hard', '32'], ['Other scale or unknown', '195']]) {
+  for (const [label, count] of [['Easy:', '174'], ['Medium:', '262'], ['Hard:', '32'], ['Unclassified:', '195']]) {
     expect(screen.getByText(label).closest('div')).toHaveTextContent(count);
   }
   expect(screen.getByText(/130 of 663 solves/)).toBeInTheDocument();
@@ -74,30 +74,30 @@ it('lets users inspect recorded topic evidence', async () => {
   const search = await screen.findByRole('searchbox', { name: 'Search topics' });
   fireEvent.change(search, { target: { value: 'heap' } });
   expect(screen.queryByText('Dynamic Programming')).toBeNull();
-  fireEvent.click(screen.getByText('Heaps & Priority Queues'));
-  expect(screen.getByText('Recorded difficulties · Easy 1 · Medium 0 · Hard 0')).toBeVisible();
+  expect(screen.getByText('Heaps & Priority Queues')).toBeVisible();
+  expect(screen.getByText('Easy 1 · Medium 0 · Hard 0')).toBeVisible();
 });
 
 it('restores a swapped assignment and advances when sync confirms the solve', async () => {
   fetchData.mockResolvedValue(snapshot);
   const firstView = renderPage('/readiness/dsa?tab=practice');
-  expect(await screen.findByRole('heading', { name: 'Last Stone Weight' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Swap question' }));
-  expect(screen.getByRole('link', { name: 'Solve question' })).toHaveAttribute(
-    'href', 'https://leetcode.com/problems/top-k-frequent-elements/'
+  expect(await screen.findByRole('heading', { name: 'Top K Frequent Elements' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Swap' }));
+  expect(screen.getByRole('link', { name: 'Solve problem' })).toHaveAttribute(
+    'href', 'https://leetcode.com/problems/find-median-from-data-stream/'
   );
-  expect(screen.getByRole('link', { name: /focus session/i })).toHaveAttribute(
-    'href', '/focus?mission=Top%20K%20Frequent%20Elements&duration=25&mode=dsa'
+  expect(screen.getByRole('link', { name: /25m Focus Sprint/i })).toHaveAttribute(
+    'href', '/focus?mission=Find%20Median%20from%20Data%20Stream&duration=25&mode=dsa'
   );
   firstView.unmount();
 
   renderPage('/readiness/dsa?tab=practice');
-  expect(await screen.findByRole('heading', { name: 'Top K Frequent Elements' })).toBeVisible();
-  syncData.mockResolvedValueOnce({ ...snapshot, solvedProblemKeys: ['leetcode:top-k-frequent-elements'] });
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }));
   expect(await screen.findByRole('heading', { name: 'Find Median from Data Stream' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Already solved' }));
-  expect(screen.queryByRole('heading', { name: 'Find Median from Data Stream' })).toBeNull();
+  syncData.mockResolvedValueOnce({ ...snapshot, solvedProblemKeys: ['leetcode:find-median-from-data-stream'] });
+  fireEvent.click(screen.getByRole('button', { name: 'Sync Now' }));
+  expect(await screen.findByRole('heading', { name: 'Last Stone Weight' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Mark already solved' }));
+  expect(screen.queryByRole('heading', { name: 'Last Stone Weight' })).toBeNull();
 });
 
 it('keeps the last snapshot visible during refresh and reports a partial failure', async () => {
@@ -106,10 +106,10 @@ it('keeps the last snapshot visible during refresh and reports a partial failure
   syncData.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   renderPage();
   expect(await screen.findByText('663')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }));
-  expect(await screen.findByRole('button', { name: 'Refreshing…' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Sync Now' }));
+  expect(await screen.findByRole('button', { name: 'Syncing…' })).toBeDisabled();
   expect(screen.getByText('663')).toBeVisible();
   finish({ ...snapshot, failedSources: 1 });
   expect(await screen.findByRole('alert')).toHaveTextContent('Some DSA data could not be refreshed');
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh data' })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Sync Now' })).toBeEnabled());
 });

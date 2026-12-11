@@ -189,6 +189,8 @@ export interface AggregatedDSAData {
   isVerified: boolean;
   lastSyncedAt: Date | null;
   platforms: Platform[];
+  platformBreakdown?: Array<{ platform: string; solved: number }>;
+  codeforcesRatingBands?: { '800-1100': number; '1200-1400': number; '1500-1700': number; '1800+': number; unrated: number };
 }
 
 export class DSARepository implements IDSARepository {
@@ -359,6 +361,16 @@ export class DSARepository implements IDSARepository {
           .concat(currentStats.map(stat => stat.fetchedAt))
           .filter((date): date is Date => date instanceof Date);
         const { easy, medium, hard, unknown } = summary.readinessDifficulty;
+        const cfRawBands = (currentStats.find(stat => stat.platformName === 'codeforces')?.rawData as any)?.ratingBands;
+        const codeforcesRatingBands = cfRawBands && typeof cfRawBands === 'object'
+          ? {
+              '800-1100': Number(cfRawBands['800-1100'] ?? 0),
+              '1200-1400': Number(cfRawBands['1200-1400'] ?? 0),
+              '1500-1700': Number(cfRawBands['1500-1700'] ?? 0),
+              '1800+': Number(cfRawBands['1800+'] ?? 0),
+              unrated: Number(cfRawBands.unrated ?? 0),
+            }
+          : undefined;
         return {
           totalSolved: summary.totals.solved,
           easySolved: easy,
@@ -381,6 +393,10 @@ export class DSARepository implements IDSARepository {
           platforms: summary.platformOverview
             .map(item => item.platform)
             .filter((platform): platform is 'leetcode' | 'codeforces' => platform !== 'codechef'),
+          platformBreakdown: summary.platformOverview
+            .filter(item => item.totalSolved > 0)
+            .map(item => ({ platform: item.platform, solved: item.totalSolved })),
+          codeforcesRatingBands,
         };
       }
     }

@@ -51,6 +51,19 @@ export interface DSAIntelligenceInput {
   platform?: Platform;
 }
 
+export interface PlatformBreakdownItem {
+  platform: string;
+  solved: number;
+}
+
+export interface CodeforcesRatingBands {
+  '800-1100': number;
+  '1200-1400': number;
+  '1500-1700': number;
+  '1800+': number;
+  unrated: number;
+}
+
 export interface DSAIntelligenceOutput {
   readinessScore: number;
   consistencyScore: number;
@@ -70,6 +83,8 @@ export interface DSAIntelligenceOutput {
   pendingSources?: number;
   staleSources?: number;
   failedSources?: number;
+  platformBreakdown?: PlatformBreakdownItem[];
+  codeforcesRatingBands?: CodeforcesRatingBands;
 }
 
 export interface ReadinessScoreInput {

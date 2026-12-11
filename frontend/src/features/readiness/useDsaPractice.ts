@@ -56,16 +56,28 @@ export function useDsaPractice(userId: string | undefined, data: DsaIntelligence
   const priority = [...new Set([...data.nextTopics, ...data.weakTopics.map(topic => topic.topic), ...Object.keys(TOPIC_CATALOG)])];
   const excluded = new Set([...(data.solvedProblemKeys ?? []), ...memory.skipped, ...memory.solved]);
 
+  const isExperiencedSolver =
+    (data.difficultyDistribution.medium ?? 0) + (data.difficultyDistribution.hard ?? 0) >= 40 ||
+    (data.difficultyDistribution.total ?? 0) >= 100;
+
   const questions = priority.flatMap(topic => {
     const evidence = topics.find(row => row.topic === topic);
     const solved = evidence?.solved ?? 0;
-    const order = solved < 3 ? ['Easy', 'Medium', 'Hard'] :
-      (evidence?.difficulty?.medium ?? 0) >= 8 ? ['Hard', 'Medium', 'Easy'] : ['Medium', 'Easy', 'Hard'];
+    const order = (evidence?.difficulty?.medium ?? 0) >= 8
+      ? ['Hard', 'Medium', 'Easy']
+      : (solved >= 3 || isExperiencedSolver)
+        ? ['Medium', 'Hard', 'Easy']
+        : ['Easy', 'Medium', 'Hard'];
     return practiceQuestions.filter(question => question.topic === topic && !excluded.has(question.id))
       .sort((a, b) => order.indexOf(a.difficulty) - order.indexOf(b.difficulty));
   });
   const assigned = questions.find(question => question.id === memory.active) ?? questions.find(question => question.topic === memory.topic) ?? questions[0];
-  if (assigned?.id !== memory.active) setMemory({ ...memory, active: assigned?.id, topic: undefined });
+
+  useEffect(() => {
+    if (assigned?.id && assigned.id !== memory.active) {
+      setMemory(current => ({ ...current, active: assigned.id, topic: undefined }));
+    }
+  }, [assigned?.id, memory.active]);
 
   useEffect(() => {
     if (!userId) return;

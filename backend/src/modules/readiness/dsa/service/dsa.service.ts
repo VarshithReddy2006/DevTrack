@@ -116,6 +116,8 @@ export class DSAService {
       pendingSources: dsaData.pendingSources,
       staleSources: dsaData.staleSources,
       failedSources: dsaData.failedSources,
+      platformBreakdown: dsaData.platformBreakdown,
+      codeforcesRatingBands: dsaData.codeforcesRatingBands,
     };
   }
 

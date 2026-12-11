@@ -42,6 +42,14 @@ export interface DsaIntelligenceResponse {
   pendingSources?: number;
   staleSources?: number;
   failedSources?: number;
+  platformBreakdown?: Array<{ platform: string; solved: number }>;
+  codeforcesRatingBands?: {
+    '800-1100': number;
+    '1200-1400': number;
+    '1500-1700': number;
+    '1800+': number;
+    unrated: number;
+  };
 }
 
 export const fetchDsaIntelligence = async (): Promise<DsaIntelligenceResponse> => {
