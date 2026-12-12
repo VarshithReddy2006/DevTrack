@@ -17,7 +17,7 @@
   <a href="https://dev-track.app">DevTrack</a> connects competitive programming telemetry, GitHub project milestones, linear CS study flows, no-spoiler AI mentoring, and ATS resume audits into measurable engineering career readiness.
 </p>
 
-[Features](#key-features) • [Growth Loop](#the-growth-loop-workflow) • [Architecture](#system-architecture) • [Frontend Routes](#frontend-routes) • [Quick Start](#quick-start--installation) • [Workers & Migrations](#workers--migrations) • [Testing](#testing--verification) • [API Routes](#canonical-api-routes-apiv1) • [Deployment](#deployment) • [Contributing](#contributing)
+[Features](#key-features) • [Growth Loop](#the-growth-loop-workflow) • [Architecture](#system-architecture) • [Frontend Routes](#frontend-routes) • [Quick Start](#quick-start--installation) • [Workers & Migrations](#workers--migrations) • [Testing](#testing--verification) • [API Routes](#canonical-api-routes-apiv1) • [Deployment & SEO](#deployment-seo--geo) • [Contributing](#contributing)
 
 </div>
 
@@ -25,9 +25,9 @@
 
 ## Why DevTrack?
 
-Developers spend hundreds of hours across disconnected silos: solving algorithm challenges on LeetCode and Codeforces, pushing repositories to GitHub, and drafting resumes in isolation. These activities rarely provide unified feedback on **how close a developer is to their target engineering role**.
+Developers spend hundreds of hours across disconnected silos: solving algorithm challenges on LeetCode and Codeforces, reading scattered System Design blogs, pushing repositories to GitHub, and drafting resumes in isolation. Raw solve counts rarely show **how ready an engineer actually is for a target role**.
 
-**DevTrack closes this loop.** It ingests coding telemetry, evaluates competencies against role benchmarks, identifies high-priority gaps, and feeds them directly into daily focus blocks so every hour invested translates into measurable career readiness.
+**DevTrack closes this loop.** It maps platform solves onto a structured **24-topic DSA V2 curriculum**, pairs it with linear **System Design & Core CS flows**, grounds **Pluto AI** in your real progress (with a **No-Spoiler Hint Mode**), tracks **milestone project proof**, and audits **ATS resume alignment** in one Studio Daylight workspace.
 
 ---
 
@@ -35,20 +35,18 @@ Developers spend hundreds of hours across disconnected silos: solving algorithm 
 
 ```mermaid
 graph TD
-    A["1. Profile & Resume Diagnostics"] -->|Extract verified proficiencies & ATS gaps| B["2. Career Intent & Job Targets"]
-    B -->|Set target roles, competencies & job descriptions| C["3. Roadmap Intelligence OS"]
-    C -->|Generate prioritized, dependency-aware pathway| D["4. Focus Mode & Daily Missions"]
-    D -->|Solve problems, log hours & ship project tasks| E["5. XP, Streaks & Activity Telemetry"]
-    E -->|Update mastery benchmarks & resolve blockers| F["6. Dynamic Roadmap Recalculation"]
-    F -->|Adaptive skill realignment & next mission dispatch| C
+    A["1. Platform Sync & Resume Audit"] -->|Sync LeetCode/Codeforces/CodeChef/GitHub & ATS baseline| B["2. Target Role & Readiness Engine"]
+    B -->|Calibrate Backend, Full Stack, Frontend, or DevOps gaps| C["3. DSA V2 & Core CS Concept Flows"]
+    C -->|Practice 24 DSA topics + System Design, OS, DBMS, CN, OOPs| D["4. Pluto AI & Milestone Projects"]
+    D -->|Get non-spoiler hints & ship verified repo milestones| E["5. 5-Axis Readiness & Public Proof"]
+    E -->|Generate ATS-calibrated bullets & /u/:username portfolio| B
 ```
 
-1. **Intake & Diagnostics:** Upload a PDF/DOCX resume or sync coding platforms to establish an audited baseline.
-2. **Gap Analysis:** Compare verified proficiencies against target role requirements and job descriptions.
-3. **Personalized Roadmaps:** Sequence skill gaps into a dependency-aware milestone pathway with CS & System Design revision packs.
-4. **Active Focus Execution:** Tackle daily missions with persistent Pomodoro/stopwatch timers, sprint checklists, and Zen mode.
-5. **Telemetry & Rewards:** Activity triggers transactional progression sagas that award XP, maintain streaks, and update readiness scores.
-6. **Adaptive Realignment:** Roadmaps and recommendations recalculate as skills are mastered.
+1. **Sync & Baseline:** Connect LeetCode, Codeforces, CodeChef, and GitHub handles or upload a PDF/DOCX resume for an ATS parser audit.
+2. **Target Role Calibration:** Select **Backend Engineer**, **Full Stack Developer**, **Frontend Engineer**, or **DevOps Engineer** to weight readiness dimensions and roadmap gaps.
+3. **DSA V2 & Core CS Mastery:** Progress through 24 DSA topics across 4 stages (Foundations, Core Data Structures, Interview Mastery, Advanced DSA) alongside linear System Design, OS, DBMS, Computer Networks, and OOPs flows with downloadable PDF revision handbooks.
+4. **Pluto AI Mentoring:** Ask Pluto for conceptual explanations, revision notes, or **No-Spoiler Hints** (or click **Explain in Chat** directly on any DSA problem).
+5. **Ship & Prove:** Track project milestones (`Spec` -> `Core Build` -> `Verified`), export ATS-calibrated resume bullets, and share a public engineering portfolio at `/u/:username`.
 
 ---
 
@@ -56,14 +54,13 @@ graph TD
 
 | Domain | Capabilities | Source Module |
 |---|---|---|
-| **DSA Intelligence & Contests** | Multi-platform sync (LeetCode, Codeforces, CodeChef, GitHub), daily challenge indexing, topic mastery, and contest tracking. | `backend/src/modules/dsa` & `contests` |
+| **DSA V2 & Contests** | 24-topic progressive curriculum, multi-platform sync (LeetCode, Codeforces, CodeChef, GitHub), rolling 365-day heatmap, topic analytics, and contest hub. | `backend/src/modules/dsa` & `contests` |
+| **Pluto AI Copilot** | Grounded engineering AI assistant with No-Spoiler Hint Mode, DSA/Core CS context retrieval, progress-aware recommendations, and SSE streaming. | `backend/src/modules/coaching` & `ai` |
+| **Readiness & Core CS** | 5-axis placement radar, adaptive roadmaps, System Design / OS / DBMS / CN / OOPs concept flows, PDF revision vault, and SM-2 spaced repetition (`@devtrack/sm2`). | `backend/src/modules/readiness` & `revision` |
 | **Resume Intelligence & ATS** | PDF/DOCX parsing, deterministic ATS scoring (`@devtrack/ats-core`), bullet revision history, job-target JD matching, and evidence verification. | `backend/src/modules/resume` & `job-targets` |
-| **Career Readiness & Revision** | Diagnostic benchmarks, adaptive roadmap sequencing, CS/System Design concept flows, and spaced-repetition revision (`@devtrack/sm2`). | `backend/src/modules/readiness` & `revision` |
-| **Focus Mode & Mission Control** | Daily missions, persistent Pomodoro/stopwatch timers, sprint checklists, and automated streak upkeep. | `backend/src/modules/focus` & `missions` |
-| **Gamification & Progression** | Transactional XP ledger, non-linear leveling, and consecutive day streaks with freeze protection. | `backend/src/modules/xp` & `streak` |
-| **Project Workspace** | Project and task Kanban boards, priority tracking, and GitHub repository linkages. | `backend/src/modules/projects` |
-| **Real-Time WebChannels** | Singleton Server-Sent Events (SSE) backed by Redis pub/sub for live job progress and workspace updates. | `backend/src/shared/sse` |
-| **Operations & Privacy** | BullMQ queue metrics, DLQ inspection/replay, GDPR data export, and cascading account erasure. | `backend/src/modules/ops` & `privacy` |
+| **Projects & Portfolio** | Milestone-tracked project workspace, GitHub repository verification, and shareable public portfolio (`/u/:username`) with Open Graph metadata. | `backend/src/modules/projects` & `profile` |
+| **Gamification & Real-Time** | Transactional XP ledger, consecutive-day streaks, daily missions, leagues, and singleton Redis-backed SSE WebChannels. | `backend/src/modules/xp`, `streak` & `shared/sse` |
+| **Operations & Privacy** | BullMQ queue telemetry, DLQ inspection/replay, Prometheus `/metrics`, GDPR data export, and cascading account erasure. | `backend/src/modules/ops` & `privacy` |
 
 ---
 
@@ -72,14 +69,14 @@ graph TD
 ```mermaid
 graph TD
     subgraph "Client Layer (React 19 + Vite 8)"
-        UI[AppShell & Router] --> Dash[Dashboard & Focus Studio]
+        UI[AppShell & Router] --> Dash[Dashboard & Pluto AI]
         UI --> ResView[Resume, ATS & Job Targets]
-        UI --> ReadView[Readiness, Revision & Contests]
+        UI --> ReadView[DSA V2, Readiness & Core CS]
         UI --> SSEClient[useSse Hook / Singleton Channel]
     end
 
     subgraph "API & Gateway Layer (Express 5.1)"
-        AuthMw[Clerk JWT Auth & Rate Limiters] --> API[Versioned REST API /api/v1]
+        AuthMw[Clerk JWT Cache & Rate Limiters] --> API[Compressed REST API /api/v1]
         SSEClient <-->|Persistent EventSource| SSEH[SSE WebChannel Handler]
     end
 
@@ -89,23 +86,24 @@ graph TD
         WorkerCluster --> Saga[XP, Streak & Readiness Workers]
     end
 
-    subgraph "Data & Messaging"
+    subgraph "Data & Caching"
         DB[(MongoDB 7.0+ Replica Set)]
-        Redis[(Redis 7.0+ Pub/Sub & Queues)]
+        Redis[(Redis 7.0+ Cache, Pub/Sub & Queues)]
     end
 
     API --> DB
+    API <--> Redis
     Saga --> DB
     SSEH <--> Redis
     WorkerCluster <--> Redis
 ```
 
 ### Architectural Tenets
-* **Lean Database Reads:** High-frequency dashboard and readiness endpoints use Mongoose `.lean()` to minimize hydration overhead.
-* **Singleton SSE WebChannel:** Browser clients share one persistent `EventSource` connection per tab via `sse-manager`.
+* **Performance & Caching:** HTTP `compression` middleware, short-TTL SHA-256 verified-JWT caching (`auth.ts`), Redis `cacheManager` with bounded in-memory fallback (`memoryFallback: true`), `.lean()` MongoDB reads, and parallelized Readiness/DSA queries.
+* **Singleton SSE WebChannel:** Browser clients share one persistent `EventSource` connection per tab via `sse-manager`, backed by Redis pub/sub.
 * **Transactional XP & Ledger Integrity:** XP awards commit the aggregate balance and immutable `XpTransaction` ledger row atomically in a MongoDB transaction.
-* **Non-Blocking Background Queues:** Platform scraping, resume parsing, JD matching, and dossier rendering run on BullMQ workers (`backend/src/worker-entrypoint.ts`).
-* **Graceful AI Degradation:** When `OPENAI_API_KEY` or `GEMINI_API_KEY` are unset, deterministic scoring and template fallbacks keep workflows functional.
+* **Non-Blocking Background Queues:** Platform scraping, resume parsing, JD matching, and dossier rendering run on isolated BullMQ workers (`backend/src/worker-entrypoint.ts`, `ENABLE_WORKERS=false` on API containers).
+* **Graceful AI Degradation:** When `NVIDIA_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, or `GEMINI_API_KEY` are unset, deterministic scoring and template fallbacks keep workflows operational.
 
 ---
 
@@ -114,25 +112,36 @@ graph TD
 | Domain | Technologies | Details |
 |---|---|---|
 | **Frontend** | React 19, Vite 8, TypeScript 5.9 | Tailwind CSS 4, Framer Motion 12, Zustand 5, TanStack Query 5, Axios, Clerk React |
-| **Backend** | Express 5.1, Node.js 22.13+ / 24+, TypeScript 5.9 | Mongoose 8.14, BullMQ 5.76, ioredis 5.10, Zod 3.24, Helmet 8.1, Clerk Express |
+| **Backend** | Express 5.1, Node.js 22.13+ / 24+, TypeScript 5.9 | Mongoose 8.14, BullMQ 5.76, ioredis 5.10, Zod 3.24, Helmet 8.1, Compression, Clerk Express |
 | **Shared Packages** | npm Workspaces (`packages/*`) | `@devtrack/ats-core`, `@devtrack/contracts` (OpenAPI), `@devtrack/sm2` |
 | **Datastores** | MongoDB 7.0+, Redis 7.0+ | MongoDB replica set for transactional persistence; Redis for caching, pub/sub, and BullMQ |
-| **AI & Parsing** | Google Gemini, OpenAI, PDF/DOCX Parsers | `@google/generative-ai`, `openai`, `pdf-parse`, `mammoth` |
-| **Testing** | Vitest 4, Playwright 1.48 | Unit, integration, and browser E2E suites |
-| **Deployment** | Docker Compose, Render, Vercel | Local MongoDB/Redis via `docker-compose.yml`; Render (API/Workers) & Vercel (SPA) |
+| **AI & Parsing** | NVIDIA / Groq / Ollama / Gemini / OpenAI | `@google/generative-ai`, `openai`, `pdf-parse`, `mammoth`, `tesseract-ocr`, `typst` |
+| **Testing & Load** | Vitest 4, Playwright, k6 | Unit, integration, browser E2E, and `infra/k6` load-test budgets |
+| **Deployment** | Docker Compose, Render, Vercel | Local MongoDB/Redis via `docker-compose.yml`; Render (API/Workers) & Vercel (Pre-rendered SPA) |
 
 ---
 
 ## Frontend Routes
 
+### Public & Editorial Routes (Pre-rendered for SEO & GEO)
+| Route | View | Description |
+|---|---|---|
+| `/` | Landing Page | Studio Daylight marketing showcase with FAQ & interactive hero preview |
+| `/about` | About | Engineering philosophy and product architecture |
+| `/docs` | Documentation | Setup guides for platform sync, DSA V2, Pluto AI, projects, and ATS |
+| `/blog`, `/blog/:slug` | Engineering Journal | Technical essays on concept flows, deep work, and verifiable proof |
+| `/careers`, `/contact` | Careers & Contact | Open roles and team contact form |
+| `/u/:username` | Public Portfolio | Shareable developer proof page with server-rendered OG metadata |
+
+### Authenticated Studio Routes
 | Route | View | Description |
 |---|---|---|
 | `/dashboard` | Dashboard | Unified telemetry, daily missions, and activity overview |
-| `/focus` | Focus Studio | Pomodoro/stopwatch timer, sprint checklist, and Zen mode |
-| `/projects` | Projects | Project and task Kanban board with GitHub integration |
-| `/resume` | Resume Intelligence | Resume upload, ATS score breakdown, audit, and bullet editor |
+| `/pluto` | Pluto AI | All-in-one grounded engineering AI tutor & No-Spoiler Hint workspace |
+| `/projects` | Projects | Milestone-tracked project workspace with GitHub verification |
+| `/resume` | Resume Intelligence | Resume upload, ATS score breakdown, audit, and live bullet editor |
 | `/resume/targets` | Job Targets | Job description matching and keyword gap analysis |
-| `/readiness` | Readiness & Roadmaps | Skill benchmarks, adaptive roadmaps, and CS/System Design flows |
+| `/readiness` | Readiness Intelligence | 5-axis placement radar, DSA V2 (`24` topics), Roadmaps, and Core CS flows |
 | `/contests` | Contest Hub | Upcoming competitive programming contests across platforms |
 | `/profile` | Profile & Portfolio | Account settings, platform handles, and public portfolio links |
 
@@ -145,40 +154,36 @@ DevTrack/
 ├── .github/workflows/            # CI/CD workflows (pr-checks, deploy workflows)
 ├── backend/                      # Express 5 REST API & BullMQ Background Workers
 │   ├── src/
-│   │   ├── config/               # Zod environment validation and constants
+│   │   ├── config/               # Zod environment validation, AI providers, trust proxy
 │   │   ├── db/
 │   │   │   ├── migrations/       # Standalone schema & index migrations
-│   │   │   └── models/           # 103 Mongoose models
-│   │   ├── middleware/           # Clerk JWT auth, rate limiters, validation, error handling
+│   │   │   └── models/           # Mongoose schemas
+│   │   ├── middleware/           # Clerk JWT cache, rate limiters, Zod validation, error handling
 │   │   ├── modules/              # Domain controllers, services, routes, and workers
 │   │   ├── routes/               # Canonical /api/v1 route registry and DLQ routes
-│   │   ├── shared/               # Redis singletons, BullMQ queues, SSE, AI cache, logger
+│   │   ├── shared/               # Redis singletons, cacheManager, BullMQ queues, SSE, logger
 │   │   ├── workers/              # Modular BullMQ worker runtime & role definitions
 │   │   ├── server.ts             # Express HTTP server entrypoint
 │   │   └── worker-entrypoint.ts  # Standalone BullMQ worker entrypoint
 │   └── package.json
-├── frontend/                     # React 19 Client SPA
+├── frontend/                     # React 19 Client SPA (light-theme default)
+│   ├── public/                   # robots.txt, sitemap.xml, llms.txt, llms-full.txt, IndexNow key
+│   ├── scripts/                  # prerender-public.mjs & ping-indexnow.mjs
 │   ├── src/
-│   │   ├── components/           # Reusable UI primitives, AppShell, modals
-│   │   ├── features/             # Scoped domain modules (Resume, Readiness, Focus, Contests)
-│   │   ├── pages/                # Route views
+│   │   ├── components/           # Reusable UI primitives, landing components, AppShell, modals
+│   │   ├── features/             # Scoped domain modules (Resume, Readiness, Contests, Leagues)
+│   │   ├── hooks/                # usePageSeo, useIsDarkMode, custom hooks
+│   │   ├── pages/                # Public & authenticated route views
 │   │   ├── router/               # React Router configuration & feature-flag guards
 │   │   ├── services/             # Axios API clients
 │   │   └── store/                # Zustand client state stores
 │   ├── e2e/                      # Playwright end-to-end specs
 │   └── package.json
-├── packages/                     # Workspace packages
-│   ├── ats-core/                 # Deterministic ATS scoring & bullet analysis engine
-│   ├── contracts/                # Shared API contracts & OpenAPI specification
-│   └── sm2/                      # SM-2 spaced repetition algorithm
-├── docs/                         # Architecture, conventions, and workflow guides
-├── ARCHITECTURE.md               # System architecture overview
-├── CONTRIBUTING.md               # Contribution & DCO sign-off guide
-├── DEPLOYMENT.md                 # Deployment & environment guide
+├── infra/k6/                     # k6 load test scripts (read-paths, sse-1000, write-mix)
+├── packages/                     # Workspace packages (@devtrack/ats-core, contracts, sm2)
 ├── docker-compose.yml            # Local MongoDB (replica set rs0) + Redis
-├── docker-compose.prod.yml       # Production containerized setup
-├── package.json                  # Root workspace scripts
-└── README.md
+├── docker-compose.prod.yml       # Production containerized topology
+└── package.json                  # Root workspace scripts
 ```
 
 ---
@@ -225,7 +230,7 @@ Required keys:
   ```
 
 Optional & production keys (`backend/.env`):
-* `OPENAI_API_KEY` / `GEMINI_API_KEY`: Enable LLM-backed embeddings, semantic matching, and wording suggestions (falls back to deterministic mode if omitted).
+* `NVIDIA_API_KEY` / `GROQ_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY`: Enable LLM-backed Pluto AI, embeddings, semantic matching, and wording suggestions (falls back to deterministic mode if omitted).
 * `REQUIRE_AI_KEYS=true`: Enforce AI credentials at startup in production.
 * `GITHUB_TOKEN`: Higher rate limits for GitHub repository verification and sync.
 * `CORS_ORIGIN` / `PUBLIC_API_URL`: Allowed frontend origin(s) and public API base URL.
@@ -261,7 +266,7 @@ If either default port is occupied, `npm run dev` selects free ports and prints 
 ## Workers & Migrations
 
 ### BullMQ Worker Roles
-[worker-entrypoint.ts](file:///c:/VARSHITHREDDY/projects/DevTrack/backend/src/worker-entrypoint.ts) supports running all queues or isolated worker roles via `WORKER_TYPE` or CLI argument:
+[worker-entrypoint.ts](./backend/src/worker-entrypoint.ts) supports running all queues or isolated worker roles via `WORKER_TYPE` or CLI argument:
 * `sync`, `xp`, `maintenance`, `readiness`, `resume-intelligence`, `dataset`, `render`, `ai`, `all`
 
 ```bash
@@ -276,8 +281,8 @@ npm run worker:resume-intelligence --prefix backend
 ### Database Migrations
 Standalone migrations live in `backend/src/db/migrations/` and run against `MONGODB_URI`:
 ```bash
-npm run migrate:evidence-ledger --prefix backend -- up
-npm run migrate:embedding-user-hash --prefix backend -- up
+npm run migrate:up --prefix backend
+npm run migrate:status --prefix backend
 ```
 
 ---
@@ -285,60 +290,64 @@ npm run migrate:embedding-user-hash --prefix backend -- up
 ## Testing & Verification
 
 ```bash
-# Backend unit & module tests (280+ suites, 3,680+ tests)
+# Backend unit & module tests
 npm test --prefix backend
 
 # Backend TypeScript check & database integration tests
 npm run build --prefix backend
 npm run test:integration --prefix backend
 
-# Frontend unit & component tests (105 suites, 743 tests)
+# Frontend unit & component tests
 npm run test:unit --prefix frontend
 
-# Frontend production build + bundle check
+# Frontend production build + bundle check + static SEO prerendering
 npm run build --prefix frontend
 
 # Playwright E2E tests (requires running stack)
 npm run test:e2e --prefix frontend
+
+# k6 load tests (requires k6)
+npm run test:load:reads
+npm run test:load:writes
 ```
 
 ---
 
 ## Canonical API Routes (`/api/v1`)
 
-All primary endpoints are mounted in [routes/index.ts](file:///c:/VARSHITHREDDY/projects/DevTrack/backend/src/routes/index.ts) under `/api/v1` (with `/api/system/dlq` for DLQ administration and `/api/v1/events` for SSE):
+All primary endpoints are mounted in [routes/index.ts](./backend/src/routes/index.ts) under `/api/v1` (with `/api/system/dlq` for DLQ administration and `/api/v1/events` for SSE):
 
 | Module | Path Prefix | Auth | Description |
 |---|---|---|---|
-| **Auth** | `/auth` | Clerk JWT | Identity synchronization, handshake, and session checks |
-| **Dashboard** | `/dashboard` | Required | Aggregated metrics, active missions, and activity summaries |
-| **Focus** | `/focus/sessions` | Required | Pomodoro/stopwatch sessions, pause/resume state, and checklists |
-| **Projects** | `/projects` | Required | Project and task CRUD, priority sorting, and GitHub links |
-| **DSA & Contests** | `/dsa`, `/contests`, `/daily-challenge` | Required | Solved problem tracking, platform contests, and daily challenges |
+| **Auth** | `/auth` | Clerk JWT | Identity synchronization, SSE handshake, and session checks |
+| **Dashboard** | `/dashboard` | Required | Cached aggregated metrics, active missions, and activity summaries |
+| **Projects** | `/projects` | Required | Project milestones, task CRUD, priority sorting, and GitHub links |
+| **DSA & Contests** | `/dsa`, `/contests`, `/daily-challenge` | Required | DSA V2 problem tracking, heatmaps, topic analytics, contests, and daily challenges |
 | **Platforms** | `/platforms` | Required | LeetCode, Codeforces, CodeChef, and GitHub sync |
 | **Resume & ATS** | `/resume`, `/resume-intelligence`, `/job-targets`, `/evidence` | Required | Upload, ATS scoring, bullet revisions, JD matching, and evidence ledger |
-| **Recommendations & AI** | `/recommendations`, `/coaching`, `/ai` | Required | Intelligence recommendations, coaching guidance, and AI quota status |
-| **Readiness & Revision** | `/readiness`, `/revision` | Required | Role benchmarks, roadmaps, CS/System Design flows, and SM-2 cards |
-| **Gamification** | `/xp`, `/streak`, `/missions` | Required | Transactional XP, streaks, and daily missions |
+| **Pluto AI & Recommendations** | `/coaching`, `/recommendations`, `/ai` | Required | Pluto AI chat, no-spoiler hints, coaching guidance, and AI quota status |
+| **Readiness & Revision** | `/readiness`, `/revision` | Required | 5-axis placement radar, roadmaps, CS/System Design flows, and SM-2 cards |
+| **Gamification** | `/xp`, `/streak`, `/missions`, `/leagues` | Required | Transactional XP, streaks, daily missions, and leagues |
 | **Profile & Portfolio** | `/profile`, `/portfolio`, `/settings`, `/onboarding` | Required | User profile, public portfolio/custom domain, settings, and onboarding |
 | **Search, Ops & Privacy** | `/search`, `/ops`, `/flags`, `/privacy` | Required / Admin | Global search, ops telemetry, feature flags, GDPR export, and account erasure |
 
 ---
 
-## Deployment
+## Deployment, SEO & GEO
 
-* **Frontend (Vercel):** Configured via [frontend/vercel.json](file:///c:/VARSHITHREDDY/projects/DevTrack/frontend/vercel.json) (or containerized with [frontend/Dockerfile](file:///c:/VARSHITHREDDY/projects/DevTrack/frontend/Dockerfile) + `nginx.conf`).
-* **Backend & Workers (Render / Docker):** Built via [backend/Dockerfile](file:///c:/VARSHITHREDDY/projects/DevTrack/backend/Dockerfile) and orchestrated in production with [docker-compose.prod.yml](file:///c:/VARSHITHREDDY/projects/DevTrack/docker-compose.prod.yml).
+* **Frontend (Vercel):** Configured via [frontend/vercel.json](./frontend/vercel.json) (or containerized with [frontend/Dockerfile](./frontend/Dockerfile) + [nginx.conf](./frontend/nginx.conf)). `npm run build --prefix frontend` pre-renders 10 public routes via [prerender-public.mjs](./frontend/scripts/prerender-public.mjs).
+* **SEO & GEO Discovery:** Serves [robots.txt](./frontend/public/robots.txt), [sitemap.xml](./frontend/public/sitemap.xml), [llms.txt](./frontend/public/llms.txt), [llms-full.txt](./frontend/public/llms-full.txt), `JSON-LD` (`Organization`, `WebSite`, `SoftwareApplication`, `FAQPage`), and IndexNow (`npm run seo:indexnow --prefix frontend` after deploy).
+* **Backend & Workers (Render / Docker):** Built via [backend/Dockerfile](./backend/Dockerfile) and orchestrated in production with [docker-compose.prod.yml](./docker-compose.prod.yml).
 * See [DEPLOYMENT.md](./DEPLOYMENT.md) for full environment variable matrices, Render/Vercel setup, and production checklists.
 
 ---
 
 ## Security & Performance Hardening
 
-* **Tiered Rate Limiting:** Auth, sync, resume polling, and AI endpoints enforce scoped rate limits ([rateLimitAdvanced.ts](file:///c:/VARSHITHREDDY/projects/DevTrack/backend/src/middleware/rateLimitAdvanced.ts)).
-* **Input Sanitization & Validation:** All request payloads are validated with Zod schemas before reaching controllers ([validation.ts](file:///c:/VARSHITHREDDY/projects/DevTrack/backend/src/middleware/validation.ts)).
-* **CORS & Security Headers:** Strict origin allowlisting combined with Helmet CSP/HSTS headers ([server.ts](file:///c:/VARSHITHREDDY/projects/DevTrack/backend/src/server.ts)).
-* **Abuse Mitigation:** XP and streak progression validate solve/session invariants inside transactional sagas ([xp.service.ts](file:///c:/VARSHITHREDDY/projects/DevTrack/backend/src/modules/xp/xp.service.ts)).
+* **Tiered Rate Limiting:** Auth, sync, resume polling, and AI endpoints enforce scoped rate limits ([rateLimitAdvanced.ts](./backend/src/middleware/rateLimitAdvanced.ts)).
+* **Input Sanitization & Validation:** Request payloads are validated with Zod schemas and sanitized against NoSQL operator injection ([validation.ts](./backend/src/middleware/validation.ts)).
+* **CORS & Security Headers:** Strict origin allowlisting combined with Helmet CSP/HSTS headers ([server.ts](./backend/src/server.ts)).
+* **Abuse Mitigation:** XP and streak progression validate solve/session invariants inside transactional sagas ([xp.service.ts](./backend/src/modules/xp/xp.service.ts)).
 
 ---
 
