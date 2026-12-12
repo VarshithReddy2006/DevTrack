@@ -98,7 +98,7 @@ class AIConversationServiceClass {
         tenantScope: userId,
         systemPrompt,
         temperature: 0.7,
-        maxTokens: 700,
+        maxTokens: 1100,
       };
 
       let aiResponse;
@@ -416,11 +416,29 @@ class AIConversationServiceClass {
     weakPatterns: Array<{ patternId: string; topicId: string; masteryState: string; masteryScore: number }>
   ): string {
     const s = context.readinessSummary;
+    const isResumeQuery = /\b(?:resume|ats|bullet\s*points?|cv|portfolio)\b/i.test(question);
+    const askedRoleMatch = question.match(/\b(backend|frontend|full[\s-]?stack|devops|ai|data analyst|mobile)\s+(?:engineer|developer)\b/i);
+    const askedRole = askedRoleMatch ? askedRoleMatch[0] : targetRole;
+
+    if (isResumeQuery) {
+      return [
+        `### Resume & ATS Improvement Guide${askedRole ? ` · ${askedRole}` : ''}`,
+        `- **1. Use Action + Metric + Impact Bullets:** Replace generic duties ("Worked on APIs") with measurable outcomes ("Reduced API p95 latency by 38% across 12 endpoints using Redis caching and connection pooling").`,
+        `- **2. Match Target Role Keywords:** Mirror exact stack and architecture terms from your target ${askedRole || 'engineering'} job descriptions in your Skills and Experience sections without keyword stuffing.`,
+        `- **3. Keep ATS Formatting Clean:** Use a single-column layout, standard headings (Experience, Projects, Skills, Education), and avoid tables, icons, or multi-column text boxes.`,
+        `- **4. Run DevTrack Resume Audit:** Upload your latest PDF/DOCX on the **Resume** page to inspect your current ATS score, missing role keywords, and bullet-level rewrites.`,
+      ].join('\n');
+    }
+
     const lines: string[] = [
-      `### DevTrack Progress Summary${targetRole ? ` · ${targetRole}` : ''}`,
+      `### ${askedRole ? `${askedRole} Readiness Snapshot` : 'DevTrack Progress Summary'}`,
       `- **Overall Readiness:** ${s.overallScore}% (DSA: ${s.dsaScore}%, Skills: ${s.skillsScore}%, Projects: ${s.projectsScore}%, Roadmap: ${s.roadmapProgress}%)`,
       `- **Current Stage:** ${context.progressionState.currentState} (${context.progressionState.readinessForNextState}% toward next stage)`,
     ];
+
+    if (askedRole && targetRole && askedRole.toLowerCase() !== targetRole.toLowerCase()) {
+      lines.push(`- **Role Note:** Your saved target role is **${targetRole}**, while your question asks about **${askedRole}**. Focus on core DSA patterns and system/project proof aligned with ${askedRole}.`);
+    }
 
     if (weakPatterns.length > 0) {
       lines.push(

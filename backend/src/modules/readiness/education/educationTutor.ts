@@ -58,6 +58,25 @@ export function isEducationFollowUp(question: string): boolean {
   return /^(?:(?:what(?:'s| is| about) (?:its|the) )?(?:time|space) complexity|why(?: is that)?|how(?: (?:does|do) (?:it|that) work)?|(?:explain|elaborate on) (?:it|that)(?: more)?|(?:(?:give|show)(?: me)? )?(?:an? )?(?:(?:small|simple|worked|concrete|another) )?(?:example|hint|walkthrough))(?: please)?[?!. ]*$/i.test(text);
 }
 
+function extractJsonObject(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const start = candidate.indexOf('{');
+  const end = candidate.lastIndexOf('}');
+  return start >= 0 && end > start ? candidate.slice(start, end + 1) : candidate;
+}
+
+function formatDeterministicPassages(sources: EducationEvidence[]): string {
+  return sources
+    .flatMap(source =>
+      source.passages.map(passage =>
+        passage.label ? `**${passage.label}:** ${passage.text}` : passage.text
+      )
+    )
+    .join('\n\n');
+}
+
 function findSources(input: Question): Match[] {
   const question = input.previousQuestion && isEducationFollowUp(input.question) ? input.previousQuestion : input.question;
   const query = [...terms(question)];
@@ -99,7 +118,14 @@ export async function answerEducationQuestion(userId: string, input: Question, {
   const dsaEvidence = findDsaCurriculumEvidence(topic, hint);
   const official = searchOfficial ? await findOfficialEducationSources(topic, hint) : [];
   const handbook = findSources(input).map(module => sectionFor(module, input));
-  const candidates = [...official, ...handbook, ...dsaEvidence].slice(0, 5);
+  const hasSpecificDsaMatch =
+    input.mode !== 'notes' &&
+    dsaEvidence.some(e => e.id.startsWith('dsa-problem-') && e.id !== 'dsa-problem-binary-search');
+  const candidates = (
+    hasSpecificDsaMatch
+      ? [...official, ...dsaEvidence, ...handbook]
+      : [...official, ...handbook, ...dsaEvidence]
+  ).slice(0, 5);
   if (candidates.length === 0) {
     return {
       status: 'insufficient_evidence' as const,
@@ -119,7 +145,7 @@ export async function answerEducationQuestion(userId: string, input: Question, {
         feature: 'explanation',
         cache: false,
         temperature: 0,
-        maxTokens: 850,
+        maxTokens: 1200,
         reasoningEffort: 'none',
         systemPrompt: [
           'You are a study tutor. Answer the current question directly and briefly in clear, numbered steps when useful.',
@@ -136,7 +162,7 @@ export async function answerEducationQuestion(userId: string, input: Question, {
         heuristicFallback: () => '',
       });
       if (completion.provider !== 'heuristic') {
-        const parsed = groundedAnswerSchema.safeParse(JSON.parse(completion.content));
+        const parsed = groundedAnswerSchema.safeParse(JSON.parse(extractJsonObject(completion.content)));
         if (parsed.success && parsed.data.sourceIds.every(id => candidates.some(source => source.id === id))) {
           if (!parsed.data.sourceIds.length) {
             return {
@@ -151,8 +177,15 @@ export async function answerEducationQuestion(userId: string, input: Question, {
         }
       }
     } catch (error) {
-      if (!(error instanceof SyntaxError) && !(error instanceof AIQuotaExceededError)) throw error;
-      // Invalid model output or an exhausted quota leaves deterministic retrieval available.
+      const errName = error instanceof Error ? error.name : '';
+      if (
+        !(error instanceof SyntaxError) &&
+        !(error instanceof AIQuotaExceededError) &&
+        errName !== 'AIProvidersUnavailableError'
+      ) {
+        throw error;
+      }
+      // Invalid model output or an exhausted/unavailable quota leaves deterministic retrieval available.
     }
   }
   const sources = answer || !hint ? selected : candidates.filter(source =>
@@ -165,7 +198,7 @@ export async function answerEducationQuestion(userId: string, input: Question, {
   return {
     status: sources.length ? 'evidence' as const : 'insufficient_evidence' as const,
     message: answer ?? (sources.length
-      ? sources.flatMap(source => source.passages.map(passage => passage.text)).join('\n\n')
+      ? formatDeterministicPassages(sources)
       : 'I found references, but could not generate a grounded hint. Try a narrower question.'),
     sources,
   };

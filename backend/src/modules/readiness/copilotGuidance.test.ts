@@ -52,3 +52,26 @@ it('grounds Explain in Chat DSA questions in the DSA V2 curriculum with non-spoi
   expect(res.answer.length).toBeGreaterThan(20);
   expect(res.sources.some((s) => s.id === 'dsa-problem-maximum-subarray')).toBe(true);
 });
+
+it('routes resume/ATS questions to career in auto mode and ranks specific BST/Kadane DSA matches accurately', async () => {
+  expect(routeCopilotQuestion('How can I improve my resume bullet points and ATS score?', [], 'auto')).toBe('career');
+
+  vi.spyOn(AIConversationService, 'getConversationHistory').mockResolvedValue([]);
+  vi.spyOn(AIConversationService, 'persistConversationTurn').mockResolvedValue();
+
+  const bstRes = await answerCopilot({
+    userId: 'dsa-user-1',
+    threadId: 'career-copilot',
+    mode: 'auto',
+    question: 'How do you validate a Binary Search Tree using min/max bounds?',
+  });
+  expect(bstRes.sources[0]?.id).toBe('dsa-problem-validate-binary-search-tree');
+
+  const kadaneRes = await answerCopilot({
+    userId: 'dsa-user-1',
+    threadId: 'career-copilot',
+    mode: 'auto',
+    question: "Explain Kadane's algorithm and when to use prefix sums vs sliding window",
+  });
+  expect(kadaneRes.sources[0]?.id).toContain('kadane');
+});

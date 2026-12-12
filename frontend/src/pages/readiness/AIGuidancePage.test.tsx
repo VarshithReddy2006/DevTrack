@@ -48,8 +48,8 @@ it('supports mode switching, New Chat thread creation, and Markdown rendering', 
 
   render(<MemoryRouter><AIGuidancePage /></MemoryRouter>);
 
-  fireEvent.click(await screen.findByRole('button', { name: /DSA Tutor \(No Spoilers\)/i }));
-  expect(screen.getByRole('button', { name: /DSA Tutor \(No Spoilers\)/i })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(await screen.findByRole('button', { name: /No-Spoiler Hint/i }));
+  expect(screen.getByRole('button', { name: /No-Spoiler Hint/i })).toHaveAttribute('aria-pressed', 'true');
 
   fireEvent.click(screen.getByRole('button', { name: /New Chat/i }));
   const composer = screen.getByRole('textbox', { name: 'Message DevTrack Copilot' });

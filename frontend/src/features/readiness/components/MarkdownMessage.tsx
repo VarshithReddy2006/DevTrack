@@ -55,7 +55,8 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
 }
 
 export function MarkdownMessage({ content }: { content: string }) {
-  const blocks = content.split(/(```[\w+-]*\n[\s\S]*?```)/g);
+  const sanitized = content.replace(/\*\*\s*$/, '').trimEnd();
+  const blocks = sanitized.split(/(```[\w+-]*\n[\s\S]*?```)/g);
 
   return (
     <div className="space-y-2 text-sm leading-relaxed">
@@ -98,12 +99,12 @@ export function MarkdownMessage({ content }: { content: string }) {
               if (/^\d+\.\s+/.test(trimmed)) {
                 const match = trimmed.match(/^(\d+\.)\s+(.*)$/);
                 return (
-                  <div key={lIdx} className="flex items-start gap-2 pl-1">
-                    <span className="shrink-0 font-semibold text-teal-700 dark:text-teal-300">
-                      {match?.[1]}
+                  <p key={lIdx} className="pl-1">
+                    <span className="font-semibold text-teal-700 dark:text-teal-300">
+                      {match?.[1]}{' '}
                     </span>
-                    <span className="min-w-0 flex-1">{renderInline(match?.[2] ?? trimmed)}</span>
-                  </div>
+                    {renderInline(match?.[2] ?? trimmed)}
+                  </p>
                 );
               }
               return (

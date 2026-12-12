@@ -3,7 +3,7 @@ import { AIConversationService, type ConversationInput, type ConversationMessage
 import { answerEducationQuestion, isEducationFollowUp } from './education/educationTutor.js';
 
 const notesRequest = /\b(?:revision notes|study notes|notes on|notes (?:for|about)|revise)\b/i;
-const personalCareer = /\b(?:my\s+(?:(?:devtrack|ats|dsa|readiness|placement)\s+)?(?:resume|profile|career|skills|projects?|roadmap|progress|readiness|score|weaknesses|interviews?)|placement ready|what (?:should i (?:learn|study|practice|build|focus on|work on)|topics should i practice)|what role fits me|what project should i|(?:dsa|career|study|learning) (?:improvement |practice )?plan|what is blocking my)\b/i;
+const personalCareer = /\b(?:my\s+(?:(?:devtrack|ats|dsa|readiness|placement)\s+)?(?:resume|profile|career|skills|projects?|roadmap|progress|readiness|score|weaknesses|interviews?)|(?:improve|fix|optimize)\s+(?:my\s+)?(?:resume|bullet\s*points?|ats)|ats score|am i ready for|placement ready|what (?:should i (?:learn|study|practice|build|focus on|work on)|topics should i practice)|what role fits me|what project should i|(?:dsa|career|study|learning) (?:improvement |practice )?plan|what is blocking my)\b/i;
 const problemRequest = /\b(?:hint|solve|debug|walk(?:through|\s+(?:me\s+)?through)|leetcode|trace|dry run|failing test|fix (?:this|my) code)\b/i;
 const notesSubjects: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:operating systems?|os)\b/i, 'operating-systems'],
