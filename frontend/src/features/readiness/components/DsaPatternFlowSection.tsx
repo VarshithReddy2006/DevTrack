@@ -7,9 +7,7 @@ import {
   CheckCircle2,
   Code2,
   Copy,
-  Download,
   ExternalLink,
-  FileText,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -103,9 +101,6 @@ export interface DsaPatternFlowSectionProps {
 export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
   selectedTopicSlug,
   solvedProblemKeys,
-  onViewPdf,
-  onDownloadPdf,
-  isDownloadingPdf = false,
 }) => {
   const initialTarget = useMemo(() => resolvePatternTarget(selectedTopicSlug), [selectedTopicSlug]);
   const [activeModuleId, setActiveModuleId] = useState<string>(initialTarget.module.id);
@@ -244,20 +239,20 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
       </nav>
 
       {/* Active Parent Module Header + 2-Column Linear Flow */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Ordered Subtopic Linear Stepper */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Sticky Ordered Subtopic Stepper */}
         <aside
           aria-label="Subtopic sequence"
-          className="lg:col-span-4 rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3"
+          className="lg:col-span-4 lg:sticky lg:top-6 rounded-2xl bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.09)] dark:border-white/10 p-4 space-y-3"
         >
-          <div className="pb-2 border-b border-slate-100">
-            <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: activeModule.accentHex }}>
+          <div className="pb-2.5 border-b border-[rgba(17,19,21,0.07)] dark:border-white/10">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#0F766E] dark:text-[#34D399]">
               Module {activeModule.order} Sequence
             </p>
-            <h3 className="text-sm font-bold text-slate-900 mt-0.5">{activeModule.title}</h3>
+            <h3 className="text-sm font-bold text-[#111315] dark:text-[#F3F5F7] mt-0.5">{activeModule.title}</h3>
           </div>
 
-          <ol className="space-y-2">
+          <ol className="space-y-1.5">
             {activeModule.subtopics.map((sub) => {
               const isCurrent = sub.id === activeSubtopic.id;
               const subDone =
@@ -270,43 +265,38 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
                     type="button"
                     onClick={() => setActiveSubtopicId(sub.id)}
                     aria-current={isCurrent ? 'step' : undefined}
-                    className={`w-full text-left rounded-xl border p-3 transition-colors cursor-pointer ${
+                    className={`w-full text-left rounded-xl border p-2.5 transition-colors cursor-pointer ${
                       isCurrent
-                        ? 'border-teal-300 bg-teal-50/70 text-slate-900'
-                        : 'border-slate-200/80 bg-slate-50/40 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+                        ? 'border-[#0F766E]/40 bg-[#ECFDF5]/70 dark:border-emerald-500/40 dark:bg-emerald-500/15 text-[#111315] dark:text-white'
+                        : 'border-transparent bg-[#FAF9F6] dark:bg-[#1B222A] text-[#5A5E66] dark:text-[#A6B0BD] hover:border-[rgba(17,19,21,0.1)] hover:text-[#111315]'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
-                            isCurrent
-                              ? 'bg-teal-600 text-white'
-                              : subDone
-                                ? 'bg-emerald-100 text-emerald-700'
-                                : 'bg-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {subDone ? <Check size={11} aria-hidden="true" /> : sub.step}
-                        </span>
-                        <span className="text-xs font-bold leading-snug">{sub.title}</span>
-                      </div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                          isCurrent
+                            ? 'bg-[#0F766E] text-white'
+                            : subDone
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-[#E8E4DA] dark:bg-white/10 text-[#111315] dark:text-white'
+                        }`}
+                      >
+                        {subDone ? <Check size={11} aria-hidden="true" /> : sub.step}
+                      </span>
+                      <span className="text-xs font-semibold leading-snug truncate">{sub.title}</span>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-slate-500 pl-7 line-clamp-1">
-                      {sub.triggers[0]}
-                    </p>
                   </button>
                 </li>
               );
             })}
           </ol>
 
-          <div className="pt-2 border-t border-slate-100 space-y-2">
+          <div className="pt-2.5 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10 space-y-1.5">
             <a
               href={activeModule.youtubeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-semibold text-teal-700 hover:border-teal-300 transition-colors"
+              className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-[#FAF9F6] dark:bg-[#1B222A] px-3 py-1.5 text-xs font-semibold text-[#0F766E] dark:text-[#34D399] hover:border-[#0F766E]/40 transition-colors"
             >
               <span className="truncate">{activeModule.youtubeLabel}</span>
               <ExternalLink size={12} className="shrink-0" aria-hidden="true" />
@@ -315,7 +305,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
               href={activeModule.searchUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-semibold text-slate-700 hover:border-slate-300 transition-colors"
+              className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-[#FAF9F6] dark:bg-[#1B222A] px-3 py-1.5 text-xs font-semibold text-[#5A5E66] dark:text-[#A6B0BD] hover:border-[rgba(17,19,21,0.2)] transition-colors"
             >
               <span className="truncate">{activeModule.searchLabel}</span>
               <ExternalLink size={12} className="shrink-0" aria-hidden="true" />
@@ -323,8 +313,8 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
           </div>
         </aside>
 
-        {/* Right: Active Subtopic Deep Dive + Code + Striver Checklist */}
-        <article className="lg:col-span-8 rounded-2xl bg-white border border-slate-200 p-6 shadow-xs space-y-5 min-w-0">
+        {/* Right: Active Subtopic Deep Dive + Striver Checklist + Compact Code */}
+        <article className="lg:col-span-8 rounded-2xl bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.09)] dark:border-white/10 p-5 sm:p-6 space-y-5 min-w-0">
           <header className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
             <div className="space-y-1 min-w-0 flex-1">
               <span
@@ -390,55 +380,25 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
             </div>
           </div>
 
-          {/* Code Template */}
-          <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-900 text-slate-100">
-            <div className="flex items-center justify-between px-4 py-2 bg-slate-800/80 border-b border-slate-700">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-200">
-                <Code2 size={13} className="text-teal-400" aria-hidden="true" />
-                Copy-Ready Template
-              </span>
-              <button
-                type="button"
-                onClick={() => void handleCopyCode()}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-600 bg-slate-700/60 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-600 transition-colors cursor-pointer"
-              >
-                {copiedId === activeSubtopic.id ? (
-                  <>
-                    <Check size={11} className="text-emerald-400" aria-hidden="true" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy size={11} aria-hidden="true" />
-                    Copy
-                  </>
-                )}
-              </button>
-            </div>
-            <pre className="p-4 text-xs font-mono leading-relaxed overflow-x-auto text-slate-100">
-              <code>{activeSubtopic.codeTemplate}</code>
-            </pre>
-          </div>
-
           {/* Striver A2Z / SDE Sheet Checklist */}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Striver A2Z &amp; SDE Sheet Practice Checklist
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">
+                Striver A2Z &amp; SDE Sheet Checklist
               </h4>
-              <span className="text-[11px] text-slate-500">
-                Track problems solved for this subtopic
+              <span className="text-[11px] text-[#5A5E66] dark:text-[#A6B0BD]">
+                Auto-checked from synced solves
               </span>
             </div>
 
-            <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+            <div className="rounded-xl border border-[rgba(17,19,21,0.09)] dark:border-white/10 divide-y divide-[rgba(17,19,21,0.06)] dark:divide-white/10 overflow-hidden">
               {activeSubtopic.striverProblems.map((prob) => {
                 const isChecked = checkedProblems.has(prob.id);
                 return (
                   <div
                     key={prob.id}
-                    className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors ${
-                      isChecked ? 'bg-emerald-50/40' : 'bg-white'
+                    className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 transition-colors ${
+                      isChecked ? 'bg-[#ECFDF5]/60 dark:bg-emerald-500/10' : 'bg-white dark:bg-[#14191F]'
                     }`}
                   >
                     <label className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
@@ -446,17 +406,17 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
                         type="checkbox"
                         checked={isChecked}
                         onChange={() => toggleProblem(prob.id)}
-                        className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
+                        className="h-4 w-4 rounded border-slate-300 text-[#0F766E] focus:ring-[#0F766E] cursor-pointer"
                       />
                       <div className="min-w-0">
                         <span
                           className={`text-xs font-bold block ${
-                            isChecked ? 'line-through text-slate-500' : 'text-slate-900'
+                            isChecked ? 'line-through text-[#5A5E66]' : 'text-[#111315] dark:text-[#F3F5F7]'
                           }`}
                         >
                           {prob.title}
                         </span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-[#5A5E66] dark:text-[#A6B0BD]">
                           {prob.pattern} · <code className="font-mono">{prob.optimalComplexity}</code>
                         </span>
                       </div>
@@ -472,7 +432,7 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
                         href={prob.sheetUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-bold text-teal-700 hover:bg-teal-100 transition-colors"
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-[#ECFDF5] dark:bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-[#0F766E] dark:text-[#34D399] hover:opacity-90 transition-opacity"
                       >
                         {prob.sheet}
                         <ArrowUpRight size={11} aria-hidden="true" />
@@ -484,37 +444,35 @@ export const DsaPatternFlowSection: React.FC<DsaPatternFlowSectionProps> = ({
             </div>
           </div>
 
-          {/* Handbook CTA Footer inside Flow */}
-          {(onViewPdf || onDownloadPdf) && (
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-              <span className="text-xs text-slate-500">
-                Full vector diagrams &amp; Q&amp;As live inside the DSA Handbook ({activeModule.pdfPageRange}).
+          {/* Compact Code Template */}
+          <div className="rounded-xl border border-[rgba(17,19,21,0.12)] overflow-hidden bg-[#11181F] text-slate-100">
+            <div className="flex items-center justify-between px-4 py-2 bg-[#18222C] border-b border-white/10">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-200">
+                <Code2 size={13} className="text-emerald-400" aria-hidden="true" />
+                Copy-Ready Template (C++)
               </span>
-              <div className="flex items-center gap-2">
-                {onViewPdf && (
-                  <button
-                    type="button"
-                    onClick={onViewPdf}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    <FileText size={13} aria-hidden="true" />
-                    Open Handbook PDF
-                  </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyCode()}
+                className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-white/15 transition-colors cursor-pointer"
+              >
+                {copiedId === activeSubtopic.id ? (
+                  <>
+                    <Check size={11} className="text-emerald-400" aria-hidden="true" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy size={11} aria-hidden="true" />
+                    Copy
+                  </>
                 )}
-                {onDownloadPdf && (
-                  <button
-                    type="button"
-                    disabled={isDownloadingPdf}
-                    onClick={onDownloadPdf}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    <Download size={13} aria-hidden="true" />
-                    {isDownloadingPdf ? 'Downloading…' : 'Download DSA PDF'}
-                  </button>
-                )}
-              </div>
+              </button>
             </div>
-          )}
+            <pre className="p-4 text-xs font-mono leading-relaxed max-h-56 overflow-auto text-slate-100">
+              <code>{activeSubtopic.codeTemplate}</code>
+            </pre>
+          </div>
         </article>
       </div>
     </div>

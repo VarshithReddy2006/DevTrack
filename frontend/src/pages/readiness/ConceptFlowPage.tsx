@@ -253,35 +253,33 @@ const ConceptFlowPage: React.FC = () => {
         />
       )}
 
-      {/* Sticky Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-        <div className="max-w-6xl mx-auto px-4 md:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Studio Daylight Header */}
+      <div className="max-w-7xl mx-auto px-4 md:px-7 pt-6 pb-2">
+        <header className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[rgba(17,19,21,0.09)] dark:border-white/10">
+          <div className="space-y-1 min-w-0">
             <Link
               to="/readiness/concepts"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-700 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5A5E66] hover:text-[#0F766E] dark:text-[#A6B0BD] whitespace-nowrap"
             >
               <ArrowLeft size={14} aria-hidden="true" />
               All Subjects
             </Link>
-            <span className="text-slate-300" aria-hidden="true">
-              /
-            </span>
-            <h1 className="text-sm md:text-base font-black text-slate-900 truncate">
-              {config.title}
-            </h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111315] dark:text-[#F3F5F7] truncate">
+                {config.title}
+              </h1>
+              <span className="rounded-full bg-[#ECFDF5] dark:bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-[#0F766E] dark:text-[#34D399] tabular-nums">
+                {completedCount} / {totalCount} mastered
+              </span>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-xs font-bold text-slate-700 tabular-nums mr-1">
-              {completedCount} / {totalCount} mastered
-            </span>
-
             <button
               type="button"
               onClick={() => setPdfModalOpen(true)}
               disabled={!revisionEntry}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[rgba(17,19,21,0.12)] bg-white px-3.5 py-2 text-xs font-semibold text-[#111315] hover:border-[#0F766E]/40 hover:bg-[#FAF9F6] transition-colors cursor-pointer disabled:opacity-50 dark:border-white/15 dark:bg-[#1B222A] dark:text-[#F3F5F7]"
             >
               <FileText size={13} aria-hidden="true" />
               View PDF
@@ -291,7 +289,7 @@ const ConceptFlowPage: React.FC = () => {
               type="button"
               onClick={() => void handleDownloadPdf()}
               disabled={downloadingPdf}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F766E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0D625B] transition-colors cursor-pointer disabled:opacity-60"
             >
               {downloadingPdf ? (
                 <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -301,10 +299,10 @@ const ConceptFlowPage: React.FC = () => {
               {downloadingPdf ? 'Downloading...' : 'Download PDF'}
             </button>
           </div>
-        </div>
-      </header>
+        </header>
+      </div>
 
-      <div className="max-w-6xl mx-auto px-4 md:px-8 pt-6 space-y-4">
+      <div className="max-w-7xl mx-auto px-4 md:px-7 pt-4 space-y-4">
         {pdfError && (
           <div
             role="alert"
@@ -339,8 +337,8 @@ const ConceptFlowPage: React.FC = () => {
               curatedLinks={revisionEntry?.curatedLinks ?? []}
             />
 
-            {/* Main Editorial Flow Canvas (Zero Nested Cards) */}
-            <main className="flex-1 min-w-0 w-full max-w-3xl bg-white border border-slate-200 rounded-xl divide-y divide-slate-200 overflow-hidden">
+            {/* Main Studio Daylight Flow Canvas */}
+            <main className="flex-1 min-w-0 w-full bg-white dark:bg-[#14191F] border border-[rgba(17,19,21,0.09)] dark:border-white/10 rounded-2xl divide-y divide-[rgba(17,19,21,0.07)] dark:divide-white/10 overflow-hidden shadow-[0_12px_32px_-26px_rgba(17,19,21,0.2)]">
               {/* Concept Header */}
               <section className="p-6 sm:p-8 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -394,34 +392,38 @@ const ConceptFlowPage: React.FC = () => {
                 </p>
               </section>
 
-              {/* Core Mental Model */}
-              {activeConcept.studyNotes?.coreDeepDive &&
-                activeConcept.studyNotes.coreDeepDive.length > 0 && (
-                  <section className="p-6 sm:p-8 space-y-3">
-                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                      Core Mental Model
-                    </h3>
-                    <ul className="space-y-2.5 text-sm text-slate-700 leading-relaxed list-disc pl-5">
-                      {activeConcept.studyNotes.coreDeepDive.map((note, idx) => (
-                        <li key={idx}>{note}</li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
+              {/* Core Mental Model + Visual Diagram (side-by-side on wide screens) */}
+              {((activeConcept.studyNotes?.coreDeepDive && activeConcept.studyNotes.coreDeepDive.length > 0) ||
+                sanitizedDiagram) && (
+                <section className="p-6 sm:p-8 grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+                  {activeConcept.studyNotes?.coreDeepDive &&
+                    activeConcept.studyNotes.coreDeepDive.length > 0 && (
+                      <div className="space-y-3">
+                        <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#5A5E66]">
+                          Core Mental Model
+                        </h3>
+                        <ul className="space-y-2.5 text-sm text-[#111315]/85 dark:text-[#D5DCE4] leading-relaxed list-disc pl-5">
+                          {activeConcept.studyNotes.coreDeepDive.map((note, idx) => (
+                            <li key={idx}>{note}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
-              {/* Visual SVG Diagram */}
-              {sanitizedDiagram && (
-                <section className="p-6 sm:p-8 space-y-3">
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                    {config.domain === 'system-design'
-                      ? 'Visual Architecture Diagram'
-                      : 'Visual Internals Diagram'}
-                  </h3>
-                  <div
-                    data-testid="concept-diagram-container"
-                    className="overflow-x-auto py-2"
-                    dangerouslySetInnerHTML={{ __html: sanitizedDiagram }}
-                  />
+                  {sanitizedDiagram && (
+                    <div className="space-y-3 rounded-xl border border-[rgba(17,19,21,0.08)] bg-[#FAF9F6] p-4 dark:border-white/10 dark:bg-[#1B222A]">
+                      <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#5A5E66]">
+                        {config.domain === 'system-design'
+                          ? 'Visual Architecture Diagram'
+                          : 'Visual Internals Diagram'}
+                      </h3>
+                      <div
+                        data-testid="concept-diagram-container"
+                        className="overflow-x-auto py-1"
+                        dangerouslySetInnerHTML={{ __html: sanitizedDiagram }}
+                      />
+                    </div>
+                  )}
                 </section>
               )}
 

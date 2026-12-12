@@ -50,17 +50,20 @@ export const ConceptFlowSpine: React.FC<ConceptFlowSpineProps> = ({
   const dedupedLinks = useMemo(() => deduplicateCuratedLinks(curatedLinks), [curatedLinks]);
 
   return (
-    <aside aria-label="Concept progression spine" className="w-full lg:w-72 shrink-0">
+    <aside
+      aria-label="Concept progression spine"
+      className="w-full lg:w-72 shrink-0 lg:sticky lg:top-6 rounded-2xl border border-[rgba(17,19,21,0.09)] bg-white p-4 dark:border-white/10 dark:bg-[#14191F]"
+    >
       {/* Mobile Compact Selector */}
       <div className="lg:hidden space-y-2 mb-4">
-        <label htmlFor="mobile-concept-step" className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+        <label htmlFor="mobile-concept-step" className="block text-xs font-bold uppercase tracking-wider text-[#5A5E66]">
           Jump to step
         </label>
         <select
           id="mobile-concept-step"
           value={activeConceptId}
           onChange={(e) => onSelectConcept(e.target.value)}
-          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+          className="w-full rounded-xl border border-[rgba(17,19,21,0.12)] bg-[#FAF9F6] px-3 py-2.5 text-sm font-semibold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
         >
           {groups.map((group) => (
             <optgroup key={group.moduleKey} label={group.moduleTitle}>
@@ -76,15 +79,15 @@ export const ConceptFlowSpine: React.FC<ConceptFlowSpineProps> = ({
       </div>
 
       {/* Desktop Connected Vertical Timeline Spine + Shared Curated Links */}
-      <div className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2">
-        <nav aria-label="Sequential concept steps" className="hidden lg:block space-y-6">
+      <div className="lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto lg:pr-1">
+        <nav aria-label="Sequential concept steps" className="hidden lg:block space-y-5">
           {groups.map((group) => (
-            <div key={group.moduleKey} className="space-y-2">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">
+            <div key={group.moduleKey} className="space-y-1.5">
+              <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#5A5E66] dark:text-[#8C98A8] px-1">
                 {group.moduleTitle}
               </div>
 
-              <ol className="relative ml-3 border-l border-slate-200 space-y-1">
+              <ol className="relative ml-3 border-l border-[rgba(17,19,21,0.1)] dark:border-white/10 space-y-1">
                 {group.items.map(({ concept, stepNumber }) => {
                   const isActive = concept.id === activeConceptId;
                   return (
@@ -93,10 +96,10 @@ export const ConceptFlowSpine: React.FC<ConceptFlowSpineProps> = ({
                         type="button"
                         onClick={() => onSelectConcept(concept.id)}
                         aria-current={isActive ? 'step' : undefined}
-                        className={`group w-full text-left py-1.5 px-2 rounded-lg text-xs transition-colors flex items-start gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                        className={`group w-full text-left py-1.5 px-2.5 rounded-lg text-xs transition-colors flex items-start gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] ${
                           isActive
-                            ? 'bg-slate-100 font-bold text-slate-900'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                            ? 'bg-[#ECFDF5] font-bold text-[#0F766E] dark:bg-emerald-500/15 dark:text-[#34D399]'
+                            : 'text-[#5A5E66] hover:text-[#111315] hover:bg-[#FAF9F6] dark:text-[#A6B0BD] dark:hover:text-white dark:hover:bg-[#1B222A]'
                         }`}
                       >
                         <span
