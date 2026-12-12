@@ -828,10 +828,43 @@ const RoadmapIntelligencePage: React.FC = () => {
     });
   };
 
-  const timelineMilestones = useMemo(
-    () => mapMilestoneRoadmapToTimeline(milestoneRoadmap ?? null),
-    [milestoneRoadmap]
-  );
+  const timelineMilestones = useMemo(() => {
+    const mapped = mapMilestoneRoadmapToTimeline(milestoneRoadmap ?? null);
+    const mergedResources: Record<string, LearningResource> = {
+      ...(roadmap?.skillResources ?? {}),
+      ...resourceCache,
+    };
+    const lowerLookup = new Map<string, LearningResource>();
+    for (const [key, res] of Object.entries(mergedResources)) {
+      lowerLookup.set(key.toLowerCase(), res);
+    }
+
+    return mapped.map((milestone) => {
+      const stageSkills = milestone.skills?.length ? milestone.skills : [milestone.title];
+      const seenUrls = new Set<string>();
+      const videoResources: Array<{ title: string; url: string; provider: string; skill?: string }> = [];
+
+      for (const skillName of stageSkills) {
+        const res = mergedResources[skillName] ?? lowerLookup.get(skillName.toLowerCase());
+        if (!res) continue;
+        for (const item of res.resources) {
+          if (item.type !== 'video' || seenUrls.has(item.url)) continue;
+          seenUrls.add(item.url);
+          videoResources.push({
+            title: item.title,
+            url: item.url,
+            provider: item.provider,
+            skill: skillName,
+          });
+        }
+      }
+
+      return {
+        ...milestone,
+        videoResources,
+      };
+    });
+  }, [milestoneRoadmap, roadmap?.skillResources, resourceCache]);
 
   if (loading) {
     return (

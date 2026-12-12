@@ -421,7 +421,7 @@ async function buildRoadmapIntelligence(
     : 0;
 
   const nextSkillResource = getResourceForSkill(nextSkill);
-  const resourceKeys = [...new Set([nextSkill, ...prioritySkills, ...missingSkills.slice(0, 6)].filter(Boolean))];
+  const resourceKeys = [...new Set([nextSkill, ...prioritySkills, ...missingSkills].filter(Boolean))];
   const skillResources = Object.fromEntries(
     resourceKeys.map(skill => [skill, getResourceForSkill(skill)])
   );
