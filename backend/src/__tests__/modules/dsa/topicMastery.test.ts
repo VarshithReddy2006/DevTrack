@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DsaProblem, UserTopicMastery } from '../../../db/models/index.js';
 import { errorHandler } from '../../../middleware/error.js';
 import dsaRoutes from '../../../modules/dsa/dsa.routes.js';
-import { recordAttempt } from '../../../modules/dsa/recommendation/topicMastery.service.js';
+import { getMasteryByTopic, getRecommendations, recordAttempt } from '../../../modules/dsa/recommendation/topicMastery.service.js';
 import { traceMastery } from '../../../modules/dsa/recommendation/bktEngine.service.js';
 
 vi.mock('../../../middleware/index.js', async () => {
@@ -134,5 +134,35 @@ describe('topic mastery persistence and recommendations', () => {
   it('returns an empty list when there is nothing to practice', async () => {
     const res = await get('/recommendations');
     expect(res.body.data.recommendations).toEqual([]);
+  });
+
+  it('rejects malformed userId with 400 validation error across topicMastery helpers (#955)', async () => {
+    await expect(recordAttempt('bad-id', 'arrays', true)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(getMasteryByTopic('bad-id')).rejects.toMatchObject({ statusCode: 400 });
+    await expect(getRecommendations('bad-id')).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('sanitizes non-finite/negative recommendation limits and guards corrupt pKnown (#955)', async () => {
+    await DsaProblem.create([
+      mk(ownerId, 'p1', 'arrays', 'easy'),
+      mk(ownerId, 'p2', 'arrays', 'medium'),
+      mk(ownerId, 'p3', 'arrays', 'hard'),
+      mk(ownerId, 'p4', 'dp', 'medium'),
+    ]);
+    await UserTopicMastery.collection.insertOne({
+      userId: ownerId,
+      topic: 'arrays',
+      pKnown: Number.NaN,
+      attempts: 1,
+      correctCount: 0,
+      lastAttemptAt: new Date(),
+    });
+
+    const recovered = await recordAttempt(ownerId.toString(), 'arrays', true);
+    expect(Number.isFinite(recovered)).toBe(true);
+    expect(recovered).toBeCloseTo(traceMastery([true])[0], 10);
+
+    expect(await getRecommendations(ownerId.toString(), Number.NaN)).toHaveLength(3);
+    expect(await getRecommendations(ownerId.toString(), -5)).toHaveLength(0);
   });
 });
