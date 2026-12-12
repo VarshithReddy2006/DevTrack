@@ -34,8 +34,36 @@ export const REPLAY_PAGE_SIZE = 50;
  * anyway and gets the full state instead of a partial replay.
  */
 export const MAX_REPLAY_EVENTS = 100;
+export const DEFAULT_SSE_REPLAY_TIMEOUT_MS = 2_000;
+const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
+const MAX_REPLAY_PAGES = Math.ceil(MAX_REPLAY_EVENTS / REPLAY_PAGE_SIZE) + 1;
 
 type StreamEntry = [string, string[]];
+
+function getReadyRedisClient(): ReturnType<typeof getRedisClient> | null {
+  try {
+    const redis = getRedisClient();
+    const status = (redis as { status?: string } | null | undefined)?.status;
+    if (!redis || (status && UNAVAILABLE_REDIS_STATUSES.has(status))) {
+      return null;
+    }
+    return redis;
+  } catch {
+    return null;
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  });
+}
 
 /**
  * Pages through the stream after `afterId` until it is exhausted. Returns null when more than
@@ -45,19 +73,31 @@ type StreamEntry = [string, string[]];
 async function readMissedEvents(
   redis: ReturnType<typeof getRedisClient>,
   streamKey: string,
-  afterId: string
+  afterId: string,
+  timeoutMs: number = DEFAULT_SSE_REPLAY_TIMEOUT_MS,
 ): Promise<StreamEntry[] | null> {
   const events: StreamEntry[] = [];
   let cursor = afterId;
 
-  for (;;) {
+  for (let pageIndex = 0; pageIndex < MAX_REPLAY_PAGES; pageIndex++) {
     // `(` makes the start exclusive, so the next page never repeats the last entry of this one.
-    const page = (await redis.xrange(streamKey, `(${cursor}`, '+', 'COUNT', REPLAY_PAGE_SIZE)) as StreamEntry[];
+    const rawPage = await withTimeout(
+      redis.xrange(streamKey, `(${cursor}`, '+', 'COUNT', REPLAY_PAGE_SIZE),
+      timeoutMs,
+      'Redis SSE replay timed out',
+    );
+    if (!Array.isArray(rawPage)) return null;
+    const page = rawPage as StreamEntry[];
     events.push(...page);
     if (events.length > MAX_REPLAY_EVENTS) return null;
     if (page.length < REPLAY_PAGE_SIZE) return events;
-    cursor = page[page.length - 1][0];
+    const lastEntry = page[page.length - 1];
+    if (!Array.isArray(lastEntry) || typeof lastEntry[0] !== 'string' || !lastEntry[0]) {
+      return null;
+    }
+    cursor = lastEntry[0];
   }
+  return null;
 }
 
 function isInitializedRuntimeState(state: unknown): boolean {
@@ -131,9 +171,9 @@ async function sendFullState(
 export async function replayMissedEvents(
   userId: string,
   lastEventId: string,
-  controller: ReadableStreamDefaultController<Uint8Array>
+  controller: ReadableStreamDefaultController<Uint8Array>,
+  options: { timeoutMs?: number } = {},
 ): Promise<Set<string>> {
-  const redis = getRedisClient();
   const streamKey = `sse:stream:${userId}`;
   const replayedIds = new Set<string>();
 
@@ -142,9 +182,18 @@ export async function replayMissedEvents(
     // client, a fallback id) cannot be placed in the stream, so skip replay and resend full state.
     const lastStreamId = parseStreamId(lastEventId);
     const lastSequence = lastStreamId;
+    const redis = lastStreamId ? getReadyRedisClient() : null;
+
+    if (lastStreamId && !redis) {
+      logger.info('[sse] Redis unavailable for replay, sending full state', { userId, lastSequence });
+      await sendFullState(userId, controller);
+      return replayedIds;
+    }
 
     // Read every event strictly after that position, a page at a time
-    const events = lastStreamId ? await readMissedEvents(redis, streamKey, lastStreamId) : [];
+    const events = lastStreamId && redis
+      ? await readMissedEvents(redis, streamKey, lastStreamId, options.timeoutMs)
+      : [];
 
     if (events === null) {
       logger.info('[sse] Gap too large to replay, sending full state', {
@@ -154,21 +203,16 @@ export async function replayMissedEvents(
       });
       await sendFullState(userId, controller);
     } else if (events.length > 0) {
-      logger.info('[sse] Replaying missed events', {
-        userId,
-        lastSequence,
-        eventCount: events.length,
-      });
-
-      for (const event of events) {
-        // event is [id, [field1, value1, field2, value2, ...]]
+      const envelopes = events.map((event) => {
         const [id, fields] = event;
+        if (typeof id !== 'string' || !Array.isArray(fields)) {
+          throw new Error('Malformed SSE stream entry');
+        }
         const fieldsObj: Record<string, string> = {};
         for (let i = 0; i < fields.length; i += 2) {
           fieldsObj[fields[i]] = fields[i + 1];
         }
-
-        const envelope = {
+        return {
           id,
           type: fieldsObj.type as string,
           sequence: parseInt(fieldsObj.sequence, 10),
@@ -176,10 +220,18 @@ export async function replayMissedEvents(
           userId,
           payload: JSON.parse(fieldsObj.payload),
         };
+      });
 
+      logger.info('[sse] Replaying missed events', {
+        userId,
+        lastSequence,
+        eventCount: envelopes.length,
+      });
+
+      for (const envelope of envelopes) {
         const payload = `id: ${envelope.id}\ndata: ${JSON.stringify(envelope)}\n\n`;
-        controller.enqueue(new TextEncoder().encode(payload));
-        replayedIds.add(id);
+        controller.enqueue(encoder.encode(payload));
+        replayedIds.add(envelope.id);
       }
     } else {
       // Nothing in the stream after that position (or no usable position): send full state
@@ -190,11 +242,14 @@ export async function replayMissedEvents(
       await sendFullState(userId, controller);
     }
   } catch (error) {
-    logger.warn('[sse] Failed to replay missed events', {
+    logger.warn('[sse] Failed to replay missed events, falling back to full state', {
       userId,
       lastEventId,
       error,
     });
+    if (replayedIds.size === 0) {
+      await sendFullState(userId, controller);
+    }
   }
 
   return replayedIds;
