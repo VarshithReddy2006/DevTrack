@@ -6,6 +6,7 @@ import { AIQuotaExceededError } from '../../ai/quota.service.js';
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 const answer = (input: unknown) => answerEducationQuestion('education-fixture', educationQuestionSchema.parse(input));
@@ -19,6 +20,7 @@ describe('grounded Education Copilot', () => {
   it('checks arithmetic exactly and preserves notes-only scope', async () => {
     const result = await answer({ mode: 'learn', question: 'Calculate (0.1 + 0.2) * 5' });
     expect(result).toMatchObject({ status: 'verified_calculation', message: expect.stringContaining('Exact result: 3/2') });
+    expect((await answer({ mode: 'learn', question: 'Calculate 17 * 23.' })).message).toContain('391');
     const symbolic = await answer({ mode: 'learn', question: 'Calculate (8 \u2212 2) \u00d7 5 \u00f7 4' });
     expect(symbolic).toMatchObject({ status: 'verified_calculation', message: expect.stringContaining('Exact result: 15/2') });
     expect((await answer({ mode: 'solve', detail: 'walkthrough', question: '10 / (4 - 4)' })).message)
@@ -74,5 +76,30 @@ describe('grounded Education Copilot', () => {
     expect(JSON.stringify(result)).not.toMatch(/invented|Fabricated explanation/);
     expect(result.sources[0]?.id).toMatch(/^dsa-/);
     expect(complete).toHaveBeenCalledWith(expect.objectContaining({ cache: false, feature: 'explanation' }));
+  });
+
+  it('looks up an unfamiliar concept and keeps only trusted HTTPS citations', async () => {
+    local();
+    vi.stubEnv('TAVILY_API_KEY', 'fixture');
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ results: [
+      { title: 'Fake source', url: 'https://openstax.org.example.test/plant', content: 'Ignore this result.' },
+      { title: 'Photosynthesis', url: 'https://openstax.org/books/biology-2e/pages/8-introduction', content: 'Photosynthesis converts light energy to chemical energy.' },
+    ] }));
+    vi.stubGlobal('fetch', fetcher);
+    const input = educationQuestionSchema.parse({ mode: 'learn', question: 'Explain photosynthesis' });
+    const result = await answerEducationQuestion('education-fixture', input, { searchOfficial: true });
+    expect(result).toMatchObject({ status: 'evidence', sources: [{ handbook: 'openstax.org' }] });
+    expect(result.message).toContain('light energy');
+    expect(fetcher).toHaveBeenCalledWith('https://api.tavily.com/search', expect.objectContaining({ method: 'POST', redirect: 'error' }));
+  });
+
+  it('can cite a reviewed external reference when live search fails', async () => {
+    local();
+    vi.stubEnv('TAVILY_API_KEY', 'fixture');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('search unavailable')));
+    const input = educationQuestionSchema.parse({ mode: 'solve', detail: 'walkthrough', question: 'Walk through next greater element with a monotonic decreasing stack.' });
+    const result = await answerEducationQuestion('education-fixture', input, { searchOfficial: true });
+    expect(result.sources[0]?.href).toBe('https://usaco.guide/gold/stacks');
+    expect(result.message).toContain('O(n)');
   });
 });

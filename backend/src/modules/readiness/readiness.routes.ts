@@ -28,6 +28,7 @@ router.post('/skill-progress', ReadinessController.setSkillProgress);
 router.get('/guidance/threads', ReadinessController.listGuidanceThreads);
 router.get('/guidance/history', ReadinessController.getGuidanceHistory);
 router.post('/guidance/chat', ReadinessController.chatGuidance);
+router.post('/guidance/chat/stream', ReadinessController.chatGuidanceStream);
 router.delete('/guidance/history', ReadinessController.clearGuidanceHistory);
 router.post('/guidance/education', withAuth('[readiness]', 'answer an education question', async (userId, req, res) => {
   const input = educationQuestionSchema.safeParse(req.body);

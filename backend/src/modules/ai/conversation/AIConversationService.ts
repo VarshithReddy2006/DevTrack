@@ -1,8 +1,10 @@
 import { Types } from 'mongoose';
-import { AIProviderAdapter, AIRequest } from '../provider/AIProviderAdapter.js';
+import { AIProviderAdapter, AIProvidersUnavailableError, AIRequest } from '../provider/AIProviderAdapter.js';
 import { ReadinessContextBuilder, ReadinessContext } from '../context/ReadinessContextBuilder.js';
 import { logger } from '../../../shared/logger.js';
 import type { CopilotIntent, CopilotSource } from '../../../db/models/aiConversation.model.js';
+import { DsaPatternMastery } from '../../../db/models/dsaPatternMastery.model.js';
+import { CareerIntent } from '../../../db/models/careerIntent.model.js';
 
 export interface ConversationInput {
   userId: string;
@@ -56,30 +58,65 @@ class AIConversationServiceClass {
         ? conversationHistory
         : await this.getConversationHistory(userId, threadId);
 
-      // Build deterministic context
-      const context = await ReadinessContextBuilder.buildContext({
-        userId,
-        targetRole,
-        contextType: contextType === 'roadmap' ? 'roadmap' : 'general',
-      });
-      
+      // Build deterministic context + DSA V2 pattern mastery & career intent
+      const [context, patternMasteries, careerIntent] = await Promise.all([
+        ReadinessContextBuilder.buildContext({
+          userId,
+          targetRole,
+          contextType: contextType === 'roadmap' ? 'roadmap' : 'general',
+        }),
+        DsaPatternMastery.find({ userId })
+          .select('patternId topicId masteryState masteryScore problemsSolved problemsTotal')
+          .lean()
+          .catch(() => []),
+        CareerIntent.findOne({ userId: toUserQueryId(userId) })
+          .select('dreamRole goal weeklyHours')
+          .lean()
+          .catch(() => null),
+      ]);
+
+      const resolvedRole = targetRole || careerIntent?.dreamRole;
+      const weakPatterns = patternMasteries
+        .filter((m) => m.masteryState === 'Needs Revision' || m.masteryState === 'Learning' || (m.problemsSolved > 0 && m.masteryScore < 55))
+        .sort((a, b) => a.masteryScore - b.masteryScore)
+        .slice(0, 5);
+
       // Construct system prompt
-      const systemPrompt = this.constructSystemPrompt(context, targetRole);
-      
-      // Construct user prompt with context & history
-      const userPrompt = this.constructUserPrompt(question, context, historyToUse);
-      
-      // Generate AI response
+      const systemPrompt = this.constructSystemPrompt(context, resolvedRole);
+
+      // Construct user prompt with context, DSA V2 pattern mastery & history
+      let userPrompt = this.constructUserPrompt(question, context, historyToUse);
+      if (weakPatterns.length > 0) {
+        userPrompt += `\nDSA V2 Weak/Revision Patterns:\n${weakPatterns
+          .map((p) => `- ${p.patternId} (${p.topicId}): ${p.masteryState}, ${p.masteryScore}% (${p.problemsSolved}/${p.problemsTotal} solved)`)
+          .join('\n')}\n`;
+      }
+
+      // Generate AI response with deterministic fallback if external providers are unavailable
       const aiRequest: AIRequest = {
         prompt: userPrompt,
         tenantScope: userId,
         systemPrompt,
         temperature: 0.7,
-        maxTokens: 500,
+        maxTokens: 700,
       };
-      
-      const aiResponse = await AIProviderAdapter.generateResponse(aiRequest);
-      
+
+      let aiResponse;
+      try {
+        aiResponse = await AIProviderAdapter.generateResponse(aiRequest);
+      } catch (err) {
+        if (!(err instanceof AIProvidersUnavailableError)) throw err;
+        aiResponse = {
+          content: this.buildDeterministicCareerReply(question, context, resolvedRole, weakPatterns),
+          model: 'devtrack-deterministic-v2',
+          provider: 'deterministic' as any,
+          tokensUsed: 0,
+          latency: 0,
+          cached: false,
+          fallbackTriggered: true,
+        };
+      }
+
       // Calculate confidence based on context quality
       const confidence = this.calculateConfidence(context);
 
@@ -90,7 +127,7 @@ class AIConversationServiceClass {
         question,
         aiResponse.content,
         contextType,
-        targetRole,
+        resolvedRole,
         aiResponse.tokensUsed,
         confidence,
         { intent: 'career' },
@@ -370,6 +407,47 @@ class AIConversationServiceClass {
     prompt += `\nPlease provide a technical, evidence-backed explanation based on the deterministic context above.`;
     
     return prompt;
+  }
+
+  private buildDeterministicCareerReply(
+    question: string,
+    context: ReadinessContext,
+    targetRole: string | undefined,
+    weakPatterns: Array<{ patternId: string; topicId: string; masteryState: string; masteryScore: number }>
+  ): string {
+    const s = context.readinessSummary;
+    const lines: string[] = [
+      `### DevTrack Progress Summary${targetRole ? ` · ${targetRole}` : ''}`,
+      `- **Overall Readiness:** ${s.overallScore}% (DSA: ${s.dsaScore}%, Skills: ${s.skillsScore}%, Projects: ${s.projectsScore}%, Roadmap: ${s.roadmapProgress}%)`,
+      `- **Current Stage:** ${context.progressionState.currentState} (${context.progressionState.readinessForNextState}% toward next stage)`,
+    ];
+
+    if (weakPatterns.length > 0) {
+      lines.push(
+        `\n### Priority DSA Patterns to Focus On`,
+        ...weakPatterns.map((p) => `- **${p.patternId}** (${p.topicId}): ${p.masteryState} · ${p.masteryScore}%`)
+      );
+    }
+
+    if (context.roadmapGaps.length > 0) {
+      lines.push(
+        `\n### Top Roadmap Gaps`,
+        ...context.roadmapGaps.slice(0, 3).map((g) => `- **${g.nodeName}**: ${g.description}`)
+      );
+    }
+
+    if (context.recommendations.length > 0) {
+      lines.push(
+        `\n### Recommended Next Actions`,
+        ...context.recommendations.slice(0, 3).map((r) => `- **${r.title}**: ${r.reasoning}`)
+      );
+    }
+
+    if (lines.length <= 3) {
+      lines.push(`\n*Question noted:* "${question}". Sync your LeetCode, GitHub, or Resume in DevTrack to unlock deeper personalized recommendations.`);
+    }
+
+    return lines.join('\n');
   }
 
   /**

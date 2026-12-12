@@ -9,6 +9,8 @@ it.each([
   ['Give me a hint for binary search', 'solve'],
   ['Show revision notes on TCP congestion control', 'notes'],
   ['What should I practice based on my DSA progress?', 'career'],
+  ['Based on my DevTrack progress, what should I work on next?', 'career'],
+  ['Explain binary search and cite the handbook if you use it', 'learn'],
   ['Calculate (2 + 5) * 3', 'learn'],
 ])('routes %s from the same chat', (question, expected) => {
   expect(routeCopilotQuestion(question, [])).toBe(expected);
@@ -26,10 +28,27 @@ it('uses stored context for study follow-ups and can switch to career guidance',
   const thread = { userId: 'copilot-test', threadId: 'career-copilot' };
   const study = await answerCopilot({ ...thread, question: 'What about its time complexity?' });
   expect(study.answer).toContain('O(N)');
-  expect(study.sources[0]?.href).toContain('subject=dsa');
+  expect(study.sources[0]?.href).toContain('ocw.mit.edu');
   expect(save).toHaveBeenCalledWith(thread.userId, thread.threadId, expect.any(String), study.answer,
     'copilot', undefined, undefined, undefined, { intent: 'learn', sources: study.sources });
   expect(career).not.toHaveBeenCalled();
+  expect((await answerCopilot({ ...thread, question: 'Can you give me a small example?' })).sources[0]?.href)
+    .toContain('ocw.mit.edu');
   expect((await answerCopilot({ ...thread, question: 'Am I placement ready?' })).answer).toBe('Practice trees.');
   expect(career).toHaveBeenCalledWith(expect.objectContaining({ ...thread, conversationHistory: history }));
+});
+
+it('grounds Explain in Chat DSA questions in the DSA V2 curriculum with non-spoiler hints', async () => {
+  vi.spyOn(AIConversationService, 'getConversationHistory').mockResolvedValue([]);
+  vi.spyOn(AIConversationService, 'persistConversationTurn').mockResolvedValue();
+
+  const res = await answerCopilot({
+    userId: 'dsa-user-1',
+    threadId: 'career-copilot',
+    mode: 'dsa',
+    question: 'Explain the intuition and thinking approach (without giving away full code) for "Maximum Subarray" (Medium) using the Kadane\'s Algorithm pattern.',
+  });
+
+  expect(res.answer.length).toBeGreaterThan(20);
+  expect(res.sources.some((s) => s.id === 'dsa-problem-maximum-subarray')).toBe(true);
 });

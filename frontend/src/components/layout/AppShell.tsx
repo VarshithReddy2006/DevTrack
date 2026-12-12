@@ -22,6 +22,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { BrandMark } from '../landing/BrandMark';
+import { GlobalCopilotDrawer } from '../../features/readiness/components/GlobalCopilotDrawer';
 import { useDialogFocus } from '../ui/useDialogFocus';
 import { cn } from '../../lib/design-system/tokens.css';
 import { useSse } from '../../hooks/useSse';
@@ -354,6 +355,7 @@ export const AppShell = () => {
           </div>
         </div>
       </main>
+      <GlobalCopilotDrawer />
 
       {/* ─── MOBILE BOTTOM NAVIGATION (Premium Glassmorphic) ─── */}
       <nav 

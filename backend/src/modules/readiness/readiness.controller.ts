@@ -215,6 +215,7 @@ export const ReadinessController = {
       threadId: z.string().optional(),
       targetRole: z.string().optional(),
       contextType: z.enum(['copilot', 'roadmap', 'mentor', 'general']).optional(),
+      mode: z.enum(['auto', 'dsa', 'career', 'notes']).optional(),
     });
 
     const parsed = ChatGuidanceSchema.safeParse(req.body);
@@ -223,7 +224,7 @@ export const ReadinessController = {
       return;
     }
 
-    const { prompt, threadId = 'career-copilot', targetRole, contextType = 'copilot' } = parsed.data;
+    const { prompt, threadId = 'career-copilot', targetRole, contextType = 'copilot', mode = 'auto' } = parsed.data;
 
     const { answerCopilot } = await import('./copilotGuidance.js');
     const { AIProvidersUnavailableError } = await import('../ai/provider/AIProviderAdapter.js');
@@ -233,6 +234,7 @@ export const ReadinessController = {
       threadId,
       targetRole,
       contextType,
+      mode,
     }).catch(error => {
       if (!(error instanceof AIProvidersUnavailableError)) throw error;
       res.status(503).json({ success: false, message: 'AI Guidance is temporarily unavailable.' });
@@ -250,6 +252,62 @@ export const ReadinessController = {
         sources: result.sources,
       },
     });
+  }),
+
+  chatGuidanceStream: withAuth('[readiness]', 'stream copilot chat guidance', async (userId, req, res) => {
+    const ChatGuidanceSchema = z.object({
+      prompt: z.string().trim().min(1).max(2400),
+      threadId: z.string().optional(),
+      targetRole: z.string().optional(),
+      contextType: z.enum(['copilot', 'roadmap', 'mentor', 'general']).optional(),
+      mode: z.enum(['auto', 'dsa', 'career', 'notes']).optional(),
+    });
+
+    const parsed = ChatGuidanceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      ApiResponse.badRequest(res, 'Invalid chat payload');
+      return;
+    }
+
+    const { prompt, threadId = 'career-copilot', targetRole, contextType = 'copilot', mode = 'auto' } = parsed.data;
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    try {
+      const { answerCopilot } = await import('./copilotGuidance.js');
+      const result = await answerCopilot({
+        userId,
+        question: prompt,
+        threadId,
+        targetRole,
+        contextType,
+        mode,
+      });
+
+      const chunks = result.answer.match(/.{1,48}(\s+|$)/gs) ?? [result.answer];
+      for (const delta of chunks) {
+        res.write(`data: ${JSON.stringify({ type: 'delta', delta })}\n\n`);
+      }
+      res.write(
+        `data: ${JSON.stringify({
+          type: 'done',
+          answer: result.answer,
+          threadId: result.threadId,
+          sources: result.sources,
+        })}\n\n`
+      );
+    } catch (error) {
+      res.write(
+        `data: ${JSON.stringify({
+          type: 'error',
+          message: error instanceof Error ? error.message : 'Streaming failed',
+        })}\n\n`
+      );
+    } finally {
+      res.end();
+    }
   }),
 
   getGuidanceHistory: withAuth('[readiness]', 'get copilot guidance history', async (userId, req, res) => {

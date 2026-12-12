@@ -3,6 +3,8 @@ import type { RoadmapMilestone } from '../features/readiness/components/roadmapT
 
 export type CopilotSource = { id: string; title: string; handbook: string; href: string };
 export type CopilotMessage = { id: string; role: 'user' | 'assistant'; content: string; sources?: CopilotSource[] };
+export type CopilotMode = 'auto' | 'dsa' | 'career' | 'notes';
+export type CopilotThreadSummary = { threadId: string; title: string; updatedAt: string; messageCount: number };
 
 export type ReadinessSnapshot = {
   dynamicState: {
@@ -612,14 +614,85 @@ export const readinessService = {
     return res.data;
   },
 
-  async sendCopilotChatRequest(prompt: string, threadId = 'career-copilot'): Promise<{ answer: string; sources?: CopilotSource[] }> {
+  async listCopilotThreads(): Promise<CopilotThreadSummary[]> {
+    try {
+      const res = await axiosClient.get('/readiness/guidance/threads');
+      return Array.isArray(res.data?.data) ? res.data.data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async sendCopilotChatRequest(
+    prompt: string,
+    threadId = 'career-copilot',
+    mode: CopilotMode = 'auto'
+  ): Promise<{ answer: string; sources?: CopilotSource[] }> {
     const res = await axiosClient.post('/readiness/guidance/chat', {
       prompt,
       threadId,
+      mode,
     }, { timeout: 105_000 });
     const answer = res.data?.data?.answer;
     if (typeof answer !== 'string' || !answer.trim()) throw new Error('AI Guidance returned an empty response.');
     return { answer, sources: res.data?.data?.sources };
+  },
+
+  async sendCopilotChatStream(
+    prompt: string,
+    threadId = 'career-copilot',
+    mode: CopilotMode = 'auto',
+    onDelta?: (partialText: string) => void
+  ): Promise<{ answer: string; sources?: CopilotSource[] }> {
+    const baseUrl = (axiosClient.defaults.baseURL || '/api').replace(/\/+$/, '');
+    const response = await fetch(`${baseUrl}/readiness/guidance/chat/stream`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, threadId, mode }),
+    });
+
+    if (!response.ok || !response.body) {
+      return this.sendCopilotChatRequest(prompt, threadId, mode);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let accumulated = '';
+    let finalAnswer = '';
+    let finalSources: CopilotSource[] | undefined;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n\n');
+      buffer = lines.pop() ?? '';
+      for (const raw of lines) {
+        const line = raw.replace(/^data:\s*/, '').trim();
+        if (!line) continue;
+        try {
+          const evt = JSON.parse(line);
+          if (evt.type === 'delta' && typeof evt.delta === 'string') {
+            accumulated += evt.delta;
+            onDelta?.(accumulated);
+          } else if (evt.type === 'done') {
+            finalAnswer = evt.answer || accumulated;
+            finalSources = evt.sources;
+          } else if (evt.type === 'error') {
+            throw new Error(evt.message || 'Stream failed');
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message !== 'Stream failed') continue;
+          throw err;
+        }
+      }
+    }
+
+    const answer = (finalAnswer || accumulated).trim();
+    if (!answer) return this.sendCopilotChatRequest(prompt, threadId, mode);
+    return { answer, sources: finalSources };
   },
 
   async getCopilotHistory(threadId: string = 'career-copilot'): Promise<CopilotMessage[]> {

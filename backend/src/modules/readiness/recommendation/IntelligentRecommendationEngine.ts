@@ -110,24 +110,26 @@ class IntelligentRecommendationEngineClass {
       const weakTopics = dsaData.topics.filter((t: any) => t.masteryLevel < 50);
       
       weakTopics.forEach((topic: any) => {
+        const topicName = topic.name?.trim() || topic.topicName?.trim();
+        if (!topicName) return;
         const gap = 50 - topic.masteryLevel;
         const problemCount = Math.ceil(gap / 10); // Solve ~10 problems per 10% mastery
         
         recommendations.push({
-          recommendationId: this.generateRecommendationId(userId, 'dsa', topic.topicName),
+          recommendationId: this.generateRecommendationId(userId, 'dsa', topicName),
           userId,
           type: 'dsa',
-          title: `Improve ${topic.topicName} mastery`,
-          description: `Solve ${problemCount} problems in ${topic.topicName} to improve mastery from ${topic.masteryLevel}% to 50%+`,
-          reasoning: `${topic.topicName} mastery is ${topic.masteryLevel}%, below the 50% threshold for interview readiness`,
-          expectedImpact: `Improving ${topic.topicName} mastery will increase overall DSA readiness by ~${gap * 0.5}%`,
+          title: `Improve ${topicName} mastery`,
+          description: `Solve ${problemCount} problems in ${topicName} to improve mastery from ${topic.masteryLevel}% to 50%+`,
+          reasoning: `${topicName} mastery is ${topic.masteryLevel}%, below the 50% threshold for interview readiness`,
+          expectedImpact: `Improving ${topicName} mastery will increase overall DSA readiness by ~${gap * 0.5}%`,
           confidence: Math.min(95, 50 + gap),
           evidenceChain: [
-            `Current ${topic.topicName} mastery: ${topic.masteryLevel}%`,
+            `Current ${topicName} mastery: ${topic.masteryLevel}%`,
             `Solve consistency: ${dsaData.solveConsistency}%`,
             `Total solves: ${dsaData.totalSolves}`
           ],
-          roadmapDependencies: [topic.topicName],
+          roadmapDependencies: [topicName],
           priority: gap > 30 ? 'critical' : gap > 15 ? 'high' : 'medium',
           estimatedEffort: problemCount > 10 ? 'high' : problemCount > 5 ? 'medium' : 'low',
           createdAt: new Date(),

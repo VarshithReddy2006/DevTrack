@@ -15,8 +15,8 @@ function format(value: Fraction): string {
 
 /** Parses a small arithmetic grammar. User input is never executed as code. */
 export function calculateArithmetic(question: string): string | undefined {
-  const expression = question.replace(/^(?:calculate|evaluate|compute|what is)\s+/i, '')
-    .replace(/[?=]\s*$/, '').trim()
+  const expression = question.trim().replace(/^(?:calculate|evaluate|compute|what is)\s+/i, '')
+    .replace(/[?!=]\s*$|\.\s*$/, '').trim()
     .replace(/\u2212/g, '-').replace(/\u00d7/g, '*').replace(/\u00f7/g, '/');
   if (expression.length > 120 || !/^[0-9\s()+*/.\-]+$/.test(expression) || !/[+*/()\-]/.test(expression)) {
     return undefined;
