@@ -386,4 +386,40 @@ describe('daily checkpoints', () => {
       await session.endSession();
     }
   });
+
+  it('validates userId in getOrCreateAuditKey, handles undefined details, and returns existing fixedId row on duplicate race (#957)', async () => {
+    const { getOrCreateAuditKey } = await import('../../../modules/audit/auditLedger.service.js');
+    await expect(getOrCreateAuditKey('not-an-object-id')).rejects.toMatchObject({ statusCode: 400 });
+
+    const fixedId = new Types.ObjectId();
+    const first = await appendChainedAuditEvent({
+      _id: fixedId,
+      userId: owner,
+      eventType: 'visibility_changed',
+      triggeredBy: 'user',
+      details: undefined as unknown as Record<string, unknown>,
+    });
+    expect(first._id.toString()).toBe(fixedId.toString());
+
+    // Simulate findById returning null initially before insert hits E11000 on _id
+    const findSpy = vi.spyOn(ProfileAuditLog, 'findById')
+      .mockResolvedValueOnce(null as any)
+      .mockResolvedValueOnce(first as any);
+    const createSpy = vi.spyOn(ProfileAuditLog, 'create').mockRejectedValueOnce(
+      Object.assign(new Error('E11000 duplicate key error on _id'), { code: 11000 }),
+    );
+    try {
+      const winner = await appendChainedAuditEvent({
+        _id: fixedId,
+        userId: owner,
+        eventType: 'visibility_changed',
+        triggeredBy: 'user',
+        details: {},
+      });
+      expect(String(winner._id)).toBe(String(fixedId));
+    } finally {
+      findSpy.mockRestore();
+      createSpy.mockRestore();
+    }
+  });
 });
