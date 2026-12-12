@@ -167,16 +167,18 @@ async function bootstrap() {
   // Phase 6: HTTP server start (bind immediately to 0.0.0.0 and PORT so cloud port scanners like Render succeed instantly)
   const host = (env.IS_PROD || process.env.RENDER === 'true') ? '0.0.0.0' : (process.env.HOST || '0.0.0.0');
   const port = process.env.PORT ? parseInt(process.env.PORT, 10) : env.PORT;
-  const server = app.listen(port, host, () => {
+  const server = app.listen(port, host);
+
+  server.on('error', (err: unknown) => {
+    logger.error(`CRITICAL: HTTP server failed on ${host}:${port}`, err);
+    process.exit(1);
+  });
+
+  server.once('listening', () => {
     logger.info(`DevTrack backend listening on ${host}:${port}`);
     logger.info(`Environment: ${env.NODE_ENV}`);
     logger.info(`API base path: ${API_BASE_PATH}`);
     logger.info(`AI Provider: ${isInferenceProviderConfigured('ollama') ? 'Ollama configured' : inferenceKey('nvidia') ? 'NVIDIA configured' : inferenceKey('groq') ? 'Groq configured' : 'None (degraded mode)'}`);
-  });
-
-  server.on('error', (err: unknown) => {
-    logger.error('CRITICAL: HTTP server failed to bind or listen', err);
-    process.exit(1);
   });
 
   registerShutdownSignals(server, shutdownTelemetry);

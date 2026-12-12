@@ -1267,13 +1267,13 @@ const REVISION_SUBJECTS_INTERNAL: RevisionSubjectInternal[] = [
         estimatedMinutes: 60,
         keyConcepts: [
           'Sorted duplicate pruning (i > idx && a[i] == a[i-1])',
-          'Tree DFS, Level-Order BFS & Morris O(1) space threading',
+          'Binary tree level-order traversal with a queue (BFS), tree DFS, and Morris O(1) space threading',
           'Diameter, Max Path Sum (clamp max(0, L/R)) & LCA bubble',
           'BST range validation (min, max) & 2-swap Inorder recovery',
           'Prefix Trie & MSB 31-bit Bitwise XOR Maximization Trie',
         ],
         coreSummary:
-          'Separates single-branch tree return values from global fork updates, threads O(1) Morris traversal, and accelerates dictionary & bitwise XOR queries to linear bit depth.',
+          'Binary tree level-order traversal visits nodes one depth at a time using a FIFO queue. At each level, record the queue size, then dequeue that many nodes and enqueue their non-null children from left to right. Each node is visited once, so time is O(N) and queue space is O(W), where W is the maximum tree width. Tree DP separates single-branch return values from global fork updates, Morris traversal threads the tree in O(1) auxiliary space, and tries accelerate dictionary and bitwise XOR queries to linear bit depth.',
         formulasOrPatterns:
           'Tree DP returns node + max(0, L, R) while updating global ans = max(ans, node + max(0,L) + max(0,R)); XOR queries branch MSB 30 -> 0.',
         pitfallsAndTraps:
