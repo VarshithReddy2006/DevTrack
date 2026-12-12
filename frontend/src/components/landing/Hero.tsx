@@ -202,7 +202,6 @@ const StageWorkspacePane: React.FC<{ frameId: OutcomeFrame['id']; frameIndex: nu
 export const Hero: React.FC = () => {
   const [frameIndex, setFrameIndex] = useState(0);
   const [autoPlay, setAutoPlay] = useState(true);
-  const [targetRole, setTargetRole] = useState('Backend Engineer');
   const reduced = useReducedMotion();
   const windowRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({
@@ -285,31 +284,16 @@ export const Hero: React.FC = () => {
             Structured DSA &amp; CS concepts, Pluto AI guidance, milestone builds, and calibrated resumes—in one flow.
           </p>
 
-          {/* Target Role Quick-Start Bar */}
-          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2.5">
-            <div className="inline-flex items-center rounded-full border border-[rgba(17,19,21,0.1)] bg-white/95 p-1.5 shadow-[0_10px_28px_-14px_rgba(17,19,21,0.15)]">
-              <label htmlFor="hero-role-select" className="sr-only">
-                Select target engineering role
-              </label>
-              <select
-                id="hero-role-select"
-                value={targetRole}
-                onChange={(e) => setTargetRole(e.target.value)}
-                className="bg-transparent pl-3.5 pr-2 py-1.5 text-[13px] font-medium text-[#111315] focus:outline-none cursor-pointer"
-              >
-                <option value="Backend Engineer">Backend Engineer</option>
-                <option value="Full Stack Developer">Full Stack Developer</option>
-                <option value="Frontend Engineer">Frontend Engineer</option>
-                <option value="DevOps Engineer">DevOps Engineer</option>
-              </select>
+          <div className="mt-6 flex justify-center">
+            <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}>
               <Link
-                to={`/signup?role=${encodeURIComponent(targetRole)}`}
-                className="sd-gradient-bg sd-shimmer-btn inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full text-[13px] font-medium text-white shadow-[0_10px_24px_-8px_rgba(15,118,110,0.55)] hover:opacity-95 transition-opacity whitespace-nowrap"
+                to="/signup"
+                className="sd-gradient-bg sd-shimmer-btn inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full text-[14.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgba(15,118,110,0.6)] hover:shadow-[0_16px_34px_-8px_rgba(16,185,129,0.5)] transition-shadow"
               >
                 <span>Enter the Studio</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-4 h-4" />
               </Link>
-            </div>
+            </motion.div>
           </div>
         </motion.div>
 

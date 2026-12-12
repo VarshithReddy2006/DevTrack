@@ -5,10 +5,7 @@ import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { Navbar } from '../components/landing/Navbar';
 import { Hero } from '../components/landing/Hero';
 import { CapabilitiesMarquee } from '../components/landing/CapabilitiesMarquee';
-import { ImpactMetricsGrid } from '../components/landing/ImpactMetricsGrid';
 import { GuidedPathStoryboard } from '../components/landing/GuidedPathStoryboard';
-import { ConnectedLoopReel } from '../components/landing/ConnectedLoopReel';
-import { TrackOutcomesGrid } from '../components/landing/TrackOutcomesGrid';
 import { LandingFaq } from '../components/landing/LandingFaq';
 import { Footer } from '../components/landing/Footer';
 import { CINEMATIC_EASE, VIEWPORT_ONCE } from '../components/landing/landingMotion';
@@ -37,50 +34,8 @@ export const LandingPage: React.FC = () => {
         {/* Scene 2A: Slow-Motion Capabilities Marquee */}
         <CapabilitiesMarquee />
 
-        {/* Scene 2B: 4-Card Measurable Growth KPI Grid */}
-        <ImpactMetricsGrid />
-
         {/* Scene 3: Scroll-Driven 4-Frame Zigzag Path Storyboard */}
         <GuidedPathStoryboard />
-
-        {/* Mid-Page Conversion Landmark */}
-        <section className="py-12 sm:py-16">
-          <div className="mx-auto max-w-5xl px-6">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={VIEWPORT_ONCE}
-              transition={{ duration: 0.85, ease: CINEMATIC_EASE }}
-              className="sd-hairline-grid rounded-3xl border border-[rgba(17,19,21,0.08)] bg-white/95 px-6 py-10 sm:px-12 sm:py-12 text-center shadow-[0_18px_40px_-28px_rgba(15,118,110,0.22)]"
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#0F766E]">
-                FREE TO START
-              </p>
-              <h2 className="mt-2.5 text-2xl sm:text-[2.2rem] font-semibold tracking-[-0.025em] text-[#111315]">
-                Ready to turn preparation into{' '}
-                <span className="sd-serif-italic sd-gradient-text font-normal">verifiable proof?</span>
-              </h2>
-              <p className="mt-2.5 text-[14.5px] text-[#5A5E66] max-w-xl mx-auto">
-                Sync LeetCode, Codeforces, and GitHub, practice with Pluto AI, and audit your resume in minutes.
-              </p>
-              <div className="mt-6 flex justify-center">
-                <Link
-                  to="/signup"
-                  className="sd-gradient-bg sd-shimmer-btn inline-flex items-center gap-2 px-7 py-3 rounded-full text-[14px] font-medium text-white shadow-[0_12px_28px_-10px_rgba(15,118,110,0.58)] hover:opacity-95 transition-opacity"
-                >
-                  <span>Start Free Studio</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
-            </motion.div>
-          </div>
-        </section>
-
-        {/* Scene 4: Auto-Cycling 4-Pill Connected Loop Reel */}
-        <ConnectedLoopReel />
-
-        {/* Scene 5: 3-Column Developer Track Outcomes */}
-        <TrackOutcomesGrid />
 
         {/* Scene 4A: Compact Journal Strip */}
         <section className="py-20 sm:py-24 border-t border-[rgba(17,19,21,0.08)]">

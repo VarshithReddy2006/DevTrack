@@ -5,24 +5,24 @@ import { CINEMATIC_EASE, VIEWPORT_ONCE } from './landingMotion';
 
 const FAQ_ITEMS = [
   {
-    q: 'How does Pluto give DSA hints without spoiling the solution?',
-    a: 'Pluto is grounded directly in DevTrack’s 24-topic DSA V2 curriculum. When No-Spoiler Hint is active (or when you click "Explain in Chat" on any problem), it shares the core algorithmic intuition and invariants in plain English without dumping full code.',
+    q: 'Can I import my existing LeetCode, Codeforces, or CodeChef history?',
+    a: 'Yes. Connect your handles in Profile to pull in your solved problems and contest history automatically. DevTrack maps existing submissions to the curriculum while preserving any progress you mark manually.',
   },
   {
-    q: 'Which coding platforms does DevTrack sync with?',
-    a: 'DevTrack syncs your problem-solving and contest telemetry from LeetCode, Codeforces, and CodeChef, alongside repository proof from GitHub, mapping solved problems directly to internal DSA patterns.',
+    q: 'Does DevTrack cover System Design and Core CS alongside DSA?',
+    a: 'Yes. Beyond the 24-topic DSA curriculum, DevTrack includes structured modules and revision notes for System Design, Operating Systems, DBMS, Computer Networks, and OOPs.',
   },
   {
-    q: 'How is DSA readiness calculated beyond raw problem counts?',
-    a: 'Instead of counting Easy problems alone, DevTrack evaluates pattern coverage across 4 progressive stages (Foundations, Core Structures, Interview Mastery, and Advanced DSA), difficulty spread, and solve consistency.',
+    q: 'Can I switch my target engineering role later?',
+    a: 'Anytime. Switching between Backend, Full Stack, Frontend, or DevOps updates your roadmap priorities, readiness weights, and target-role resume benchmarks without resetting your progress.',
   },
   {
-    q: 'How does the ATS Resume Audit work?',
-    a: 'Upload a PDF or DOCX resume to receive an ATS parser and formatting audit, target-role keyword alignment, and impact-ranked bullet rewrite suggestions.',
+    q: 'Is my resume or repository data kept private?',
+    a: 'Yes. Uploaded resumes, ATS audit scores, and Pluto AI chats remain private to your workspace. Nothing is published unless you explicitly export or share a portfolio link.',
   },
   {
-    q: 'Is DevTrack free to start?',
-    a: 'Yes. Create your Studio workspace for free to track your DSA V2 curriculum, chat with Pluto AI, manage milestone projects, and run resume audits.',
+    q: 'Is DevTrack free to use?',
+    a: 'Yes. You can create a Studio account for free with full access to the DSA & CS tracks, Pluto AI guidance, project milestone boards, and resume audits.',
   },
 ];
 
