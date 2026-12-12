@@ -11,6 +11,7 @@
     "dev": "vite",
     "prebuild": "node ../packages/ats-core/build-for-app.mjs node_modules/@devtrack/ats-core/dist",
     "build": "tsc -b && vite build && node check-resume-editor-bundle.mjs && node scripts/prerender-public.mjs",
+    "seo:indexnow": "node scripts/ping-indexnow.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",

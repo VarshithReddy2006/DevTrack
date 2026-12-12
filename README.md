@@ -1,8 +1,8 @@
-# DevTrack: Developer Productivity & Career Readiness OS
+# DevTrack — All-in-One Developer Progress, DSA & Career Readiness Tracker
 
 <div align="center">
 
-> **Live App:** [https://dev-track.app](https://dev-track.app) • **Version:** `v1.0.0`
+> **Live App:** [https://dev-track.app](https://dev-track.app) • **Docs:** [https://dev-track.app/docs](https://dev-track.app/docs) • **Journal:** [https://dev-track.app/blog](https://dev-track.app/blog) • **AI Reference (`llms.txt`):** [https://dev-track.app/llms.txt](https://dev-track.app/llms.txt)
 
 [![TypeScript](https://img.shields.io/badge/typescript-v5.9-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/react-v19.2-61dafb?style=for-the-badge&logo=react)](https://react.dev/)
@@ -13,8 +13,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 <p align="center">
-  <b>Turn raw software engineering activity into an adaptive, measurable career growth workflow.</b><br />
-  DevTrack connects competitive programming telemetry, GitHub contributions, project velocity, and ATS resume audits with real-time skill gap analysis and personalized roadmap intelligence.
+  <b>All-in-one developer progress tracker for DSA, LeetCode, Codeforces, CodeChef, System Design, Core CS, Projects, Pluto AI, and ATS Resumes.</b><br />
+  <a href="https://dev-track.app">DevTrack</a> connects competitive programming telemetry, GitHub project milestones, linear CS study flows, no-spoiler AI mentoring, and ATS resume audits into measurable engineering career readiness.
 </p>
 
 [Features](#key-features) • [Growth Loop](#the-growth-loop-workflow) • [Architecture](#system-architecture) • [Frontend Routes](#frontend-routes) • [Quick Start](#quick-start--installation) • [Workers & Migrations](#workers--migrations) • [Testing](#testing--verification) • [API Routes](#canonical-api-routes-apiv1) • [Deployment](#deployment) • [Contributing](#contributing)
