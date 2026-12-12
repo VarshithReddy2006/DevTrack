@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,7 +7,9 @@ import {
   ArrowRight,
   BookOpen,
   Briefcase,
+  Check,
   CheckCircle,
+  ChevronDown,
   Clock,
   FolderPlus,
   Layers,
@@ -88,6 +90,105 @@ function saveDoneResources(next: Record<string, boolean>): void {
 function roleToSlug(role: string): string {
   return role.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
+
+interface StudioSelectOption {
+  value: string;
+  label: string;
+}
+
+/**
+ * Custom Studio Daylight dropdown replacing native OS-styled `<select>` menus.
+ */
+const StudioSelect: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+  options: StudioSelectOption[];
+  ariaLabel?: string;
+  compact?: boolean;
+}> = ({ value, onChange, options, ariaLabel, compact = false }) => {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  const activeOption = options.find((opt) => opt.value === value) ?? options[0];
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-label={ariaLabel}
+        onClick={() => setOpen((prev) => !prev)}
+        className={`flex items-center justify-between gap-2 border font-medium text-[#111315] transition-all cursor-pointer ${
+          compact ? 'rounded-lg px-2.5 py-1 text-xs min-w-[78px]' : 'w-full rounded-xl px-3.5 py-2.5 text-sm'
+        } ${
+          open
+            ? 'border-[#0F766E] bg-white ring-2 ring-[#0F766E]/20'
+            : 'border-[#E5E3DC] bg-[#FAF9F6] hover:border-[#0F766E]/50 hover:bg-white'
+        }`}
+      >
+        <span className="truncate">{activeOption?.label ?? value}</span>
+        <ChevronDown
+          size={16}
+          className={`shrink-0 text-[#5A5E66] transition-transform duration-150 ${open ? 'rotate-180 text-[#0F766E]' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          className="absolute left-0 right-0 z-30 mt-1.5 max-h-64 overflow-y-auto rounded-2xl border border-[#E5E3DC] bg-white p-1.5 shadow-[0_12px_32px_rgba(17,19,21,0.10)]"
+        >
+          {options.map((opt) => {
+            const selected = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
+                  selected
+                    ? 'bg-[#ECFDF5] text-[#0F766E] font-semibold'
+                    : 'text-[#111315] hover:bg-[#FAF9F6]'
+                }`}
+              >
+                <span className="truncate">{opt.label}</span>
+                {selected && <Check size={15} className="shrink-0 text-[#0F766E]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
 
 // ─── Progress Ring ───
 const ProgressRing: React.FC<{ percent: number; size?: number }> = ({ percent, size = 120 }) => {
@@ -281,46 +382,42 @@ const CareerDiscoveryForm: React.FC<{
           {trackMode === 'jobTarget' && jobTargets.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Saved Job Target</label>
-              <select
+              <StudioSelect
+                ariaLabel="Saved Job Target"
                 value={selectedJobTargetId}
-                onChange={(e) => setSelectedJobTargetId(e.target.value)}
-                className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500"
-              >
-                {jobTargets.map((jt) => (
-                  <option key={jt.id} value={jt.id}>
-                    {jt.role || 'Job Target'}{jt.company ? ` @ ${jt.company}` : ''}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedJobTargetId}
+                options={jobTargets.map((jt) => ({
+                  value: jt.id,
+                  label: `${jt.role || 'Job Target'}${jt.company ? ` @ ${jt.company}` : ''}`,
+                }))}
+              />
             </div>
           ) : (
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Target Role</label>
-              <select
+              <StudioSelect
+                ariaLabel="Target Role"
                 value={targetRole}
-                onChange={(e) => setTargetRole(e.target.value)}
-                className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500"
-              >
-                {roleNames.map((role) => (
-                  <option key={role} value={role}>{role}</option>
-                ))}
-              </select>
+                onChange={setTargetRole}
+                options={roleNames.map((role) => ({ value: role, label: role }))}
+              />
             </div>
           )}
 
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Primary Goal</label>
-            <select
+            <StudioSelect
+              ariaLabel="Primary Goal"
               value={goal}
-              onChange={(e) => setGoal(e.target.value)}
-              className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500"
-            >
-              <option value="Internship">Internship</option>
-              <option value="First Job">First Job</option>
-              <option value="Job Switch">Job Switch</option>
-              <option value="Promotion">Promotion</option>
-              <option value="Freelancing">Freelancing</option>
-            </select>
+              onChange={setGoal}
+              options={[
+                { value: 'Internship', label: 'Internship' },
+                { value: 'First Job', label: 'First Job' },
+                { value: 'Job Switch', label: 'Job Switch' },
+                { value: 'Promotion', label: 'Promotion' },
+                { value: 'Freelancing', label: 'Freelancing' },
+              ]}
+            />
           </div>
         </div>
 
@@ -779,7 +876,7 @@ const RoadmapIntelligencePage: React.FC = () => {
               title="Roadmap Intelligence"
               coreQuestion="What should I learn next, and why?"
               icon={<MapIcon size={24} />}
-              accentColor="#4f46e5"
+              accentColor="#0F766E"
             />
           </div>
           <CareerDiscoveryForm
@@ -967,7 +1064,7 @@ const RoadmapIntelligencePage: React.FC = () => {
             title="Roadmap Intelligence"
             coreQuestion="What should I learn next, and why?"
             icon={<MapIcon size={24} />}
-            accentColor="#4f46e5"
+            accentColor="#0F766E"
           />
           <button
             type="button"
@@ -1063,18 +1160,18 @@ const RoadmapIntelligencePage: React.FC = () => {
               </span>
             </div>
 
-            <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-xs min-w-0">
+            <div className="rounded-2xl bg-white border border-[rgba(17,19,21,0.09)] p-5 shadow-xs min-w-0">
               <div className="flex items-center gap-2 mb-3">
-                <div className="p-2 bg-amber-50 rounded-lg text-amber-600">
+                <div className="p-2 bg-[#ECFDF5] rounded-lg text-[#0F766E]">
                   <Zap size={16} />
                 </div>
-                <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Readiness Gain</h3>
+                <h3 className="text-[11px] font-bold text-[#5A5E66] uppercase tracking-widest">Readiness Gain</h3>
               </div>
-              <div className="text-3xl font-black text-slate-900 tracking-tighter tabular-nums">
-                <span className="text-amber-500">+</span>{roadmap.readinessGain}
+              <div className="text-3xl font-black text-[#111315] tracking-tighter tabular-nums">
+                <span className="text-[#0F766E]">+</span>{roadmap.readinessGain}
                 <span className="text-lg font-bold text-slate-400 ml-1">%</span>
               </div>
-              <p className="text-xs text-slate-500 mt-2">Estimated boost per verified skill</p>
+              <p className="text-xs text-[#5A5E66] mt-2">Estimated boost per verified skill</p>
             </div>
 
             <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-xs min-w-0">
@@ -1240,10 +1337,10 @@ const RoadmapIntelligencePage: React.FC = () => {
                           togglingSkills[item.skill] ? 'opacity-50' : ''
                         } ${
                           isSelected
-                            ? 'border-teal-400 bg-teal-100/70 text-teal-900 ring-2 ring-teal-200'
+                            ? 'border-[#0F766E] bg-[#ECFDF5] text-[#0F766E] ring-2 ring-[#0F766E]/20'
                             : isPriority
-                              ? 'border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100/60'
-                              : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/60'
+                              ? 'border-emerald-200 bg-[#ECFDF5]/60 text-[#0F766E] hover:bg-[#ECFDF5]'
+                              : 'border-[#E5E3DC] bg-[#FAF9F6] text-[#5A5E66] hover:border-[#0F766E]/35 hover:text-[#111315]'
                         }`}
                       >
                         <span className="text-[10px] font-bold opacity-70 tabular-nums">
@@ -1255,7 +1352,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                           disabled={togglingSkills[item.skill]}
                           onChange={() => void handleSkillToggle(item.skill, true)}
                           aria-label={`Mark ${item.skill} complete`}
-                          className={`${isPriority ? 'accent-[#0F766E]' : 'accent-amber-600'} cursor-pointer w-3.5 h-3.5`}
+                          className="accent-[#0F766E] cursor-pointer w-3.5 h-3.5"
                         />
                         <button
                           type="button"
@@ -1306,18 +1403,19 @@ const RoadmapIntelligencePage: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                <div className="inline-flex items-center gap-2 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#5A5E66]">
                   <span>Deadline</span>
-                  <select
-                    value={deadlineWeeks}
-                    onChange={(e) => setDeadlineWeeks(Number(e.target.value))}
-                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
-                  >
-                    {[4, 8, 12, 16, 20].map((wks) => (
-                      <option key={wks} value={wks}>{wks} wks</option>
-                    ))}
-                  </select>
-                </label>
+                  <StudioSelect
+                    compact
+                    ariaLabel="Deadline"
+                    value={String(deadlineWeeks)}
+                    onChange={(val) => setDeadlineWeeks(Number(val))}
+                    options={[4, 8, 12, 16, 20].map((wks) => ({
+                      value: String(wks),
+                      label: `${wks} wks`,
+                    }))}
+                  />
+                </div>
 
                 <button
                   type="button"
@@ -1336,7 +1434,7 @@ const RoadmapIntelligencePage: React.FC = () => {
             </div>
 
             {skillsOutOfSync && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#0F766E]/25 bg-[#ECFDF5]/80 px-4 py-2.5 text-xs text-[#0F766E]">
                 <span className="font-semibold">
                   Skills updated — Regenerate Sprint Plan to align active milestones with your completed skills.
                 </span>
@@ -1344,7 +1442,7 @@ const RoadmapIntelligencePage: React.FC = () => {
                   type="button"
                   onClick={() => void handleGenerateMilestones()}
                   disabled={generatingMilestones}
-                  className="rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700 disabled:opacity-60 cursor-pointer"
+                  className="rounded-lg bg-[#0F766E] px-3 py-1.5 font-semibold text-white hover:bg-[#0D625B] disabled:opacity-60 cursor-pointer"
                 >
                   {generatingMilestones ? 'Regenerating...' : 'Regenerate Sprint Plan'}
                 </button>
@@ -1447,7 +1545,7 @@ const RoadmapIntelligencePage: React.FC = () => {
               </div>
             </div>
 
-            <div className="lg:col-span-4 rounded-2xl bg-gradient-to-br from-[#111315] to-[#0F2A26] text-white p-6 shadow-md relative overflow-hidden min-w-0 flex flex-col justify-between border border-emerald-500/20">
+            <div className="lg:col-span-4 rounded-2xl bg-[#0D3532] text-white p-6 shadow-[0_20px_45px_-28px_rgba(13,53,50,0.8)] relative overflow-hidden min-w-0 flex flex-col justify-between">
               <div className="absolute top-0 right-0 w-48 h-48 bg-white rounded-full blur-[70px] -mr-20 -mt-20 opacity-10 pointer-events-none" />
               <div className="relative z-10">
                 <div className="flex items-center gap-2 mb-3 text-teal-100">
@@ -1486,8 +1584,8 @@ const RoadmapIntelligencePage: React.FC = () => {
                   <h3 className="text-lg font-bold tracking-tight text-slate-900 flex items-center flex-wrap gap-2.5">
                     Learning Resource: {activeResource?.skill || activeSkill}
                     {activeResource?.isFallback && (
-                      <span className="px-2.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] uppercase tracking-wider font-bold rounded-full border border-amber-200 inline-flex items-center gap-1">
-                        <AlertTriangle size={11} /> Community Resource Fallback
+                      <span className="px-2.5 py-0.5 bg-[#FAF9F6] text-[#5A5E66] text-[10px] uppercase tracking-wider font-bold rounded-full border border-[#E5E3DC] inline-flex items-center gap-1">
+                        <AlertTriangle size={11} /> Community Resource
                       </span>
                     )}
                   </h3>

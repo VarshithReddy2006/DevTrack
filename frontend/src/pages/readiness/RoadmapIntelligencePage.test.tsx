@@ -440,8 +440,9 @@ describe('RoadmapIntelligencePage', () => {
     await waitFor(() => {
       expect(mocks.getRoadmapCatalog).toHaveBeenCalled();
     });
-    const roleSelect = screen.getAllByRole('combobox')[0];
-    fireEvent.change(roleSelect, { target: { value: 'Mobile Developer' } });
+    const roleSelect = screen.getByRole('combobox', { name: /Target Role/i });
+    fireEvent.click(roleSelect);
+    fireEvent.click(screen.getByRole('option', { name: 'Mobile Developer' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Android: Kotlin' }));
     expect(await screen.findByRole('button', { name: /2\.\s*Kotlin/i })).toBeInTheDocument();
   });

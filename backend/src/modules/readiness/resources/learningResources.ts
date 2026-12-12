@@ -41,6 +41,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a CLI tool that traces DNS, TLS certificates, response headers, and HTTP caching directives for any URL.',
     [
       { title: 'MDN: How the Web Works & HTTP Overview', type: 'docs', url: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview', provider: 'MDN' },
+      { title: 'HTTP Crash Course & Exploration (Traversy Media)', type: 'video', url: 'https://www.youtube.com/results?search_query=Traversy+Media+HTTP+Crash+Course+Exploration', provider: 'YouTube · Traversy Media' },
+      { title: 'How HTTPS, DNS & HTTP/2 Work (ByteByteGo)', type: 'video', url: 'https://www.youtube.com/results?search_query=ByteByteGo+How+HTTPS+Works+DNS+HTTP', provider: 'YouTube · ByteByteGo' },
       { title: 'roadmap.sh: Internet Fundamentals', type: 'article', url: 'https://roadmap.sh/guides/what-is-internet', provider: 'roadmap.sh' },
     ]
   ),
@@ -52,7 +54,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Author a multi-section semantic page using landmarks, accessible forms, validation attributes, and zero div-soup.',
     [
       { title: 'MDN HTML Elements Reference', type: 'docs', url: 'https://developer.mozilla.org/en-US/docs/Web/HTML', provider: 'MDN' },
-      { title: 'web.dev Learn HTML', type: 'course', url: 'https://web.dev/learn/html', provider: 'web.dev' },
+      { title: 'HTML Crash Course for Beginners (Traversy Media)', type: 'video', url: 'https://www.youtube.com/results?search_query=Traversy+Media+HTML+Crash+Course+For+Absolute+Beginners', provider: 'YouTube · Traversy Media' },
+      { title: 'Build a Semantic Portfolio Website from Scratch', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+HTML+CSS+Portfolio+Website+project+build', provider: 'YouTube · freeCodeCamp' },
     ]
   ),
   'css': r(
@@ -63,7 +66,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a responsive dashboard and landing page layout using Flexbox, CSS Grid, and fluid clamp() typography without UI frameworks.',
     [
       { title: 'MDN CSS Layout Guide', type: 'docs', url: 'https://developer.mozilla.org/en-US/docs/Learn/CSS/CSS_layout', provider: 'MDN' },
-      { title: 'web.dev Learn CSS', type: 'course', url: 'https://web.dev/learn/css', provider: 'web.dev' },
+      { title: 'CSS Flexbox & Grid Masterclass (Kevin Powell)', type: 'video', url: 'https://www.youtube.com/@KevinPowell', provider: 'YouTube · Kevin Powell' },
+      { title: 'Build a Responsive Dashboard Layout with CSS Grid', type: 'video', url: 'https://www.youtube.com/results?search_query=Traversy+Media+CSS+Grid+Responsive+Website+Project', provider: 'YouTube · Traversy Media' },
     ]
   ),
   'javascript': r(
@@ -74,7 +78,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Create a vanilla JS app with fetch persistence, debounced search, custom event listeners, and optimistic state updates.',
     [
       { title: 'javascript.info Modern Tutorial', type: 'docs', url: 'https://javascript.info/', provider: 'javascript.info' },
-      { title: 'MDN JavaScript Guide', type: 'docs', url: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide', provider: 'MDN' },
+      { title: 'JavaScript Full Course & Async Deep Dive (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+JavaScript+Full+Course+Async+DOM+Projects', provider: 'YouTube · freeCodeCamp' },
+      { title: 'Build a Vanilla JS Kanban & Task App', type: 'video', url: 'https://www.youtube.com/results?search_query=Web+Dev+Simplified+JavaScript+Project+Build+Kanban+Todo', provider: 'YouTube · Web Dev Simplified' },
     ]
   ),
   'git & github': r(
@@ -85,6 +90,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Practice interactive rebase, cherry-pick, semantic commits, and resolving three-way merge conflicts across feature branches.',
     [
       { title: 'Pro Git Book', type: 'docs', url: 'https://git-scm.com/book/en/v2', provider: 'Git Official' },
+      { title: 'Git & GitHub Crash Course (Traversy Media)', type: 'video', url: 'https://www.youtube.com/results?search_query=Traversy+Media+Git+GitHub+Crash+Course', provider: 'YouTube · Traversy Media' },
       { title: 'Learn Git Branching Interactive', type: 'course', url: 'https://learngitbranching.js.org/', provider: 'Interactive' },
     ]
   ),
@@ -96,6 +102,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Configure a multi-package repo sharing TypeScript contracts between frontend and backend via npm or pnpm workspaces.',
     [
       { title: 'npm Docs & Workspaces', type: 'docs', url: 'https://docs.npmjs.com/cli/v10/using-npm/workspaces', provider: 'npm' },
+      { title: 'NPM & pnpm Monorepo Workspaces Crash Course', type: 'video', url: 'https://www.youtube.com/results?search_query=pnpm+workspaces+monorepo+tutorial+TypeScript', provider: 'YouTube · TypeScript Tooling' },
       { title: 'pnpm Motivation & Workspaces', type: 'docs', url: 'https://pnpm.io/workspaces', provider: 'pnpm' },
     ]
   ),
@@ -107,6 +114,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build reusable accessible card, badge, dialog, and navigation primitives styled consistently with Tailwind tokens.',
     [
       { title: 'Tailwind CSS Documentation', type: 'docs', url: 'https://tailwindcss.com/docs', provider: 'Official' },
+      { title: 'Tailwind CSS Full Course & UI Build (Traversy Media)', type: 'video', url: 'https://www.youtube.com/results?search_query=Traversy+Media+Tailwind+CSS+Crash+Course+Project', provider: 'YouTube · Traversy Media' },
     ]
   ),
   'react': r(
@@ -117,7 +125,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build an interactive dashboard with component composition, routed views, server state caching, and accessible form validation.',
     [
       { title: 'React Official Documentation', type: 'docs', url: 'https://react.dev/', provider: 'Official' },
-      { title: 'Epic React Foundations', type: 'course', url: 'https://epicreact.dev/', provider: 'Kent C. Dodds' },
+      { title: 'React Crash Course (Traversy Media)', type: 'video', url: 'https://www.youtube.com/results?search_query=Traversy+Media+React+Crash+Course+Jobs+Project', provider: 'YouTube · Traversy Media' },
+      { title: 'Build a Full-Stack React App (JavaScript Mastery)', type: 'video', url: 'https://www.youtube.com/@javascriptmastery', provider: 'YouTube · JS Mastery' },
     ]
   ),
   'state management': r(
@@ -128,6 +137,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Combine React Query server synchronization with Zustand optimistic cart mutations and URL-persisted filters.',
     [
       { title: 'TanStack Query Docs', type: 'docs', url: 'https://tanstack.com/query/latest/docs/framework/react/overview', provider: 'TanStack' },
+      { title: 'Zustand Complete Tutorial & React State (Cosden Solutions)', type: 'video', url: 'https://www.youtube.com/results?search_query=Cosden+Solutions+Zustand+Complete+Tutorial+React', provider: 'YouTube · Cosden Solutions' },
+      { title: 'Build a Kanban Board with Zustand & Persistence (Web Dev Simplified)', type: 'video', url: 'https://www.youtube.com/results?search_query=Web+Dev+Simplified+Zustand+React+Project', provider: 'YouTube · Web Dev Simplified' },
       { title: 'Zustand & Redux Toolkit Guide', type: 'docs', url: 'https://redux-toolkit.js.org/', provider: 'Redux' },
     ]
   ),
@@ -139,7 +150,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Write shared strict domain interfaces paired with Zod runtime validation schemas across API requests and React components.',
     [
       { title: 'TypeScript Handbook', type: 'docs', url: 'https://www.typescriptlang.org/docs/handbook/intro.html', provider: 'Official' },
-      { title: 'Total TypeScript Tutorials', type: 'course', url: 'https://www.totaltypescript.com/', provider: 'Matt Pocock' },
+      { title: 'TypeScript Full Course (Total TypeScript / Matt Pocock)', type: 'video', url: 'https://www.youtube.com/@mattpocockuk', provider: 'YouTube · Matt Pocock' },
+      { title: 'Build a Type-Safe React + Node App with TypeScript', type: 'video', url: 'https://www.youtube.com/results?search_query=Web+Dev+Simplified+TypeScript+React+Project+Build', provider: 'YouTube · Web Dev Simplified' },
     ]
   ),
   'build tools (vite)': r(
@@ -150,6 +162,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Configure route-based lazy loading and manual vendor chunking in Vite to cut initial JS bundle size below 200KB gzipped.',
     [
       { title: 'Vite Guide & Build Optimizations', type: 'docs', url: 'https://vite.dev/guide/', provider: 'Vite' },
+      { title: 'Vite Crash Course & Bundle Optimization (PedroTech / Net Ninja)', type: 'video', url: 'https://www.youtube.com/results?search_query=Vite+React+Crash+Course+Build+Optimization', provider: 'YouTube · PedroTech' },
     ]
   ),
   'testing': r(
@@ -160,7 +173,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Add Vitest unit tests, API integration tests, and Playwright critical-path specs achieving 80%+ behavior coverage.',
     [
       { title: 'Vitest Documentation', type: 'docs', url: 'https://vitest.dev/guide/', provider: 'Official' },
-      { title: 'Testing Library Guiding Principles', type: 'docs', url: 'https://testing-library.com/docs/guiding-principles/', provider: 'Testing Library' },
+      { title: 'React Testing with Vitest & Testing Library (RoadsideCoder)', type: 'video', url: 'https://www.youtube.com/results?search_query=RoadsideCoder+React+Testing+Vitest+Testing+Library', provider: 'YouTube · RoadsideCoder' },
+      { title: 'Testing TypeScript Node.js APIs with Jest & Supertest', type: 'video', url: 'https://www.youtube.com/results?search_query=Node+TypeScript+Jest+Supertest+Integration+Testing', provider: 'YouTube · Backend Testing' },
     ]
   ),
   'next.js / ssr': r(
@@ -171,6 +185,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build an SEO-friendly Next.js App Router application mixing Server Components, cached static routes, and dynamic API routes.',
     [
       { title: 'Next.js Official Documentation', type: 'docs', url: 'https://nextjs.org/docs', provider: 'Vercel' },
+      { title: 'Next.js App Router Full Course (Traversy Media)', type: 'video', url: 'https://www.youtube.com/results?search_query=Traversy+Media+Next+js+From+Scratch+App+Router', provider: 'YouTube · Traversy Media' },
+      { title: 'Build a Full-Stack Next.js App with TypeScript (JavaScript Mastery)', type: 'video', url: 'https://www.youtube.com/results?search_query=JavaScript+Mastery+Next+js+Full+Stack+Project+App+Router', provider: 'YouTube · JS Mastery' },
     ]
   ),
   'web security & performance': r(
@@ -181,6 +197,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Audit a web app with Lighthouse, configure strict CSP/HttpOnly cookies, and bring LCP under 2.0s.',
     [
       { title: 'web.dev Core Web Vitals', type: 'article', url: 'https://web.dev/explore/learn-core-web-vitals', provider: 'web.dev' },
+      { title: 'Web Security (XSS, CSRF, CORS) Explained (Web Dev Simplified)', type: 'video', url: 'https://www.youtube.com/results?search_query=Web+Dev+Simplified+XSS+CSRF+CORS+Security', provider: 'YouTube · Web Dev Simplified' },
+      { title: 'Core Web Vitals & Performance Optimization (Google Chrome Developers)', type: 'video', url: 'https://www.youtube.com/results?search_query=Chrome+for+Developers+Core+Web+Vitals+LCP+INP', provider: 'YouTube · Chrome Devs' },
       { title: 'OWASP Cross-Site Scripting Prevention', type: 'docs', url: 'https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html', provider: 'OWASP' },
     ]
   ),
@@ -192,6 +210,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a WAI-ARIA compliant modal drawer with focus trapping, Escape restoration, and keyboard arrow navigation.',
     [
       { title: 'WAI-ARIA Authoring Practices Guide', type: 'docs', url: 'https://www.w3.org/WAI/ARIA/apg/', provider: 'W3C' },
+      { title: 'Web Accessibility & ARIA Tutorial (Web Dev Simplified / Kevin Powell)', type: 'video', url: 'https://www.youtube.com/results?search_query=Web+Accessibility+ARIA+Screen+Reader+Kevin+Powell', provider: 'YouTube · Kevin Powell' },
       { title: 'web.dev Learn Accessibility', type: 'course', url: 'https://web.dev/learn/accessibility', provider: 'web.dev' },
     ]
   ),
@@ -203,6 +222,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a backpressure-safe Node.js stream processor with graceful SIGTERM shutdown and worker_threads CPU offloading.',
     [
       { title: 'Node.js Official Documentation', type: 'docs', url: 'https://nodejs.org/en/docs/', provider: 'Official' },
+      { title: 'Node.js & Express Full Course (Traversy Media)', type: 'video', url: 'https://www.youtube.com/results?search_query=Traversy+Media+Node+JS+Crash+Course', provider: 'YouTube · Traversy Media' },
+      { title: 'Build a Production Node.js Microservice with Redis & Docker', type: 'video', url: 'https://www.youtube.com/results?search_query=Sangam+Mukherjee+Node+JS+Full+Course+Microservices+Redis+Docker', provider: 'YouTube · Sangam Mukherjee' },
     ]
   ),
   'sql': r(
@@ -213,7 +234,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Design normalized Postgres tables with foreign keys, composite B-tree indexes, and transactional isolation verified via EXPLAIN.',
     [
       { title: 'PostgreSQL Official Documentation', type: 'docs', url: 'https://www.postgresql.org/docs/', provider: 'PostgreSQL' },
-      { title: 'Use The Index, Luke', type: 'article', url: 'https://use-the-index-luke.com/', provider: 'Markus Winand' },
+      { title: 'SQL & PostgreSQL Full Course (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+PostgreSQL+SQL+Full+Course', provider: 'YouTube · freeCodeCamp' },
+      { title: 'Database Indexing & Query Internals (Hussein Nasser)', type: 'video', url: 'https://www.youtube.com/@hnasr', provider: 'YouTube · Hussein Nasser' },
     ]
   ),
   'mongodb': r(
@@ -224,6 +246,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Model embedded vs referenced documents, apply ESR compound indexes, and verify IXSCAN coverage on hot queries.',
     [
       { title: 'MongoDB Manual', type: 'docs', url: 'https://www.mongodb.com/docs/manual/', provider: 'MongoDB' },
+      { title: 'MongoDB Full Course & Schema Design (Net Ninja)', type: 'video', url: 'https://www.youtube.com/results?search_query=Net+Ninja+Complete+MongoDB+Tutorial', provider: 'YouTube · Net Ninja' },
       { title: 'MongoDB University', type: 'course', url: 'https://learn.mongodb.com/', provider: 'MongoDB' },
     ]
   ),
@@ -235,6 +258,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build an Express router with Zod input validation, cursor pagination, OpenAPI specs, and centralized error handling.',
     [
       { title: 'Express Official Routing Guide', type: 'docs', url: 'https://expressjs.com/en/guide/routing.html', provider: 'Official' },
+      { title: 'Express.js Crash Course & REST API Build (Traversy Media)', type: 'video', url: 'https://www.youtube.com/results?search_query=Traversy+Media+Express+JS+Crash+Course', provider: 'YouTube · Traversy Media' },
     ]
   ),
   'authentication': r(
@@ -245,6 +269,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Implement signup/login, HttpOnly cookie refresh rotation with reuse detection, and strict role-based guards.',
     [
       { title: 'OWASP Authentication Cheat Sheet', type: 'docs', url: 'https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html', provider: 'OWASP' },
+      { title: 'JWT & Refresh Token Auth in Node.js (Web Dev Simplified)', type: 'video', url: 'https://www.youtube.com/results?search_query=Web+Dev+Simplified+JWT+Authentication+Tutorial+Node+js', provider: 'YouTube · Web Dev Simplified' },
     ]
   ),
   'redis': r(
@@ -255,6 +280,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Integrate Redis with jittered TTL caching and an atomic Lua sliding-window rate limiter on hot API routes.',
     [
       { title: 'Redis Official Documentation', type: 'docs', url: 'https://redis.io/docs/', provider: 'Redis' },
+      { title: 'Redis Crash Course & Node.js Caching Build (Web Dev Simplified)', type: 'video', url: 'https://www.youtube.com/results?search_query=Web+Dev+Simplified+Redis+Crash+Course+Node+js', provider: 'YouTube · Web Dev Simplified' },
     ]
   ),
   'caching': r(
@@ -265,6 +291,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Implement cache-aside with singleflight request coalescing and benchmark P95 read latency before vs after caching.',
     [
       { title: 'AWS Caching Best Practices', type: 'article', url: 'https://aws.amazon.com/caching/best-practices/', provider: 'AWS' },
+      { title: 'Caching Strategies & Stampede Prevention (ByteByteGo)', type: 'video', url: 'https://www.youtube.com/results?search_query=ByteByteGo+Caching+Strategies+System+Design', provider: 'YouTube · ByteByteGo' },
     ]
   ),
   'message brokers': r(
@@ -275,6 +302,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a job producer and worker pool with exponential backoff retries, idempotency keys, and Dead-Letter Queue inspection.',
     [
       { title: 'BullMQ Documentation', type: 'docs', url: 'https://docs.bullmq.io/', provider: 'BullMQ' },
+      { title: 'Kafka vs RabbitMQ Architecture (ByteByteGo)', type: 'video', url: 'https://www.youtube.com/results?search_query=ByteByteGo+Kafka+vs+RabbitMQ+Message+Queue', provider: 'YouTube · ByteByteGo' },
+      { title: 'Build an Event-Driven Node.js Queue with BullMQ / RabbitMQ', type: 'video', url: 'https://www.youtube.com/results?search_query=Node+js+RabbitMQ+BullMQ+Message+Queue+Project', provider: 'YouTube · Backend Systems' },
       { title: 'Apache Kafka Introduction', type: 'docs', url: 'https://kafka.apache.org/documentation/', provider: 'Apache Kafka' },
     ]
   ),
@@ -286,6 +315,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Create a multi-stage Dockerfile (< 200MB non-root) and docker-compose setup orchestrating API, DB, and Redis.',
     [
       { title: 'Docker Official Docs', type: 'docs', url: 'https://docs.docker.com/', provider: 'Docker' },
+      { title: 'Docker Tutorial for Beginners (TechWorld with Nana)', type: 'video', url: 'https://www.youtube.com/results?search_query=TechWorld+with+Nana+Docker+Tutorial+for+Beginners', provider: 'YouTube · TechWorld with Nana' },
+      { title: 'DevOps with Docker, Node.js, MongoDB & Redis (Sanjeev Thiyagarajan)', type: 'video', url: 'https://www.youtube.com/results?search_query=Sanjeev+Thiyagarajan+DevOps+Docker+Node+js+MongoDB+Redis', provider: 'YouTube · Sanjeev Thiyagarajan' },
     ]
   ),
   'ci/cd': r(
@@ -296,6 +327,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a CI workflow that runs typechecks, Vitest tests, Docker image caching, and automated health-gated deploy.',
     [
       { title: 'GitHub Actions Documentation', type: 'docs', url: 'https://docs.github.com/en/actions', provider: 'GitHub' },
+      { title: 'GitHub Actions CI/CD Full Course (TechWorld with Nana)', type: 'video', url: 'https://www.youtube.com/results?search_query=TechWorld+with+Nana+GitHub+Actions+CI+CD+Tutorial', provider: 'YouTube · TechWorld with Nana' },
     ]
   ),
   'system design': r(
@@ -306,6 +338,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Produce a complete architecture design doc and working load-tested prototype handling 10k+ read QPS.',
     [
       { title: 'System Design Primer', type: 'article', url: 'https://github.com/donnemartin/system-design-primer', provider: 'GitHub' },
+      { title: 'ByteByteGo System Design Deep Dives', type: 'video', url: 'https://www.youtube.com/@ByteByteGo', provider: 'YouTube · ByteByteGo' },
     ]
   ),
   'linux': r(
@@ -316,6 +349,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Manage a systemd service, configure firewall rules (ufw), inspect open sockets with ss/lsof, and diagnose disk/CPU bottlenecks.',
     [
       { title: 'Linux Journey', type: 'course', url: 'https://linuxjourney.com/', provider: 'Linux Journey' },
+      { title: 'Linux Command Line & SysAdmin Full Course (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Linux+for+Beginners+Full+Course', provider: 'YouTube · freeCodeCamp' },
+      { title: 'Linux Essentials for DevOps (TechWorld with Nana)', type: 'video', url: 'https://www.youtube.com/results?search_query=TechWorld+with+Nana+Linux+Tutorial+DevOps', provider: 'YouTube · TechWorld with Nana' },
     ]
   ),
   'networking & protocols': r(
@@ -326,6 +361,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Trace packet hops with dig/curl/traceroute and map public vs private subnet routing rules cleanly.',
     [
       { title: 'Cloudflare Learning Center: Networking', type: 'article', url: 'https://www.cloudflare.com/learning/network-layer/what-is-a-computer-network/', provider: 'Cloudflare' },
+      { title: 'Computer Networking Full Course (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Computer+Networking+Course', provider: 'YouTube · freeCodeCamp' },
     ]
   ),
   'scripting (python/bash)': r(
@@ -336,6 +372,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Write a strict set -euo pipefail Bash or Python script that verifies service endpoints and archives rotated logs.',
     [
       { title: 'Bash Reference Manual', type: 'docs', url: 'https://www.gnu.org/software/bash/manual/', provider: 'GNU' },
+      { title: 'Bash Scripting Full Course & Automation Projects (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Bash+Scripting+Tutorial+Course', provider: 'YouTube · freeCodeCamp' },
     ]
   ),
   'nginx': r(
@@ -346,6 +383,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Configure Nginx as an upstream load balancer with rate limiting, WebSocket pass-through, and HTTP->HTTPS redirects.',
     [
       { title: 'Nginx Beginner’s Guide', type: 'docs', url: 'https://nginx.org/en/docs/beginners_guide.html', provider: 'Nginx' },
+      { title: 'Nginx Crash Course: Reverse Proxy & Load Balancer (Hussein Nasser)', type: 'video', url: 'https://www.youtube.com/results?search_query=Hussein+Nasser+Nginx+Crash+Course+Reverse+Proxy+Load+Balancer', provider: 'YouTube · Hussein Nasser' },
     ]
   ),
   'aws / gcp': r(
@@ -356,6 +394,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Deploy a containerized API on cloud compute with private RDS/storage access governed strictly by IAM roles.',
     [
       { title: 'AWS Cloud Practitioner Essentials', type: 'docs', url: 'https://docs.aws.amazon.com/', provider: 'AWS' },
+      { title: 'AWS Certified Cloud Practitioner Full Course (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+AWS+Certified+Cloud+Practitioner+Full+Course', provider: 'YouTube · freeCodeCamp' },
+      { title: 'Deploy Production Web Apps on AWS VPC + EC2 + RDS', type: 'video', url: 'https://www.youtube.com/results?search_query=AWS+VPC+EC2+RDS+Production+Deployment+Project', provider: 'YouTube · Cloud Projects' },
     ]
   ),
   'terraform': r(
@@ -366,6 +406,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Provision an isolated VPC, subnet, security group, and compute module using remote Terraform state locking.',
     [
       { title: 'HashiCorp Terraform Tutorials', type: 'docs', url: 'https://developer.hashicorp.com/terraform/tutorials', provider: 'HashiCorp' },
+      { title: 'Terraform Tutorial for Beginners (TechWorld with Nana)', type: 'video', url: 'https://www.youtube.com/results?search_query=TechWorld+with+Nana+Terraform+Tutorial+for+Beginners', provider: 'YouTube · TechWorld with Nana' },
+      { title: 'Terraform AWS Infrastructure Project Build (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Terraform+Course+Automate+AWS+Cloud+Infrastructure', provider: 'YouTube · freeCodeCamp' },
     ]
   ),
   'ansible': r(
@@ -376,6 +418,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Write an Ansible playbook configuring Docker, firewall rules, and log rotation across clean Ubuntu instances.',
     [
       { title: 'Ansible Documentation', type: 'docs', url: 'https://docs.ansible.com/', provider: 'Red Hat' },
+      { title: 'Ansible Full Course for Beginners (TechWorld with Nana)', type: 'video', url: 'https://www.youtube.com/results?search_query=TechWorld+with+Nana+Ansible+Tutorial+for+Beginners', provider: 'YouTube · TechWorld with Nana' },
     ]
   ),
   'kubernetes': r(
@@ -386,6 +429,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Deploy a multi-service app to kind/minikube with readiness probes, ConfigMaps, and HorizontalPodAutoscaler.',
     [
       { title: 'Kubernetes Official Tutorials', type: 'docs', url: 'https://kubernetes.io/docs/tutorials/', provider: 'Kubernetes' },
+      { title: 'Kubernetes Tutorial for Beginners (TechWorld with Nana)', type: 'video', url: 'https://www.youtube.com/results?search_query=TechWorld+with+Nana+Kubernetes+Tutorial+for+Beginners+Full+Course', provider: 'YouTube · TechWorld with Nana' },
+      { title: 'Deploy Microservices to Kubernetes Cluster Project (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Kubernetes+Course+Microservices+Deployment', provider: 'YouTube · freeCodeCamp' },
     ]
   ),
   'prometheus & grafana': r(
@@ -396,6 +441,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Expose /metrics from an API service, scrape via Prometheus, and build Grafana latency P99 & error-rate alerts.',
     [
       { title: 'Prometheus Overview & Docs', type: 'docs', url: 'https://prometheus.io/docs/introduction/overview/', provider: 'Prometheus' },
+      { title: 'Prometheus & Grafana Monitoring Full Tutorial (TechWorld with Nana)', type: 'video', url: 'https://www.youtube.com/results?search_query=TechWorld+with+Nana+Prometheus+Monitoring+Grafana+Tutorial', provider: 'YouTube · TechWorld with Nana' },
     ]
   ),
   'python': r(
@@ -406,6 +452,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a clean Python package with type hints, pytest tests, pandas data transforms, and httpx async requests.',
     [
       { title: 'Python Official Tutorial', type: 'docs', url: 'https://docs.python.org/3/tutorial/index.html', provider: 'Python.org' },
+      { title: 'Python Full Course for Beginners (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Python+Full+Course+for+Beginners', provider: 'YouTube · freeCodeCamp' },
+      { title: 'Intermediate Python & Async Programming (Tech With Tim)', type: 'video', url: 'https://www.youtube.com/results?search_query=Tech+With+Tim+Python+Async+OOP+Project', provider: 'YouTube · Tech With Tim' },
     ]
   ),
   'ai & llm fundamentals': r(
@@ -416,6 +464,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Compare response latency, token usage, and structured output reliability across compact vs frontier models.',
     [
       { title: 'roadmap.sh AI Engineer Guide', type: 'article', url: 'https://roadmap.sh/ai-engineer', provider: 'roadmap.sh' },
+      { title: 'Intro to Large Language Models (Andrej Karpathy)', type: 'video', url: 'https://www.youtube.com/results?search_query=Andrej+Karpathy+Intro+to+Large+Language+Models', provider: 'YouTube · Andrej Karpathy' },
+      { title: 'Let’s Build GPT From Scratch in Code (Andrej Karpathy)', type: 'video', url: 'https://www.youtube.com/results?search_query=Andrej+Karpathy+Lets+build+GPT+from+scratch', provider: 'YouTube · Andrej Karpathy' },
     ]
   ),
   'prompt engineering': r(
@@ -426,6 +476,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Design prompt templates with JSON Schema enforcement and adversarial prompt-injection test cases.',
     [
       { title: 'Google Gemini Prompt Design Strategies', type: 'docs', url: 'https://ai.google.dev/gemini-api/docs/prompting-strategies', provider: 'Google AI' },
+      { title: 'Prompt Engineering Course for Developers (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Prompt+Engineering+Tutorial+for+Developers', provider: 'YouTube · freeCodeCamp' },
     ]
   ),
   'llm apis & sdks': r(
@@ -436,6 +487,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a streaming SSE endpoint wrapping Gemini/OpenAI SDKs with schema validation, fallback providers, and quota tracking.',
     [
       { title: 'Gemini API Quickstart', type: 'docs', url: 'https://ai.google.dev/gemini-api/docs', provider: 'Google AI' },
+      { title: 'Build AI Apps with Gemini & OpenAI APIs (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Gemini+API+OpenAI+Python+Full+Course', provider: 'YouTube · freeCodeCamp' },
       { title: 'OpenAI API Documentation', type: 'docs', url: 'https://platform.openai.com/docs/overview', provider: 'OpenAI' },
     ]
   ),
@@ -447,6 +499,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Generate chunk embeddings, normalize vectors, and blend lexical + cosine similarity ranking on documentation.',
     [
       { title: 'Embeddings & Cosine Similarity Guide', type: 'article', url: 'https://platform.openai.com/docs/guides/embeddings', provider: 'OpenAI' },
+      { title: 'Embeddings & Semantic Search Explained Visually (StatQuest / 3Blue1Brown)', type: 'video', url: 'https://www.youtube.com/results?search_query=3Blue1Brown+Word+Embeddings+Transformers+Attention', provider: 'YouTube · 3Blue1Brown' },
     ]
   ),
   'vector databases': r(
@@ -457,6 +510,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Index chunked engineering docs in pgvector or Qdrant with HNSW indexes and tenant metadata filters.',
     [
       { title: 'pgvector Documentation', type: 'docs', url: 'https://github.com/pgvector/pgvector', provider: 'pgvector' },
+      { title: 'Vector Databases & HNSW Indexing Explained (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Vector+Databases+Embeddings+Course', provider: 'YouTube · freeCodeCamp' },
     ]
   ),
   'rag pipelines': r(
@@ -467,6 +521,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Implement ingestion chunking, vector + keyword retrieval, reranking, and citation-backed answers tested against golden Q&A.',
     [
       { title: 'Building Production RAG Systems', type: 'article', url: 'https://www.pinecone.io/learn/retrieval-augmented-generation/', provider: 'Pinecone' },
+      { title: 'Learn RAG From Scratch (freeCodeCamp & LangChain)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Learn+RAG+From+Scratch+Python+AI+Tutorial', provider: 'YouTube · freeCodeCamp' },
+      { title: 'Build a Local Private RAG App with Ollama & Vector DB', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Ollama+Course+Build+AI+Apps+Locally', provider: 'YouTube · freeCodeCamp' },
     ]
   ),
   'machine learning': r(
@@ -477,6 +533,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Train logistic regression and gradient-boosted models in scikit-learn with cross-validation and precision/recall analysis.',
     [
       { title: 'scikit-learn User Guide', type: 'docs', url: 'https://scikit-learn.org/stable/user_guide.html', provider: 'scikit-learn' },
+      { title: 'Machine Learning for Everybody (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Machine+Learning+for+Everybody+Full+Course', provider: 'YouTube · freeCodeCamp' },
+      { title: 'StatQuest: Machine Learning & Gradient Boosting', type: 'video', url: 'https://www.youtube.com/@statquest', provider: 'YouTube · StatQuest' },
     ]
   ),
   'pytorch / tensorflow': r(
@@ -487,6 +545,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Write a clean PyTorch training & evaluation loop with DataLoaders, checkpointing, and confusion matrix evaluation.',
     [
       { title: 'PyTorch Official Tutorials', type: 'docs', url: 'https://pytorch.org/tutorials/', provider: 'PyTorch' },
+      { title: 'PyTorch for Deep Learning & Machine Learning (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+PyTorch+for+Deep+Learning+Full+Course', provider: 'YouTube · freeCodeCamp' },
+      { title: 'Neural Networks: Zero to Hero (Andrej Karpathy)', type: 'video', url: 'https://www.youtube.com/results?search_query=Andrej+Karpathy+Neural+Networks+Zero+to+Hero+micrograd', provider: 'YouTube · Andrej Karpathy' },
     ]
   ),
   'ai agents & tool calling': r(
@@ -497,6 +557,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build an agent loop invoking search/DB tools safely with max-iteration guards, validation, and trace logging.',
     [
       { title: 'Google ADK Agent Patterns', type: 'docs', url: 'https://google.github.io/adk-docs/', provider: 'Google' },
+      { title: 'Guide to Agentic AI: Build a Python Coding Agent (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Guide+to+Agentic+AI+Build+Python+Coding+Agent', provider: 'YouTube · freeCodeCamp' },
+      { title: 'Agentic AI & LangGraph Multi-Agent Course (Krish Naik)', type: 'video', url: 'https://www.youtube.com/results?search_query=Krish+Naik+Complete+Agentic+AI+LangGraph+Course', provider: 'YouTube · Krish Naik' },
     ]
   ),
   'ai safety & evaluation': r(
@@ -507,6 +569,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a repeatable eval dataset scoring accuracy, latency, and injection resistance across prompt revisions.',
     [
       { title: 'roadmap.sh AI & Data Evals', type: 'article', url: 'https://roadmap.sh/ai-engineer', provider: 'roadmap.sh' },
+      { title: 'LLM Evaluation, Red-Teaming & Guardrails (DeepLearning.AI / Hamel Husain)', type: 'video', url: 'https://www.youtube.com/results?search_query=LLM+Evaluation+Guardrails+Prompt+Injection+Tutorial', provider: 'YouTube · AI Evals' },
     ]
   ),
   'excel & spreadsheets': r(
@@ -517,6 +580,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a dynamic cohort retention & revenue summary workbook using pivot tables, XLOOKUP, and clean formatting.',
     [
       { title: 'roadmap.sh Data Analyst Path', type: 'article', url: 'https://roadmap.sh/data-analyst', provider: 'roadmap.sh' },
+      { title: 'Excel Full Course & Pivot Tables (Alex The Analyst)', type: 'video', url: 'https://www.youtube.com/results?search_query=Alex+The+Analyst+Excel+Tutorial+Pivot+Tables+XLOOKUP', provider: 'YouTube · Alex The Analyst' },
+      { title: 'Build an Interactive Excel Sales Dashboard Project', type: 'video', url: 'https://www.youtube.com/results?search_query=Alex+The+Analyst+Excel+Project+Dashboard', provider: 'YouTube · Alex The Analyst' },
     ]
   ),
   'data cleaning': r(
@@ -527,6 +592,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Clean a dirty multi-CSV sales export into a reproducible schema with explicit data-quality assertion logs.',
     [
       { title: 'Pandas Missing Data & Cleaning Guide', type: 'docs', url: 'https://pandas.pydata.org/docs/user_guide/missing_data.html', provider: 'Pandas' },
+      { title: 'Data Cleaning in SQL & Pandas Portfolio Project (Alex The Analyst)', type: 'video', url: 'https://www.youtube.com/results?search_query=Alex+The+Analyst+Data+Cleaning+Portfolio+Project', provider: 'YouTube · Alex The Analyst' },
     ]
   ),
   'pandas & numpy': r(
@@ -537,6 +603,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Analyze multi-million-row event logs using vectorized NumPy/Pandas aggregations and cohort funnels.',
     [
       { title: 'Pandas User Guide (10 Minutes + Merge)', type: 'docs', url: 'https://pandas.pydata.org/docs/user_guide/10min.html', provider: 'Pandas' },
+      { title: 'Data Analysis with Python, Pandas & NumPy (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Data+Analysis+with+Python+Pandas+NumPy', provider: 'YouTube · freeCodeCamp' },
+      { title: 'Real-World Sales Analysis Project in Pandas (Keith Galli)', type: 'video', url: 'https://www.youtube.com/results?search_query=Keith+Galli+Pandas+Full+Tutorial+Data+Science+Project', provider: 'YouTube · Keith Galli' },
     ]
   ),
   'statistics & probability': r(
@@ -547,6 +615,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Run a statistical power calculation and two-proportion hypothesis test for an onboarding experiment.',
     [
       { title: 'Seeing Theory: Visual Probability & Stats', type: 'course', url: 'https://seeing-theory.brown.edu/', provider: 'Brown Univ' },
+      { title: 'Statistics Fundamentals: P-Values, A/B Testing & Distributions (StatQuest)', type: 'video', url: 'https://www.youtube.com/results?search_query=StatQuest+Statistics+Fundamentals+Hypothesis+Testing+p-values', provider: 'YouTube · StatQuest' },
     ]
   ),
   'data visualization': r(
@@ -557,6 +626,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Design an interactive Tableau or Power BI executive view highlighting weekly retention, conversion, and anomalies.',
     [
       { title: 'Financial Times Visual Vocabulary', type: 'article', url: 'https://ft-interactive.github.io/visual-vocabulary/', provider: 'FT' },
+      { title: 'Power BI & Tableau Full Course (Alex The Analyst)', type: 'video', url: 'https://www.youtube.com/results?search_query=Alex+The+Analyst+Power+BI+Tableau+Full+Course', provider: 'YouTube · Alex The Analyst' },
+      { title: 'Matplotlib & Seaborn Visualization Course (freeCodeCamp)', type: 'video', url: 'https://www.youtube.com/results?search_query=freeCodeCamp+Matplotlib+Seaborn+Data+Visualization', provider: 'YouTube · freeCodeCamp' },
     ]
   ),
   'reporting & bi projects': r(
@@ -567,6 +638,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Combine SQL warehouse queries, cleaned datasets, and a published dashboard into an executive case-study portfolio.',
     [
       { title: 'roadmap.sh Data Analyst Capstone Guide', type: 'article', url: 'https://roadmap.sh/data-analyst', provider: 'roadmap.sh' },
+      { title: 'End-to-End Data Analyst Portfolio Project (Alex The Analyst)', type: 'video', url: 'https://www.youtube.com/results?search_query=Alex+The+Analyst+Data+Analyst+Portfolio+Project+Series', provider: 'YouTube · Alex The Analyst' },
     ]
   ),
   'mobile ui & design basics': r(
@@ -577,6 +649,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Design responsive Feed, Detail, and Settings mobile wireframes adhering to iOS HIG and Material 3 touch guidelines.',
     [
       { title: 'Apple Human Interface Guidelines', type: 'docs', url: 'https://developer.apple.com/design/human-interface-guidelines/', provider: 'Apple' },
+      { title: 'Material 3 & Mobile UI Design Fundamentals (DesignCourse / Figma)', type: 'video', url: 'https://www.youtube.com/results?search_query=Mobile+App+UI+Design+Material+3+iOS+HIG+Tutorial', provider: 'YouTube · Mobile Design' },
       { title: 'Material Design 3 Guidelines', type: 'docs', url: 'https://m3.material.io/', provider: 'Google' },
     ]
   ),
@@ -588,6 +661,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Write a strictly typed fetch/caching SDK with retry/offline queuing ready to drop into a mobile app.',
     [
       { title: 'TypeScript Handbook', type: 'docs', url: 'https://www.typescriptlang.org/docs/handbook/intro.html', provider: 'Official' },
+      { title: 'TypeScript & Async Patterns for React Native (Matt Pocock)', type: 'video', url: 'https://www.youtube.com/@mattpocockuk', provider: 'YouTube · Matt Pocock' },
     ]
   ),
   'kotlin': r(
@@ -598,6 +672,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build an async repository using Kotlin Flow, sealed UI state classes, and unit tests cleanly.',
     [
       { title: 'Kotlin Official Documentation', type: 'docs', url: 'https://kotlinlang.org/docs/home.html', provider: 'JetBrains' },
+      { title: 'Kotlin & Coroutines Full Course for Android (Philipp Lackner)', type: 'video', url: 'https://www.youtube.com/results?search_query=Philipp+Lackner+Kotlin+Coroutines+Flows+Tutorial', provider: 'YouTube · Philipp Lackner' },
     ]
   ),
   'swift': r(
@@ -608,6 +683,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Implement Codable models and an async actor cache with Swift Testing unit suites.',
     [
       { title: 'The Swift Programming Language', type: 'docs', url: 'https://docs.swift.org/swift-book/', provider: 'Apple' },
+      { title: 'Swift Essentials & Concurrency (Paul Hudson / Hacking with Swift)', type: 'video', url: 'https://www.youtube.com/results?search_query=Hacking+with+Swift+Paul+Hudson+Swift+Essentials+Async+Await', provider: 'YouTube · Hacking with Swift' },
     ]
   ),
   'react native / flutter': r(
@@ -618,6 +694,8 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a multi-screen React Native (Expo) or Flutter app with smooth 60fps lists and native gestures.',
     [
       { title: 'React Native Official Docs', type: 'docs', url: 'https://reactnative.dev/docs/getting-started', provider: 'Meta' },
+      { title: 'Build a Full-Stack React Native Expo App (notJust.dev)', type: 'video', url: 'https://www.youtube.com/results?search_query=notJust+dev+React+Native+Expo+Full+Course+Project', provider: 'YouTube · notJust.dev' },
+      { title: 'Flutter Full Course & App Build (Rivaan Ranawat / Net Ninja)', type: 'video', url: 'https://www.youtube.com/results?search_query=Rivaan+Ranawat+Flutter+Full+Course+Project', provider: 'YouTube · Rivaan Ranawat' },
       { title: 'Flutter Documentation', type: 'docs', url: 'https://docs.flutter.dev/', provider: 'Google' },
     ]
   ),
@@ -629,6 +707,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build a Material 3 Android app with Compose lazy lists, ViewModel state hoisting, and lifecycle safety.',
     [
       { title: 'Android Jetpack Compose Pathway', type: 'docs', url: 'https://developer.android.com/compose', provider: 'Google' },
+      { title: 'Jetpack Compose Crash Course & Clean Architecture Note App (Philipp Lackner)', type: 'video', url: 'https://www.youtube.com/results?search_query=Philipp+Lackner+Jetpack+Compose+Clean+Architecture+Note+App', provider: 'YouTube · Philipp Lackner' },
     ]
   ),
   'ios core ui': r(
@@ -639,6 +718,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Create a native iOS app using SwiftUI NavigationStack, @Observable view models, and Dynamic Type support.',
     [
       { title: 'Apple SwiftUI Tutorials', type: 'docs', url: 'https://developer.apple.com/tutorials/swiftui', provider: 'Apple' },
+      { title: 'SwiftUI Full Course & Complete App Build (Paul Hudson / Swiftful Thinking)', type: 'video', url: 'https://www.youtube.com/results?search_query=Swiftful+Thinking+Paul+Hudson+SwiftUI+Complete+App+Project', provider: 'YouTube · SwiftUI' },
     ]
   ),
   'navigation & state': r(
@@ -649,6 +729,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Implement deep link URLs opening directly into detail screens paired with centralized screen state management.',
     [
       { title: 'Expo Router / React Navigation Docs', type: 'docs', url: 'https://reactnavigation.org/docs/getting-started/', provider: 'React Navigation' },
+      { title: 'Expo Router Deep Linking & Mobile Navigation (Simon Grimm)', type: 'video', url: 'https://www.youtube.com/results?search_query=Simon+Grimm+Expo+Router+Navigation+Deep+Linking', provider: 'YouTube · Simon Grimm' },
     ]
   ),
   'local storage': r(
@@ -659,6 +740,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Persist offline edits locally in SQLite and sync automatically cleanly when connectivity resumes.',
     [
       { title: 'Android Room / Offline Architecture Guide', type: 'docs', url: 'https://developer.android.com/topic/architecture/data-layer/offline-first', provider: 'Google' },
+      { title: 'Offline-First SQLite, Room & SwiftData Persistence (Philipp Lackner / Paul Hudson)', type: 'video', url: 'https://www.youtube.com/results?search_query=Philipp+Lackner+Room+Database+Offline+First+Android', provider: 'YouTube · Mobile Persistence' },
     ]
   ),
   'api integration': r(
@@ -669,6 +751,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Build authenticated mobile API queries handling slow networks, retries, pagination, and offline fallback.',
     [
       { title: 'TanStack Query for Mobile', type: 'docs', url: 'https://tanstack.com/query/latest/docs/framework/react/react-native', provider: 'TanStack' },
+      { title: 'Mobile REST API Networking, Caching & Auth Refresh (notJust.dev)', type: 'video', url: 'https://www.youtube.com/results?search_query=notJust+dev+React+Native+TanStack+Query+API+Integration', provider: 'YouTube · notJust.dev' },
     ]
   ),
   'app store deployment': r(
@@ -679,6 +762,7 @@ export const STATIC_RESOURCES: Record<string, LearningResource> = {
     'Configure EAS/Fastlane build signing, Sentry crash capture, and an automated internal TestFlight/Play track build.',
     [
       { title: 'Expo EAS Build & Submit Docs', type: 'docs', url: 'https://docs.expo.dev/submit/introduction/', provider: 'Expo' },
+      { title: 'Publish App to App Store & Google Play with EAS (Simon Grimm)', type: 'video', url: 'https://www.youtube.com/results?search_query=Simon+Grimm+Expo+EAS+Build+App+Store+Google+Play', provider: 'YouTube · Simon Grimm' },
     ]
   ),
 };
