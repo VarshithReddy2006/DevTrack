@@ -3,8 +3,15 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { PublicPageLayout } from './PublicPageLayout';
 import { ABOUT_CONTENT } from '../../data/editorialContent';
+import { usePageSeo } from '../../hooks/usePageSeo';
 
 export const AboutPage: React.FC = () => {
+  usePageSeo({
+    title: 'About DevTrack — Engineering Progress & Career Readiness Studio',
+    description:
+      'Learn how DevTrack unifies DSA mastery, Core CS concept flows, milestone project tracking, and ATS resume audits into one focused workspace for software engineers.',
+    path: '/about',
+  });
   return (
     <PublicPageLayout
       eyebrow={ABOUT_CONTENT.eyebrow}

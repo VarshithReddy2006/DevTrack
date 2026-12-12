@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import { PublicPageLayout } from './PublicPageLayout';
 import { JOURNAL_ARTICLES, type JournalArticle } from '../../data/editorialContent';
+import { usePageSeo } from '../../hooks/usePageSeo';
 
 type CategoryFilter = 'All' | JournalArticle['category'];
 
@@ -15,6 +16,12 @@ const CATEGORIES: CategoryFilter[] = [
 ];
 
 export const BlogPage: React.FC = () => {
+  usePageSeo({
+    title: 'Engineering Journal — DevTrack',
+    description:
+      'Essays on linear concept flows, deliberate deep-work sprints, verifiable coding project proof, and first-principles System Design & Core CS preparation.',
+    path: '/blog',
+  });
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('All');
 
   const filteredArticles =

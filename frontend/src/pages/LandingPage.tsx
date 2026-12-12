@@ -10,8 +10,15 @@ import { LandingFaq } from '../components/landing/LandingFaq';
 import { Footer } from '../components/landing/Footer';
 import { CINEMATIC_EASE, VIEWPORT_ONCE } from '../components/landing/landingMotion';
 import { JOURNAL_ARTICLES } from '../data/editorialContent';
+import { usePageSeo } from '../hooks/usePageSeo';
 
 export const LandingPage: React.FC = () => {
+  usePageSeo({
+    title: 'DevTrack — All-in-One Developer Progress, DSA & Career Tracker',
+    description:
+      'Track DSA across LeetCode, Codeforces, and CodeChef, master System Design & Core CS, ship milestone projects, get no-spoiler Pluto AI hints, and audit your ATS resume in one studio.',
+    path: '/',
+  });
   const featuredArticles = JOURNAL_ARTICLES.slice(0, 3);
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 200, damping: 28 });

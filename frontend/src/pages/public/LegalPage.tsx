@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { PublicPageLayout } from './PublicPageLayout';
+import { usePageSeo } from '../../hooks/usePageSeo';
 
 export type LegalPolicyKey = 'privacy' | 'terms' | 'security' | 'cookies';
 
@@ -98,6 +99,11 @@ const POLICIES: Record<
 
 export const LegalPage: React.FC<LegalPageProps> = ({ policyKey }) => {
   const doc = POLICIES[policyKey];
+  usePageSeo({
+    title: `${doc.eyebrow} — DevTrack`,
+    description: `${doc.eyebrow} for DevTrack (${doc.updated}).`,
+    path: `/${policyKey}`,
+  });
 
   return (
     <PublicPageLayout

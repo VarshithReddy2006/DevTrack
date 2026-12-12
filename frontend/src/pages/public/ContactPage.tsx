@@ -2,8 +2,14 @@ import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Mail, Send } from 'lucide-react';
 import { PublicPageLayout } from './PublicPageLayout';
+import { usePageSeo } from '../../hooks/usePageSeo';
 
 export const ContactPage: React.FC = () => {
+  usePageSeo({
+    title: 'Contact — DevTrack',
+    description: 'Reach out to the DevTrack team for product inquiries, partnerships, or engineering roles.',
+    path: '/contact',
+  });
   const [searchParams] = useSearchParams();
   const initialRole = searchParams.get('role');
 
