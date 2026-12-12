@@ -5,9 +5,6 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
-  TrendingDown,
-  TrendingUp,
-  Minus,
 } from 'lucide-react';
 import type { ReadinessSnapshot } from '../../../services/readinessService';
 import type { PlacementRadarReport } from '../placementRadar';
@@ -64,9 +61,7 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const inRouter = useInRouterContext();
   const { dynamicState, rawMetrics } = data;
-  const isStale = rawMetrics?.core?.isDegraded || false;
   const score = dynamicState?.overallScore || 0;
-  const momentum = dynamicState?.momentumTrend || 'stagnating';
   const confidence = dynamicState?.confidence || 0;
   const matchScore = dynamicState?.roleAlignment?.matchScore || 0;
   const targetRole = dynamicState?.roleAlignment?.role || 'Software Engineer';
@@ -76,19 +71,6 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
     rawMetrics?.dsa?.consistencyScore ?? rawMetrics?.dsa?.solveConsistency ?? 0;
   const radarCoverage = radar?.coverage;
   const nextCta = resolveNextAction(data, radar);
-
-  const getMomentumConfig = () => {
-    switch (momentum) {
-      case 'improving':
-        return { icon: <TrendingUp size={16} />, label: 'Accelerating', color: 'text-emerald-300', glow: 'from-emerald-500/20' };
-      case 'declining':
-        return { icon: <TrendingDown size={16} />, label: 'Declining', color: 'text-rose-300', glow: 'from-rose-500/20' };
-      default:
-        return { icon: <Minus size={16} />, label: 'Steady', color: 'text-amber-300', glow: 'from-amber-500/20' };
-    }
-  };
-
-  const momCfg = getMomentumConfig();
 
   // Score ring geometry
   const ringSize = 100;
@@ -115,14 +97,14 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-      className="relative overflow-hidden rounded-3xl border border-[rgba(17,19,21,0.08)] bg-white text-slate-900 shadow-xs dark:border-white/10 dark:bg-[#13181E] dark:text-white"
+      className="relative overflow-hidden rounded-3xl border border-[rgba(17,19,21,0.08)] bg-white/95 text-[#111315] shadow-[0_18px_40px_-28px_rgba(15,118,110,0.22)] dark:border-white/10 dark:bg-[#13181E] dark:text-white"
     >
-      {/* Subtle Studio Daylight emerald wash */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0F766E]/[0.05] via-transparent to-transparent dark:from-emerald-500/10" />
+      {/* Subtle LandingPage emerald wash */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(15,118,110,0.08),transparent_60%)] dark:from-emerald-500/10" />
 
       <div className="relative z-10 flex flex-col gap-5 p-6 md:p-7">
-        <div className="flex flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex min-w-0 flex-1 flex-col items-center gap-5 md:flex-row md:gap-7">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-5 sm:flex-row sm:gap-6">
             {/* Interactive Score Ring */}
             <button
               type="button"
@@ -170,15 +152,15 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
             {/* Clean Stage & Role Info */}
             <div className="min-w-0 flex-1 text-center md:text-left">
               <div className="mb-1.5 flex flex-wrap items-center justify-center gap-2 md:justify-start">
-                <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0F766E] dark:bg-emerald-500/15 dark:text-emerald-300">
+                <span className="rounded-full bg-[#0F766E]/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#0F766E] dark:bg-emerald-500/15 dark:text-emerald-300">
                   Readiness Score
                 </span>
-                <span className="rounded-full border border-slate-200/80 bg-[#FAF9F6] px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                <span className="rounded-full border border-[rgba(17,19,21,0.08)] bg-[#F6F5F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A5E66] dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
                   Target: {targetRole}
                 </span>
               </div>
 
-              <h2 className="text-xl font-bold tracking-tight text-slate-950 md:text-2xl dark:text-white break-words">
+              <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#111315] md:text-2xl dark:text-white break-words">
                 {dynamicState?.progressionState || 'Discovery & Foundation'}
               </h2>
 
@@ -187,7 +169,7 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
                   type="button"
                   onClick={() => setBreakdownOpen((prev) => !prev)}
                   aria-expanded={breakdownOpen}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-teal-400 hover:text-teal-800 cursor-pointer dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(17,19,21,0.1)] bg-[#F6F5F1] px-3.5 py-1.5 text-xs font-semibold text-[#111315] transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E] cursor-pointer dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
                 >
                   <span>Score Breakdown</span>
                   {breakdownOpen ? (
@@ -196,35 +178,27 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
                     <ChevronDown size={13} aria-hidden="true" />
                   )}
                 </button>
-                {isStale && (
-                  <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                    Sync platforms to refresh telemetry
-                  </span>
-                )}
               </div>
             </div>
           </div>
 
           {/* Right Action Panel */}
-          <div className="flex w-full shrink-0 flex-col items-stretch gap-2 xl:w-auto xl:items-end">
+          <div className="flex w-full shrink-0 flex-col items-stretch gap-2 lg:w-auto lg:items-end">
             {inRouter ? (
               <Link
                 to={nextCta.to}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D3532] px-5 py-3 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#0F766E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 dark:bg-teal-600 dark:hover:bg-teal-500"
+                className="sd-gradient-bg inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-xs font-semibold text-white shadow-[0_12px_26px_-10px_rgba(15,118,110,0.55)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
               >
                 {ctaContent}
               </Link>
             ) : (
               <a
                 href={nextCta.to}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D3532] px-5 py-3 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#0F766E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 dark:bg-teal-600 dark:hover:bg-teal-500"
+                className="sd-gradient-bg inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-xs font-semibold text-white shadow-[0_12px_26px_-10px_rgba(15,118,110,0.55)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
               >
                 {ctaContent}
               </a>
             )}
-            <span className="text-center text-[11px] text-slate-500 xl:text-right dark:text-slate-400">
-              Recommended next step · {momCfg.label}
-            </span>
           </div>
         </div>
 

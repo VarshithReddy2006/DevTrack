@@ -53,37 +53,39 @@ export const DomainCard: React.FC<Props> = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.06, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       onClick={() => navigate(route)}
-      className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[rgba(17,19,21,0.08)] bg-white shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#0F766E]/35 hover:shadow-md dark:border-white/10 dark:bg-[#13181E] ${darkCardClass}`}
+      className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-3xl border border-[rgba(17,19,21,0.08)] bg-white/95 transition-all duration-200 hover:-translate-y-1 hover:border-[rgba(15,118,110,0.35)] hover:shadow-[0_18px_40px_-24px_rgba(15,118,110,0.28)] dark:border-white/10 dark:bg-[#13181E] ${darkCardClass}`}
     >
-      <div className="relative z-10 p-5 flex-1 flex flex-col">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-[#F4F7F6] dark:border-white/10 dark:bg-white/[0.06]"
-            >
-              <span style={{ color: accentColor }}>{icon}</span>
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
-                {title}
-              </h3>
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">{description}</p>
-            </div>
+      <div className="relative z-10 p-6 flex-1 flex flex-col">
+        {/* Top Row: Icon + Badge */}
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <div
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#0F766E]/15 bg-[#0F766E]/10 text-[#0F766E] dark:border-white/10 dark:bg-white/[0.06]"
+          >
+            <span>{icon}</span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {badgeText && (
               <span
-                className="inline-flex items-center rounded-lg bg-white/85 dark:bg-white/[0.08] border border-white dark:border-white/10 px-2.5 py-1 text-[10px] font-bold text-slate-700 dark:text-slate-200 shadow-2xs dark:shadow-none whitespace-nowrap"
+                className="inline-flex items-center rounded-full bg-[#F6F5F1] dark:bg-white/[0.08] border border-[rgba(17,19,21,0.08)] dark:border-white/10 px-2.5 py-1 text-[10px] font-bold text-[#5A5E66] dark:text-slate-200 whitespace-nowrap"
               >
                 {badgeText}
               </span>
             )}
-            <div className="w-7 h-7 rounded-full bg-white/80 dark:bg-white/10 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 shadow-sm dark:shadow-none">
-              <ArrowUpRight size={14} style={{ color: accentColor }} />
+            <div className="w-7 h-7 rounded-full bg-[#F6F5F1] dark:bg-white/10 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-200">
+              <ArrowUpRight size={14} className="text-[#0F766E] dark:text-emerald-400" />
             </div>
           </div>
+        </div>
+
+        {/* Full-Width Title & Description */}
+        <div className="mb-2.5">
+          <h3 className="text-[16px] font-semibold tracking-tight text-[#111315] dark:text-slate-100 group-hover:text-[#0F766E] dark:group-hover:text-white transition-colors leading-snug">
+            {title}
+          </h3>
+          <p className="text-[12px] font-medium text-[#5A5E66] dark:text-slate-400 mt-1 leading-snug">
+            {description}
+          </p>
         </div>
 
         {/* Workspace Summary */}
@@ -118,7 +120,7 @@ export const DomainCard: React.FC<Props> = ({
           >
             {quickLinks.map((ql) => {
               const pillClasses =
-                'inline-flex items-center gap-1 rounded-lg bg-white/85 dark:bg-white/[0.07] hover:bg-white dark:hover:bg-white/15 border border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition-colors shadow-2xs dark:shadow-none';
+                'inline-flex items-center gap-1 rounded-full bg-[#F6F5F1] dark:bg-white/[0.07] hover:bg-[#0F766E]/10 dark:hover:bg-white/15 border border-[rgba(17,19,21,0.08)] dark:border-white/10 hover:border-[#0F766E]/35 px-3 py-1 text-[11px] font-semibold text-[#111315] dark:text-slate-200 hover:text-[#0F766E] dark:hover:text-white transition-colors';
               return inRouter ? (
                 <Link
                   key={`${ql.label}-${ql.to}`}
