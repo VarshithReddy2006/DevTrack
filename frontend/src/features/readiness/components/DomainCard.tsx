@@ -15,8 +15,8 @@ interface Props {
   route: string;
   icon: React.ReactNode;
   accentColor: string;
-  gradientFrom: string;
-  gradientTo: string;
+  gradientFrom?: string;
+  gradientTo?: string;
   darkCardClass?: string;
   badgeText?: string;
   progressPercent?: number;
@@ -34,8 +34,6 @@ export const DomainCard: React.FC<Props> = ({
   route,
   icon,
   accentColor,
-  gradientFrom,
-  gradientTo,
   darkCardClass = 'dark:bg-[#13131A] dark:border-white/10',
   badgeText,
   progressPercent,
@@ -51,30 +49,18 @@ export const DomainCard: React.FC<Props> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.08, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ delay: index * 0.06, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       onClick={() => navigate(route)}
-      className={`group relative rounded-2xl overflow-hidden cursor-pointer transition-all duration-300 hover:-translate-y-1 flex flex-col border border-transparent bg-[linear-gradient(135deg,var(--domain-from),var(--domain-to))] shadow-[0_4px_24px_var(--domain-glow),0_1px_3px_rgba(0,0,0,0.06)] dark:bg-none dark:shadow-none ${darkCardClass}`}
-      style={{
-        '--domain-from': gradientFrom,
-        '--domain-to': gradientTo,
-        '--domain-glow': `${accentColor}15`,
-      } as React.CSSProperties}
+      className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[rgba(17,19,21,0.08)] bg-white shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#0F766E]/35 hover:shadow-md dark:border-white/10 dark:bg-[#13181E] ${darkCardClass}`}
     >
-      {/* Hover glow overlay */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-        style={{ background: `radial-gradient(circle at 80% 20%, ${accentColor}15, transparent 70%)` }}
-      />
-
-      <div className="relative z-10 p-6 flex-1 flex flex-col">
+      <div className="relative z-10 p-5 flex-1 flex flex-col">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-              style={{ background: `${accentColor}20`, border: `1px solid ${accentColor}25` }}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-[#F4F7F6] dark:border-white/10 dark:bg-white/[0.06]"
             >
               <span style={{ color: accentColor }}>{icon}</span>
             </div>

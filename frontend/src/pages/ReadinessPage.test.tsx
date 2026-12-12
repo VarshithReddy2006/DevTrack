@@ -192,9 +192,9 @@ describe('ReadinessPage interactive overview', () => {
 
     // Unique workspace cards & quick links
     expect(screen.getAllByText('640 solved').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByRole('link', { name: 'Pattern Flow' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'DSA Roadmap' })).toHaveAttribute(
       'href',
-      '/readiness/dsa?tab=patterns'
+      '/readiness/dsa?tab=curriculum'
     );
     expect(screen.getByText('5 Tracks · 6 PDFs')).toBeInTheDocument();
     expect(screen.getByText('2 nodes')).toBeInTheDocument();

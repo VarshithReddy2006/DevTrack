@@ -118,32 +118,26 @@ const ReadinessPage: React.FC = () => {
   ).length;
   const roadmapProgress =
     roadmapNodes.length > 0 ? Math.round((roadmapCompleted / roadmapNodes.length) * 100) : 0;
-  const weakestTopicLabel = weakRadar.links[0]?.label ?? '';
 
   const domainConfigs = [
     {
       id: 'dsa',
       title: 'DSA Intelligence',
-      description: 'Algorithmic maturity analysis',
+      description: '24-topic curriculum & readiness',
       route: '/readiness/dsa',
       icon: <Code2 size={18} />,
       accentColor: '#0F766E',
-      gradientFrom: '#ECFDF5',
-      gradientTo: '#D1FAE5',
-      darkCardClass: 'dark:bg-[#101C19] dark:border-emerald-500/25',
+      gradientFrom: '#FFFFFF',
+      gradientTo: '#FFFFFF',
+      darkCardClass: 'dark:bg-[#13181E] dark:border-white/10',
       badgeText: `${dsaTotalSolved} solved`,
-      progressPercent: dsaConsistency,
       summary:
         weakRadar.labels.length > 0
           ? `${dsaTotalSolved} solved · ${dsaConsistency}% consistency · Focus: ${weakRadar.labels.join(', ')}`
           : `${dsaTotalSolved} problems solved · ${dsaConsistency}% consistency`,
       quickLinks: [
         ...weakRadar.links,
-        {
-          label: 'Start Focus Sprint',
-          to: `/focus?mission=${encodeURIComponent(weakestTopicLabel ? `Practice ${weakestTopicLabel}` : 'DSA Practice')}&mode=dsa&duration=25`,
-        },
-        { label: 'Pattern Flow', to: '/readiness/dsa?tab=patterns' },
+        { label: 'DSA Roadmap', to: '/readiness/dsa?tab=curriculum' },
         { label: 'Revision Deck', to: '/dsa/revision' },
       ],
       nextAction: dsaAction?.title,
@@ -236,7 +230,6 @@ const ReadinessPage: React.FC = () => {
       >
         {/* 1. READINESS HERO */}
         <ReadinessHero data={data} radar={radarQuery.data} />
-        <PlacementRadarPanel />
 
         {/* 2. INTELLIGENCE WORKSPACES */}
         <div>
@@ -246,7 +239,7 @@ const ReadinessPage: React.FC = () => {
           </div>
           <div
             data-testid="intelligence-workspaces-grid"
-            className="grid grid-cols-1 md:grid-cols-2 gap-4"
+            className="grid grid-cols-1 lg:grid-cols-3 gap-5"
           >
             {domainConfigs.map((cfg, i) => (
               <DomainCard
@@ -257,6 +250,9 @@ const ReadinessPage: React.FC = () => {
             ))}
           </div>
         </div>
+
+        {/* 3. PLACEMENT RADAR DIAGNOSTICS */}
+        <PlacementRadarPanel />
       </motion.div>
     </div>
   );

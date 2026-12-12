@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   ArrowUp,
   Bot,
   Check,
@@ -246,33 +245,22 @@ export default function AIGuidancePage() {
   const savedThreads = threads.filter(t => t.threadId !== DEFAULT_THREAD_ID);
 
   return (
-    <main className="relative mx-auto flex h-[calc(100dvh-5.25rem)] min-h-[520px] w-full max-w-5xl flex-col overflow-hidden px-3 py-3 sm:px-6">
-      {/* Floating Top Studio Bar */}
-      <header className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/[0.06] bg-white/85 px-3.5 py-2.5 backdrop-blur-md shadow-2xs dark:border-white/10 dark:bg-slate-900/80">
+    <main className="mx-auto flex h-[calc(100dvh-7.25rem)] min-h-[460px] w-full max-w-4xl flex-col overflow-hidden px-3 sm:px-6">
+      {/* Minimal Studio Header */}
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-black/[0.06] pb-3 dark:border-white/10">
         <div className="flex items-center gap-2.5">
-          <Link
-            to="/dashboard"
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-teal-300 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-          >
-            <ArrowLeft size={13} /> Dashboard
-          </Link>
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-xs">
-              <Sparkles size={15} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-sm font-bold tracking-tight text-slate-950 sm:text-base dark:text-white">
-                  Pluto
-                </h1>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  All-in-One
-                </span>
-              </div>
-              <p className="hidden text-[11px] text-slate-500 sm:block dark:text-slate-400">
-                DSA V2 Curriculum · CS Notes · Resume &amp; Career
-              </p>
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-xs">
+            <Sparkles size={15} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-base font-bold tracking-tight text-slate-950 dark:text-white">
+                Pluto
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                Engineering AI
+              </span>
             </div>
           </div>
         </div>
@@ -282,12 +270,12 @@ export default function AIGuidancePage() {
             type="button"
             onClick={() => setHistoryOpen(v => !v)}
             aria-expanded={historyOpen}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-teal-400 hover:text-teal-800 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-teal-400 hover:text-teal-800 cursor-pointer dark:border-white/10 dark:bg-slate-900 dark:text-slate-200"
           >
             <History size={13} />
             <span>History</span>
             {savedThreads.length > 0 && (
-              <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+              <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                 {1 + savedThreads.length}
               </span>
             )}
@@ -307,7 +295,7 @@ export default function AIGuidancePage() {
               type="button"
               disabled={pending || loading}
               onClick={() => void clearHistory()}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-rose-300 hover:text-rose-700 disabled:opacity-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              className="inline-flex items-center gap-1 rounded-xl border border-black/[0.08] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-rose-300 hover:text-rose-700 disabled:opacity-50 cursor-pointer dark:border-white/10 dark:bg-slate-900 dark:text-slate-300"
             >
               <RotateCcw size={13} />
               <span className="hidden sm:inline">Clear conversation</span>
@@ -316,15 +304,15 @@ export default function AIGuidancePage() {
         </div>
       </header>
 
-      {/* Slide-down Thread History Drawer */}
+      {/* Slide-down Thread History Panel */}
       {historyOpen && (
         <aside
           aria-label="Conversation threads"
-          className="mb-3 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-md dark:border-slate-800 dark:bg-slate-900"
+          className="mt-3 shrink-0 rounded-2xl border border-black/[0.08] bg-white p-3 shadow-sm dark:border-white/10 dark:bg-slate-900"
         >
           <div className="mb-2 flex items-center justify-between px-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Switch Conversation
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Conversations
             </span>
             <button
               type="button"
@@ -332,10 +320,10 @@ export default function AIGuidancePage() {
               onClick={() => setHistoryOpen(false)}
               className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer dark:hover:bg-slate-800"
             >
-              <X size={14} />
+              <X size={13} />
             </button>
           </div>
-          <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+          <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
             <button
               type="button"
               onClick={() => {
@@ -385,186 +373,184 @@ export default function AIGuidancePage() {
         </aside>
       )}
 
-      {/* Centered Conversation Canvas */}
-      <section aria-label="Copilot conversation" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-4 pt-2 sm:px-4">
-          <div className="mx-auto max-w-3xl">
-            {loading && (
-              <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500 dark:text-slate-400">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-teal-600" />
-                Loading conversation…
-              </div>
-            )}
+      {/* Main Conversation Stream */}
+      <section aria-label="Copilot conversation" className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto py-4 pr-1">
+          {loading && (
+            <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500 dark:text-slate-400">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-teal-600" />
+              Loading conversation…
+            </div>
+          )}
 
-            {!loading && messages.length === 0 && (
-              <div className="py-8 sm:py-12">
-                <div className="mb-7 text-center">
-                  <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-md shadow-teal-900/10">
-                    <Bot size={24} />
-                  </div>
-                  <h2 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
-                    What are we mastering today?
-                  </h2>
-                  <p className="mx-auto mt-1.5 max-w-lg text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-                    Ask any DSA pattern, request a no-spoiler hint, review CS core notes, or get tailored resume &amp; career feedback.
-                  </p>
+          {!loading && messages.length === 0 && (
+            <div className="flex h-full flex-col justify-center py-2">
+              <div className="mb-5 text-center">
+                <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-sm">
+                  <Bot size={20} />
                 </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {STARTER_CARDS.map(card => {
-                    const Icon = card.icon;
-                    return (
-                      <button
-                        type="button"
-                        key={card.question}
-                        aria-label={card.question}
-                        disabled={pending}
-                        onClick={() => void send(card.question)}
-                        className="group flex items-start gap-3 rounded-2xl border border-black/[0.06] bg-white p-4 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-teal-400/70 hover:shadow-sm cursor-pointer dark:border-white/10 dark:bg-slate-900 dark:hover:border-teal-600"
-                      >
-                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${card.accent}`}>
-                          <Icon size={17} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                            {card.category}
-                          </span>
-                          <span className="mt-0.5 block text-sm font-semibold leading-snug text-slate-800 group-hover:text-teal-900 dark:text-slate-100 dark:group-hover:text-white">
-                            {card.question}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <h2 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
+                  What are we mastering today?
+                </h2>
+                <p className="mx-auto mt-1 max-w-md text-xs text-slate-500 sm:text-sm dark:text-slate-400">
+                  DSA patterns, no-spoiler hints, CS revision notes, and resume/career guidance in one place.
+                </p>
               </div>
-            )}
 
-            <ol aria-label="Messages" className="space-y-5">
-              {messages.map(message => (
-                <li
-                  key={message.id}
-                  className={`flex items-start gap-3 ${message.role === 'user' ? 'justify-end' : ''}`}
-                >
-                  {message.role === 'assistant' && (
-                    <div
-                      aria-hidden="true"
-                      className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-2xs"
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {STARTER_CARDS.map(card => {
+                  const Icon = card.icon;
+                  return (
+                    <button
+                      type="button"
+                      key={card.question}
+                      aria-label={card.question}
+                      disabled={pending}
+                      onClick={() => void send(card.question)}
+                      className="group flex items-start gap-3 rounded-2xl border border-black/[0.06] bg-white p-3.5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-teal-400/70 hover:shadow-sm cursor-pointer dark:border-white/10 dark:bg-slate-900 dark:hover:border-teal-600"
                     >
-                      <Bot size={16} />
-                    </div>
+                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${card.accent}`}>
+                        <Icon size={15} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          {card.category}
+                        </span>
+                        <span className="mt-0.5 block text-[13px] font-semibold leading-snug text-slate-800 group-hover:text-teal-900 dark:text-slate-100 dark:group-hover:text-white">
+                          {card.question}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <ol aria-label="Messages" className="space-y-5">
+            {messages.map(message => (
+              <li
+                key={message.id}
+                className={`flex items-start gap-3 ${message.role === 'user' ? 'justify-end' : ''}`}
+              >
+                {message.role === 'assistant' && (
+                  <div
+                    aria-hidden="true"
+                    className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-2xs"
+                  >
+                    <Bot size={16} />
+                  </div>
+                )}
+
+                <div
+                  className={`min-w-0 break-words text-sm leading-relaxed ${
+                    message.role === 'user'
+                      ? 'max-w-[80%] rounded-2xl rounded-br-sm bg-[#0D3532] px-4 py-2.5 text-white shadow-xs dark:bg-teal-700'
+                      : 'flex-1 rounded-2xl border border-black/[0.06] bg-white px-5 py-4 text-slate-900 shadow-2xs dark:border-white/10 dark:bg-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  <span className="sr-only">{message.role === 'user' ? 'You' : 'Pluto'}</span>
+                  {message.role === 'assistant' ? (
+                    <MarkdownMessage content={message.content} />
+                  ) : (
+                    <p className="whitespace-pre-wrap">{message.content}</p>
                   )}
 
-                  <div
-                    className={`min-w-0 break-words text-sm leading-relaxed ${
-                      message.role === 'user'
-                        ? 'max-w-[80%] rounded-2xl rounded-br-sm bg-[#0D3532] px-4 py-2.5 text-white shadow-xs dark:bg-teal-700'
-                        : 'flex-1 rounded-2xl border border-black/[0.06] bg-white px-5 py-4 text-slate-900 shadow-2xs dark:border-white/10 dark:bg-slate-900 dark:text-slate-100'
-                    }`}
-                  >
-                    <span className="sr-only">{message.role === 'user' ? 'You' : 'Copilot'}</span>
-                    {message.role === 'assistant' ? (
-                      <MarkdownMessage content={message.content} />
-                    ) : (
-                      <p className="whitespace-pre-wrap">{message.content}</p>
-                    )}
+                  {message.role === 'assistant' && (message.content || message.sources?.length) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                      {message.content && (
+                        <button
+                          type="button"
+                          onClick={() => void copyMessage(message.id, message.content)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors hover:bg-slate-100 hover:text-teal-700 cursor-pointer dark:hover:bg-slate-800"
+                        >
+                          {copiedMsgId === message.id ? <Check size={12} /> : <Copy size={12} />}
+                          {copiedMsgId === message.id ? 'Copied' : 'Copy'}
+                        </button>
+                      )}
+                      {!!message.sources?.length && (
+                        <details className="inline-block">
+                          <summary className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-950/50">
+                            Sources ({message.sources.length})
+                          </summary>
+                          <ul className="mt-2 space-y-1.5 pl-2 text-xs">
+                            {message.sources.map(source => {
+                              const label = `${source.handbook} · ${source.title}`;
+                              const className =
+                                'text-teal-700 underline decoration-teal-300 underline-offset-2 hover:text-teal-900 dark:text-teal-300';
+                              return (
+                                <li key={source.id}>
+                                  {source.href.startsWith('https://') ? (
+                                    <a href={source.href} target="_blank" rel="noopener noreferrer" className={className}>
+                                      {label}
+                                    </a>
+                                  ) : (
+                                    <Link to={source.href} className={className}>
+                                      {label}
+                                    </Link>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
 
-                    {message.role === 'assistant' && (message.content || message.sources?.length) && (
-                      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                        {message.content && (
-                          <button
-                            type="button"
-                            onClick={() => void copyMessage(message.id, message.content)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors hover:bg-slate-100 hover:text-teal-700 cursor-pointer dark:hover:bg-slate-800"
-                          >
-                            {copiedMsgId === message.id ? <Check size={12} /> : <Copy size={12} />}
-                            {copiedMsgId === message.id ? 'Copied' : 'Copy'}
-                          </button>
-                        )}
-                        {!!message.sources?.length && (
-                          <details className="inline-block">
-                            <summary className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-950/50">
-                              Sources ({message.sources.length})
-                            </summary>
-                            <ul className="mt-2 space-y-1.5 pl-2 text-xs">
-                              {message.sources.map(source => {
-                                const label = `${source.handbook} · ${source.title}`;
-                                const className =
-                                  'text-teal-700 underline decoration-teal-300 underline-offset-2 hover:text-teal-900 dark:text-teal-300';
-                                return (
-                                  <li key={source.id}>
-                                    {source.href.startsWith('https://') ? (
-                                      <a href={source.href} target="_blank" rel="noopener noreferrer" className={className}>
-                                        {label}
-                                      </a>
-                                    ) : (
-                                      <Link to={source.href} className={className}>
-                                        {label}
-                                      </Link>
-                                    )}
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          </details>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </li>
+          {showStudyFollowUps && (
+            <div className="mt-4 flex flex-wrap gap-2 pl-11">
+              {FOLLOW_UP_CHIPS.map(chip => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => void send(chip)}
+                  className="rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-all hover:border-teal-500 hover:bg-teal-50/50 hover:text-teal-800 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                >
+                  {chip}
+                </button>
               ))}
-            </ol>
+            </div>
+          )}
 
-            {showStudyFollowUps && (
-              <div className="mt-4 flex flex-wrap gap-2 pl-11">
-                {FOLLOW_UP_CHIPS.map(chip => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => void send(chip)}
-                    className="rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-all hover:border-teal-500 hover:bg-teal-50/50 hover:text-teal-800 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-            )}
+          {pending && (
+            <div role="status" className="mt-4 flex items-center gap-2.5 pl-11 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="inline-flex gap-1">
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.3s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.15s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600" />
+              </span>
+              Thinking…
+            </div>
+          )}
 
-            {pending && (
-              <div role="status" className="mt-4 flex items-center gap-2.5 pl-11 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <span className="inline-flex gap-1">
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.3s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.15s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600" />
-                </span>
-                Thinking…
-              </div>
-            )}
-
-            {error && (
-              <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
-                <span>{error}</span>
-                {failedPrompt && (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => void send(failedPrompt, true)}
-                    className="font-semibold underline cursor-pointer"
-                  >
-                    Retry
-                  </button>
-                )}
-              </div>
-            )}
-            <div ref={transcriptEnd} />
-          </div>
+          {error && (
+            <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+              <span>{error}</span>
+              {failedPrompt && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => void send(failedPrompt, true)}
+                  className="font-semibold underline cursor-pointer"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
+          <div ref={transcriptEnd} />
         </div>
 
-        {/* Floating Bottom Composer Dock */}
-        <div className="mx-auto w-full max-w-3xl pt-2">
+        {/* Docked Composer */}
+        <div className="shrink-0 pt-2">
           <form
             onSubmit={submit}
-            className="rounded-2xl border border-black/[0.08] bg-white/95 p-2.5 shadow-lg shadow-slate-900/5 backdrop-blur-md focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/15 dark:border-white/10 dark:bg-slate-900/95"
+            className="rounded-2xl border border-black/[0.08] bg-white p-2.5 shadow-sm focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/15 dark:border-white/10 dark:bg-slate-900"
           >
             <div className="flex items-end gap-2">
               <textarea
@@ -573,7 +559,7 @@ export default function AIGuidancePage() {
                 placeholder="Ask Pluto anything — DSA patterns, no-spoiler hints, CS notes, resume bullets, or career readiness…"
                 value={input}
                 maxLength={MAX_PROMPT_LENGTH}
-                rows={2}
+                rows={1}
                 onChange={event => setInput(event.target.value)}
                 onKeyDown={event => {
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -581,15 +567,15 @@ export default function AIGuidancePage() {
                     void send(input);
                   }
                 }}
-                className="min-w-0 flex-1 resize-none bg-transparent px-2 py-1 text-sm text-slate-950 placeholder:text-slate-400 focus:outline-none dark:text-white"
+                className="min-h-[38px] max-h-32 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-slate-950 placeholder:text-slate-400 focus:outline-none dark:text-white"
               />
               <button
                 aria-label="Send message"
                 type="submit"
                 disabled={loading || pending || !input.trim()}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0D3532] text-white transition-colors hover:bg-teal-800 disabled:opacity-35 cursor-pointer dark:bg-teal-700 dark:hover:bg-teal-600"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0D3532] text-white transition-colors hover:bg-teal-800 disabled:opacity-35 cursor-pointer dark:bg-teal-700 dark:hover:bg-teal-600"
               >
-                <ArrowUp size={18} />
+                <ArrowUp size={17} />
               </button>
             </div>
 
