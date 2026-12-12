@@ -16,8 +16,8 @@ import {
   ChevronRight,
   Menu,
   Search,
+  Sparkles,
   X,
-  Target,
   TrendingUp,
   FileText,
 } from 'lucide-react';
@@ -47,7 +47,7 @@ interface NavItem {
 
 const coreNav: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={20} />, path: '/dashboard' },
-  { id: 'focus', label: 'Focus', icon: <Target size={20} />, path: '/focus' },
+  { id: 'pluto', label: 'Pluto', icon: <Sparkles size={20} />, path: '/pluto' },
   { id: 'projects', label: 'Projects', icon: <FolderKanban size={20} />, path: '/projects' },
   { id: 'resume', label: 'Resume', icon: <FileText size={20} />, path: '/resume' },
   { id: 'readiness', label: 'Readiness', icon: <TrendingUp size={20} />, path: '/readiness' },

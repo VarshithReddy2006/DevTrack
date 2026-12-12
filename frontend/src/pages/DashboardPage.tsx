@@ -268,10 +268,10 @@ const DashboardPageContent: React.FC = () => {
                 <span>New Project</span>
               </Link>
               <Link
-                to="/focus"
+                to="/pluto"
                 className="sd-gradient-bg inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-[12.5px] font-semibold text-white shadow-[0_12px_26px_-10px_rgba(15,118,110,0.55)] hover:opacity-95 transition-opacity"
               >
-                <span>Resume Focus Sprint</span>
+                <span>Ask Pluto</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -279,7 +279,7 @@ const DashboardPageContent: React.FC = () => {
 
           {/* Hairline-divided editorial telemetry row */}
           <div className="relative mt-6 pt-5 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10 grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-4 lg:divide-x lg:divide-[rgba(17,19,21,0.08)] dark:lg:divide-white/10">
-            <Link to="/focus" className="lg:pr-5 group min-w-0">
+            <Link to="/readiness" className="lg:pr-5 group min-w-0">
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#A6B0BD]">
                 <Timer className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#34D399] shrink-0" />
                 <span className="truncate">Focus Today</span>

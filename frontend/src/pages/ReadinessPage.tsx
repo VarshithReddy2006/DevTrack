@@ -118,11 +118,7 @@ const ReadinessPage: React.FC = () => {
   ).length;
   const roadmapProgress =
     roadmapNodes.length > 0 ? Math.round((roadmapCompleted / roadmapNodes.length) * 100) : 0;
-  const overallScore = Math.round(data.dynamicState?.overallScore ?? 0);
   const weakestTopicLabel = weakRadar.links[0]?.label ?? '';
-  const weakestPrompt = weakestTopicLabel
-    ? `How do I improve my weakest topic (${weakestTopicLabel})?`
-    : 'How should I fix my weakest topic first?';
 
   const domainConfigs = [
     {
@@ -168,29 +164,6 @@ const ReadinessPage: React.FC = () => {
         ? `${roadmapNodes.length} progression nodes tracked (${roadmapCompleted} completed)`
         : 'Build a role-aligned preparation sequence from your evidence gaps',
       quickLinks: [{ label: 'Open Roadmap', to: '/readiness/roadmap' }],
-    },
-    {
-      id: 'copilot',
-      title: 'AI Guidance',
-      description: 'Engineering guidance terminal',
-      route: '/readiness/copilot',
-      icon: <MessageSquare size={18} />,
-      accentColor: '#0D9488',
-      gradientFrom: '#F0FDFA',
-      gradientTo: '#CCFBF1',
-      darkCardClass: 'dark:bg-[#101B1B] dark:border-teal-500/25',
-      badgeText: 'Interactive',
-      summary: 'Ask why and generate evidence-backed study plans',
-      quickLinks: [
-        {
-          label: `Why is my score ${overallScore}?`,
-          to: `/readiness/copilot?q=${encodeURIComponent(`Why is my score ${overallScore}?`)}`,
-        },
-        {
-          label: 'Fix weakest topic',
-          to: `/readiness/copilot?q=${encodeURIComponent(weakestPrompt)}`,
-        },
-      ],
     },
     {
       id: 'system-design-cs-core',

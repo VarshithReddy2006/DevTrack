@@ -11,8 +11,8 @@ export function GlobalCopilotDrawer() {
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [pending, setPending] = useState(false);
 
-  // Hide the floating button on the full Copilot page itself
-  if (location.pathname.startsWith('/readiness/copilot')) {
+  // Hide the floating button on the full Pluto page itself
+  if (location.pathname.startsWith('/pluto') || location.pathname.startsWith('/readiness/copilot')) {
     return null;
   }
 
@@ -47,11 +47,11 @@ export function GlobalCopilotDrawer() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Open DevTrack Copilot"
+          aria-label="Open Pluto"
           className="fixed bottom-20 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-[#0F766E] px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.02] hover:bg-[#0D625B] md:bottom-6 cursor-pointer"
         >
           <MessageSquare size={15} />
-          Ask Copilot
+          Ask Pluto
         </button>
       )}
 
@@ -63,11 +63,11 @@ export function GlobalCopilotDrawer() {
           <div className="flex items-center justify-between border-b border-[#E5E3DC] bg-[#FAF9F6] px-4 py-3 dark:border-white/10 dark:bg-[#1B222A]">
             <div className="flex items-center gap-2">
               <Bot size={18} className="text-[#0F766E] dark:text-emerald-400" />
-              <span className="text-sm font-bold text-[#111315] dark:text-white">DevTrack Copilot</span>
+              <span className="text-sm font-bold text-[#111315] dark:text-white">Pluto</span>
             </div>
             <div className="flex items-center gap-2">
               <Link
-                to="/readiness/copilot"
+                to="/pluto"
                 onClick={() => setOpen(false)}
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[#0F766E] hover:bg-[#ECFDF5] dark:text-emerald-400"
               >

@@ -30,7 +30,7 @@ it('uses one composer for study and career turns and shows external and handbook
   expect(screen.getByRole('link', { name: /DSA.*Trees/ })).toHaveAttribute('href', '/readiness/concepts/revision-notes?subject=dsa');
   expect(screen.getByRole('link', { name: /Python docs.*Array bisection/ })).toHaveAttribute('target', '_blank');
 
-  const composer = screen.getByRole('textbox', { name: 'Message DevTrack Copilot' });
+  const composer = screen.getByRole('textbox', { name: 'Message Pluto' });
   fireEvent.change(composer, { target: { value: 'Am I placement ready?' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
   expect(await screen.findByText('Practice trees this week.')).toBeVisible();
@@ -52,7 +52,7 @@ it('supports mode switching, New Chat thread creation, and Markdown rendering', 
   expect(screen.getByRole('button', { name: /No-Spoiler Hint/i })).toHaveAttribute('aria-pressed', 'true');
 
   fireEvent.click(screen.getByRole('button', { name: /New Chat/i }));
-  const composer = screen.getByRole('textbox', { name: 'Message DevTrack Copilot' });
+  const composer = screen.getByRole('textbox', { name: 'Message Pluto' });
   fireEvent.change(composer, { target: { value: 'Hint for Maximum Subarray' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
 

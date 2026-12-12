@@ -2,18 +2,20 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowUp,
   Bot,
   Check,
   Code2,
   Compass,
   Copy,
   FileText,
+  History,
   Lightbulb,
   MessageSquarePlus,
   RotateCcw,
-  Send,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   readinessService,
@@ -38,21 +40,25 @@ const STARTER_CARDS = [
     category: 'DSA Walkthrough',
     question: suggestions[0],
     icon: Code2,
+    accent: 'text-teal-700 bg-teal-50 dark:text-teal-300 dark:bg-teal-950/60',
   },
   {
     category: 'No-Spoiler Hint',
     question: suggestions[1],
     icon: Lightbulb,
+    accent: 'text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-950/50',
   },
   {
     category: 'Revision Notes',
     question: suggestions[2],
     icon: FileText,
+    accent: 'text-sky-700 bg-sky-50 dark:text-sky-300 dark:bg-sky-950/50',
   },
   {
     category: 'Career & Resume',
     question: suggestions[3],
     icon: Compass,
+    accent: 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/50',
   },
 ];
 
@@ -67,6 +73,7 @@ export default function AIGuidancePage() {
   const prefill = (params.get('q') ?? params.get('prompt') ?? '').trim().slice(0, MAX_PROMPT_LENGTH);
   const [threadId, setThreadId] = useState(DEFAULT_THREAD_ID);
   const [threads, setThreads] = useState<CopilotThreadSummary[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [hintOnly, setHintOnly] = useState(() =>
     /without giving away full code|no spoiler/i.test(prefill)
   );
@@ -215,6 +222,7 @@ export default function AIGuidancePage() {
     setMessages([]);
     setFailedPrompt('');
     setError('');
+    setHistoryOpen(false);
     composer.current?.focus();
   }
 
@@ -235,318 +243,334 @@ export default function AIGuidancePage() {
 
   const lastMessage = messages.at(-1);
   const showStudyFollowUps = !pending && lastMessage?.role === 'assistant' && Boolean(lastMessage.sources?.length);
+  const savedThreads = threads.filter(t => t.threadId !== DEFAULT_THREAD_ID);
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-5.25rem)] min-h-[520px] w-full max-w-6xl flex-col overflow-hidden px-3 py-3 sm:px-6">
-      {/* Unified Workspace Container */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs lg:grid-cols-[240px_1fr] dark:border-slate-800 dark:bg-slate-950">
-        {/* Left Thread Rail */}
-        <aside
-          aria-label="Conversation threads"
-          className="hidden min-h-0 flex-col border-r border-slate-200/80 bg-slate-50/60 p-3 lg:flex dark:border-slate-800 dark:bg-slate-900/40"
-        >
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <Link
-              to="/readiness"
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-white hover:text-teal-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <ArrowLeft size={14} /> Readiness
-            </Link>
+    <main className="relative mx-auto flex h-[calc(100dvh-5.25rem)] min-h-[520px] w-full max-w-5xl flex-col overflow-hidden px-3 py-3 sm:px-6">
+      {/* Floating Top Studio Bar */}
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/[0.06] bg-white/85 px-3.5 py-2.5 backdrop-blur-md shadow-2xs dark:border-white/10 dark:bg-slate-900/80">
+        <div className="flex items-center gap-2.5">
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-teal-300 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+          >
+            <ArrowLeft size={13} /> Dashboard
+          </Link>
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-xs">
+              <Sparkles size={15} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm font-bold tracking-tight text-slate-950 sm:text-base dark:text-white">
+                  Pluto
+                </h1>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  All-in-One
+                </span>
+              </div>
+              <p className="hidden text-[11px] text-slate-500 sm:block dark:text-slate-400">
+                DSA V2 Curriculum · CS Notes · Resume &amp; Career
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(v => !v)}
+            aria-expanded={historyOpen}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-teal-400 hover:text-teal-800 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            <History size={13} />
+            <span>History</span>
+            {savedThreads.length > 0 && (
+              <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                {1 + savedThreads.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={pending || loading}
+            onClick={startNewThread}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D3532] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 disabled:opacity-50 cursor-pointer dark:bg-teal-700 dark:hover:bg-teal-600"
+          >
+            <MessageSquarePlus size={13} /> New Chat
+          </button>
+
+          {messages.length > 0 && (
             <button
               type="button"
               disabled={pending || loading}
-              onClick={startNewThread}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+              onClick={() => void clearHistory()}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-rose-300 hover:text-rose-700 disabled:opacity-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
             >
-              <MessageSquarePlus size={14} /> New Chat
+              <RotateCcw size={13} />
+              <span className="hidden sm:inline">Clear conversation</span>
             </button>
-          </div>
+          )}
+        </div>
+      </header>
 
-          <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            Conversations
-          </p>
-
-          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+      {/* Slide-down Thread History Drawer */}
+      {historyOpen && (
+        <aside
+          aria-label="Conversation threads"
+          className="mb-3 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-md dark:border-slate-800 dark:bg-slate-900"
+        >
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Switch Conversation
+            </span>
             <button
               type="button"
-              onClick={() => setThreadId(DEFAULT_THREAD_ID)}
-              className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-colors cursor-pointer ${
+              aria-label="Close history"
+              onClick={() => setHistoryOpen(false)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer dark:hover:bg-slate-800"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setThreadId(DEFAULT_THREAD_ID);
+                setHistoryOpen(false);
+              }}
+              className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 threadId === DEFAULT_THREAD_ID
-                  ? 'bg-white text-teal-900 shadow-2xs ring-1 ring-teal-200 dark:bg-slate-900 dark:text-teal-200 dark:ring-teal-800'
-                  : 'text-slate-600 hover:bg-white/80 dark:text-slate-300 dark:hover:bg-slate-900'
+                  ? 'bg-teal-50 text-teal-900 ring-1 ring-teal-300 dark:bg-teal-950/60 dark:text-teal-200 dark:ring-teal-700'
+                  : 'border border-slate-200 bg-slate-50/70 text-slate-700 hover:border-teal-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
               }`}
             >
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  threadId === DEFAULT_THREAD_ID ? 'bg-teal-600' : 'bg-slate-300 dark:bg-slate-600'
-                }`}
-              />
-              <span className="truncate">Main Copilot</span>
+              <span className={`h-1.5 w-1.5 rounded-full ${threadId === DEFAULT_THREAD_ID ? 'bg-teal-600' : 'bg-slate-400'}`} />
+              Main Pluto Chat
             </button>
 
-            {threads
-              .filter(t => t.threadId !== DEFAULT_THREAD_ID)
-              .map(t => (
-                <div
-                  key={t.threadId}
-                  className={`group flex items-center justify-between gap-1 rounded-xl px-2.5 py-2 text-xs transition-colors ${
-                    threadId === t.threadId
-                      ? 'bg-white text-teal-900 font-semibold shadow-2xs ring-1 ring-teal-200 dark:bg-slate-900 dark:text-teal-200 dark:ring-teal-800'
-                      : 'text-slate-600 hover:bg-white/80 dark:text-slate-300 dark:hover:bg-slate-900'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setThreadId(t.threadId)}
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                        threadId === t.threadId ? 'bg-teal-600' : 'bg-slate-300 dark:bg-slate-600'
-                      }`}
-                    />
-                    <span className="truncate">{t.title || t.threadId}</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete thread ${t.title || t.threadId}`}
-                    onClick={() => void clearHistory(t.threadId)}
-                    className="shrink-0 rounded p-1 text-slate-400 opacity-0 transition-opacity hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100 cursor-pointer dark:hover:bg-rose-950/40"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              ))}
-          </div>
-        </aside>
-
-        {/* Main All-in-One Conversation Pane */}
-        <section aria-label="Copilot conversation" className="flex min-h-0 flex-col bg-white dark:bg-slate-950">
-          {/* Minimal Studio Header */}
-          <header className="flex items-center justify-between gap-3 border-b border-slate-200/80 px-4 py-2.5 sm:px-6 dark:border-slate-800">
-            <div className="flex items-center gap-2.5">
-              <Link
-                to="/readiness"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 lg:hidden dark:border-slate-800 dark:text-slate-300"
+            {savedThreads.map(t => (
+              <div
+                key={t.threadId}
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs ${
+                  threadId === t.threadId
+                    ? 'bg-teal-50 text-teal-900 font-semibold ring-1 ring-teal-300 dark:bg-teal-950/60 dark:text-teal-200 dark:ring-teal-700'
+                    : 'border border-slate-200 bg-slate-50/70 text-slate-700 hover:border-teal-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
               >
-                <ArrowLeft size={13} />
-              </Link>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-700 text-white">
-                <Sparkles size={14} />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-sm font-bold tracking-tight text-slate-950 sm:text-base dark:text-white">
-                    DevTrack Copilot
-                  </h1>
-                  <span className="hidden rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-800 sm:inline dark:bg-teal-950/60 dark:text-teal-300">
-                    All-in-One
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label="Start fresh thread"
-                disabled={pending || loading}
-                onClick={startNewThread}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-teal-400 lg:hidden disabled:opacity-50 cursor-pointer dark:border-slate-800 dark:text-slate-200"
-              >
-                <MessageSquarePlus size={13} /> New Chat
-              </button>
-              {messages.length > 0 && (
                 <button
                   type="button"
-                  disabled={pending || loading}
-                  onClick={() => void clearHistory()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-rose-300 hover:text-rose-700 disabled:opacity-50 cursor-pointer dark:border-slate-800 dark:text-slate-300"
+                  onClick={() => {
+                    setThreadId(t.threadId);
+                    setHistoryOpen(false);
+                  }}
+                  className="max-w-[180px] truncate cursor-pointer"
                 >
-                  <RotateCcw size={13} /> Clear conversation
+                  {t.title || t.threadId}
                 </button>
-              )}
-            </div>
-          </header>
+                <button
+                  type="button"
+                  aria-label={`Delete thread ${t.title || t.threadId}`}
+                  onClick={() => void clearHistory(t.threadId)}
+                  className="rounded p-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </aside>
+      )}
 
-          {/* Scrollable Message Stream */}
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-8">
-            <div className="mx-auto max-w-3xl">
-              {loading && (
-                <div role="status" className="flex items-center gap-2 py-8 text-sm text-slate-500 dark:text-slate-400">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-teal-600" />
-                  Loading conversation…
-                </div>
-              )}
+      {/* Centered Conversation Canvas */}
+      <section aria-label="Copilot conversation" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-4 pt-2 sm:px-4">
+          <div className="mx-auto max-w-3xl">
+            {loading && (
+              <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500 dark:text-slate-400">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-teal-600" />
+                Loading conversation…
+              </div>
+            )}
 
-              {!loading && messages.length === 0 && (
-                <div className="py-6 sm:py-10">
-                  <div className="mb-6 text-center">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
-                      <Bot size={22} />
-                    </div>
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                      Ask anything across DSA, CS Notes, Resume &amp; Career
-                    </h2>
-                    <p className="mt-1 text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-                      One unified assistant grounded in DevTrack&apos;s 24-topic DSA V2 curriculum, revision handbooks, and your progress.
-                    </p>
+            {!loading && messages.length === 0 && (
+              <div className="py-8 sm:py-12">
+                <div className="mb-7 text-center">
+                  <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-md shadow-teal-900/10">
+                    <Bot size={24} />
                   </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {STARTER_CARDS.map(card => {
-                      const Icon = card.icon;
-                      return (
-                        <button
-                          type="button"
-                          key={card.question}
-                          aria-label={card.question}
-                          disabled={pending}
-                          onClick={() => void send(card.question)}
-                          className="group flex flex-col items-start gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/40 p-3.5 text-left transition-all hover:border-teal-400 hover:bg-teal-50/30 cursor-pointer dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-teal-600"
-                        >
-                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-                            <Icon size={12} />
+                  <h2 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
+                    What are we mastering today?
+                  </h2>
+                  <p className="mx-auto mt-1.5 max-w-lg text-xs text-slate-500 sm:text-sm dark:text-slate-400">
+                    Ask any DSA pattern, request a no-spoiler hint, review CS core notes, or get tailored resume &amp; career feedback.
+                  </p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {STARTER_CARDS.map(card => {
+                    const Icon = card.icon;
+                    return (
+                      <button
+                        type="button"
+                        key={card.question}
+                        aria-label={card.question}
+                        disabled={pending}
+                        onClick={() => void send(card.question)}
+                        className="group flex items-start gap-3 rounded-2xl border border-black/[0.06] bg-white p-4 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-teal-400/70 hover:shadow-sm cursor-pointer dark:border-white/10 dark:bg-slate-900 dark:hover:border-teal-600"
+                      >
+                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${card.accent}`}>
+                          <Icon size={17} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                             {card.category}
                           </span>
-                          <span className="text-sm font-medium text-slate-800 group-hover:text-teal-950 dark:text-slate-200 dark:group-hover:text-white">
+                          <span className="mt-0.5 block text-sm font-semibold leading-snug text-slate-800 group-hover:text-teal-900 dark:text-slate-100 dark:group-hover:text-white">
                             {card.question}
                           </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
+              </div>
+            )}
 
-              <ol aria-label="Messages" className="space-y-6">
-                {messages.map(message => (
-                  <li
-                    key={message.id}
-                    className={`flex items-start gap-3 ${message.role === 'user' ? 'justify-end' : ''}`}
+            <ol aria-label="Messages" className="space-y-5">
+              {messages.map(message => (
+                <li
+                  key={message.id}
+                  className={`flex items-start gap-3 ${message.role === 'user' ? 'justify-end' : ''}`}
+                >
+                  {message.role === 'assistant' && (
+                    <div
+                      aria-hidden="true"
+                      className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-2xs"
+                    >
+                      <Bot size={16} />
+                    </div>
+                  )}
+
+                  <div
+                    className={`min-w-0 break-words text-sm leading-relaxed ${
+                      message.role === 'user'
+                        ? 'max-w-[80%] rounded-2xl rounded-br-sm bg-[#0D3532] px-4 py-2.5 text-white shadow-xs dark:bg-teal-700'
+                        : 'flex-1 rounded-2xl border border-black/[0.06] bg-white px-5 py-4 text-slate-900 shadow-2xs dark:border-white/10 dark:bg-slate-900 dark:text-slate-100'
+                    }`}
                   >
-                    {message.role === 'assistant' && (
-                      <div
-                        aria-hidden="true"
-                        className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300"
-                      >
-                        <Bot size={15} />
+                    <span className="sr-only">{message.role === 'user' ? 'You' : 'Copilot'}</span>
+                    {message.role === 'assistant' ? (
+                      <MarkdownMessage content={message.content} />
+                    ) : (
+                      <p className="whitespace-pre-wrap">{message.content}</p>
+                    )}
+
+                    {message.role === 'assistant' && (message.content || message.sources?.length) && (
+                      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                        {message.content && (
+                          <button
+                            type="button"
+                            onClick={() => void copyMessage(message.id, message.content)}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors hover:bg-slate-100 hover:text-teal-700 cursor-pointer dark:hover:bg-slate-800"
+                          >
+                            {copiedMsgId === message.id ? <Check size={12} /> : <Copy size={12} />}
+                            {copiedMsgId === message.id ? 'Copied' : 'Copy'}
+                          </button>
+                        )}
+                        {!!message.sources?.length && (
+                          <details className="inline-block">
+                            <summary className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-950/50">
+                              Sources ({message.sources.length})
+                            </summary>
+                            <ul className="mt-2 space-y-1.5 pl-2 text-xs">
+                              {message.sources.map(source => {
+                                const label = `${source.handbook} · ${source.title}`;
+                                const className =
+                                  'text-teal-700 underline decoration-teal-300 underline-offset-2 hover:text-teal-900 dark:text-teal-300';
+                                return (
+                                  <li key={source.id}>
+                                    {source.href.startsWith('https://') ? (
+                                      <a href={source.href} target="_blank" rel="noopener noreferrer" className={className}>
+                                        {label}
+                                      </a>
+                                    ) : (
+                                      <Link to={source.href} className={className}>
+                                        {label}
+                                      </Link>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </details>
+                        )}
                       </div>
                     )}
-                    <div
-                      className={`min-w-0 break-words text-sm leading-relaxed ${
-                        message.role === 'user'
-                          ? 'max-w-[82%] rounded-2xl bg-teal-700 px-4 py-2.5 text-white shadow-2xs dark:bg-teal-800'
-                          : 'flex-1 text-slate-900 dark:text-slate-100'
-                      }`}
-                    >
-                      <span className="sr-only">{message.role === 'user' ? 'You' : 'Copilot'}</span>
-                      {message.role === 'assistant' ? (
-                        <MarkdownMessage content={message.content} />
-                      ) : (
-                        <p className="whitespace-pre-wrap">{message.content}</p>
-                      )}
+                  </div>
+                </li>
+              ))}
+            </ol>
 
-                      {message.role === 'assistant' && (message.content || message.sources?.length) && (
-                        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-                          {message.content && (
-                            <button
-                              type="button"
-                              onClick={() => void copyMessage(message.id, message.content)}
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium hover:bg-slate-100 hover:text-teal-700 cursor-pointer dark:hover:bg-slate-800"
-                            >
-                              {copiedMsgId === message.id ? <Check size={12} /> : <Copy size={12} />}
-                              {copiedMsgId === message.id ? 'Copied' : 'Copy'}
-                            </button>
-                          )}
-                          {!!message.sources?.length && (
-                            <details className="inline-block">
-                              <summary className="cursor-pointer text-[11px] font-semibold text-slate-600 hover:text-teal-700 dark:text-slate-300">
-                                Sources ({message.sources.length})
-                              </summary>
-                              <ul className="mt-1.5 space-y-1 text-xs">
-                                {message.sources.map(source => {
-                                  const label = `${source.handbook} · ${source.title}`;
-                                  const className =
-                                    'text-teal-700 underline decoration-teal-300 underline-offset-2 hover:text-teal-900 dark:text-teal-300';
-                                  return (
-                                    <li key={source.id}>
-                                      {source.href.startsWith('https://') ? (
-                                        <a href={source.href} target="_blank" rel="noopener noreferrer" className={className}>
-                                          {label}
-                                        </a>
-                                      ) : (
-                                        <Link to={source.href} className={className}>
-                                          {label}
-                                        </Link>
-                                      )}
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            </details>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </li>
+            {showStudyFollowUps && (
+              <div className="mt-4 flex flex-wrap gap-2 pl-11">
+                {FOLLOW_UP_CHIPS.map(chip => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => void send(chip)}
+                    className="rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-all hover:border-teal-500 hover:bg-teal-50/50 hover:text-teal-800 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  >
+                    {chip}
+                  </button>
                 ))}
-              </ol>
+              </div>
+            )}
 
-              {showStudyFollowUps && (
-                <div className="mt-4 flex flex-wrap gap-2 pl-10">
-                  {FOLLOW_UP_CHIPS.map(chip => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => void send(chip)}
-                      className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600 transition-colors hover:border-teal-500 hover:bg-teal-50/40 hover:text-teal-800 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-              )}
+            {pending && (
+              <div role="status" className="mt-4 flex items-center gap-2.5 pl-11 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="inline-flex gap-1">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.3s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.15s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600" />
+                </span>
+                Thinking…
+              </div>
+            )}
 
-              {pending && (
-                <div role="status" className="mt-4 flex items-center gap-2 pl-10 text-xs font-medium text-slate-500 dark:text-slate-400">
-                  <span className="inline-flex gap-1">
-                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.3s]" />
-                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.15s]" />
-                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600" />
-                  </span>
-                  Working…
-                </div>
-              )}
-
-              {error && (
-                <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
-                  <span>{error}</span>
-                  {failedPrompt && (
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() => void send(failedPrompt, true)}
-                      className="font-semibold underline cursor-pointer"
-                    >
-                      Retry
-                    </button>
-                  )}
-                </div>
-              )}
-              <div ref={transcriptEnd} />
-            </div>
+            {error && (
+              <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+                <span>{error}</span>
+                {failedPrompt && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => void send(failedPrompt, true)}
+                    className="font-semibold underline cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
+            )}
+            <div ref={transcriptEnd} />
           </div>
+        </div>
 
-          {/* Bottom Composer Dock */}
-          <div className="border-t border-slate-200/80 bg-slate-50/40 px-4 py-3 sm:px-8 dark:border-slate-800 dark:bg-slate-900/30">
-            <form
-              onSubmit={submit}
-              className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xs focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-950"
-            >
+        {/* Floating Bottom Composer Dock */}
+        <div className="mx-auto w-full max-w-3xl pt-2">
+          <form
+            onSubmit={submit}
+            className="rounded-2xl border border-black/[0.08] bg-white/95 p-2.5 shadow-lg shadow-slate-900/5 backdrop-blur-md focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/15 dark:border-white/10 dark:bg-slate-900/95"
+          >
+            <div className="flex items-end gap-2">
               <textarea
                 ref={composer}
-                aria-label="Message DevTrack Copilot"
-                placeholder="Ask about any DSA pattern, CS note, resume bullet, or next career step…"
+                aria-label="Message Pluto"
+                placeholder="Ask Pluto anything — DSA patterns, no-spoiler hints, CS notes, resume bullets, or career readiness…"
                 value={input}
                 maxLength={MAX_PROMPT_LENGTH}
                 rows={2}
@@ -557,32 +581,33 @@ export default function AIGuidancePage() {
                     void send(input);
                   }
                 }}
-                className="min-w-0 flex-1 resize-none bg-transparent px-2.5 py-1.5 text-sm text-slate-950 placeholder:text-slate-400 focus:outline-none dark:text-white"
+                className="min-w-0 flex-1 resize-none bg-transparent px-2 py-1 text-sm text-slate-950 placeholder:text-slate-400 focus:outline-none dark:text-white"
               />
               <button
                 aria-label="Send message"
                 type="submit"
                 disabled={loading || pending || !input.trim()}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition-colors hover:bg-teal-800 disabled:opacity-40 cursor-pointer"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0D3532] text-white transition-colors hover:bg-teal-800 disabled:opacity-35 cursor-pointer dark:bg-teal-700 dark:hover:bg-teal-600"
               >
-                <Send size={16} />
+                <ArrowUp size={18} />
               </button>
-            </form>
-            <div className="mx-auto mt-1.5 flex max-w-3xl items-center justify-between px-1 text-[11px] text-slate-400">
+            </div>
+
+            <div className="mt-1.5 flex items-center justify-between border-t border-slate-100 px-1.5 pt-1.5 text-[11px] text-slate-400 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   aria-pressed={hintOnly}
                   onClick={() => setHintOnly(v => !v)}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                     hintOnly
-                      ? 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
                       : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
                   }`}
                 >
                   <Lightbulb size={11} /> No-Spoiler Hint
                 </button>
-                <span className="hidden sm:inline">· Enter to send · Shift+Enter for new line</span>
+                <span className="hidden sm:inline">Enter to send · Shift+Enter for new line</span>
               </div>
               {input.length > MAX_PROMPT_LENGTH - 300 && (
                 <span>
@@ -590,9 +615,9 @@ export default function AIGuidancePage() {
                 </span>
               )}
             </div>
-          </div>
-        </section>
-      </div>
+          </form>
+        </div>
+      </section>
     </main>
   );
 }

@@ -38,7 +38,7 @@ vi.mock('../components/layout/AppShell', async () => {
 vi.mock('../pages/LandingPage', () => ({ LandingPage: () => <h1>Landing</h1> }));
 vi.mock('../pages/LoginPage', () => ({ LoginPage: () => <h1>Login</h1> }));
 vi.mock('../pages/SignupPage', () => ({ SignupPage: () => <h1>Signup</h1> }));
-vi.mock('../pages/FocusPage', () => ({ default: () => <h1>Focus</h1> }));
+vi.mock('../pages/readiness/AIGuidancePage', () => ({ default: () => <h1>Pluto</h1> }));
 vi.mock('../pages/DashboardPage', () => ({ default: () => <h1>Dashboard</h1> }));
 vi.mock('../pages/ReadinessPage', () => ({ default: () => <h1>Readiness</h1> }));
 vi.mock('../pages/interview/InterviewStudioPage', () => ({ default: () => <h1>Interview studio</h1> }));
@@ -83,9 +83,9 @@ describe('AppRouter', () => {
   });
 
   it('redirects signed-out users from protected routes to /login', () => {
-    renderAt('/focus');
+    renderAt('/pluto');
     expect(screen.getByText('Login')).toBeTruthy();
-    expect(screen.queryByText('Focus')).toBeNull();
+    expect(screen.queryByText('Pluto')).toBeNull();
   });
 
   it('redirects signed-in users from / to the dashboard inside AppShell', async () => {
@@ -95,10 +95,10 @@ describe('AppRouter', () => {
     expect(screen.getByTestId('app-shell')).toBeTruthy();
   });
 
-  it('renders /focus inside AppShell for signed-in users', () => {
+  it('renders /pluto inside AppShell for signed-in users', async () => {
     clerk.signedIn = true;
-    renderAt('/focus');
-    expect(screen.getByText('Focus')).toBeTruthy();
+    renderAt('/pluto');
+    expect(await screen.findByText('Pluto')).toBeTruthy();
     expect(screen.getByTestId('app-shell')).toBeTruthy();
   });
 

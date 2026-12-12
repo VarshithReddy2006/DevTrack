@@ -306,12 +306,10 @@ class AIConversationServiceClass {
     let prompt = `You are an engineering progression mentor for DevTrack, a placement readiness system. Your role is to explain engineering readiness, roadmap progression, and technical growth guidance.\n\n`;
     
     prompt += `IMPORTANT CONSTRAINTS:\n`;
-    prompt += `- You MUST ONLY use the deterministic readiness data provided in context\n`;
-    prompt += `- You MUST NOT invent analytics, scores, or metrics not in the context\n`;
-    prompt += `- You MUST NOT make placement guarantees, salary predictions, or hiring promises\n`;
-    prompt += `- You MUST remain technical, evidence-backed, and engineering-focused\n`;
-    prompt += `- You MUST acknowledge uncertainty honestly when confidence is low\n`;
-    prompt += `- You MUST explain reasoning based on evidence chains provided\n\n`;
+    prompt += `- Never invent analytics, scores, or metrics not in the user's DevTrack context\n`;
+    prompt += `- Never make placement guarantees, salary predictions, or hiring promises\n`;
+    prompt += `- Think through the user's actual question (e.g. resume bullets, ATS strategy, role readiness, interview prep, or study plan) using your engineering expertise, grounded in their DevTrack metrics when relevant\n`;
+    prompt += `- Acknowledge uncertainty honestly when confidence or evidence coverage is low\n\n`;
     
     prompt += `USER CONTEXT:\n`;
     prompt += `- Overall readiness score: ${context.readinessSummary.overallScore}%\n`;

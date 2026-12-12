@@ -9,7 +9,6 @@ import { ErrorBoundary } from '../components/shared/ErrorBoundary';
 import { LoginPage } from '../pages/LoginPage';
 import { SignupPage } from '../pages/SignupPage';
 import { LandingPage } from '../pages/LandingPage';
-import FocusPage from '../pages/FocusPage';
 import { FlagRoute } from './FlagRoute';
 import { INTERVIEW_STUDIO_FLAG, INTERVIEW_STUDIO_PATH } from '../features/interview/interview';
 import { JOB_TARGET_FLAG } from '../features/resume-tracker/jobTargets';
@@ -172,10 +171,12 @@ export const AppRouter: React.FC = () => {
           }
         />
         <Route
-          path="/focus"
+          path="/pluto"
           element={
-            <ErrorBoundary pageName="Focus">
-              <FocusPage />
+            <ErrorBoundary pageName="Pluto">
+              <Suspense fallback={<PageFallback />}>
+                <AIGuidancePage />
+              </Suspense>
             </ErrorBoundary>
           }
         />
