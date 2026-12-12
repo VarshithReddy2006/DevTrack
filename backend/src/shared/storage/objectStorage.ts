@@ -3,7 +3,7 @@
 // render worker must see the same directory (a shared volume) for a file written by one to be
 // served by the other.
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -76,10 +76,22 @@ export class LocalDiskObjectStorage implements ObjectStorage {
     const file = this.resolve(key);
     await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     // Write beside the target and rename, so a reader never sees half a file.
-    const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
+    const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
     try {
       await fs.writeFile(temporary, body, { mode: 0o600 });
-      await fs.rename(temporary, file);
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await fs.rename(temporary, file);
+          break;
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (attempt < 4 && (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY')) {
+            await new Promise(resolve => setTimeout(resolve, 5 * (attempt + 1)));
+            continue;
+          }
+          throw error;
+        }
+      }
     } catch (error) {
       await fs.rm(temporary, { force: true });
       throw error;
@@ -121,8 +133,8 @@ export class LocalDiskObjectStorage implements ObjectStorage {
     let removed = 0;
     for (const name of names) {
       const file = path.join(directory, name);
-      if (file === kept) continue;
-      await fs.rm(file, { force: true });
+      if (file === kept || kept.startsWith(file + path.sep)) continue;
+      await fs.rm(file, { recursive: true, force: true });
       removed++;
     }
     return removed;
@@ -130,7 +142,8 @@ export class LocalDiskObjectStorage implements ObjectStorage {
 
   signUrl(key: string, now = Date.now()): SignedUrl {
     if (!isValidStorageKey(key)) throw new Error('Invalid object storage key');
-    const expires = now + SIGNED_URL_TTL_MS;
+    if (!Number.isFinite(now)) throw new Error('Invalid timestamp for signed URL');
+    const expires = Math.trunc(now) + SIGNED_URL_TTL_MS;
     const query = new URLSearchParams({ key, expires: String(expires), sig: this.sign(key, String(expires)) });
     return { url: `${this.downloadPath}?${query}`, expiresAt: new Date(expires) };
   }

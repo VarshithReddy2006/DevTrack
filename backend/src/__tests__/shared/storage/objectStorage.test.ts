@@ -89,4 +89,21 @@ describe('signed URLs', () => {
     const second = parse(storage.signUrl('dossiers/u1/b.pdf', now).url);
     expect(storage.verifySignedUrl({ ...params, signature: second.signature }, now)).toBe(false);
   });
+
+  it('handles concurrent put() writes to the same key, nested dirs in deleteExcept(), and non-finite now in signUrl() (#956)', async () => {
+    await Promise.all(
+      Array.from({ length: 10 }, (_, i) => storage.put('dossiers/u1/concurrent.pdf', Buffer.from(`v-${i}`))),
+    );
+    const stored = await storage.get('dossiers/u1/concurrent.pdf');
+    expect(stored?.toString()).toMatch(/^v-\d$/);
+    expect(await readdir(path.join(root, 'dossiers/u1'))).toEqual(['concurrent.pdf']);
+
+    await storage.put('dossiers/u1/nested/old.pdf', Buffer.from('old'));
+    expect(await storage.deleteExcept('dossiers/u1', 'dossiers/u1/concurrent.pdf')).toBe(1);
+    expect(await storage.exists('dossiers/u1/nested/old.pdf')).toBe(false);
+    expect(await storage.exists('dossiers/u1/concurrent.pdf')).toBe(true);
+
+    expect(() => storage.signUrl('dossiers/u1/concurrent.pdf', Number.NaN)).toThrow('Invalid timestamp');
+    expect(() => storage.signUrl('dossiers/u1/concurrent.pdf', Number.POSITIVE_INFINITY)).toThrow('Invalid timestamp');
+  });
 });
