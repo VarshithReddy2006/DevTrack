@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Menu, X } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 
 interface NavItem {
@@ -19,6 +19,7 @@ const NAV_ITEMS: NavItem[] = [
 export const Navbar: React.FC = () => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [resourcesOpen, setResourcesOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -50,12 +51,16 @@ export const Navbar: React.FC = () => {
   };
 
   return (
-    <header className="fixed top-4 inset-x-0 z-50 px-4 sm:px-6 pointer-events-none">
+    <header
+      className={`fixed inset-x-0 z-50 px-4 sm:px-6 pointer-events-none transition-all duration-500 ${
+        scrolled ? 'top-2' : 'top-4 sm:top-5'
+      }`}
+    >
       <div
-        className={`mx-auto max-w-5xl pointer-events-auto transition-all duration-300 rounded-full border ${
+        className={`mx-auto pointer-events-auto transition-all duration-500 ease-out rounded-full border ${
           scrolled
-            ? 'bg-white/92 border-[rgba(17,19,21,0.12)] shadow-[0_14px_40px_-18px_rgba(17,19,21,0.16)] backdrop-blur-xl'
-            : 'bg-white/80 border-[rgba(17,19,21,0.08)] shadow-[0_8px_24px_-16px_rgba(17,19,21,0.08)] backdrop-blur-md'
+            ? 'max-w-4xl bg-white/95 border-[rgba(17,19,21,0.12)] shadow-[0_14px_40px_-18px_rgba(17,19,21,0.18)] backdrop-blur-xl'
+            : 'max-w-5xl bg-white/82 border-[rgba(17,19,21,0.08)] shadow-[0_8px_24px_-16px_rgba(17,19,21,0.08)] backdrop-blur-md'
         }`}
       >
         <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
@@ -84,6 +89,42 @@ export const Navbar: React.FC = () => {
                 </button>
               );
             })}
+            <div
+              className="relative"
+              onMouseEnter={() => setResourcesOpen(true)}
+              onMouseLeave={() => setResourcesOpen(false)}
+            >
+              <button
+                type="button"
+                aria-expanded={resourcesOpen}
+                onClick={() => setResourcesOpen((v) => !v)}
+                className="inline-flex items-center gap-1 text-[13px] font-medium tracking-[-0.01em] text-[#5A5E66] hover:text-[#111315] transition-colors cursor-pointer"
+              >
+                <span>Resources</span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${resourcesOpen ? 'rotate-180 text-[#0F766E]' : ''}`} />
+              </button>
+              {resourcesOpen && (
+                <div className="absolute left-0 top-full pt-2.5 w-60 z-50">
+                  <div className="rounded-2xl border border-[rgba(17,19,21,0.09)] bg-white/95 backdrop-blur-xl p-2 shadow-[0_18px_40px_-18px_rgba(17,19,21,0.2)]">
+                    {[
+                      { label: 'Architecture', desc: 'System flows & design', to: '/architecture' },
+                      { label: 'Engineering Guides', desc: 'Structured study playbooks', to: '/guides' },
+                      { label: 'Documentation', desc: 'Platform & sync reference', to: '/docs' },
+                    ].map((link) => (
+                      <Link
+                        key={link.to}
+                        to={link.to}
+                        onClick={() => setResourcesOpen(false)}
+                        className="block rounded-xl px-3 py-2 hover:bg-[#F6F5F1] transition-colors"
+                      >
+                        <div className="text-[12.5px] font-semibold text-[#111315]">{link.label}</div>
+                        <div className="text-[11px] text-[#5A5E66]">{link.desc}</div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </nav>
 
           <div className="hidden md:flex items-center gap-3">

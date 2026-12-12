@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, useScroll, useSpring, useTransform } from 'framer-motion';
-import { Check, CheckCircle2, MousePointer2 } from 'lucide-react';
+import { Check, CheckCircle2, MousePointer2, Sparkles } from 'lucide-react';
+import { CINEMATIC_EASE, VIEWPORT_ONCE } from './landingMotion';
 
 function handleSpotlightMove(e: React.MouseEvent<HTMLDivElement>) {
   const rect = e.currentTarget.getBoundingClientRect();
@@ -82,63 +83,42 @@ const FrameVisualLearn: React.FC = () => {
   );
 };
 
-const FrameVisualFocus: React.FC = () => (
+const FrameVisualPluto: React.FC = () => (
   <div
     onMouseMove={handleSpotlightMove}
-    className="sd-glass-panel sd-spotlight-card rounded-[24px] p-6 sm:p-8 bg-white/95 flex flex-col items-center gap-5"
+    className="sd-glass-panel sd-spotlight-card rounded-[24px] p-6 sm:p-8 bg-white/95 flex flex-col gap-4"
   >
-    <div className="relative w-32 h-32 flex items-center justify-center">
-      <motion.div
-        aria-hidden="true"
-        animate={{ scale: [0.95, 1.08, 0.95], opacity: [0.22, 0.42, 0.22] }}
-        transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute inset-2 rounded-full bg-[#10B981]/20 blur-md"
-      />
-      <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90" aria-hidden="true">
-        <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(17,19,21,0.08)" strokeWidth="7" />
-        <motion.circle
-          cx="60"
-          cy="60"
-          r="50"
-          fill="none"
-          stroke="url(#path-focus-grad)"
-          strokeWidth="7"
-          strokeLinecap="round"
-          strokeDasharray="314"
-          animate={{ strokeDashoffset: [210, 62, 210] }}
-          transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-        />
-        <defs>
-          <linearGradient id="path-focus-grad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#0F766E" />
-            <stop offset="100%" stopColor="#10B981" />
-          </linearGradient>
-        </defs>
-      </svg>
-      <span className="relative font-mono text-2xl font-semibold tracking-tight text-[#111315]">
-        42:15
+    <div className="flex items-center justify-between text-[11px] font-mono text-[#5A5E66]">
+      <span className="inline-flex items-center gap-1.5 text-[#0F766E] font-semibold">
+        <Sparkles className="w-3.5 h-3.5" />
+        <span>PLUTO · ALL-IN-ONE AI</span>
+      </span>
+      <span className="rounded-full bg-[#F6F5F1] px-2.5 py-0.5 text-[10px] font-semibold text-[#111315]">
+        No-Spoiler Hint
       </span>
     </div>
 
-    <div className="flex items-center gap-4">
-      <div className="flex items-end gap-1 h-8" aria-hidden="true">
-        {[42, 85, 58, 96, 68, 90, 50, 76, 62, 88].map((h, i) => (
-          <motion.span
-            key={i}
-            animate={{ scaleY: [0.35, 1, 0.45] }}
-            transition={{ duration: 1.1 + (i % 3) * 0.25, repeat: Infinity, delay: i * 0.09, ease: 'easeInOut' }}
-            className="w-1.5 rounded-full sd-gradient-bg origin-bottom"
-            style={{ height: `${h}%` }}
-          />
-        ))}
+    <div className="flex justify-end">
+      <div className="rounded-2xl rounded-br-sm bg-[#111315] px-3.5 py-2 text-[12px] text-white">
+        Why does Kadane&apos;s reset the running sum?
       </div>
-      <span className="text-[12.5px] font-medium text-[#5A5E66]">Brown Noise</span>
     </div>
 
-    <div className="w-full max-w-xs rounded-xl bg-[#F6F5F1] border border-[rgba(17,19,21,0.08)] px-4 py-2.5 flex items-center gap-2.5 text-[13px] font-medium text-[#111315]">
-      <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0" />
-      <span>Draft socket pooler spec</span>
-    </div>
+    <motion.div
+      animate={{ y: [0, -2, 0] }}
+      transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
+      className="rounded-2xl bg-[#F6F5F1] border border-[rgba(17,19,21,0.08)] p-4 space-y-2"
+    >
+      <p className="text-[12.5px] leading-relaxed text-[#111315]">
+        Any subarray prefix with a negative sum can only drag down future elements—so starting fresh at{' '}
+        <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-[#0F766E]">nums[i]</code>{' '}
+        beats carrying negative baggage.
+      </p>
+      <div className="flex items-center gap-2 text-[11px] font-medium text-[#0F766E]">
+        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+        <span>Grounded in DSA V2 · Arrays</span>
+      </div>
+    </motion.div>
   </div>
 );
 
@@ -301,16 +281,16 @@ const STORY_FRAMES: StoryFrame[] = [
   {
     step: '01',
     title: 'Learn cleanly.',
-    description: 'Follow linear System Design & Core CS paths with diagrams—no scattered tabs.',
+    description: 'Follow 24-topic DSA V2 & System Design paths with Striver videos, diagrams, and LeetCode links—no scattered tabs.',
     textOnLeft: true,
     visual: <FrameVisualLearn />,
   },
   {
     step: '02',
-    title: 'Focus deeply.',
-    description: 'Protect 50-minute coding and design sprints with calm ambient sound.',
+    title: 'Reason with Pluto.',
+    description: 'Get non-spoiler DSA hints, CS revision citations, and tailored resume feedback in one AI studio.',
     textOnLeft: false,
-    visual: <FrameVisualFocus />,
+    visual: <FrameVisualPluto />,
   },
   {
     step: '03',
@@ -380,10 +360,10 @@ export const GuidedPathStoryboard: React.FC = () => {
             {STORY_FRAMES.map((frame) => {
               const textBlock = (
                 <motion.div
-                  initial={{ opacity: 0, x: frame.textOnLeft ? -20 : 20 }}
+                  initial={{ opacity: 0, x: frame.textOnLeft ? -36 : 36 }}
                   whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true, amount: 0.35 }}
-                  transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                  viewport={VIEWPORT_ONCE}
+                  transition={{ duration: 0.95, ease: CINEMATIC_EASE }}
                   className="space-y-3"
                 >
                   <span className="inline-block px-2.5 py-0.5 rounded-md border border-[rgba(15,118,110,0.28)] bg-white font-mono text-[11.5px] font-semibold text-[#0F766E]">
@@ -400,11 +380,11 @@ export const GuidedPathStoryboard: React.FC = () => {
 
               const visualBlock = (
                 <motion.div
-                  initial={{ opacity: 0, x: frame.textOnLeft ? 20 : -20, scale: 0.97 }}
+                  initial={{ opacity: 0, x: frame.textOnLeft ? 36 : -36, scale: 0.96 }}
                   whileInView={{ opacity: 1, x: 0, scale: 1 }}
-                  viewport={{ once: true, amount: 0.3 }}
-                  transition={{ duration: 0.55, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-                  whileHover={{ y: -4 }}
+                  viewport={VIEWPORT_ONCE}
+                  transition={{ duration: 1.0, delay: 0.08, ease: CINEMATIC_EASE }}
+                  whileHover={{ y: -6 }}
                 >
                   {frame.visual}
                 </motion.div>
