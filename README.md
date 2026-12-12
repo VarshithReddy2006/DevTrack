@@ -254,6 +254,8 @@ docker compose up --build
 | **Backend REST API** | [http://localhost:3001](http://localhost:3001) | Express 5.1 `/api/v1` Gateway |
 | **API Health Probe** | [http://localhost:3001/health](http://localhost:3001/health) | System, MongoDB, and Redis health status |
 
+If either default port is occupied, `npm run dev` selects free ports and prints the frontend URL to open. Vite proxies local API requests to the selected backend port.
+
 ---
 
 ## Workers & Migrations

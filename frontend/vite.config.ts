@@ -2,6 +2,8 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const devApiTarget = process.env.DEVTRACK_DEV_API_TARGET || 'http://localhost:3001';
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
@@ -16,15 +18,15 @@ export default defineConfig({
   server: {
     proxy: {
       '/u/': {
-        target: 'http://localhost:3001',
+        target: devApiTarget,
         changeOrigin: true,
       },
       '/api': {
-        target: process.env.DEVTRACK_E2E_FIXTURE === '1' ? 'http://127.0.0.1:3001' : 'http://localhost:3001',
+        target: process.env.DEVTRACK_E2E_FIXTURE === '1' ? 'http://127.0.0.1:3001' : devApiTarget,
         changeOrigin: true,
       },
       '/health': {
-        target: 'http://localhost:3001',
+        target: devApiTarget,
         changeOrigin: true,
       },
     },
