@@ -16,8 +16,37 @@ export const CACHE_KEYS = {
   userXp: (userId: string) => `cache:xp:${userId}`,
   dashboard: (userId: string) => `cache:dashboard:${userId}`,
   readinessGaps: (userId: string) => `cache:readiness-gaps:${userId}`,
+  readinessSnapshot: (userId: string) => `cache:readiness-snapshot:${userId}`,
+  dsaStats: (userId: string) => `cache:dsa-stats:${userId}`,
+  dsaTopics: (userId: string) => `cache:dsa-topics:${userId}`,
+  dsaHeatmap: (userId: string, tz: string) => `cache:dsa-heatmap:${userId}:${tz}`,
   leaderboard: (type: string) => `cache:leaderboard:${type}`,
 } as const;
+
+// Bounded in-process fallback when Redis is unavailable (short TTL so multi-node staleness stays minimal).
+const MEMORY_CACHE_MAX = 1_000;
+const MEMORY_FALLBACK_MAX_TTL_MS = 30_000;
+const MEMORY_CACHE = new Map<string, { value: unknown; expiresAt: number }>();
+
+function getMemoryFallback<T>(key: string): { hit: true; value: T } | { hit: false } {
+  const entry = MEMORY_CACHE.get(key);
+  if (!entry) return { hit: false };
+  if (Date.now() >= entry.expiresAt) {
+    MEMORY_CACHE.delete(key);
+    return { hit: false };
+  }
+  return { hit: true, value: entry.value as T };
+}
+
+function setMemoryFallback(key: string, value: unknown, ttlSeconds: number): void {
+  const ttlMs = Math.min(ttlSeconds * 1000, MEMORY_FALLBACK_MAX_TTL_MS);
+  if (ttlMs <= 0) return;
+  if (MEMORY_CACHE.size >= MEMORY_CACHE_MAX) {
+    const oldestKey = MEMORY_CACHE.keys().next().value;
+    if (oldestKey) MEMORY_CACHE.delete(oldestKey);
+  }
+  MEMORY_CACHE.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
 
 // Coalescing is per API process. Redis generations fence stale fills against
 // invalidations made by any API or worker process.
@@ -54,7 +83,10 @@ const PUBLISH = `
 `;
 
 async function invalidate(keys: string[], requireSuccess = false): Promise<void> {
-  for (const key of keys) IN_FLIGHT_KEYS.delete(key);
+  for (const key of keys) {
+    IN_FLIGHT_KEYS.delete(key);
+    MEMORY_CACHE.delete(key);
+  }
   try {
     const redis = getRedisClient();
     if (redis.status !== 'ready') {
@@ -100,7 +132,8 @@ export const cacheManager = {
     await invalidate([
       CACHE_KEYS.userAnalytics(userId), CACHE_KEYS.userStreak(userId),
       CACHE_KEYS.userXp(userId), CACHE_KEYS.dashboard(userId),
-      CACHE_KEYS.readinessGaps(userId),
+      CACHE_KEYS.readinessGaps(userId), CACHE_KEYS.readinessSnapshot(userId),
+      CACHE_KEYS.dsaStats(userId), CACHE_KEYS.dsaTopics(userId),
     ]);
   },
 
@@ -108,7 +141,12 @@ export const cacheManager = {
     return { ...readStats, inFlight: IN_FLIGHT_KEYS.size };
   },
 
-  async getOrSet<T>(key: string, fetcher: () => Promise<T>, ttl = DEFAULT_TTL): Promise<T> {
+  async getOrSet<T>(
+    key: string,
+    fetcher: () => Promise<T>,
+    ttl = DEFAULT_TTL,
+    options?: { memoryFallback?: boolean },
+  ): Promise<T> {
     const startedAt = Date.now();
     let redis: ReturnType<typeof getRedisClient> | undefined;
     let generation: string | null = null;
@@ -134,7 +172,16 @@ export const cacheManager = {
       logger.warn('[cache] Read failed, fetching from DB', { key, error });
     }
     if (redis) readStats.misses++;
-    else readStats.bypasses++;
+    else {
+      if (options?.memoryFallback) {
+        const mem = getMemoryFallback<T>(key);
+        if (mem.hit) {
+          readStats.hits++;
+          return mem.value;
+        }
+      }
+      readStats.bypasses++;
+    }
 
     const inFlight = IN_FLIGHT_KEYS.get(key);
     if (inFlight && inFlight.generation === generation) {
@@ -155,6 +202,8 @@ export const cacheManager = {
           readStats.errors++;
           logger.warn('[cache] Fill failed (non-fatal)', { key, error });
         }
+      } else if (!redis && options?.memoryFallback && IN_FLIGHT_KEYS.get(key) === entry) {
+        setMemoryFallback(key, data, ttl);
       }
       return data;
     }).finally(() => {

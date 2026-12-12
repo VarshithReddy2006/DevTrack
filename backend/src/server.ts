@@ -4,6 +4,7 @@ import { shutdownTelemetry } from './instrumentation.js';
 import { aiCredentialAction } from './config/aiCredentials.js';
 import { createRequire } from 'node:module';
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
@@ -61,6 +62,17 @@ function createBaseApp(): { app: express.Express; mountAllRoutes: () => Promise<
   app.use(metricsMiddleware);
 
   app.use(securityHeaders({ isProd: env.IS_PROD }));
+
+  app.use(compression({
+    threshold: 1024,
+    filter: (req, res) => {
+      if (req.headers['x-no-compression']) return false;
+      if (req.path.endsWith('/events') || res.getHeader('Content-Type') === 'text/event-stream') {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+  }));
 
   app.use(cors({
     origin: (origin, callback) => {

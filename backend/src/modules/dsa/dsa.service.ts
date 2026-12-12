@@ -1,5 +1,5 @@
 // src/modules/dsa/dsa.service.ts
-import { cacheManager } from '../../shared/cache/cacheManager.js';
+import { cacheManager, CACHE_KEYS } from '../../shared/cache/cacheManager.js';
 import { Types } from 'mongoose';
 import { DsaProblem, DsaTopicProgress, DsaSubmission, DsaContest, DailyActivity, PlatformStats } from '../../db/models/index.js';
 import { logger } from '../../shared/logger.js';
@@ -300,13 +300,11 @@ export async function getProblems(userId: string, filters: ApiDsaFilters): Promi
   const skip = getSkipCount({ page, pageSize });
   const sort = buildSortOptions(filters.sortBy, filters.sortOrder, ALLOWED_SORT_FIELDS);
 
-  const [problems, totalCount] = await Promise.all([
+  const [problems, totalCount, stats] = await Promise.all([
     DsaProblem.find(query).sort(sort).skip(skip).limit(pageSize).lean(),
     DsaProblem.countDocuments(query),
+    getStats(userId),
   ]);
-
-  // Get stats
-  const stats = await getStats(userId);
 
   const pagination: ApiPagination = createPagination(totalCount, { page, pageSize });
 
@@ -340,7 +338,7 @@ export async function createProblem(userId: string, payload: ApiDsaProblemCreate
     isFavorite: false,
   });
 
-  await cacheManager.invalidateDashboard(userId);
+  await invalidateDsaCaches(userId);
 
   // Update topic progress
   await updateTopicProgress(userId, payload.category, payload.difficulty);
@@ -400,7 +398,7 @@ export async function updateProblem(
   const problem = await applyProblemUpdate(userObjId, problemObjId, payload);
 
   if (problem) {
-    await cacheManager.invalidateDashboard(userId);
+    await invalidateDsaCaches(userId);
 
     // Feed the BKT model once per status transition, so re-sending the same status is a no-op.
     if ((payload.status === 'solved' || payload.status === 'attempted') && payload.status !== existing.status) {
@@ -441,7 +439,7 @@ export async function deleteProblem(userId: string, problemId: string): Promise<
   });
 
   if (result.deletedCount > 0) {
-    await cacheManager.invalidateDashboard(userId);
+    await invalidateDsaCaches(userId);
 
     if (existing.category && !isReservedPlatformTopic(existing.category)) {
       await reconcileBulkTopicProgress(userObjId, existing.category);
@@ -489,7 +487,7 @@ export async function bulkUpdateStatus(
     update
   );
 
-  if (result.modifiedCount > 0) await cacheManager.invalidateDashboard(userId);
+  if (result.modifiedCount > 0) await invalidateDsaCaches(userId);
 
   // Legacy reserved-category problems still accept status changes. Their
   // platform summaries are exclusively owned by platform-sync.
@@ -556,30 +554,40 @@ async function reconcileBulkTopicProgress(userId: Types.ObjectId, topicName: str
   throw new Error('Topic progress changed concurrently; retry the bulk status update');
 }
 
+async function invalidateDsaCaches(userId: string): Promise<void> {
+  await Promise.all([
+    cacheManager.invalidateDashboard(userId),
+    cacheManager.invalidateKey(CACHE_KEYS.dsaStats(userId)),
+    cacheManager.invalidateKey(CACHE_KEYS.dsaTopics(userId)),
+  ]);
+}
+
 export async function getStats(userId: string): Promise<ApiDsaStats> {
-  const [summary, weeklyProgress] = await Promise.all([reconcileUserDsaSummary(userId), getWeeklyProgress(userId)]);
-  return {
-    totalProblems: summary.totalProblems,
-    totalSolved: summary.totals.solved,
-    totalAttempted: summary.totals.attempted,
-    totalUnsolved: summary.totals.unsolved,
-    totalRevisit: summary.totals.revisit,
-    easySolved: summary.solvedByDifficulty.easy,
-    easyTotal: summary.totalByDifficulty.easy,
-    mediumSolved: summary.solvedByDifficulty.medium,
-    mediumTotal: summary.totalByDifficulty.medium,
-    hardSolved: summary.solvedByDifficulty.hard,
-    hardTotal: summary.totalByDifficulty.hard,
-    unknownSolved: summary.solvedByDifficulty.unknown,
-    unknownTotal: summary.totalByDifficulty.unknown,
-    provenance: summary.provenance,
-    averageTime: summary.averageTime,
-    fastestSolve: summary.fastestSolve,
-    categories: summary.topics.map(({ topicName, solveRate: _solveRate, ...counts }) => ({
-      ...counts, name: topicName, slug: topicName.toLowerCase().replace(/\s+/g, '-'),
-    })),
-    weeklyProgress,
-  };
+  return cacheManager.getOrSet(CACHE_KEYS.dsaStats(userId), async () => {
+    const [summary, weeklyProgress] = await Promise.all([reconcileUserDsaSummary(userId), getWeeklyProgress(userId)]);
+    return {
+      totalProblems: summary.totalProblems,
+      totalSolved: summary.totals.solved,
+      totalAttempted: summary.totals.attempted,
+      totalUnsolved: summary.totals.unsolved,
+      totalRevisit: summary.totals.revisit,
+      easySolved: summary.solvedByDifficulty.easy,
+      easyTotal: summary.totalByDifficulty.easy,
+      mediumSolved: summary.solvedByDifficulty.medium,
+      mediumTotal: summary.totalByDifficulty.medium,
+      hardSolved: summary.solvedByDifficulty.hard,
+      hardTotal: summary.totalByDifficulty.hard,
+      unknownSolved: summary.solvedByDifficulty.unknown,
+      unknownTotal: summary.totalByDifficulty.unknown,
+      provenance: summary.provenance,
+      averageTime: summary.averageTime,
+      fastestSolve: summary.fastestSolve,
+      categories: summary.topics.map(({ topicName, solveRate: _solveRate, ...counts }) => ({
+        ...counts, name: topicName, slug: topicName.toLowerCase().replace(/\s+/g, '-'),
+      })),
+      weeklyProgress,
+    };
+  }, 120, { memoryFallback: true });
 }
 
 async function getWeeklyProgress(userId: string): Promise<ApiDsaWeeklyProgress[]> {
@@ -916,8 +924,10 @@ export async function getProblemDistribution(userId: string): Promise<DsaDistrib
 }
 
 export async function getTopicAnalytics(userId: string): Promise<ApiDsaTopicsListResponse> {
-  const { topics, totals, totalProblems } = await reconcileUserDsaSummary(userId);
-  return { topics, summary: { totalTopics: topics.length, totalSolved: totals.solved, totalProblems } };
+  return cacheManager.getOrSet(CACHE_KEYS.dsaTopics(userId), async () => {
+    const { topics, totals, totalProblems } = await reconcileUserDsaSummary(userId);
+    return { topics, summary: { totalTopics: topics.length, totalSolved: totals.solved, totalProblems } };
+  }, 120, { memoryFallback: true });
 }
 
 async function updateTopicProgress(userId: string, topicName: string, difficulty: string): Promise<void> {
@@ -966,17 +976,19 @@ export async function getHeatmap(
 ): Promise<ApiDsaHeatmapResponse> {
   // Always use rolling 365-day window regardless of year param
   const tz = await resolveHeatmapTimezone(userId, timeZone);
-  const heatmapData = await generateRollingHeatmap(userId, tz);
-  const streaks = calculateStreaksFromHeatmap(heatmapData, tz);
+  return cacheManager.getOrSet(CACHE_KEYS.dsaHeatmap(userId, tz), async () => {
+    const heatmapData = await generateRollingHeatmap(userId, tz);
+    const streaks = calculateStreaksFromHeatmap(heatmapData, tz);
 
-  const totalSubmissions = heatmapData.reduce((sum: number, day: { count: number }) => sum + day.count, 0);
-  const activeDays = heatmapData.filter((day: { count: number }) => day.count > 0).length;
+    const totalSubmissions = heatmapData.reduce((sum: number, day: { count: number }) => sum + day.count, 0);
+    const activeDays = heatmapData.filter((day: { count: number }) => day.count > 0).length;
 
-  return {
-    heatmap: heatmapData,
-    totalSubmissions,
-    activeDays,
-    currentStreak: streaks.current,
-    longestStreak: streaks.longest,
-  };
+    return {
+      heatmap: heatmapData,
+      totalSubmissions,
+      activeDays,
+      currentStreak: streaks.current,
+      longestStreak: streaks.longest,
+    };
+  }, 120, { memoryFallback: true });
 }

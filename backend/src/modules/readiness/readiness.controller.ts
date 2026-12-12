@@ -13,6 +13,7 @@ import { logger } from '../../shared/logger.js';
 import { isFlagEnabled } from '../flags/flags.service.js';
 import { ReadinessSnapshotService } from './snapshot/ReadinessSnapshotService.js';
 import { getReadinessScore } from './readinessScore.service.js';
+import { cacheManager, CACHE_KEYS } from '../../shared/cache/cacheManager.js';
 
 export const READINESS_V2_FLAG = 'readiness-v2';
 
@@ -40,9 +41,19 @@ export const ReadinessController = {
     ApiResponse.success(res, await getReadinessScore(userId));
   }),
   getSnapshot: withAuth('[readiness]', 'get snapshot', async (userId, _req, res) => {
-    const dynamicSnapshot = await ReadinessOrchestratorService.computeDynamicSnapshot(userId);
-    const inputs = await readinessInputsFor(userId);
-    res.json({ success: true, data: inputs ? { ...dynamicSnapshot, inputs } : dynamicSnapshot });
+    const payload = await cacheManager.getOrSet(
+      CACHE_KEYS.readinessSnapshot(userId),
+      async () => {
+        const [dynamicSnapshot, inputs] = await Promise.all([
+          ReadinessOrchestratorService.computeDynamicSnapshot(userId),
+          readinessInputsFor(userId),
+        ]);
+        return inputs ? { ...dynamicSnapshot, inputs } : dynamicSnapshot;
+      },
+      60,
+      { memoryFallback: true },
+    );
+    res.json({ success: true, data: payload });
   }),
 
   getDomainIntelligence: withAuth('[readiness]', 'get domain intelligence', async (userId, req, res) => {
