@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Clock, Download, RefreshCw, Shuffle } from 'lucide-react';
 import { useDSAIntelligence, useSyncDSAIntelligence } from '../../features/readiness/hooks/useDSAIntelligence';
-import { computeStriverProgress, DsaPatternFlowSection } from '../../features/readiness/components/DsaPatternFlowSection';
 import { DsaCurriculumSection } from '../../features/readiness/dsa/components/DsaCurriculumSection';
 import { RevisionNoteViewerModal } from '../../features/readiness/components/RevisionNoteViewerModal';
 import { DSA_FALLBACK_REVISION_ENTRY } from '../../features/readiness/dsaPatternCatalog';
@@ -20,7 +19,7 @@ const secondaryBtn = 'inline-flex min-h-10 items-center justify-center gap-2 rou
 const primaryBtn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0D625B] disabled:opacity-50';
 const number = new Intl.NumberFormat();
 
-type View = 'overview' | 'topics' | 'patterns' | 'curriculum';
+type View = 'overview' | 'topics' | 'curriculum';
 
 const TOPIC_TARGET = 25;
 
@@ -97,13 +96,11 @@ function TopicMasteryBar({ row }: { row: DsaTopicAnalysisItem }) {
 function OverviewAndNextAction({
   data,
   practice,
-  striverProgress,
   onSelectTopics,
   onSelectPatterns,
 }: {
   data: DsaIntelligenceResponse;
   practice: ReturnType<typeof useDsaPractice>;
-  striverProgress: { completed: number; total: number };
   onSelectTopics: () => void;
   onSelectPatterns: (topic?: string) => void;
 }) {
@@ -121,10 +118,6 @@ function OverviewAndNextAction({
   const priorityTopics = [...data.weakTopics, ...data.strongTopics]
     .sort((a, b) => a.mastery - b.mastery || a.solved - b.solved)
     .slice(0, 6);
-
-  const striverPct = striverProgress.total > 0
-    ? Math.round((striverProgress.completed / striverProgress.total) * 100)
-    : 0;
 
   return (
     <div className="space-y-6">
@@ -333,27 +326,22 @@ function OverviewAndNextAction({
         )}
       </section>
 
-      {/* Striver A2Z & Pattern Progress Strip */}
+      {/* Pattern Mastery Roadmap Callout */}
       <section className={`${card} flex flex-wrap items-center justify-between gap-4 py-4`}>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">
-              Striver A2Z &amp; Pattern Progress
-            </span>
-            <span className="text-xs font-semibold text-[#111315] dark:text-[#F3F5F7] tabular-nums">
-              {striverProgress.completed} / {striverProgress.total} checkpoints
-            </span>
-          </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFECE4] dark:bg-white/10" aria-hidden="true">
-            <div className="h-full rounded-full bg-[#10B981]" style={{ width: `${striverPct}%` }} />
-          </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">
+            Pattern Mastery Roadmap
+          </span>
+          <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
+            Explore all 24 data structures &amp; algorithms across 4 progressive stages with Striver videos, LeetCode links, and English hints.
+          </p>
         </div>
         <button
           type="button"
           onClick={() => onSelectPatterns()}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F766E] hover:underline dark:text-[#34D399]"
         >
-          Continue Pattern Flow <ArrowRight size={15} />
+          Open Pattern Mastery Roadmap <ArrowRight size={15} />
         </button>
       </section>
     </div>
@@ -497,7 +485,7 @@ export default function DSAIntelligencePage() {
   const [params, setParams] = useSearchParams();
   const topic = params.get('topic')?.trim();
   const tab = params.get('tab');
-  const view: View = topic || tab === 'patterns' ? 'patterns' : tab === 'curriculum' ? 'curriculum' : tab === 'topics' ? 'topics' : 'overview';
+  const view: View = topic || tab === 'curriculum' ? 'curriculum' : tab === 'topics' ? 'topics' : 'overview';
 
   const navigate = (next: View, selectedTopic?: string) => {
     const nextParams = new URLSearchParams(params);
@@ -540,7 +528,6 @@ export default function DSAIntelligencePage() {
   const refreshing = sync.isPending || query.isFetching;
   const refreshError = !refreshing && (sync.isError || query.isError || Boolean(data?.failedSources));
   const topicCount = data ? data.weakTopics.length + data.strongTopics.length : 0;
-  const striverProgress = computeStriverProgress(data?.solvedProblemKeys);
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-16 pt-7 text-[#111315] dark:text-[#F3F5F7] sm:px-7">
@@ -596,7 +583,6 @@ export default function DSAIntelligencePage() {
           ['overview', 'Overview & Next Action'],
           ['curriculum', 'Pattern Mastery Roadmap'],
           ['topics', topicCount > 0 ? `Topic Mastery (${topicCount})` : 'Topic Mastery'],
-          ['patterns', `Pattern & Striver Flow (${striverProgress.completed}/${striverProgress.total})`],
         ] as Array<[View, string]>).map(([value, label]) => (
           <button
             key={value}
@@ -627,29 +613,18 @@ export default function DSAIntelligencePage() {
       )}
       {pdfError && <p role="alert" className={muted}>Could not download the DSA PDF. Try again.</p>}
 
-      {view === 'curriculum' && <DsaCurriculumSection />}
+      {view === 'curriculum' && <DsaCurriculumSection initialTopicId={topic} />}
 
-      {view === 'patterns' && (
-        <DsaPatternFlowSection
-          selectedTopicSlug={topic}
-          solvedProblemKeys={data?.solvedProblemKeys}
-          onViewPdf={() => setPdfOpen(true)}
-          onDownloadPdf={() => void downloadPdf()}
-          isDownloadingPdf={downloading}
-        />
-      )}
-
-      {view !== 'patterns' && view !== 'curriculum' && !data && query.isLoading && (
+      {view !== 'curriculum' && !data && query.isLoading && (
         <p className={card} role="status">Loading DSA readiness…</p>
       )}
 
-      {view !== 'patterns' && view !== 'curriculum' && data && (
+      {view !== 'curriculum' && data && (
         <ReadinessBody
           key={user?.id}
           userId={user?.id}
           data={data}
           view={view}
-          striverProgress={striverProgress}
           navigate={navigate}
         />
       )}
@@ -663,13 +638,11 @@ function ReadinessBody({
   userId,
   data,
   view,
-  striverProgress,
   navigate,
 }: {
   userId?: string;
   data: DsaIntelligenceResponse;
   view: 'overview' | 'topics';
-  striverProgress: { completed: number; total: number };
   navigate: (view: View, topic?: string) => void;
 }) {
   const practice = useDsaPractice(userId, data);
@@ -682,7 +655,7 @@ function ReadinessBody({
           practice.select(topicSlug);
           navigate('overview');
         }}
-        onReviewPattern={(topicSlug) => navigate('patterns', topicSlug)}
+        onReviewPattern={(topicSlug) => navigate('curriculum', topicSlug)}
       />
     );
   }
@@ -691,9 +664,8 @@ function ReadinessBody({
     <OverviewAndNextAction
       data={data}
       practice={practice}
-      striverProgress={striverProgress}
       onSelectTopics={() => navigate('topics')}
-      onSelectPatterns={(topicSlug) => navigate('patterns', topicSlug)}
+      onSelectPatterns={(topicSlug) => navigate('curriculum', topicSlug)}
     />
   );
 }

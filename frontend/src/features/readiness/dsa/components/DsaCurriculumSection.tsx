@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { dsaCurriculumApi } from '../dsaCurriculumApi';
 import type { DsaAssessmentSessionStart } from '../types';
@@ -7,11 +7,35 @@ import { TopicDetailView } from './TopicDetailView';
 import { PatternLearningView } from './PatternLearningView';
 import { AssessmentModePanel } from './AssessmentModePanel';
 
-export function DsaCurriculumSection() {
+const LEGACY_TOPIC_MAP: Record<string, string> = {
+  trie: 'tries',
+  dp: 'dynamic-programming',
+  linkedlist: 'linked-lists',
+  stack: 'stacks',
+  queue: 'queues-deques',
+  binarysearch: 'binary-search',
+  'binary search': 'binary-search',
+};
+
+function resolveTopicId(raw?: string | null): string | null {
+  if (!raw) return null;
+  const key = raw.trim().toLowerCase();
+  return LEGACY_TOPIC_MAP[key] ?? key;
+}
+
+export function DsaCurriculumSection({ initialTopicId }: { initialTopicId?: string | null }) {
   const queryClient = useQueryClient();
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(() => resolveTopicId(initialTopicId));
   const [selectedPatternId, setSelectedPatternId] = useState<string | null>(null);
   const [assessmentSession, setAssessmentSession] = useState<DsaAssessmentSessionStart | null>(null);
+
+  useEffect(() => {
+    const resolved = resolveTopicId(initialTopicId);
+    if (resolved) {
+      setSelectedTopicId(resolved);
+      setSelectedPatternId(null);
+    }
+  }, [initialTopicId]);
 
   const overviewQuery = useQuery({
     queryKey: ['dsaCurriculumOverview'],

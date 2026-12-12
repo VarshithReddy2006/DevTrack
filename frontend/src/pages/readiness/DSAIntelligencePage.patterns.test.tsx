@@ -12,9 +12,19 @@ import {
 import { readinessService } from '../../services/readinessService';
 import {
   DSA_FALLBACK_REVISION_ENTRY,
-  STRIVER_A2Z_SHEET_URL,
-  STRIVER_SDE_SHEET_URL,
 } from '../../features/readiness/dsaPatternCatalog';
+import { dsaCurriculumApi } from '../../features/readiness/dsa/dsaCurriculumApi';
+
+vi.mock('../../features/readiness/dsa/dsaCurriculumApi', () => ({
+  dsaCurriculumApi: {
+    getOverview: vi.fn(),
+    getTopicDetail: vi.fn(),
+    getPatternDetail: vi.fn(),
+    updateProblemProgress: vi.fn(),
+    startAssessment: vi.fn(),
+    submitAssessment: vi.fn(),
+  },
+}));
 
 vi.mock('../../store/userStore', () => ({
   useUserStore: () => ({ user: { id: 'test-user', email: 'student@devtrack.dev' } }),
@@ -124,46 +134,36 @@ describe('DSAIntelligencePage PDF integration, Pattern Flow & deep linking', () 
     });
   });
 
-  it('opens DSA Pattern Flow automatically on ?topic=trie deep links and persists Striver sheet checkboxes', async () => {
-    renderAtRoute('/readiness/dsa?topic=trie');
+  it('opens the Pattern Mastery Roadmap tab and removes legacy Pattern & Striver Flow', async () => {
+    vi.mocked(dsaCurriculumApi.getOverview).mockResolvedValue({
+      curriculumVersion: '2.0.0',
+      stages: [
+        { id: 'foundations', order: 1, title: 'Stage 1 — Foundations', subtitle: 'Core', isAdvanced: false },
+      ],
+      summary: {
+        overallReadiness: 0,
+        coreReadiness: 0,
+        advancedReadiness: 0,
+        topicsCompleted: 0,
+        totalTopics: 24,
+        patternsMastered: 0,
+        totalPatterns: 50,
+        essentialProblemsCompleted: 0,
+        totalEssentialProblems: 110,
+        canonicalProblemsSolved: 0,
+        totalCanonicalProblems: 120,
+        assessmentAccuracy: null,
+        insufficientAssessmentData: true,
+      },
+      topics: [],
+      weakestPatterns: [],
+      recommendations: [],
+    });
 
-    const patternFlow = await screen.findByTestId('dsa-pattern-flow');
-    expect(patternFlow).toBeInTheDocument();
+    renderAtRoute('/readiness/dsa?tab=curriculum');
 
-    expect(
-      screen.getByRole('heading', { name: 'Prefix Trie & Bitwise 31-Bit XOR Maximization Trie' })
-    ).toBeInTheDocument();
-
-    // Verify official Striver A2Z & SDE Sheet URLs
-    expect(screen.getByRole('link', { name: /Striver A2Z Sheet/i })).toHaveAttribute(
-      'href',
-      STRIVER_A2Z_SHEET_URL
-    );
-    expect(screen.getByRole('link', { name: /Striver SDE Sheet/i })).toHaveAttribute(
-      'href',
-      STRIVER_SDE_SHEET_URL
-    );
-
-    // Toggle a Striver problem checkbox and confirm localStorage persistence
-    const checkbox = screen.getByRole('checkbox');
-    expect(checkbox).not.toBeChecked();
-    fireEvent.click(checkbox);
-    expect(checkbox).toBeChecked();
-
-    const stored = window.localStorage.getItem('devtrack:dsa-striver-progress-v1');
-    expect(stored).toContain('striver-trie-max-xor');
-  });
-
-  it('jumps from Practice into the assigned topic in DSA Pattern Flow', async () => {
-    renderAtRoute('/readiness/dsa?tab=practice');
-
-    fireEvent.click(await screen.findByRole('button', { name: /Review Pattern/i }));
-
-    expect(await screen.findByTestId('dsa-pattern-flow')).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', {
-        name: 'DP: 0/1 & Unbounded Knapsack, Grids, LCS/Edit & LIS O(N log N)',
-      })
-    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pattern & Striver Flow/i })).toBeNull();
+    expect(await screen.findByLabelText(/Hide completed topics/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Sort by progress/i)).toBeInTheDocument();
   });
 });

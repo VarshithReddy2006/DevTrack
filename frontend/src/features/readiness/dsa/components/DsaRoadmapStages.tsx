@@ -5,23 +5,6 @@ import type {
   DsaTopicSummaryCard,
 } from '../types';
 
-function masteryBadgeStyle(status: string): string {
-  switch (status) {
-    case 'Mastered':
-      return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300';
-    case 'Proficient':
-    case 'Developing':
-      return 'border-teal-200 bg-[#ECFDF5] text-[#0F766E] dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300';
-    case 'Needs Revision':
-      return 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300';
-    case 'Practicing':
-    case 'Learning':
-      return 'border-slate-200 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300';
-    default:
-      return 'border-[#E5E3DC] bg-[#FAF9F6] text-[#5A5E66] dark:border-white/10 dark:bg-white/5 dark:text-[#A6B0BD]';
-  }
-}
-
 export interface DsaRoadmapStagesProps {
   overview: DsaCurriculumOverviewResponse;
   onSelectTopic: (topicId: string) => void;
@@ -36,15 +19,18 @@ export function DsaRoadmapStages({
   onStartAssessment,
 }: DsaRoadmapStagesProps) {
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [hideCompleted, setHideCompleted] = useState(false);
+  const [sortByProgress, setSortByProgress] = useState(false);
 
   const { summary, stages, topics, recommendations } = overview;
   const topRecommendation = recommendations[0] ?? null;
 
   const filteredTopics = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return topics.filter((topic) => {
-      if (statusFilter !== 'all' && topic.masteryStatus !== statusFilter) return false;
+    const list = topics.filter((topic) => {
+      if (hideCompleted && topic.totalProblems > 0 && topic.problemsCompleted >= topic.totalProblems) {
+        return false;
+      }
       if (!q) return true;
       return (
         topic.title.toLowerCase().includes(q) ||
@@ -52,7 +38,13 @@ export function DsaRoadmapStages({
         (topic.recommendedNextPattern?.title.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [topics, search, statusFilter]);
+    if (sortByProgress) {
+      return [...list].sort(
+        (a, b) => b.readinessPercentage - a.readinessPercentage || a.number - b.number
+      );
+    }
+    return list;
+  }, [topics, search, hideCompleted, sortByProgress]);
 
   const coreStages = stages.filter((s) => !s.isAdvanced);
   const advancedStage = stages.find((s) => s.isAdvanced);
@@ -67,12 +59,8 @@ export function DsaRoadmapStages({
           <span className="inline-flex items-center rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-2 py-0.5 text-[11px] font-bold text-[#5A5E66] tabular-nums dark:border-white/10 dark:bg-white/5 dark:text-[#A6B0BD]">
             {String(topic.number).padStart(2, '0')}
           </span>
-          <span
-            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${masteryBadgeStyle(
-              topic.masteryStatus
-            )}`}
-          >
-            {topic.masteryStatus}
+          <span className="text-xs font-semibold text-[#0F766E] tabular-nums dark:text-emerald-400">
+            {topic.problemsCompleted}/{topic.totalProblems} solved
           </span>
         </div>
 
@@ -88,7 +76,7 @@ export function DsaRoadmapStages({
         <div>
           <div className="mb-1 flex items-center justify-between text-xs">
             <span className="text-[#5A5E66] dark:text-[#A6B0BD]">
-              {topic.patternsMastered}/{topic.availablePatterns} patterns mastered
+              {topic.patternsMastered}/{topic.availablePatterns} patterns
             </span>
             <span className="font-semibold text-[#0F766E] tabular-nums dark:text-emerald-400">
               {topic.readinessPercentage}%
@@ -103,29 +91,20 @@ export function DsaRoadmapStages({
         </div>
 
         <div className="flex items-center justify-between text-[11px] text-[#5A5E66] dark:text-[#A6B0BD]">
-          <span>
-            {topic.problemsCompleted}/{topic.totalProblems} problems solved
+          <span className="truncate">
+            {topic.recommendedNextPattern ? `Next: ${topic.recommendedNextPattern.title}` : 'All patterns covered'}
           </span>
           <a
             href={topic.striverPlaylistUrl}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:underline dark:text-rose-400"
+            className="inline-flex shrink-0 items-center gap-1 font-semibold text-rose-600 hover:underline dark:text-rose-400"
           >
             <Youtube size={13} />
             Striver
           </a>
         </div>
-
-        {topic.recommendedNextPattern && (
-          <div className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-2 text-[11px] dark:border-white/10 dark:bg-white/5">
-            <span className="font-semibold text-[#5A5E66] dark:text-[#A6B0BD]">Next: </span>
-            <span className="font-semibold text-[#111315] dark:text-[#F3F5F7]">
-              {topic.recommendedNextPattern.title}
-            </span>
-          </div>
-        )}
 
         <button
           type="button"
@@ -224,23 +203,25 @@ export function DsaRoadmapStages({
             className="w-full rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] py-2 pl-9 pr-3 text-sm text-[#111315] placeholder:text-[#8E939D] focus:border-[#0F766E] focus:bg-white focus:outline-none dark:border-white/15 dark:bg-[#1B222A] dark:text-white"
           />
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {['all', 'Not Started', 'Practicing', 'Developing', 'Proficient', 'Mastered', 'Needs Revision'].map(
-            (st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  statusFilter === st
-                    ? 'bg-[#0F766E] text-white'
-                    : 'bg-[#FAF9F6] text-[#5A5E66] hover:bg-[#EFECE4] dark:bg-white/5 dark:text-[#A6B0BD]'
-                }`}
-              >
-                {st === 'all' ? 'All Topics' : st}
-              </button>
-            )
-          )}
+        <div className="flex flex-wrap items-center gap-4 px-1">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#111315] cursor-pointer dark:text-white">
+            <input
+              type="checkbox"
+              checked={hideCompleted}
+              onChange={(e) => setHideCompleted(e.target.checked)}
+              className="size-4 rounded border-[#D5D3CA] accent-[#0F766E] cursor-pointer"
+            />
+            Hide completed topics
+          </label>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#111315] cursor-pointer dark:text-white">
+            <input
+              type="checkbox"
+              checked={sortByProgress}
+              onChange={(e) => setSortByProgress(e.target.checked)}
+              className="size-4 rounded border-[#D5D3CA] accent-[#0F766E] cursor-pointer"
+            />
+            Sort by progress
+          </label>
         </div>
       </div>
 
