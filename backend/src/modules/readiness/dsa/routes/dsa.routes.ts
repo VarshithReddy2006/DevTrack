@@ -31,4 +31,15 @@ router.post('/sync', dsaController.syncDSAIntelligence.bind(dsaController));
  */
 router.get('/profile', dsaController.getDSAProfile.bind(dsaController));
 
+/**
+ * V2 Pattern-Based Mastery Curriculum Routes
+ */
+router.get('/curriculum', dsaController.getCurriculum.bind(dsaController));
+router.get('/topics/:topicId', dsaController.getTopicDetail.bind(dsaController));
+router.get('/patterns/:patternId', dsaController.getPatternDetail.bind(dsaController));
+router.put('/problems/:canonicalProblemId/progress', dsaController.updateProblemProgress.bind(dsaController));
+router.get('/recommendations', dsaController.getRecommendations.bind(dsaController));
+router.post('/assessments', dsaController.startAssessment.bind(dsaController));
+router.post('/assessments/:sessionId/submit', dsaController.submitAssessment.bind(dsaController));
+
 export default router;

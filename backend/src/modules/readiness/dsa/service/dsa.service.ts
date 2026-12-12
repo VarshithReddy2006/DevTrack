@@ -10,6 +10,7 @@ import { syncAllPlatforms } from '../../../platform-sync/sync.service.js';
 import { DsaIntelligenceEngine } from '../../intelligence/DsaIntelligenceEngine.js';
 import { TrustAwareReadinessScoringEngine } from '../../scoring/TrustAwareReadinessScoringEngine.js';
 import { logger } from '../../../../shared/logger.js';
+import { syncExternalSolvesToCurriculum, recomputeAndPersistPatternMastery } from '../curriculum/curriculumSync.service.js';
 
 export class DSAService {
   /**
@@ -193,6 +194,8 @@ export class DSAService {
       const enginePlatform = platform === 'leetcode' || platform === 'codeforces' ? platform : undefined;
       await DsaIntelligenceEngine.generateIntelligence({ userId, platform: enginePlatform });
       await TrustAwareReadinessScoringEngine.calculateReadinessScore({ userId, persist: true });
+      await syncExternalSolvesToCurriculum(userId);
+      await recomputeAndPersistPatternMastery(userId);
     } catch (error) {
       logger.warn('[dsaService] On-demand readiness recalculation failed (non-fatal)', {
         userId,

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Clock, Download, RefreshCw, Shuffle } from 'lucide-react';
 import { useDSAIntelligence, useSyncDSAIntelligence } from '../../features/readiness/hooks/useDSAIntelligence';
 import { computeStriverProgress, DsaPatternFlowSection } from '../../features/readiness/components/DsaPatternFlowSection';
+import { DsaCurriculumSection } from '../../features/readiness/dsa/components/DsaCurriculumSection';
 import { RevisionNoteViewerModal } from '../../features/readiness/components/RevisionNoteViewerModal';
 import { DSA_FALLBACK_REVISION_ENTRY } from '../../features/readiness/dsaPatternCatalog';
 import { formatTopicLabel } from '../../features/readiness/dsaTopicCatalog';
@@ -19,7 +20,7 @@ const secondaryBtn = 'inline-flex min-h-10 items-center justify-center gap-2 rou
 const primaryBtn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0D625B] disabled:opacity-50';
 const number = new Intl.NumberFormat();
 
-type View = 'overview' | 'topics' | 'patterns';
+type View = 'overview' | 'topics' | 'patterns' | 'curriculum';
 
 const TOPIC_TARGET = 25;
 
@@ -496,7 +497,7 @@ export default function DSAIntelligencePage() {
   const [params, setParams] = useSearchParams();
   const topic = params.get('topic')?.trim();
   const tab = params.get('tab');
-  const view: View = topic || tab === 'patterns' ? 'patterns' : tab === 'topics' ? 'topics' : 'overview';
+  const view: View = topic || tab === 'patterns' ? 'patterns' : tab === 'curriculum' ? 'curriculum' : tab === 'topics' ? 'topics' : 'overview';
 
   const navigate = (next: View, selectedTopic?: string) => {
     const nextParams = new URLSearchParams(params);
@@ -593,6 +594,7 @@ export default function DSAIntelligencePage() {
       <nav aria-label="DSA Readiness views" className="inline-flex flex-wrap gap-1 rounded-xl bg-[#EFECE4]/80 p-1 dark:bg-[#1B222A]">
         {([
           ['overview', 'Overview & Next Action'],
+          ['curriculum', 'Pattern Mastery Roadmap'],
           ['topics', topicCount > 0 ? `Topic Mastery (${topicCount})` : 'Topic Mastery'],
           ['patterns', `Pattern & Striver Flow (${striverProgress.completed}/${striverProgress.total})`],
         ] as Array<[View, string]>).map(([value, label]) => (
@@ -625,6 +627,8 @@ export default function DSAIntelligencePage() {
       )}
       {pdfError && <p role="alert" className={muted}>Could not download the DSA PDF. Try again.</p>}
 
+      {view === 'curriculum' && <DsaCurriculumSection />}
+
       {view === 'patterns' && (
         <DsaPatternFlowSection
           selectedTopicSlug={topic}
@@ -635,11 +639,11 @@ export default function DSAIntelligencePage() {
         />
       )}
 
-      {view !== 'patterns' && !data && query.isLoading && (
+      {view !== 'patterns' && view !== 'curriculum' && !data && query.isLoading && (
         <p className={card} role="status">Loading DSA readiness…</p>
       )}
 
-      {view !== 'patterns' && data && (
+      {view !== 'patterns' && view !== 'curriculum' && data && (
         <ReadinessBody
           key={user?.id}
           userId={user?.id}
