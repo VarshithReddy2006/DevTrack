@@ -207,7 +207,7 @@ export function setNotificationAccount(userId: string | null) {
 export const THEME_STORAGE_KEY = 'devtrack_theme';
 
 export function getInitialTheme(): 'light' | 'dark' | 'system' {
-  if (typeof window === 'undefined') return 'system';
+  if (typeof window === 'undefined') return 'light';
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (saved === 'light' || saved === 'dark' || saved === 'system') {
@@ -216,7 +216,7 @@ export function getInitialTheme(): 'light' | 'dark' | 'system' {
   } catch {
     // Ignore storage errors
   }
-  return 'system';
+  return 'light';
 }
 
 export function applyTheme(theme: 'light' | 'dark' | 'system') {
