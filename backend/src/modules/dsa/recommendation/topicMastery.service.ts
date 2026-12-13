@@ -12,6 +12,14 @@ import {
 
 const MAX_CAS_RETRIES = 25;
 const CANDIDATE_LIMIT = 500;
+const MAX_RECOMMENDATION_LIMIT = 100;
+
+function parseUserObjectId(userId: string): Types.ObjectId {
+  if (!Types.ObjectId.isValid(userId)) {
+    throw Object.assign(new Error('Invalid userId for topic mastery'), { statusCode: 400 });
+  }
+  return new Types.ObjectId(userId);
+}
 
 export function normalizeTopic(category: string | null | undefined): string | null {
   const topic = (category ?? '').trim().toLowerCase();
@@ -25,9 +33,9 @@ export function normalizeTopic(category: string | null | undefined): string | nu
  * Returns the new mastery, or null when the topic is not trackable.
  */
 export async function recordAttempt(userId: string, category: string, correct: boolean): Promise<number | null> {
+  const userObjId = parseUserObjectId(userId);
   const topic = normalizeTopic(category);
   if (!topic) return null;
-  const userObjId = new Types.ObjectId(userId);
   const now = new Date();
 
   for (let i = 0; i < MAX_CAS_RETRIES; i++) {
@@ -44,7 +52,11 @@ export async function recordAttempt(userId: string, category: string, correct: b
         throw err;
       }
     }
-    const pKnown = updateMastery(current.pKnown, correct);
+    const prior =
+      typeof current.pKnown === 'number' && Number.isFinite(current.pKnown) && current.pKnown >= 0 && current.pKnown <= 1
+        ? current.pKnown
+        : DEFAULT_BKT_PARAMS.pInit;
+    const pKnown = updateMastery(prior, correct);
     const res = await UserTopicMastery.updateOne(
       { _id: current._id, attempts: current.attempts },
       { $set: { pKnown, lastAttemptAt: now }, $inc: { attempts: 1, correctCount: correct ? 1 : 0 } },
@@ -56,14 +68,24 @@ export async function recordAttempt(userId: string, category: string, correct: b
 }
 
 export async function getMasteryByTopic(userId: string): Promise<Record<string, number>> {
-  const rows = await UserTopicMastery.find({ userId: new Types.ObjectId(userId) }).select('topic pKnown').lean();
-  return Object.fromEntries(rows.map((r) => [r.topic, r.pKnown]));
+  const userObjId = parseUserObjectId(userId);
+  const rows = await UserTopicMastery.find({ userId: userObjId }).select('topic pKnown').lean();
+  return Object.fromEntries(
+    rows.map((r) => [
+      r.topic,
+      typeof r.pKnown === 'number' && Number.isFinite(r.pKnown) ? r.pKnown : DEFAULT_BKT_PARAMS.pInit,
+    ]),
+  );
 }
 
 /** Up to `limit` unsolved/attempted/revisit problems aimed at a 65-75% predicted solve probability. */
 export async function getRecommendations(userId: string, limit = 3): Promise<Recommendation[]> {
+  const userObjId = parseUserObjectId(userId);
+  const safeLimit = Number.isFinite(limit)
+    ? Math.min(MAX_RECOMMENDATION_LIMIT, Math.max(0, Math.floor(limit)))
+    : 3;
   const [problems, mastery] = await Promise.all([
-    DsaProblem.find({ userId: new Types.ObjectId(userId), status: { $in: ['unsolved', 'attempted', 'revisit'] } })
+    DsaProblem.find({ userId: userObjId, status: { $in: ['unsolved', 'attempted', 'revisit'] } })
       .select('_id category difficulty')
       .sort({ _id: 1 })
       .limit(CANDIDATE_LIMIT)
@@ -75,5 +97,5 @@ export async function getRecommendations(userId: string, limit = 3): Promise<Rec
     if (!topic) return [];
     return [{ id: p._id.toString(), topic, difficulty: DIFFICULTY_BY_LABEL[p.difficulty] ?? 0.5 }];
   });
-  return recommendProblems(candidates, mastery, limit);
+  return recommendProblems(candidates, mastery, safeLimit);
 }
