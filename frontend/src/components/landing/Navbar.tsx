@@ -81,7 +81,7 @@ export const Navbar: React.FC = () => {
                   key={item.label}
                   type="button"
                   onClick={() => handleNavClick(item)}
-                  className={`text-[13px] font-medium tracking-[-0.01em] transition-colors cursor-pointer ${
+                  className={`text-[13px] font-medium tracking-[-0.01em] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40 rounded-md px-1 ${
                     active ? 'text-[#0F766E]' : 'text-[#5A5E66] hover:text-[#111315]'
                   }`}
                 >

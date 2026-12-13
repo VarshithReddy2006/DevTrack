@@ -6,6 +6,7 @@ import { Navbar } from '../components/landing/Navbar';
 import { Hero } from '../components/landing/Hero';
 import { CapabilitiesMarquee } from '../components/landing/CapabilitiesMarquee';
 import { GuidedPathStoryboard } from '../components/landing/GuidedPathStoryboard';
+import { WhyDevTrackComparison } from '../components/landing/WhyDevTrackComparison';
 import { LandingFaq } from '../components/landing/LandingFaq';
 import { Footer } from '../components/landing/Footer';
 import { CINEMATIC_EASE, VIEWPORT_ONCE } from '../components/landing/landingMotion';
@@ -43,6 +44,9 @@ export const LandingPage: React.FC = () => {
 
         {/* Scene 3: Scroll-Driven 4-Frame Zigzag Path Storyboard */}
         <GuidedPathStoryboard />
+
+        {/* Scene 4: Fragmented Prep vs DevTrack Studio Comparison */}
+        <WhyDevTrackComparison />
 
         {/* Scene 4A: Compact Journal Strip */}
         <section className="py-20 sm:py-24 border-t border-[rgba(17,19,21,0.08)]">

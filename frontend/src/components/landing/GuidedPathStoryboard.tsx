@@ -253,8 +253,11 @@ const FrameVisualProve: React.FC = () => (
             </span>
           ))}
         </div>
-        <div className="rounded-xl bg-[#F6F5F1] border border-[rgba(17,19,21,0.06)] px-3 py-2 text-[11.5px] text-[#5A5E66] line-through">
-          Built a distributed lock service in Go
+        <div className="rounded-xl bg-[#F6F5F1] border border-[rgba(17,19,21,0.06)] px-3 py-2 text-[11.5px] text-[#5A5E66] flex items-center gap-2">
+          <span className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-mono uppercase bg-white border border-[rgba(17,19,21,0.08)] text-[#5A5E66]">
+            Before
+          </span>
+          <span className="line-through">Built a distributed lock service in Go</span>
         </div>
       </div>
     </div>
@@ -262,9 +265,12 @@ const FrameVisualProve: React.FC = () => (
     <motion.div
       animate={{ borderColor: ['rgba(15,118,110,0.22)', 'rgba(16,185,129,0.58)', 'rgba(15,118,110,0.22)'] }}
       transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
-      className="rounded-xl bg-[rgba(15,118,110,0.08)] border px-4 py-3 text-[12.5px] font-medium text-[#111315] leading-relaxed"
+      className="rounded-xl bg-[rgba(15,118,110,0.08)] border px-4 py-3 text-[12.5px] font-medium text-[#111315] leading-relaxed space-y-1.5"
     >
-      “Architected a lease-based lock coordinator bounding tail write contention under replica partitions.”
+      <span className="inline-block rounded px-1.5 py-0.5 text-[9.5px] font-mono uppercase bg-white/90 text-[#0F766E] font-semibold">
+        ATS Upgraded
+      </span>
+      <p>“Architected a lease-based lock coordinator bounding tail write contention under replica partitions.”</p>
     </motion.div>
   </div>
 );
