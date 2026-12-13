@@ -41,19 +41,16 @@ export const ReadinessController = {
     ApiResponse.success(res, await getReadinessScore(userId));
   }),
   getSnapshot: withAuth('[readiness]', 'get snapshot', async (userId, _req, res) => {
-    const payload = await cacheManager.getOrSet(
-      CACHE_KEYS.readinessSnapshot(userId),
-      async () => {
-        const [dynamicSnapshot, inputs] = await Promise.all([
-          ReadinessOrchestratorService.computeDynamicSnapshot(userId),
-          readinessInputsFor(userId),
-        ]);
-        return inputs ? { ...dynamicSnapshot, inputs } : dynamicSnapshot;
-      },
-      60,
-      { memoryFallback: true },
-    );
-    res.json({ success: true, data: payload });
+    const [dynamicSnapshot, inputs] = await Promise.all([
+      cacheManager.getOrSet(
+        CACHE_KEYS.readinessSnapshot(userId),
+        () => ReadinessOrchestratorService.computeDynamicSnapshot(userId),
+        60,
+        { memoryFallback: true },
+      ),
+      readinessInputsFor(userId),
+    ]);
+    res.json({ success: true, data: inputs ? { ...dynamicSnapshot, inputs } : dynamicSnapshot });
   }),
 
   getDomainIntelligence: withAuth('[readiness]', 'get domain intelligence', async (userId, req, res) => {
