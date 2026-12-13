@@ -96,3 +96,38 @@ it('skips delivery when the sender is unconfigured', async () => {
   expect(await runContestEmailReminders()).toBe(0);
   expect(send).not.toHaveBeenCalled();
 });
+
+it('processes multiple reminders concurrently within bounded concurrency (#954)', async () => {
+  const contest = await fixture(30);
+  await Promise.all([
+    subscribe(contest.externalId!),
+    subscribe(contest.externalId!),
+    subscribe(contest.externalId!),
+    subscribe(contest.externalId!),
+  ]);
+
+  let active = 0;
+  let maxActive = 0;
+  send.mockImplementation(async () => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    await new Promise(resolve => setTimeout(resolve, 15));
+    active--;
+    return Response.json({ id: 'email-fixture' });
+  });
+
+  const sent = await runContestEmailReminders(new Date(), { concurrency: 2 });
+  expect(sent).toBe(4);
+  expect(maxActive).toBeLessThanOrEqual(2);
+  expect(maxActive).toBeGreaterThan(1);
+});
+
+it('falls back to Upcoming Contest when contestName is null (#954)', async () => {
+  const contest = await fixture(25);
+  await DsaContest.collection.updateOne({ _id: contest._id }, { $set: { contestName: null } });
+  await subscribe(contest.externalId!);
+
+  expect(await runContestEmailReminders()).toBe(1);
+  const body = JSON.parse(String(send.mock.calls[0][1]?.body));
+  expect(body.subject).toContain('Upcoming Contest');
+});
