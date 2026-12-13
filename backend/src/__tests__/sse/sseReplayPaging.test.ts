@@ -14,12 +14,21 @@ const fixture = vi.hoisted(() => ({
   state: null as unknown,
   freshState: null as unknown,
   readError: null as unknown,
+  redisStatus: undefined as string | undefined,
+  xrangeOverride: null as null | ((...args: unknown[]) => Promise<unknown>),
 }));
 
 vi.mock('../../shared/redis/client.js', () => ({
   getRedisClient: () => ({
+    get status() {
+      return fixture.redisStatus;
+    },
     // Same contract as Redis: entries after the id (exclusive when it starts with "("), at most COUNT.
-    async xrange(_key: string, start: string, _end: string, _count: string, count: number) {
+    async xrange(...args: unknown[]) {
+      if (fixture.xrangeOverride) {
+        return fixture.xrangeOverride(...args);
+      }
+      const [_key, start, _end, _count, count] = args as [string, string, string, string, number];
       fixture.order.push('xrange');
       fixture.xrangeCalls.push([start, count]);
       const after = start.slice(1);
@@ -92,6 +101,8 @@ beforeEach(() => {
   fixture.state = { ...initializedState(), toObject: () => ({ level: 7 }) };
   fixture.freshState = initializedState();
   fixture.readError = null;
+  fixture.redisStatus = undefined;
+  fixture.xrangeOverride = null;
 });
 
 describe('replayMissedEvents paging', () => {
@@ -290,5 +301,33 @@ describe('createSseStream reconnect', () => {
     publishLive('1000-1');
     expect(text((await reader.read()).value)).toContain('id: 1000-1');
     await reader.cancel();
+  });
+
+  it('falls back to full state when Redis is reconnecting, xrange times out, or entry payload is malformed (#958)', async () => {
+    // 1. Disconnected/reconnecting Redis
+    fixture.redisStatus = 'reconnecting';
+    const c1 = controller();
+    await replayMissedEvents('u1', id(0), c1.ctl);
+    expect(fullStateSent(c1.chunks)).toBe(true);
+    expect(fixture.xrangeCalls).toHaveLength(0);
+
+    // 2. Stalled xrange timeout
+    fixture.redisStatus = 'ready';
+    fixture.xrangeOverride = () => new Promise(() => undefined);
+    const c2 = controller();
+    await replayMissedEvents('u1', id(0), c2.ctl, { timeoutMs: 20 });
+    expect(fullStateSent(c2.chunks)).toBe(true);
+
+    // 3. Malformed JSON in stream entry falls back cleanly with no partial chunks
+    fixture.xrangeOverride = null;
+    fixture.stream = [
+      entry(1),
+      [id(2), ['type', 'xp_updated', 'sequence', '2', 'payload', '{bad-json', 'timestamp', 't']],
+    ];
+    const c3 = controller();
+    const replayed = await replayMissedEvents('u1', id(0), c3.ctl);
+    expect(replayed.size).toBe(0);
+    expect(c3.chunks).toHaveLength(1);
+    expect(fullStateSent(c3.chunks)).toBe(true);
   });
 });
