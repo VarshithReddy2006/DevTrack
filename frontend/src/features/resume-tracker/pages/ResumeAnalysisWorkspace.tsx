@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSessionState } from '../state/useSessionState';
 import { ResumeProcessingOrchestrator } from '../orchestration/ResumeProcessingOrchestrator';
 import { GuidedIntelligenceProvider } from '../context/GuidedIntelligenceMode';
@@ -11,10 +11,25 @@ import { Loader2, AlertCircle, RefreshCw, ArrowLeft } from 'lucide-react';
 import api from '../../../utils/axiosClient.js';
 import { analyticsService } from '../../../services/analyticsService';
 
+const normalizeTab = (tab: string | null): string => {
+  if (!tab) return 'overview';
+  if (tab === 'replay' || tab === 'audit' || tab === 'resume-audit') return 'replay';
+  if (tab === 'job-match') return 'job-match';
+  return 'overview';
+};
+
 export const ResumeAnalysisWorkspace: React.FC = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState('overview');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeSection = normalizeTab(searchParams.get('tab'));
+  const handleSectionSelect = (sectionId: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', sectionId);
+      return next;
+    }, { replace: true });
+  };
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const [hasAttemptedReportGen, setHasAttemptedReportGen] = useState<string | null>(null);
@@ -112,7 +127,7 @@ export const ResumeAnalysisWorkspace: React.FC = () => {
             {/* Navigation */}
             <SectionNavigation
               activeSection={activeSection}
-              onSectionSelect={setActiveSection}
+              onSectionSelect={handleSectionSelect}
             />
 
             {/* Active Section or loading state */}

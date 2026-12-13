@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { IntelligenceDropzone } from '../upload/IntelligenceDropzone';
 import { ATSScanTransition } from '../upload/ATSScanTransition';
-import { useSessionState } from '../state/useSessionState';
+import { useSessionState, getRecentResumeSessions } from '../state/useSessionState';
 import { useUIStore } from '../../../store/uiStore';
 import { analyticsService } from '../../../services/analyticsService';
 import { useFeatureFlags } from '../../flags/hooks/useFeatureFlags';
@@ -69,6 +69,20 @@ export const ResumeEntryWorkspace: React.FC = () => {
 
   const hasJobTargets = isEnabled(JOB_TARGET_FLAG);
   const hasLiveEditor = isEnabled(ATS_LIVE_EDITOR_FLAG);
+
+  const savedSessions = getRecentResumeSessions();
+  const recentSessions = currentSession?.sessionId
+    ? [
+        {
+          sessionId: currentSession.sessionId,
+          fileName: currentSession.fileInfo?.fileName || 'Latest Resume',
+          atsScore: currentSession.reportData?.atsAnalysis?.atsScore ?? currentSession.atsState?.atsScore,
+          updatedAt: currentSession.updatedAt,
+        },
+        ...savedSessions.filter((s) => s.sessionId !== currentSession.sessionId),
+      ].slice(0, 3)
+    : savedSessions;
+  const latestSession = recentSessions[0];
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
@@ -128,23 +142,54 @@ export const ResumeEntryWorkspace: React.FC = () => {
 
             {/* Right Column: Latest Report + Audit Summary */}
             <div className="flex flex-col gap-4 lg:col-span-5">
-              {currentSession?.sessionId && (
-                <Link
-                  to={`/resume/analysis/${currentSession.sessionId}`}
-                  className="group flex items-center justify-between gap-3 rounded-2xl border border-[#0F766E]/25 bg-[#ECFDF5]/70 p-4 transition-all hover:border-[#0F766E]/50 hover:bg-[#ECFDF5] dark:border-emerald-500/25 dark:bg-emerald-950/30"
-                >
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F766E] dark:text-emerald-300">
-                      Recent Analysis Ready
+              {latestSession && (
+                <div className="flex flex-col gap-2.5">
+                  <Link
+                    to={`/resume/analysis/${latestSession.sessionId}`}
+                    className="group flex items-center justify-between gap-3 rounded-2xl border border-[#0F766E]/25 bg-[#ECFDF5]/70 p-4 transition-all hover:border-[#0F766E]/50 hover:bg-[#ECFDF5] dark:border-emerald-500/25 dark:bg-emerald-950/30"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F766E] dark:text-emerald-300">
+                          Saved Analysis Ready
+                        </span>
+                        {typeof latestSession.atsScore === 'number' && (
+                          <span className="rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-[#0D3532] dark:bg-emerald-900/60 dark:text-emerald-200">
+                            ATS {latestSession.atsScore}/100
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-sm font-bold text-slate-900 dark:text-white">
+                        Resume Last Analysis — {latestSession.fileName}
+                      </p>
+                    </div>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0D3532] text-white transition-transform group-hover:translate-x-0.5 dark:bg-emerald-600">
+                      <ArrowRight size={15} />
                     </span>
-                    <p className="mt-0.5 truncate text-sm font-bold text-slate-900 dark:text-white">
-                      Open latest resume audit
-                    </p>
-                  </div>
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0D3532] text-white transition-transform group-hover:translate-x-0.5 dark:bg-emerald-600">
-                    <ArrowRight size={15} />
-                  </span>
-                </Link>
+                  </Link>
+
+                  {recentSessions.length > 1 && (
+                    <div className="rounded-2xl border border-[rgba(17,19,21,0.08)] bg-white p-3.5 shadow-2xs dark:border-white/10 dark:bg-[#13181E]">
+                      <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Previous Audits
+                      </p>
+                      <div className="flex flex-col gap-1.5">
+                        {recentSessions.slice(1).map((item) => (
+                          <Link
+                            key={item.sessionId}
+                            to={`/resume/analysis/${item.sessionId}`}
+                            className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-[#F6F5F1] hover:text-[#0F766E] dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-emerald-300"
+                          >
+                            <span className="truncate">{item.fileName}</span>
+                            <span className="shrink-0 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                              {typeof item.atsScore === 'number' ? `${item.atsScore}/100 →` : 'Open →'}
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
 
               <div className="rounded-2xl border border-[rgba(17,19,21,0.08)] bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-[#13181E]">

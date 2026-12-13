@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useSessionState } from '../state/useSessionState';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, CheckCircle, Zap, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
+import { Loader2, CheckCircle, Zap, ChevronDown, ChevronUp, ArrowRight, Sparkles, PenLine } from 'lucide-react';
 import type { IIntelligenceRecommendation } from '../types/recommendation.types';
 import api from '../../../utils/axiosClient.js';
 
@@ -142,12 +143,12 @@ export const ImprovementCenterSection: React.FC = () => {
               <span className="text-[12px] font-semibold text-dt-textMuted">Active</span>
               <span className="text-[14px] font-bold text-dt-text">{activeRecs.length}</span>
             </div>
-            <div className="w-px h-4 bg-[rgba(124,92,252,0.1)]" />
+            <div className="w-px h-4 bg-[rgba(17,19,21,0.1)] dark:bg-white/10" />
             <div className="flex items-center gap-2">
               <span className="text-[12px] font-semibold text-dt-textMuted">Completed</span>
               <span className="text-[14px] font-bold text-emerald-600">{completedRecs.length}</span>
             </div>
-            <div className="w-px h-4 bg-[rgba(124,92,252,0.1)]" />
+            <div className="w-px h-4 bg-[rgba(17,19,21,0.1)] dark:bg-white/10" />
             <div className="flex items-center gap-2">
               <span className="text-[12px] font-semibold text-dt-textMuted">Potential Gain</span>
               <span className="text-[14px] font-bold text-dt-primary flex items-center gap-1">
@@ -198,7 +199,7 @@ export const ImprovementCenterSection: React.FC = () => {
                   <motion.div
                     key={rec.id}
                     layout
-                    className="bg-white rounded-2xl border border-[rgba(124,92,252,0.08)] shadow-[0_2px_12px_rgba(0,0,0,0.02)] overflow-hidden"
+                    className="bg-white dark:bg-[#14191F] rounded-2xl border border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-[0_2px_12px_rgba(0,0,0,0.02)] overflow-hidden"
                   >
                     <button
                       onClick={() => {
@@ -207,7 +208,7 @@ export const ImprovementCenterSection: React.FC = () => {
                           void api.post(`/recommendations/intelligence/${rec.id}/view`).catch(() => {});
                         }
                       }}
-                      className="w-full flex items-center justify-between p-5 text-left hover:bg-[rgba(124,92,252,0.01)] transition-colors"
+                      className="w-full flex items-center justify-between p-5 text-left hover:bg-[#F6F5F1]/60 dark:hover:bg-white/[0.02] transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border shrink-0 ${getCategoryColor(rec.category)}`}>
@@ -232,7 +233,7 @@ export const ImprovementCenterSection: React.FC = () => {
                           transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
                           className="overflow-hidden"
                         >
-                          <div className="px-5 pb-5 flex flex-col gap-4 border-t border-[rgba(124,92,252,0.05)]">
+                          <div className="px-5 pb-5 flex flex-col gap-4 border-t border-[rgba(17,19,21,0.08)] dark:border-white/10">
                             {/* Issue */}
                             <div className="pt-4">
                               <p className="text-[12px] font-semibold text-dt-textMuted uppercase tracking-wider mb-1">Suggested Improvement</p>
@@ -278,6 +279,22 @@ export const ImprovementCenterSection: React.FC = () => {
                           </div>
                           {rec.state !== 'completed' && (
                             <div className="mt-4 flex flex-wrap items-center gap-3">
+                              <Link
+                                to={`/pluto?q=${encodeURIComponent(
+                                  `Help me apply this resume improvement: ${rec.title}. ${rec.content || ''}`
+                                )}`}
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#0F766E] transition-colors hover:bg-[#D1FAE5] dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+                              >
+                                <Sparkles className="h-3 w-3" />
+                                Ask Pluto to Draft →
+                              </Link>
+                              <Link
+                                to="/resume/editor"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[rgba(17,19,21,0.12)] bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E] dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                              >
+                                <PenLine className="h-3 w-3" />
+                                Fix in Live Editor →
+                              </Link>
                               {rec.state === 'active' && (
                                 <button type="button" disabled={pendingAction !== null}
                                   onClick={() => void updateRecommendation(rec.id, 'accept')}

@@ -6,6 +6,7 @@ import { Project } from '../../../db/models/project.model.js';
 
 import { ATSCompatibilityEngine } from '../ats/ATSCompatibilityEngine.js';
 import { EngineeringSignalAggregator } from '../credibility/EngineeringSignalAggregator.js';
+import { analyzeResumeRoleGaps, type RoleGapAnalysis } from './roleSkillGapAnalyzer.js';
 import { logger } from '../../../shared/logger.js';
 
 export class ResumeIntelligenceReportEngine {
@@ -45,8 +46,13 @@ export class ResumeIntelligenceReportEngine {
     // 2. Run credibility audit
     const credibilityResult = await this.credibilityAnalyzer.aggregateAndVerify(userId as Types.ObjectId | undefined, sessionId);
 
-    // 4. Compute Semantic Alignment
+    // 4. Compute Semantic Alignment & Deep Role Skill Gap Analysis
     const roleAlignment = this.calculateRoleAlignment(contentText, profile?.targetRole || '');
+    const roleGapAnalysis = analyzeResumeRoleGaps(
+      contentText,
+      (session.parsedContent.sections as Record<string, string>) || {},
+      profile?.targetRole || '',
+    );
 
     // 5. Compute Infrastructure Maturity
     const infraMaturity = this.calculateInfraMaturity(contentText, projects);
@@ -55,7 +61,7 @@ export class ResumeIntelligenceReportEngine {
     const evaluatedProjects = this.evaluateProjects(projects, contentText);
 
     // 7. Generate Recommendations with Senior Guidance tone
-    const recommendations = this.generateRecommendationDossier(atsResult, credibilityResult, infraMaturity);
+    const recommendations = this.generateRecommendationDossier(atsResult, credibilityResult, infraMaturity, roleGapAnalysis);
 
     // 8. Recruiter Simulation (concerns, signals, rejection, interview triggers)
     const recruiterProjection = this.projectRecruiterRealism(credibilityResult, roleAlignment, infraMaturity);
@@ -89,6 +95,7 @@ export class ResumeIntelligenceReportEngine {
         atsExplanation: `Your ATS score is ${atsResult.atsScore}/100. This calculation is derived from ${atsResult.parserWarnings.length} parsing diagnostics and a section integrity score of ${atsResult.sectionIntegrity.filter((s: any) => s.detected).length}/${atsResult.sectionIntegrity.length}.`,
       },
       roleAlignment,
+      roleGapAnalysis,
       credibilityAnalysis: {
         overallScore: credibilityResult.overallCredibility,
         verifiedClaims: credibilityResult.verifiedClaims,
@@ -212,9 +219,14 @@ export class ResumeIntelligenceReportEngine {
     return list.sort((a, b) => b.originalityScore - a.originalityScore);
   }
 
-  private generateRecommendationDossier(atsResult: any, credibilityResult: any, infraMaturity: any) {
+  private generateRecommendationDossier(
+    atsResult: any,
+    credibilityResult: any,
+    infraMaturity: any,
+    roleGapAnalysis?: RoleGapAnalysis,
+  ) {
     const items: Array<{
-      category: 'ats' | 'credibility' | 'infrastructure';
+      category: 'ats' | 'credibility' | 'infrastructure' | 'role_alignment';
       suggestion: string;
       evidenceTraceability: string;
       impact: 'high' | 'medium';
@@ -222,6 +234,36 @@ export class ResumeIntelligenceReportEngine {
       progressionDependency: string;
       confidence: number;
     }> = [];
+
+    const targetProfile = roleGapAnalysis?.roles.find(
+      (r) => r.role === roleGapAnalysis.selectedTargetRole,
+    ) ?? roleGapAnalysis?.roles[0];
+
+    if (targetProfile && targetProfile.missingSkills.critical.length > 0) {
+      const topMissing = targetProfile.missingSkills.critical.slice(0, 3).map((m) => m.skill);
+      items.push({
+        category: 'role_alignment',
+        suggestion: `Add ${targetProfile.role} core skills missing from your resume: ${topMissing.join(', ')}.`,
+        evidenceTraceability: `Detected ${targetProfile.matchScore}% match for ${targetProfile.role} (${targetProfile.missingSkills.critical.length} critical requirements missing).`,
+        impact: 'high',
+        atsImpact: 9,
+        progressionDependency: `Directly closes critical ${targetProfile.role} screening gaps.`,
+        confidence: 90,
+      });
+    }
+
+    if (targetProfile && targetProfile.listedOnlySkills.length > 0) {
+      const topListed = targetProfile.listedOnlySkills.slice(0, 3);
+      items.push({
+        category: 'role_alignment',
+        suggestion: `Prove ${topListed.join(', ')} inside Experience or Project bullets instead of only listing them in Skills.`,
+        evidenceTraceability: `Found in Skills/Summary without Experience/Project bullet proof for ${targetProfile.role}.`,
+        impact: 'medium',
+        atsImpact: 6,
+        progressionDependency: 'Increases recruiter verification and technical depth.',
+        confidence: 86,
+      });
+    }
 
     for (const warning of (atsResult?.parserWarnings ?? []).slice(0, 2)) {
       const msg = typeof warning === 'string' ? warning : warning?.message;

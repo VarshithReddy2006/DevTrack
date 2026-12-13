@@ -2,6 +2,36 @@ import { create } from 'zustand';
 import type { ResumeSession, ProcessingStage } from '../types/resumeContracts';
 import { resumeUploadService } from '../../../services/resumeUploadService';
 
+export interface RecentResumeSessionSummary {
+  sessionId: string;
+  fileName: string;
+  atsScore?: number;
+  updatedAt: string;
+}
+
+const RECENT_SESSIONS_KEY = 'devtrack_recent_resume_sessions';
+
+export function getRecentResumeSessions(): RecentResumeSessionSummary[] {
+  try {
+    const raw = localStorage.getItem(RECENT_SESSIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.sessionId === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentResumeSession(summary: RecentResumeSessionSummary): void {
+  try {
+    const existing = getRecentResumeSessions().filter((s) => s.sessionId !== summary.sessionId);
+    const updated = [summary, ...existing].slice(0, 3);
+    localStorage.setItem(RECENT_SESSIONS_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
 interface SessionState {
   currentSession: ResumeSession | null;
   activeStage: ProcessingStage;
@@ -125,6 +155,12 @@ export const useSessionState = create<SessionState>((set, get) => ({
       };
 
       if (request !== latestFetch || (background && get().currentSession?.sessionId !== sessionId)) return;
+      saveRecentResumeSession({
+        sessionId: frontendSession.sessionId,
+        fileName: frontendSession.fileInfo?.fileName || 'Resume.pdf',
+        atsScore: frontendSession.reportData?.atsAnalysis?.atsScore ?? frontendSession.atsState?.atsScore,
+        updatedAt: frontendSession.updatedAt || new Date().toISOString(),
+      });
       set({
         currentSession: frontendSession, 
         activeStage: frontendSession.status,

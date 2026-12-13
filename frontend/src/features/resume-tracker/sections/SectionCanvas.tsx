@@ -28,11 +28,19 @@ export const SectionCanvas: React.FC<SectionCanvasProps> = ({ activeSection }) =
           exit="exit"
           transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
         >
-          {activeSection === 'overview' && <OverviewSection />}
+          {activeSection === 'overview' && (
+            <div className="flex flex-col gap-6">
+              <OverviewSection />
+              <ImprovementCenterSection />
+            </div>
+          )}
           {activeSection === 'job-match' && <JobMatchSection />}
-          {activeSection === 'replay' && <ATSReplayViewer />}
-          {activeSection === 'resume-audit' && <ResumeAuditSection />}
-          {activeSection === 'improvement-center' && <ImprovementCenterSection />}
+          {activeSection === 'replay' && (
+            <div className="flex flex-col gap-6">
+              <ATSReplayViewer />
+              <ResumeAuditSection />
+            </div>
+          )}
         </motion.div>
       </AnimatePresence>
     </div>
