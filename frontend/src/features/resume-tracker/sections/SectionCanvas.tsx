@@ -1,9 +1,8 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ATSReplayViewer } from '../replay/ATSReplayViewer';
 import { OverviewSection } from './OverviewSection';
 import { JobMatchSection } from './JobMatchSection';
-import { ResumeAuditSection } from './ResumeAuditSection';
+import { MissingSkillsSection } from './MissingSkillsSection';
 import { ImprovementCenterSection } from './ImprovementCenterSection';
 
 interface SectionCanvasProps {
@@ -35,12 +34,7 @@ export const SectionCanvas: React.FC<SectionCanvasProps> = ({ activeSection }) =
             </div>
           )}
           {activeSection === 'job-match' && <JobMatchSection />}
-          {activeSection === 'replay' && (
-            <div className="flex flex-col gap-6">
-              <ATSReplayViewer />
-              <ResumeAuditSection />
-            </div>
-          )}
+          {activeSection === 'missing-skills' && <MissingSkillsSection />}
         </motion.div>
       </AnimatePresence>
     </div>

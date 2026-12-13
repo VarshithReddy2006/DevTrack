@@ -13,7 +13,7 @@ import { analyticsService } from '../../../services/analyticsService';
 
 const normalizeTab = (tab: string | null): string => {
   if (!tab) return 'overview';
-  if (tab === 'replay' || tab === 'audit' || tab === 'resume-audit') return 'replay';
+  if (tab === 'missing-skills') return 'missing-skills';
   if (tab === 'job-match') return 'job-match';
   return 'overview';
 };
@@ -132,7 +132,7 @@ export const ResumeAnalysisWorkspace: React.FC = () => {
 
             {/* Active Section or loading state */}
             <div className="pt-2">
-              {hasReport || activeSection === 'replay' ? (
+              {hasReport ? (
                 <SectionCanvas activeSection={activeSection} />
               ) : (
                 <div className="flex flex-col items-center justify-center py-20 gap-4">

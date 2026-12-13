@@ -1,10 +1,10 @@
 import React from 'react';
-import { Eye, Crosshair, PlayCircle } from 'lucide-react';
+import { Eye, Crosshair, AlertTriangle } from 'lucide-react';
 
 const SECTIONS = [
   { id: 'overview', label: 'Overview', icon: Eye },
   { id: 'job-match', label: 'Job Match', icon: Crosshair },
-  { id: 'replay', label: 'ATS Replay', icon: PlayCircle },
+  { id: 'missing-skills', label: 'Missing Skills', icon: AlertTriangle },
 ] as const;
 
 interface SectionNavigationProps {
