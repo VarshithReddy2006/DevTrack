@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useSessionState } from '../state/useSessionState';
-import { AlertTriangle, ArrowRight, BarChart3, Brain, FileEdit, Shield, Target } from 'lucide-react';
+import { ArrowRight, BarChart3, Brain, FileEdit, Shield, Target } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 const fadeUp = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } };
@@ -63,7 +63,7 @@ export const OverviewSection: React.FC = () => {
         <Card>
           <p className="text-section-label mb-3">Recruiter Readiness</p>
           <div className="flex items-end gap-2">
-            <span className={`text-2xl font-bold leading-none ${credScore >= 80 ? 'text-emerald-600' : credScore >= 60 ? 'text-amber-600' : 'text-rose-500'}`}>
+            <span className={`text-2xl font-bold leading-none ${credScore >= 80 ? 'text-[#0F766E]' : credScore >= 50 ? 'text-[#B45309]' : 'text-[#BE123C]'}`}>
               {credScore}
             </span>
             <span className="text-[11px] font-semibold text-dt-textMuted mb-0.5">/ 100</span>
@@ -76,31 +76,31 @@ export const OverviewSection: React.FC = () => {
         <Card>
           <p className="text-section-label mb-3">Interview Probability</p>
           <div className="flex items-end gap-2">
-            <span className={`text-2xl font-bold leading-none ${interviewProbability >= 70 ? 'text-emerald-600' : interviewProbability >= 50 ? 'text-amber-600' : 'text-rose-500'}`}>
+            <span className={`text-2xl font-bold leading-none ${interviewProbability >= 75 ? 'text-[#0F766E]' : interviewProbability >= 50 ? 'text-[#B45309]' : 'text-[#BE123C]'}`}>
               {interviewProbability}%
             </span>
           </div>
           <p className="text-[12px] text-dt-textMuted font-medium mt-2 flex items-center gap-1.5">
             <BarChart3 className="w-3.5 h-3.5 text-dt-textMuted" />
-            {interviewProbability >= 70 ? 'Likely to pass screening' : interviewProbability >= 50 ? 'May need improvements' : 'Needs targeted revisions'}
+            {interviewProbability >= 75 ? 'Likely to pass screening' : interviewProbability >= 50 ? 'May need improvements' : 'Needs targeted revisions'}
           </p>
         </Card>
 
         <Card>
           <p className="text-section-label mb-3">Analysis Confidence</p>
           <div className="flex items-end gap-2">
-            <span className={`text-2xl font-bold leading-none ${parsingConfidence >= 85 ? 'text-emerald-600' : 'text-amber-600'}`}>
+            <span className={`text-2xl font-bold leading-none ${parsingConfidence >= 80 ? 'text-[#0F766E]' : 'text-[#B45309]'}`}>
               {parsingConfidence}%
             </span>
           </div>
           <p className="text-[12px] text-dt-textMuted font-medium mt-2 flex items-center gap-1.5">
             <Brain className="w-3.5 h-3.5 text-dt-textMuted" />
-            {parsingConfidence >= 85 ? 'High extraction accuracy' : 'Moderate — some data gaps'}
+            {parsingConfidence >= 80 ? 'High extraction accuracy' : 'Moderate — some data gaps'}
           </p>
         </Card>
       </div>
 
-      {/* Row 2: Executive Assessment & Key Weaknesses */}
+      {/* Row 2: Executive Assessment */}
       <Card>
         <p className="text-section-label mb-3">Executive Assessment</p>
         <div className="p-4 rounded-xl bg-[#F6F5F1] dark:bg-[#1B222A] border border-[rgba(17,19,21,0.06)] dark:border-white/10">
@@ -108,20 +108,6 @@ export const OverviewSection: React.FC = () => {
             {quickSummary}
           </p>
         </div>
-
-        {recommendations.length > 0 && (
-          <div className="mt-4 flex flex-col gap-2">
-            <p className="text-[11px] font-bold text-amber-600 uppercase tracking-wider">Priority Gaps</p>
-            <ul className="flex flex-col gap-1.5">
-              {recommendations.slice(0, 3).map((rec: any, idx: number) => (
-                <li key={idx} className="text-[13px] text-dt-textSecondary font-medium flex items-start gap-2">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                  <span>{rec.suggestion || rec.title}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </Card>
 
       {/* Row 3: Next Actions */}

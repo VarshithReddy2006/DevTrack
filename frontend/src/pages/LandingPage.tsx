@@ -6,6 +6,7 @@ import { Navbar } from '../components/landing/Navbar';
 import { Hero } from '../components/landing/Hero';
 import { CapabilitiesMarquee } from '../components/landing/CapabilitiesMarquee';
 import { GuidedPathStoryboard } from '../components/landing/GuidedPathStoryboard';
+import { StudioFeaturesShowcase } from '../components/landing/StudioFeaturesShowcase';
 import { WhyDevTrackComparison } from '../components/landing/WhyDevTrackComparison';
 import { LandingFaq } from '../components/landing/LandingFaq';
 import { Footer } from '../components/landing/Footer';
@@ -45,6 +46,9 @@ export const LandingPage: React.FC = () => {
         {/* Scene 3: Scroll-Driven 4-Frame Zigzag Path Storyboard */}
         <GuidedPathStoryboard />
 
+        {/* Scene 3B: Interactive ResoLLM-style Feature Tabs + Typewriter */}
+        <StudioFeaturesShowcase />
+
         {/* Scene 4: Fragmented Prep vs DevTrack Studio Comparison */}
         <WhyDevTrackComparison />
 
@@ -52,10 +56,10 @@ export const LandingPage: React.FC = () => {
         <section className="py-20 sm:py-24 border-t border-[rgba(17,19,21,0.08)]">
           <div className="mx-auto max-w-5xl px-6">
             <motion.div
-              initial={{ opacity: 0, y: 14 }}
+              initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.45 }}
+              viewport={VIEWPORT_ONCE}
+              transition={{ duration: 0.95, ease: CINEMATIC_EASE }}
               className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10"
             >
               <div>

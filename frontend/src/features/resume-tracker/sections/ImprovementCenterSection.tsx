@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSessionState } from '../state/useSessionState';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, CheckCircle, Zap, ChevronDown, ChevronUp, GitCommit, TrendingUp, ArrowRight } from 'lucide-react';
+import { Loader2, CheckCircle, Zap, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
 import type { IIntelligenceRecommendation } from '../types/recommendation.types';
 import api from '../../../utils/axiosClient.js';
 
@@ -309,15 +309,15 @@ export const ImprovementCenterSection: React.FC = () => {
         </div>
       )}
 
-      {/* Before/After Rewrites from report recommendations */}
-      {reportRecs.some((r: any) => r.beforeText || r.afterText || r.suggestion) && (
+      {/* Before/After Rewrites from report recommendations (only shown if no active intelligence cards) */}
+      {activeRecs.length === 0 && reportRecs.some((r: any) => r.beforeText || r.afterText || r.suggestion) && (
         <Card>
           <p className="text-section-label mb-4">Suggested Rewrites</p>
           <div className="flex flex-col gap-4">
             {reportRecs.filter((r: any) => r.suggestion).slice(0, 5).map((rec: any, idx: number) => (
-              <div key={idx} className="p-4 rounded-xl bg-[rgba(124,92,252,0.02)] border border-[rgba(124,92,252,0.05)]">
+              <div key={idx} className="p-4 rounded-xl bg-[#F6F5F1] border border-[rgba(17,19,21,0.07)]">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-dt-primary bg-[rgba(124,92,252,0.06)] px-2 py-0.5 rounded-md border border-[rgba(124,92,252,0.1)]">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F766E] bg-white px-2 py-0.5 rounded-md border border-[rgba(15,118,110,0.2)]">
                     {rec.category || 'general'}
                   </span>
                   {rec.progressionDependency && (
@@ -334,109 +334,65 @@ export const ImprovementCenterSection: React.FC = () => {
         </Card>
       )}
 
-      {/* Version Evolution */}
-      <Card>
-        <p className="text-section-label mb-5">Version Evolution</p>
-        <div className="flex flex-col gap-0 relative">
-          <div className="absolute left-[11px] top-3 bottom-3 w-px bg-[rgba(124,92,252,0.1)]" />
-
-          {/* Current version */}
-          <div className="flex items-start gap-4 relative z-10">
-            <div className="w-6 h-6 rounded-full bg-dt-primary/10 border-2 border-dt-primary/30 flex items-center justify-center shrink-0 mt-0.5">
-              <GitCommit className="w-3 h-3 text-dt-primary" />
-            </div>
-            <div className="pb-6">
-              <div className="flex items-center gap-2">
-                <span className="text-[13px] font-semibold text-dt-text">Current Version</span>
-                <span className="text-[10px] font-bold text-dt-primary bg-dt-primary/8 px-2 py-0.5 rounded-md border border-dt-primary/15">
-                  ATS {atsScore}
-                </span>
-              </div>
-              <p className="text-[12px] text-dt-textMuted font-medium mt-1 max-w-md">
-                {report?.finalVerdict?.slice(0, 120)}{(report?.finalVerdict?.length ?? 0) > 120 ? '...' : ''}
-              </p>
-            </div>
-          </div>
-
-          {/* Evolution delta */}
-          {evolution ? (
-            <div className="flex items-start gap-4 relative z-10">
-              <div className="w-6 h-6 rounded-full bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center shrink-0 mt-0.5">
-                <TrendingUp className="w-3 h-3 text-emerald-500" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[13px] font-semibold text-dt-text">Growth Profile</span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
-                    evolution.atsDelta >= 0
-                      ? 'text-emerald-600 bg-emerald-50 border-emerald-100'
-                      : 'text-rose-600 bg-rose-50 border-rose-100'
-                  }`}>
-                    {evolution.atsDelta >= 0 ? '+' : ''}{evolution.atsDelta} ATS
-                  </span>
-                </div>
-                {evolution.improvements?.length > 0 && (
-                  <div className="flex flex-col gap-1 mt-2">
-                    {evolution.improvements.map((imp: string, idx: number) => (
-                      <p key={idx} className="text-[12px] text-dt-textMuted font-medium italic leading-relaxed">• {imp}</p>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-start gap-4 relative z-10">
-              <div className="w-6 h-6 rounded-full bg-slate-50 border-2 border-slate-200 flex items-center justify-center shrink-0 mt-0.5">
-                <GitCommit className="w-3 h-3 text-slate-400" />
-              </div>
-              <div>
-                <span className="text-[13px] font-medium text-dt-textMuted">Baseline Established</span>
-                <p className="text-[12px] text-dt-textMuted/70 mt-0.5">First snapshot recorded. Upload an improved resume to track progress.</p>
-              </div>
-            </div>
-          )}
-        </div>
-      </Card>
-
       {/* Historical Improvements — Score evolution metrics */}
-      {evolution && (
-        <Card>
-          <p className="text-section-label mb-4">Improvement History</p>
-          <div className="flex items-center gap-4 mb-4">
-            <div className="flex flex-col items-center">
-              <span className="text-2xl font-bold text-dt-textMuted">{Math.max(0, atsScore - evolution.atsDelta)}</span>
-              <span className="text-[10px] font-semibold text-dt-textMuted uppercase mt-1">Previous</span>
-            </div>
-            <ArrowRight className="w-5 h-5 text-dt-textMuted" />
-            <div className="flex flex-col items-center">
-              <span className="text-2xl font-bold text-dt-text">{atsScore}</span>
-              <span className="text-[10px] font-semibold text-dt-textMuted uppercase mt-1">Current</span>
-            </div>
-            <div className="flex flex-col items-center ml-4 p-3 rounded-xl bg-emerald-50 border border-emerald-100">
-              <span className="text-xl font-bold text-emerald-600">+{evolution.atsDelta}</span>
-              <span className="text-[10px] font-semibold text-emerald-600/70 uppercase">Growth</span>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="p-3 rounded-xl bg-[rgba(124,92,252,0.02)] border border-[rgba(124,92,252,0.05)] text-center">
-              <p className="text-[11px] font-semibold text-dt-textMuted uppercase tracking-wider mb-1">ATS Score</p>
-              <p className="text-lg font-bold text-emerald-600">+{evolution.atsDelta}</p>
-            </div>
-            {evolution.credibilityDelta != null && (
-              <div className="p-3 rounded-xl bg-[rgba(124,92,252,0.02)] border border-[rgba(124,92,252,0.05)] text-center">
-                <p className="text-[11px] font-semibold text-dt-textMuted uppercase tracking-wider mb-1">Credibility</p>
-                <p className="text-lg font-bold text-emerald-600">+{evolution.credibilityDelta}</p>
+      <Card>
+        <p className="text-section-label mb-4">Improvement History</p>
+        {evolution ? (
+          <>
+            <div className="flex flex-wrap items-center gap-4 mb-4">
+              <div className="flex flex-col items-center">
+                <span className="text-2xl font-bold text-dt-textMuted">{Math.max(0, atsScore - evolution.atsDelta)}</span>
+                <span className="text-[10px] font-semibold text-dt-textMuted uppercase mt-1">Previous</span>
               </div>
-            )}
-            {evolution.infraDelta != null && evolution.infraDelta > 0 && (
-              <div className="p-3 rounded-xl bg-[rgba(124,92,252,0.02)] border border-[rgba(124,92,252,0.05)] text-center">
-                <p className="text-[11px] font-semibold text-dt-textMuted uppercase tracking-wider mb-1">Infra Modules</p>
-                <p className="text-lg font-bold text-dt-primary">+{evolution.infraDelta}</p>
+              <ArrowRight className="w-5 h-5 text-dt-textMuted" />
+              <div className="flex flex-col items-center">
+                <span className="text-2xl font-bold text-dt-text">{atsScore}</span>
+                <span className="text-[10px] font-semibold text-dt-textMuted uppercase mt-1">Current</span>
               </div>
-            )}
-          </div>
-        </Card>
-      )}
+              <div
+                className={`flex flex-col items-center ml-2 p-3 rounded-xl border ${
+                  evolution.atsDelta >= 0
+                    ? 'bg-[rgba(15,118,110,0.08)] border-[rgba(15,118,110,0.2)] text-[#0F766E]'
+                    : 'bg-rose-50 border-rose-200 text-[#BE123C]'
+                }`}
+              >
+                <span className="text-xl font-bold">
+                  {evolution.atsDelta >= 0 ? `+${evolution.atsDelta}` : evolution.atsDelta}
+                </span>
+                <span className="text-[10px] font-semibold opacity-80 uppercase">Delta</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3 rounded-xl bg-[#F6F5F1] border border-[rgba(17,19,21,0.07)] text-center">
+                <p className="text-[11px] font-semibold text-dt-textMuted uppercase tracking-wider mb-1">ATS Score</p>
+                <p className={`text-lg font-bold ${evolution.atsDelta >= 0 ? 'text-[#0F766E]' : 'text-[#BE123C]'}`}>
+                  {evolution.atsDelta >= 0 ? `+${evolution.atsDelta}` : evolution.atsDelta}
+                </p>
+              </div>
+              {evolution.credibilityDelta != null && (
+                <div className="p-3 rounded-xl bg-[#F6F5F1] border border-[rgba(17,19,21,0.07)] text-center">
+                  <p className="text-[11px] font-semibold text-dt-textMuted uppercase tracking-wider mb-1">Credibility</p>
+                  <p className={`text-lg font-bold ${evolution.credibilityDelta >= 0 ? 'text-[#0F766E]' : 'text-[#BE123C]'}`}>
+                    {evolution.credibilityDelta >= 0 ? `+${evolution.credibilityDelta}` : evolution.credibilityDelta}
+                  </p>
+                </div>
+              )}
+              {evolution.infraDelta != null && evolution.infraDelta !== 0 && (
+                <div className="p-3 rounded-xl bg-[#F6F5F1] border border-[rgba(17,19,21,0.07)] text-center">
+                  <p className="text-[11px] font-semibold text-dt-textMuted uppercase tracking-wider mb-1">Infra Modules</p>
+                  <p className={`text-lg font-bold ${evolution.infraDelta >= 0 ? 'text-[#0F766E]' : 'text-[#BE123C]'}`}>
+                    {evolution.infraDelta >= 0 ? `+${evolution.infraDelta}` : evolution.infraDelta}
+                  </p>
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          <p className="text-[13px] text-dt-textMuted">
+            Baseline snapshot recorded (ATS {atsScore}). Upload an updated resume to track score deltas over time.
+          </p>
+        )}
+      </Card>
     </motion.div>
   );
 };

@@ -327,10 +327,10 @@ export const GuidedPathStoryboard: React.FC = () => {
     <section id="path" ref={containerRef} className="py-20 sm:py-28 relative">
       <div className="mx-auto max-w-6xl px-6">
         <motion.div
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.5 }}
+          viewport={VIEWPORT_ONCE}
+          transition={{ duration: 0.95, ease: CINEMATIC_EASE }}
           className="text-center max-w-xl mx-auto mb-16 sm:mb-24 space-y-3"
         >
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#0F766E]">
@@ -369,7 +369,7 @@ export const GuidedPathStoryboard: React.FC = () => {
                   initial={{ opacity: 0, x: frame.textOnLeft ? -36 : 36 }}
                   whileInView={{ opacity: 1, x: 0 }}
                   viewport={VIEWPORT_ONCE}
-                  transition={{ duration: 0.95, ease: CINEMATIC_EASE }}
+                  transition={{ duration: 1.15, ease: CINEMATIC_EASE }}
                   className="space-y-3"
                 >
                   <span className="inline-block px-2.5 py-0.5 rounded-md border border-[rgba(15,118,110,0.28)] bg-white font-mono text-[11.5px] font-semibold text-[#0F766E]">
@@ -389,7 +389,7 @@ export const GuidedPathStoryboard: React.FC = () => {
                   initial={{ opacity: 0, x: frame.textOnLeft ? 36 : -36, scale: 0.96 }}
                   whileInView={{ opacity: 1, x: 0, scale: 1 }}
                   viewport={VIEWPORT_ONCE}
-                  transition={{ duration: 1.0, delay: 0.08, ease: CINEMATIC_EASE }}
+                  transition={{ duration: 1.2, delay: 0.1, ease: CINEMATIC_EASE }}
                   whileHover={{ y: -6 }}
                 >
                   {frame.visual}

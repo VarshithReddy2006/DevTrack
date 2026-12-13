@@ -46,10 +46,10 @@ export const WhyDevTrackComparison: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <motion.div
-            initial={{ opacity: 0, y: 24 }}
+            initial={{ opacity: 0, y: 26 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={VIEWPORT_ONCE}
-            transition={{ duration: 0.75, ease: CINEMATIC_EASE }}
+            transition={{ duration: 1.05, ease: CINEMATIC_EASE }}
             whileHover={{ y: -4 }}
             className="rounded-3xl border border-[rgba(17,19,21,0.08)] bg-white/75 p-7 space-y-5"
           >
@@ -74,10 +74,10 @@ export const WhyDevTrackComparison: React.FC = () => {
           </motion.div>
 
           <motion.div
-            initial={{ opacity: 0, y: 24 }}
+            initial={{ opacity: 0, y: 26 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={VIEWPORT_ONCE}
-            transition={{ duration: 0.75, delay: 0.1, ease: CINEMATIC_EASE }}
+            transition={{ duration: 1.05, delay: 0.14, ease: CINEMATIC_EASE }}
             whileHover={{ y: -4 }}
             className="rounded-3xl border border-[rgba(15,118,110,0.28)] bg-white p-7 shadow-[0_20px_50px_-28px_rgba(15,118,110,0.35)] space-y-5"
           >

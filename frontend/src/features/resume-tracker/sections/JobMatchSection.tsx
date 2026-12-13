@@ -24,14 +24,6 @@ export const JobMatchSection: React.FC = () => {
     { label: 'Credibility', value: credibility?.overallScore ?? 0 },
   ];
 
-  // Keyword gap from parser warnings
-  const keywordGaps = (ats?.parserWarnings || []).map((w: any, idx: number) => ({
-    id: idx,
-    keyword: w.message || w,
-    severity: w.severity || 'warning',
-    suggestion: w.suggestion || 'Review and address',
-  }));
-
   // Missing skills from recommendations
   const missingSkills = {
     critical: recommendations.filter((r: any) => (r.impact?.scoreImprovement ?? 0) >= 8 || r.category === 'ats').map((r: any) => r.suggestion || r.title),
@@ -39,13 +31,13 @@ export const JobMatchSection: React.FC = () => {
     optional: recommendations.filter((r: any) => (r.impact?.scoreImprovement ?? 0) < 4 && (r.impact?.scoreImprovement ?? 0) > 0).map((r: any) => r.suggestion || r.title),
   };
 
-  // Role alignment
+  // Role alignment (Studio Daylight cohesive palette)
   const roles = roleAlignment ? [
-    { label: 'Backend Engineer', val: roleAlignment.backend, color: 'from-emerald-500 to-teal-500' },
-    { label: 'Platform Engineer', val: roleAlignment.platform, color: 'from-[#0F766E] to-[#10B981]' },
-    { label: 'DevOps Engineer', val: roleAlignment.devops, color: 'from-teal-600 to-emerald-500' },
+    { label: 'Backend Engineer', val: roleAlignment.backend, color: 'from-[#0F766E] to-[#10B981]' },
+    { label: 'Platform Engineer', val: roleAlignment.platform, color: 'from-[#0F766E] to-[#059669]' },
+    { label: 'DevOps Engineer', val: roleAlignment.devops, color: 'from-teal-700 to-teal-500' },
     { label: 'ML Engineer', val: roleAlignment.ml, color: 'from-slate-700 to-slate-500' },
-    { label: 'Full Stack Engineer', val: roleAlignment.fullstack, color: 'from-teal-500 to-cyan-500' },
+    { label: 'Full Stack Engineer', val: roleAlignment.fullstack, color: 'from-[#0F766E] to-[#10B981]' },
   ].filter((r) => r.val != null).sort((a, b) => b.val - a.val) : [];
 
   const topRole = roles[0];
@@ -53,17 +45,11 @@ export const JobMatchSection: React.FC = () => {
   const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } };
   const fadeUp = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } };
 
-  const getSeverityBadge = (severity: string) => {
-    if (severity === 'critical') return 'bg-rose-50 text-rose-600 border-rose-100';
-    if (severity === 'warning') return 'bg-amber-50 text-amber-600 border-amber-100';
-    return 'bg-slate-50 text-slate-500 border-slate-100';
-  };
-
   return (
     <motion.div variants={stagger} initial="hidden" animate="show" className="flex flex-col gap-6">
 
       {/* ATS Score Breakdown */}
-      <motion.div variants={fadeUp} className="bg-white rounded-2xl border border-[rgba(124,92,252,0.08)] shadow-[0_2px_12px_rgba(0,0,0,0.02)] p-6">
+      <motion.div variants={fadeUp} className="bg-white rounded-2xl border border-[rgba(17,19,21,0.08)] shadow-[0_2px_12px_rgba(0,0,0,0.02)] p-6">
         <p className="text-section-label mb-5">ATS Score Breakdown</p>
         <div className="flex flex-col gap-4">
           {breakdownItems.map((item) => (
@@ -72,12 +58,12 @@ export const JobMatchSection: React.FC = () => {
                 <span className="text-[13px] font-medium text-dt-textSecondary">{item.label}</span>
                 <span className="text-[13px] font-bold text-dt-text">{item.value}/100</span>
               </div>
-              <div className="w-full h-2 bg-[rgba(124,92,252,0.06)] rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-[#F6F5F1] rounded-full overflow-hidden">
                 <motion.div
                   className={`h-full rounded-full ${
-                    item.value >= 80 ? 'bg-emerald-500' :
-                    item.value >= 60 ? 'bg-amber-500' :
-                    'bg-rose-400'
+                    item.value >= 80 ? 'bg-[#0F766E]' :
+                    item.value >= 60 ? 'bg-[#D97706]' :
+                    'bg-[#E11D48]'
                   }`}
                   initial={{ width: 0 }}
                   animate={{ width: `${item.value}%` }}
@@ -88,37 +74,6 @@ export const JobMatchSection: React.FC = () => {
           ))}
         </div>
       </motion.div>
-
-      {/* Keyword Gap Analysis */}
-      {keywordGaps.length > 0 && (
-        <motion.div variants={fadeUp} className="bg-white rounded-2xl border border-[rgba(124,92,252,0.08)] shadow-[0_2px_12px_rgba(0,0,0,0.02)] p-6">
-          <p className="text-section-label mb-4">Keyword Gap Analysis</p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-[rgba(124,92,252,0.06)]">
-                  <th className="pb-3 font-semibold text-dt-textMuted text-[11px] uppercase tracking-wider">Issue</th>
-                  <th className="pb-3 font-semibold text-dt-textMuted text-[11px] uppercase tracking-wider">Priority</th>
-                  <th className="pb-3 font-semibold text-dt-textMuted text-[11px] uppercase tracking-wider">Recommendation</th>
-                </tr>
-              </thead>
-              <tbody>
-                {keywordGaps.map((gap: any) => (
-                  <tr key={gap.id} className="border-b border-[rgba(124,92,252,0.03)]">
-                    <td className="py-3 font-medium text-dt-text pr-4">{gap.keyword}</td>
-                    <td className="py-3 pr-4">
-                      <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${getSeverityBadge(gap.severity)}`}>
-                        {gap.severity}
-                      </span>
-                    </td>
-                    <td className="py-3 text-dt-textSecondary">{gap.suggestion}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </motion.div>
-      )}
 
       {/* Missing Skills */}
       {(missingSkills.critical.length > 0 || missingSkills.recommended.length > 0 || missingSkills.optional.length > 0) && (

@@ -105,7 +105,13 @@ const StageWorkspacePane: React.FC<{
                 <span className="font-mono text-[11px] font-semibold text-[#0F766E]">{row.pct}</span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-[#F6F5F1] overflow-hidden">
-                <div className="h-full sd-gradient-bg rounded-full" style={{ width: row.pct }} />
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 0.7, ease: CINEMATIC_EASE }}
+                  style={{ width: row.pct, transformOrigin: 'left' }}
+                  className="h-full sd-gradient-bg rounded-full"
+                />
               </div>
               <span className="block text-[10.5px] text-[#5A5E66]">{row.stage}</span>
             </div>
@@ -182,7 +188,13 @@ const StageWorkspacePane: React.FC<{
                 <span className="font-mono text-[11.5px] font-semibold text-[#0F766E]">{proj.pct}</span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-[#F6F5F1] overflow-hidden">
-                <div className="h-full sd-gradient-bg rounded-full" style={{ width: proj.pct }} />
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 0.7, ease: CINEMATIC_EASE }}
+                  style={{ width: proj.pct, transformOrigin: 'left' }}
+                  className="h-full sd-gradient-bg rounded-full"
+                />
               </div>
             </div>
           ))}
@@ -231,7 +243,7 @@ export const Hero: React.FC = () => {
     if (!autoPlay || reduced) return;
     const timer = window.setInterval(() => {
       setFrameIndex((prev) => (prev + 1) % OUTCOME_FRAMES.length);
-    }, 4000);
+    }, 2100);
     return () => window.clearInterval(timer);
   }, [autoPlay, reduced]);
 
@@ -284,10 +296,10 @@ export const Hero: React.FC = () => {
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.span
                   key={active.keyword}
-                  initial={{ opacity: 0, y: 12 }}
+                  initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.36, ease: CINEMATIC_EASE }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.24, ease: CINEMATIC_EASE }}
                   className="sd-serif-italic sd-gradient-text font-normal whitespace-nowrap"
                 >
                   {active.keyword}
@@ -335,11 +347,23 @@ export const Hero: React.FC = () => {
         <motion.div
           ref={windowRef}
           style={{ y: windowY, scale: windowScale }}
-          initial={{ opacity: 0, y: 28, scale: 0.97 }}
+          initial={{ opacity: 0, y: 20, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.95, delay: 0.16, ease: CINEMATIC_EASE }}
-          className="mt-8 sm:mt-10 sd-glass-panel rounded-[26px] overflow-hidden text-left"
+          transition={{ duration: 0.55, delay: 0.08, ease: CINEMATIC_EASE }}
+          className="relative mt-8 sm:mt-10 sd-glass-panel rounded-[26px] overflow-hidden text-left"
         >
+          {/* Fast 2.1s First-Card Cycle Progress Hairline */}
+          {autoPlay && !reduced && (
+            <motion.div
+              key={`progress-${frameIndex}`}
+              aria-hidden="true"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 2.1, ease: 'linear' }}
+              style={{ transformOrigin: 'left' }}
+              className="h-[2px] w-full sd-gradient-bg"
+            />
+          )}
           {/* Minimal Workspace Title Bar */}
           <div className="px-5 py-3 border-b border-[rgba(17,19,21,0.07)] bg-white/85 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -404,10 +428,10 @@ export const Hero: React.FC = () => {
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.div
                   key={active.id}
-                  initial={{ opacity: 0, x: 14 }}
+                  initial={{ opacity: 0, x: 12 }}
                   animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -14 }}
-                  transition={{ duration: 0.34, ease: CINEMATIC_EASE }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.24, ease: CINEMATIC_EASE }}
                 >
                   <StageWorkspacePane
                     frameId={active.id}

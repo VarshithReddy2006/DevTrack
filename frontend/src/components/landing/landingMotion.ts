@@ -9,8 +9,13 @@ export const CINEMATIC_TRANSITION: Transition = {
 };
 
 export const VIEWPORT_ONCE = {
-  once: true,
-  amount: 0.22,
+  once: false,
+  amount: 0.18,
+} as const;
+
+export const VIEWPORT_REPEAT = {
+  once: false,
+  amount: 0.18,
 } as const;
 
 export const fadeUpSlow: Variants = {

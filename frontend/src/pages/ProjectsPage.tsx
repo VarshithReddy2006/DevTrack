@@ -97,8 +97,8 @@ const ProjectCard: React.FC<{
         onOpen(p.id);
       }}
       className={[
-        'group/card bg-white dark:bg-[#16161D] border border-gray-200/80 dark:border-white/10 rounded-2xl overflow-hidden cursor-pointer flex flex-col justify-between',
-        'hover:border-dt-primary/35 dark:hover:border-emerald-400/35 hover:shadow-[0_12px_40px_rgba(15,118,110,0.08)]',
+        'group/card bg-white dark:bg-[#16161D] border border-[rgba(17,19,21,0.08)] dark:border-white/10 rounded-2xl overflow-hidden cursor-pointer flex flex-col justify-between',
+        'hover:-translate-y-1 hover:border-[#0F766E]/35 dark:hover:border-emerald-400/35 hover:shadow-[0_16px_40px_-20px_rgba(15,118,110,0.22)]',
         'transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]',
         isDeleting ? 'opacity-40 scale-[0.98] pointer-events-none' : '',
       ].join(' ')}
@@ -321,10 +321,10 @@ const ProjectCard: React.FC<{
               e.stopPropagation();
               onFocus(p.id);
             }}
-            aria-label={`Focus on ${p.name}`}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-dt-primary/8 dark:bg-emerald-500/15 hover:bg-dt-primary/15 dark:hover:bg-emerald-500/25 border border-dt-primary/15 dark:border-emerald-500/25 text-[11px] font-semibold text-dt-primary dark:text-emerald-300 transition-colors cursor-pointer"
+            aria-label={`Ask Pluto about ${p.name}`}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[rgba(15,118,110,0.08)] dark:bg-emerald-500/15 hover:bg-[rgba(15,118,110,0.16)] dark:hover:bg-emerald-500/25 border border-[rgba(15,118,110,0.2)] dark:border-emerald-500/25 text-[11px] font-semibold text-[#0F766E] dark:text-emerald-300 transition-colors cursor-pointer"
           >
-            Focus →
+            Ask Pluto →
           </button>
 
           <div className="flex-1" />
@@ -522,9 +522,11 @@ const ProjectsPage: React.FC = () => {
 
   const handleFocus = React.useCallback(
     (id: string) => {
-      navigate(`/focus?project=${encodeURIComponent(id)}`);
+      const proj = projects.find((item) => item.id === id);
+      const q = proj ? `Help me plan the next milestone for my project "${proj.name}"` : 'Help me plan my next project milestone';
+      navigate(`/pluto?q=${encodeURIComponent(q)}`);
     },
-    [navigate]
+    [navigate, projects]
   );
 
   const handleConfirmDelete = async () => {
@@ -746,7 +748,7 @@ const ProjectsPage: React.FC = () => {
                     {[
                       { label: 'Projects', value: String(metricsSummary.total), icon: 'folder' as IconName, iconBg: 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200', accent: 'text-dt-text dark:text-slate-100' },
                       { label: 'Active', value: String(metricsSummary.active), icon: 'play' as IconName, iconBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400', accent: 'text-emerald-600 dark:text-emerald-400' },
-                      { label: 'Open Tasks', value: String(metricsSummary.openTasks), icon: 'clipboard-document-list' as IconName, iconBg: 'bg-[#ECFDF5] dark:bg-emerald-500/15 text-dt-primary dark:text-emerald-400', accent: 'text-dt-primary dark:text-emerald-400' },
+                      { label: 'Open Tasks', value: String(metricsSummary.openTasks), icon: 'check-circle' as IconName, iconBg: 'bg-[rgba(15,118,110,0.1)] dark:bg-emerald-500/15 text-[#0F766E] dark:text-emerald-400', accent: 'text-[#0F766E] dark:text-emerald-400' },
                       { label: 'Total Stars', value: metricsSummary.totalStars, icon: 'star' as IconName, iconBg: 'bg-amber-500/10 text-amber-500', accent: 'text-amber-600 dark:text-amber-400' },
                     ].map((stat) => (
                       <div

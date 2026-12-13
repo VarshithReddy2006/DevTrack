@@ -39,7 +39,7 @@ export const CapabilitiesMarquee: React.FC = () => {
             reduced
               ? undefined
               : {
-                  duration: 42,
+                  duration: 64,
                   repeat: Infinity,
                   ease: 'linear',
                 }
