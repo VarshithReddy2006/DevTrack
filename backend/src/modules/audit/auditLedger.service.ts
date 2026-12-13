@@ -85,6 +85,9 @@ export async function getOrCreateAuditKey(
   userId: string | Types.ObjectId,
   session?: ClientSession | null
 ): Promise<Pick<IAuditEncryptionKey, 'userId' | 'keyHex' | 'saltHex'>> {
+  if (typeof userId === 'string' && !Types.ObjectId.isValid(userId)) {
+    throw Object.assign(new Error('Invalid userId for audit encryption key'), { statusCode: 400 });
+  }
   const userObjectId = typeof userId === 'string' ? new Types.ObjectId(userId) : userId;
   const keyHex = randomBytes(32).toString('hex');
   const saltHex = randomBytes(32).toString('hex');
@@ -186,7 +189,13 @@ async function appendToTail(
       return await insert(await readChainTail(session));
     } catch (err: any) {
       const lostRace = isDuplicateSequenceError(err) || (!!fixedId && err?.code === 11000);
-      if (attempt >= attempts || !lostRace) throw err;
+      if (attempt >= attempts || !lostRace) {
+        if (fixedId && err?.code === 11000) {
+          const existing = await ProfileAuditLog.findById(fixedId, null, session ? { session } : undefined);
+          if (existing) return existing;
+        }
+        throw err;
+      }
       await delay(Math.random() * Math.min(attempt, 20));
     }
   }
@@ -205,7 +214,8 @@ export async function appendChainedAuditEvent(
   const keyDoc = await getOrCreateAuditKey(input.userId, session);
   const subjectHash = pseudonymizeAuditSubject(String(input.userId), keyDoc.saltHex);
   // JSON round trip, so ObjectIds and dates are encrypted as strings and undefined keys are dropped.
-  const encryptedDetails = encryptAuditPayload(JSON.parse(JSON.stringify(input.details)), keyDoc.keyHex);
+  const normalizedDetails = input.details ?? {};
+  const encryptedDetails = encryptAuditPayload(JSON.parse(JSON.stringify(normalizedDetails)), keyDoc.keyHex);
   const timestamp = input.timestamp ?? new Date();
   const sessionOpts = session ? { session } : {};
 
