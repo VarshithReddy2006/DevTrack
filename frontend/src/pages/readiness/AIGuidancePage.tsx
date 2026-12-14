@@ -62,9 +62,10 @@ const STARTER_CARDS = [
 ];
 
 const FOLLOW_UP_CHIPS = [
+  'I tried it — walk through the approach',
   'Give me another hint without full code',
-  'What is the time and space complexity?',
   'What edge cases should I watch out for?',
+  'What is the time and space complexity?',
 ];
 
 export default function AIGuidancePage() {
@@ -76,7 +77,6 @@ export default function AIGuidancePage() {
   const [hintOnly, setHintOnly] = useState(() =>
     /without giving away full code|no spoiler/i.test(prefill)
   );
-  const mode: CopilotMode = hintOnly ? 'dsa' : 'auto';
   const [input, setInput] = useState(prefill);
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -141,8 +141,19 @@ export default function AIGuidancePage() {
     const prompt = question.trim();
     if (loading || busy.current || !prompt || prompt.length > MAX_PROMPT_LENGTH) return;
 
+    const requestsWalkthrough =
+      !/\bno\s*spoiler\b|\bwithout\s+giving\s+away\b|\bwithout\s+full\s+code\b/i.test(prompt) &&
+      /\b(?:walk\s*through|walkthrough|full\s+(?:approach|solution|code|walkthrough|answer)|step[- ]by[- ]step\s+(?:approach|solution|walkthrough)|show\s+(?:me\s+)?(?:the\s+)?(?:full\s+)?(?:solution|code|approach)|i\s+tried\s+it|reveal\s+(?:the\s+)?solution)\b/i.test(
+        prompt
+      );
+    const isCareerOrNotesPrompt =
+      /\b(?:revision notes|study notes|notes on|notes (?:for|about)|revise|resume|ats|cv|bullet\s*points?|portfolio|career|job\s*target|target\s*role|placement ready|am i ready|roadmap|devtrack|my\s+(?:dsa|readiness|skills|projects?|progress|score))\b/i.test(
+        prompt
+      );
+    const effectiveMode: CopilotMode =
+      hintOnly && !isCareerOrNotesPrompt && !requestsWalkthrough ? 'dsa' : 'auto';
     const effectivePrompt =
-      hintOnly && !/\bhint\b|\bwithout giving away\b|\bno spoiler\b/i.test(prompt)
+      effectiveMode === 'dsa' && !/\bhint\b|\bwithout giving away\b|\bno spoiler\b/i.test(prompt)
         ? `${prompt} (give a hint without giving away full code)`
         : prompt;
 
@@ -161,7 +172,7 @@ export default function AIGuidancePage() {
       let result: { answer: string; sources?: CopilotMessage['sources'] };
       if (typeof readinessService.sendCopilotChatStream === 'function') {
         setMessages(current => [...current, { id: assistantId, role: 'assistant', content: '' }]);
-        result = await readinessService.sendCopilotChatStream(effectivePrompt, threadId, mode, (partial) => {
+        result = await readinessService.sendCopilotChatStream(effectivePrompt, threadId, effectiveMode, (partial) => {
           setMessages(current =>
             current.map(m => (m.id === assistantId ? { ...m, content: partial } : m))
           );
@@ -173,9 +184,9 @@ export default function AIGuidancePage() {
         );
       } else {
         result =
-          threadId === DEFAULT_THREAD_ID && mode === 'auto'
+          threadId === DEFAULT_THREAD_ID && effectiveMode === 'auto'
             ? await readinessService.sendCopilotChatRequest(effectivePrompt)
-            : await readinessService.sendCopilotChatRequest(effectivePrompt, threadId, mode);
+            : await readinessService.sendCopilotChatRequest(effectivePrompt, threadId, effectiveMode);
         setMessages(current => [...current, { id: assistantId, role: 'assistant', content: result.answer, sources: result.sources }]);
       }
       void refreshThreads();
@@ -241,7 +252,32 @@ export default function AIGuidancePage() {
   }
 
   const lastMessage = messages.at(-1);
-  const showStudyFollowUps = !pending && lastMessage?.role === 'assistant' && Boolean(lastMessage.sources?.length);
+  const isScopeRefusal =
+    lastMessage?.role === 'assistant' &&
+    lastMessage.content.includes("DevTrack's engineering and career readiness assistant, so I can only help with");
+  const isCareerReply =
+    lastMessage?.role === 'assistant' &&
+    /###\s*(?:direct answer|based on your devtrack progress|next steps)\b/i.test(lastMessage.content);
+  const isWalkthroughReply =
+    lastMessage?.role === 'assistant' &&
+    /###\s*(?:simple intuition|how it works|quick example|walkthrough)\b|\bapproach & complexity\b/i.test(
+      lastMessage.content
+    ) &&
+    !/###\s*(?:method to use|guiding hints|hint)\b/i.test(lastMessage.content);
+  const showStudyFollowUps =
+    !pending &&
+    lastMessage?.role === 'assistant' &&
+    Boolean(lastMessage.content.trim()) &&
+    !isScopeRefusal &&
+    !isCareerReply &&
+    (Boolean(lastMessage.sources?.length) ||
+      hintOnly ||
+      /method to use|guiding hints|thinking hint|### hint\b|quick check/i.test(lastMessage.content));
+  const visibleFollowUpChips = isWalkthroughReply
+    ? FOLLOW_UP_CHIPS.filter(
+        chip => chip !== 'I tried it — walk through the approach' && chip !== 'Give me another hint without full code'
+      )
+    : FOLLOW_UP_CHIPS;
   const savedThreads = threads.filter(t => t.threadId !== DEFAULT_THREAD_ID);
 
   return (
@@ -393,7 +429,7 @@ export default function AIGuidancePage() {
                   What are we mastering today?
                 </h2>
                 <p className="mx-auto mt-1 max-w-md text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-                  DSA patterns, no-spoiler hints, CS revision notes, and resume/career guidance in one place.
+                  DSA methods &amp; no-spoiler hints, core CS concepts, and DevTrack career readiness in one place.
                 </p>
               </div>
 
@@ -504,7 +540,7 @@ export default function AIGuidancePage() {
 
           {showStudyFollowUps && (
             <div className="mt-4 flex flex-wrap gap-2 pl-11">
-              {FOLLOW_UP_CHIPS.map(chip => (
+              {visibleFollowUpChips.map(chip => (
                 <button
                   key={chip}
                   type="button"
@@ -556,7 +592,7 @@ export default function AIGuidancePage() {
               <textarea
                 ref={composer}
                 aria-label="Message Pluto"
-                placeholder="Ask Pluto anything — DSA patterns, no-spoiler hints, CS notes, resume bullets, or career readiness…"
+                placeholder="Ask Pluto about DSA (method & hints first), CS concepts, or your career readiness…"
                 value={input}
                 maxLength={MAX_PROMPT_LENGTH}
                 rows={1}
