@@ -87,15 +87,24 @@ export function findDsaCurriculumEvidence(question: string, hintOnly: boolean): 
 
     const primaryPattern = PATTERN_BY_ID.get(prob.patternIds[0]);
     const topic = primaryPattern ? TOPIC_BY_ID.get(primaryPattern.topicId) : undefined;
-    const passages: Array<{ label: string; text: string }> = [
-      { label: 'Thinking Hint (No Spoiler)', text: prob.englishHint },
-    ];
-    if (!hintOnly && primaryPattern) {
-      passages.push(
-        { label: 'Core Pattern', text: `${primaryPattern.title}: ${primaryPattern.whatItIs}` },
-        { label: 'Approach & Complexity', text: `${primaryPattern.optimizedApproach} Time: ${primaryPattern.timeComplexity}, Space: ${primaryPattern.spaceComplexity}.` },
-        { label: 'Edge Cases', text: primaryPattern.edgeCases.join('; ') || 'Check empty or single-element boundaries.' }
-      );
+    const passages: Array<{ label: string; text: string }> = [];
+    if (hintOnly) {
+      if (primaryPattern) {
+        passages.push({ label: 'Method / Pattern', text: `${primaryPattern.title}: ${primaryPattern.whatItIs}` });
+      }
+      passages.push({ label: 'Thinking Hint (No Spoiler)', text: prob.englishHint });
+      if (primaryPattern?.edgeCases.length) {
+        passages.push({ label: 'Edge Cases to Consider', text: primaryPattern.edgeCases.slice(0, 2).join('; ') });
+      }
+    } else {
+      passages.push({ label: 'Thinking Hint (No Spoiler)', text: prob.englishHint });
+      if (primaryPattern) {
+        passages.push(
+          { label: 'Core Pattern', text: `${primaryPattern.title}: ${primaryPattern.whatItIs}` },
+          { label: 'Approach & Complexity', text: `${primaryPattern.optimizedApproach} Time: ${primaryPattern.timeComplexity}, Space: ${primaryPattern.spaceComplexity}.` },
+          { label: 'Edge Cases', text: primaryPattern.edgeCases.join('; ') || 'Check empty or single-element boundaries.' }
+        );
+      }
     }
 
     scored.push({
