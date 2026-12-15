@@ -1,5 +1,5 @@
 // ============================================================================
-// rateLimit.ts - Simple in-memory rate limiter
+// rateLimit.ts — Simple in-memory rate limiter
 // ============================================================================
 // No external dependencies. Uses a Map of timestamps per key.
 // Suitable for single-process deployments.

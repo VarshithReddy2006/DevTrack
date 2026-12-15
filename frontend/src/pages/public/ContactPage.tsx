@@ -7,7 +7,7 @@ import axiosClient from '../../utils/axiosClient';
 
 export const ContactPage: React.FC = () => {
   usePageSeo({
-    title: 'Contact - DevTrack',
+    title: 'Contact — DevTrack',
     description: 'Reach out to the DevTrack team for product inquiries, partnerships, or engineering roles.',
     path: '/contact',
   });
@@ -169,7 +169,7 @@ export const ContactPage: React.FC = () => {
                 disabled={submitting}
                 className="sd-gradient-bg inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-[14.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgba(15,118,110,0.6)] hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-60"
               >
-                <span>{submitting ? 'Sending.' : 'Send Message'}</span>
+                <span>{submitting ? 'Sending…' : 'Send Message'}</span>
                 <Send className="w-4 h-4" />
               </button>
             </form>

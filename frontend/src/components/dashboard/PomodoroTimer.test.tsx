@@ -127,7 +127,7 @@ it('updates browser document.title while running and restores original title whe
   fireEvent.click(screen.getByRole('button', { name: '25m' }));
   fireEvent.click(screen.getByRole('button', { name: 'Start Focus' }));
 
-  await waitFor(() => expect(document.title).toContain('Deep Work - DevTrack'));
+  await waitFor(() => expect(document.title).toContain('Deep Work — DevTrack'));
 
   fireEvent.click(screen.getByRole('button', { name: 'Reset timer' }));
   await waitFor(() => expect(document.title).toBe('DevTrack Studio'));
