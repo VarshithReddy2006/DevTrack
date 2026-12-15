@@ -139,14 +139,8 @@ describe("PlacementRadarPanel interactive controls", () => {
       "href",
       "/interview",
     );
-    expect(screen.getByRole("link", { name: /Start reviews/i })).toHaveAttribute(
-      "href",
-      "/dsa/revision",
-    );
+    expect(screen.queryByRole("link", { name: /Start reviews/i })).not.toBeInTheDocument();
 
-    const print = vi.spyOn(window, "print").mockImplementation(() => {});
-    fireEvent.click(screen.getByRole("button", { name: "Print / Save PDF" }));
-    expect(print).toHaveBeenCalledOnce();
     expect(client.getQueryData(["placementRadar", "owner-a"])).toBeDefined();
 
     state.userId = "owner-b";

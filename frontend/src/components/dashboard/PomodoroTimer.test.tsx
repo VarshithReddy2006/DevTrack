@@ -244,6 +244,7 @@ it('handles Space/F/M/R keyboard shortcuts globally and ignores shortcuts while 
 
   fireEvent.keyDown(view.container, { key: ' ', bubbles: true });
   await waitFor(() => expect(activityService.startFocusSession).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pause' }).disabled).toBe(false));
 
   fireEvent.keyDown(view.container, { key: 'r', bubbles: true });
   await waitFor(() => expect(activityService.cancelFocusSession).toHaveBeenCalledOnce());
