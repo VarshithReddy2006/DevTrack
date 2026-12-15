@@ -3,8 +3,15 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronDown, MapPin } from 'lucide-react';
 import { PublicPageLayout } from './PublicPageLayout';
 import { CAREERS_CONTENT } from '../../data/editorialContent';
+import { usePageSeo } from '../../hooks/usePageSeo';
 
 export const CareersPage: React.FC = () => {
+  usePageSeo({
+    title: 'Careers — DevTrack',
+    description:
+      'Join DevTrack to build calm, high-craft infrastructure for developer learning, DSA readiness, and engineering career proof.',
+    path: '/careers',
+  });
   const [expandedRoleId, setExpandedRoleId] = useState<string>(CAREERS_CONTENT.roles[0].id);
 
   return (

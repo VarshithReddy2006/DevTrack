@@ -78,14 +78,12 @@ export const ReadinessOrchestratorService = {
         ? await TrustAwareReadinessScoringEngine.calculateReadinessScore({ userId, unavailablePillars, persist: false })
         : null;
 
-      // 1. Compute Momentum
-      const momentumTrend = await ReadinessMomentumEngine.computeMomentum(userId, dsa, projects);
-
-      // 2. Evaluate Role Alignment
-      const roleAlignment = await RoleAlignmentEngine.evaluateAlignment(userId, dsa, projects);
-
-      // 3. Compute Next Best Actions
-      const nextBestActions = await NextBestActionEngine.computeActions(userId, dsa, projects);
+      // 1-3. Compute Momentum, Role Alignment, and Next Best Actions in parallel
+      const [momentumTrend, roleAlignment, nextBestActions] = await Promise.all([
+        ReadinessMomentumEngine.computeMomentum(userId, dsa, projects),
+        RoleAlignmentEngine.evaluateAlignment(userId, dsa, projects),
+        NextBestActionEngine.computeActions(userId, dsa, projects),
+      ]);
 
       // 4. Generate Adaptive Feed
       const overallScore = score?.overallScore ?? core?.overallScore ?? 0;
@@ -421,7 +419,7 @@ async function buildRoadmapIntelligence(
     : 0;
 
   const nextSkillResource = getResourceForSkill(nextSkill);
-  const resourceKeys = [...new Set([nextSkill, ...prioritySkills, ...missingSkills.slice(0, 6)].filter(Boolean))];
+  const resourceKeys = [...new Set([nextSkill, ...prioritySkills, ...missingSkills].filter(Boolean))];
   const skillResources = Object.fromEntries(
     resourceKeys.map(skill => [skill, getResourceForSkill(skill)])
   );

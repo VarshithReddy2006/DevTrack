@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   CalendarDays,
@@ -10,7 +10,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { PageShell } from '../../components/layout/PageShell';
-import { getUpcomingContests } from '../../services/contestsService';
+import { getUpcomingContests, updateContestEmailReminder } from '../../services/contestsService';
 import {
   type UpcomingContest,
   getCountdownParts,
@@ -31,8 +31,10 @@ import { PushNotificationPrompt } from '../notifications/components/PushNotifica
 export type ContestStatusFilter = 'all' | 'upcoming' | 'live' | 'ended';
 
 const STORAGE_REMINDERS_KEY = 'devtrack_contest_reminders';
+const UPCOMING_CONTESTS_KEY = ['contests', 'upcoming'] as const;
 
 export default function ContestHubPage() {
+  const queryClient = useQueryClient();
   const [selectedPlatform, setSelectedPlatform] = useState<FilterPlatform>('all');
   const [selectedStatus, setSelectedStatus] = useState<ContestStatusFilter>('all');
   const [search, setSearch] = useState('');
@@ -55,11 +57,25 @@ export default function ContestHubPage() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['contests', 'upcoming'],
+    queryKey: UPCOMING_CONTESTS_KEY,
     queryFn: ({ signal }) => getUpcomingContests(undefined, { signal }),
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
     refetchOnWindowFocus: true,
+  });
+
+  const emailReminder = useMutation({
+    mutationFn: (contest: UpcomingContest) => updateContestEmailReminder(
+      contest.platform, contest.externalId, !contest.emailReminder,
+    ),
+    onMutate: () => queryClient.cancelQueries({ queryKey: UPCOMING_CONTESTS_KEY }),
+    onSuccess: (enabled, contest) => {
+      queryClient.setQueryData<UpcomingContest[]>(UPCOMING_CONTESTS_KEY, current => current?.map(item =>
+        item.platform === contest.platform && item.externalId === contest.externalId
+          ? { ...item, emailReminder: enabled }
+          : item
+      ));
+    },
   });
 
   // Save reminders to localStorage whenever changed
@@ -138,7 +154,7 @@ export default function ContestHubPage() {
 
       // Reminders only filter
       const contestKey = `${contest.platform}:${contest.externalId}`;
-      if (showRemindersOnly && !savedReminders.includes(contestKey)) {
+      if (showRemindersOnly && !savedReminders.includes(contestKey) && !contest.emailReminder) {
         return false;
       }
 
@@ -400,6 +416,13 @@ export default function ContestHubPage() {
                   contest={contest}
                   isReminderSet={isReminderSet}
                   onToggleReminder={handleToggleReminder}
+                  onToggleEmailReminder={emailReminder.mutate}
+                  emailReminderBusy={emailReminder.isPending}
+                  emailReminderError={emailReminder.isError
+                    && emailReminder.variables?.platform === contest.platform
+                    && emailReminder.variables.externalId === contest.externalId
+                    ? (emailReminder.error as { message?: string })?.message || 'Unable to update the email reminder.'
+                    : undefined}
                 />
               );
             })}

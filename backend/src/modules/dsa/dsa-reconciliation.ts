@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { DsaProblem, DsaSubmission, PlatformStats } from '../../db/models/index.js';
+import { ConnectedPlatform, DsaProblem, DsaSubmission, PlatformStats } from '../../db/models/index.js';
 import { DSAProfile } from '../../db/models/dsaProfile.model.js';
 import type { DsaProblemPlatform } from '../../shared/dsa-platforms.js';
 import type { ApiDsaTopicAnalytics } from '../../types/api.types.js';
@@ -91,6 +91,9 @@ export function reconcileDsaEvidence(
   const totals = { solved: 0, attempted: 0, unsolved: 0, revisit: 0 };
   const solvedByDifficulty = emptyCounts();
   const totalByDifficulty = emptyCounts();
+  const readinessDifficulty = emptyCounts();
+  const solvedProblemKeys: string[] = [];
+  let identifiedSolved = 0;
   const topics = new Map<string, { solved: Counts; total: Counts }>();
   const solvedByPlatform = new Map<DsaProblemPlatform, { observed: number; synced: number; difficulty: Counts }>();
   let manualSolved = 0;
@@ -111,7 +114,7 @@ export function reconcileDsaEvidence(
     }
   }
 
-  for (const group of groups.values()) {
+  for (const [key, group] of groups) {
     const { category, difficulty } = group.metadata;
     count(category, difficulty, group.status, 1);
     if (group.timeTaken !== null) {
@@ -122,6 +125,9 @@ export function reconcileDsaEvidence(
     const platform = solvedByPlatform.get(group.platform) ?? { observed: 0, synced: 0, difficulty: emptyCounts() };
     solvedByPlatform.set(group.platform, platform);
     if (group.status === 'solved') {
+      identifiedSolved++;
+      if (!key.startsWith('row:')) solvedProblemKeys.push(key);
+      if (!platforms.some(provider => provider === group.platform)) readinessDifficulty[difficulty]++;
       manualSolved += Number(group.manualSolved);
       platform.observed++;
       platform.synced += Number(group.syncedSolved);
@@ -138,6 +144,21 @@ export function reconcileDsaEvidence(
     const reported = nonnegativeCount(report?.totalSolved);
     const totalSolved = Math.max(observed, reported);
     syncedSolved += Math.max(identified?.synced ?? 0, reported);
+
+    // Provider totals cover solves with missing individual metadata. Contest rating
+    // scales do not map to LeetCode's difficulty labels.
+    let unclassified = totalSolved;
+    if (platform === 'leetcode') {
+      const reportedBreakdown = knownDifficulties.map(level => nonnegativeCount(report?.[`${level}Solved`]));
+      const breakdownTotal = reportedBreakdown.reduce((sum, count) => sum + count, 0);
+      const hasBreakdown = breakdownTotal > 0 && breakdownTotal <= reported;
+      knownDifficulties.forEach((level, index) => {
+        const count = hasBreakdown ? reportedBreakdown[index] : identified?.difficulty[level] ?? 0;
+        readinessDifficulty[level] += count;
+        unclassified -= count;
+      });
+    }
+    readinessDifficulty.unknown += unclassified;
 
     // Aggregate reports lack identities. Add only coverage beyond observed solves.
     let remaining = totalSolved - observed;
@@ -171,6 +192,9 @@ export function reconcileDsaEvidence(
     totals,
     totalProblems: Object.values(totals).reduce((sum, count) => sum + count, 0),
     solvedByDifficulty,
+    readinessDifficulty,
+    solvedProblemKeys,
+    identifiedSolved,
     totalByDifficulty,
     averageTime: timeCount ? Math.round(timeSum / timeCount) : 0,
     fastestSolve: timeCount ? fastestSolve : 0,
@@ -185,19 +209,27 @@ export async function reconcileUserDsaSummary(userId: string) {
     throw Object.assign(new Error('Invalid userId for DSA reconciliation'), { statusCode: 400 });
   }
   const owner = new Types.ObjectId(userId);
-  const [problems, accepted, stats, profiles] = await Promise.all([
+  const [problems, accepted, stats, profiles, connections] = await Promise.all([
     DsaProblem.find({ userId: owner })
       .select('platform externalId url problemKey difficulty difficultyKnown category status timeTaken')
       .sort({ _id: 1 }).lean(),
     DsaSubmission.distinct('problemId', { userId: owner, status: 'accepted' }),
     PlatformStats.find({ userId: owner, platformName: { $in: platforms } })
-      .select('platformName totalSolved easySolved mediumSolved hardSolved rating rank').lean(),
+      .select('platformName username totalSolved easySolved mediumSolved hardSolved rating rank').lean(),
     DSAProfile.find({ userId, platform: { $in: platforms }, isVerified: true })
       .select('platform totalSolved easySolved mediumSolved hardSolved').lean(),
+    ConnectedPlatform.find({ userId: owner, platformName: { $in: platforms } })
+      .select('platformName username isConnected').lean(),
   ]);
-  const reports: PlatformReport[] = [...stats];
+  const connectionsByPlatform = new Map<string, typeof connections[number]>(
+    connections.map(connection => [connection.platformName, connection])
+  );
+  const reports: PlatformReport[] = stats.filter(stat => {
+    const connection = connectionsByPlatform.get(stat.platformName);
+    return !connection || (connection.isConnected && connection.username.toLowerCase() === stat.username.toLowerCase());
+  });
   for (const profile of profiles) {
-    if (!reports.some(report => report.platformName === profile.platform)) {
+    if (!connectionsByPlatform.has(profile.platform) && !reports.some(report => report.platformName === profile.platform)) {
       reports.push({ ...profile, platformName: profile.platform });
     }
   }

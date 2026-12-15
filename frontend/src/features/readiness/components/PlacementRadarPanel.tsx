@@ -7,9 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
-  Download,
   HelpCircle,
-  Printer,
   RefreshCw,
 } from "lucide-react";
 import axiosClient from "../../../utils/axiosClient";
@@ -20,19 +18,9 @@ import { ReadinessSpiderChart } from "./ReadinessSpiderChart";
 import {
   PRACTICE_GOAL_LABELS,
   PRACTICE_GOALS,
-  radarReportText,
   type AxisKey,
   type PlacementRadarReport,
 } from "../placementRadar";
-
-function formatPlatformName(platform: string): string {
-  const lower = platform.trim().toLowerCase();
-  if (lower === "leetcode") return "LeetCode";
-  if (lower === "codeforces") return "Codeforces";
-  if (lower === "codechef") return "CodeChef";
-  if (lower === "atcoder") return "AtCoder";
-  return platform.charAt(0).toUpperCase() + platform.slice(1);
-}
 
 function parseDsaEvidenceChip(raw: string): { slug: string; score: number } | null {
   const match = /^([^:]+):\s*(\d+)\s*\/\s*100$/i.exec(raw.trim());
@@ -72,29 +60,6 @@ export function PlacementRadarPanel() {
     refetchOnWindowFocus: false,
     retry: (failureCount, error) => shouldRetryQuery(failureCount, error, 1),
   });
-
-  const [exportError, setExportError] = useState("");
-
-  function download() {
-    if (!data) return;
-    let url: string | undefined;
-    try {
-      url = URL.createObjectURL(
-        new Blob([radarReportText(data, PRACTICE_GOALS[tier])], {
-          type: "text/plain;charset=utf-8",
-        }),
-      );
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "placement-practice-report.txt";
-      link.click();
-      setExportError("");
-    } catch {
-      setExportError("Report could not be downloaded. Try printing instead.");
-    } finally {
-      if (url) window.setTimeout(() => URL.revokeObjectURL(url!), 1000);
-    }
-  }
 
   const handleSelectAxis = (nextKey: string | null) => {
     setSelectedAxisKey(nextKey);
@@ -151,16 +116,11 @@ export function PlacementRadarPanel() {
   };
 
   const goalTarget = PRACTICE_GOALS[tier];
-  const contestLabel = data?.signals.contestPlatforms?.length
-    ? data.signals.contestPlatforms
-        .map((c) => `${formatPlatformName(c.platform)}: ${c.rating}`)
-        .join(", ")
-    : data?.signals.contestRatings.join(", ") || "Unknown";
 
   return (
     <section
       aria-labelledby="placement-title"
-      className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121216] p-6 text-slate-800 dark:text-slate-100 shadow-xs overflow-hidden"
+      className="rounded-3xl border border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-white/95 dark:bg-[#121216] p-6 text-[#111315] dark:text-slate-100 shadow-xs overflow-hidden"
     >
       <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-4 border-b border-slate-100 dark:border-white/10">
         <div className="flex items-start gap-3 min-w-0">
@@ -417,77 +377,6 @@ export function PlacementRadarPanel() {
               </table>
             </div>
           </div>
-
-          {/* Signals Summary Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.04] px-4 py-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Contest ratings (platform scales differ)
-              </p>
-              <p className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100 tabular-nums">{contestLabel}</p>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.04] px-4 py-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Review retention
-              </p>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-100 tabular-nums">
-                  {data.signals.retentionPercent === null
-                    ? "Unknown"
-                    : `${data.signals.retentionPercent}%`}{" "}
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    ({data.signals.reviews7d} reviews)
-                  </span>
-                </p>
-                {(data.signals.retentionPercent === null || data.signals.reviews7d === 0) &&
-                  renderNavLink(
-                    "/dsa/revision",
-                    "text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline whitespace-nowrap",
-                    "Start reviews →",
-                    "Review due cards to compute retention",
-                  )}
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.04] px-4 py-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                7-day solve consistency
-              </p>
-              <p className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100 tabular-nums">
-                {data.signals.consistencyPercent === null
-                  ? "Unknown"
-                  : `${data.signals.consistencyPercent}%`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-white/10">
-            <p className="text-xs text-slate-400 tabular-nums">
-              Generated {new Date(data.generatedAt).toLocaleString()} · {data.version}
-            </p>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={download}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs hover:bg-slate-50 dark:hover:bg-white/10 hover:border-slate-300 dark:hover:border-white/20 transition-colors cursor-pointer"
-              >
-                <Download size={14} aria-hidden="true" />
-                Export text report
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs hover:bg-slate-50 dark:hover:bg-white/10 hover:border-slate-300 dark:hover:border-white/20 transition-colors cursor-pointer"
-              >
-                <Printer size={14} aria-hidden="true" />
-                Print / Save PDF
-              </button>
-            </div>
-          </div>
-          {exportError && (
-            <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
-              {exportError}
-            </p>
-          )}
         </div>
       )}
     </section>

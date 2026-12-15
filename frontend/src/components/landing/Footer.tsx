@@ -13,7 +13,7 @@ const FOOTER_COLUMNS: FooterColumn[] = [
     heading: 'Product',
     links: [
       { label: 'Concept Flows', to: '/architecture' },
-      { label: 'Focus Studio', to: '/docs#focus-studio' },
+      { label: 'Pluto AI', to: '/signup' },
       { label: 'Projects & Milestones', to: '/docs#projects-and-readiness' },
       { label: 'Resume Intelligence', to: '/architecture' },
     ],
@@ -59,7 +59,7 @@ export const Footer: React.FC = () => {
               <span className="font-semibold tracking-tight text-base">DevTrack</span>
             </Link>
             <p className="text-[14px] leading-relaxed text-white/60 max-w-xs">
-              One guided path from core engineering concepts and focused builds to verifiable career proof.
+              One guided path from core engineering concepts and Pluto AI to verifiable career proof.
             </p>
             <div className="flex items-center gap-2 text-[12px] font-medium text-[#10B981]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] inline-block" />

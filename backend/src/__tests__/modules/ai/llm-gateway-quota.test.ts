@@ -40,7 +40,7 @@ const originalSemanticFlag = env.SEMANTIC_CACHE_ENABLED;
 
 function providerReply(content = 'Provider answer') {
   generate.mockResolvedValue({
-    content, model: 'gemini-1.5-flash', provider: 'gemini', tokensUsed: 20, latency: 5, cached: false, fallbackTriggered: false,
+    content, model: 'meta/llama-3.3-70b-instruct', provider: 'nvidia', tokensUsed: 20, latency: 5, cached: false, fallbackTriggered: false,
   });
 }
 
@@ -51,7 +51,7 @@ function providerStream(deltas: string[], failAfter?: unknown) {
     yield {
       type: 'done',
       response: {
-        content: deltas.join(''), model: 'gemini-1.5-flash', provider: 'gemini', tokensUsed: 20,
+        content: deltas.join(''), model: 'meta/llama-3.3-70b-instruct', provider: 'nvidia', tokensUsed: 20,
         latency: 5, cached: false, fallbackTriggered: false,
       },
     };
@@ -65,7 +65,7 @@ function semanticHit(completion: string) {
     latencyMs: 1,
     entry: {
       id: 'entry-1', topicScope: feature, prompt: 'an earlier prompt', completion, embedding: [],
-      model: 'gemini-1.5-flash', provider: 'gemini', tokensUsed: 20, createdAt: Date.now(), ttlSeconds: 60,
+      model: 'meta/llama-3.3-70b-instruct', provider: 'nvidia', tokensUsed: 20, createdAt: Date.now(), ttlSeconds: 60,
     },
   });
 }
@@ -258,7 +258,7 @@ describe('LLMGateway quota accounting', () => {
     });
 
     it('keeps the unit when the provider dropped after sending text', async () => {
-      providerStream(['Half an ans'], new AIStreamInterruptedError('gemini', 'Half an ans', new Error('reset')));
+      providerStream(['Half an ans'], new AIStreamInterruptedError('nvidia', 'Half an ans', new Error('reset')));
 
       await expect(drain(streamed())).rejects.toBeInstanceOf(AIStreamInterruptedError);
 

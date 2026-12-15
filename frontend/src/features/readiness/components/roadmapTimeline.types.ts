@@ -8,6 +8,13 @@ export interface RoadmapTask {
   kind?: 'learn' | 'build' | 'practice' | 'verify';
 }
 
+export interface RoadmapStageVideo {
+  title: string;
+  url: string;
+  provider: string;
+  skill?: string;
+}
+
 export interface RoadmapMilestone {
   id: string;
   title: string;
@@ -19,6 +26,7 @@ export interface RoadmapMilestone {
   dateRangeLabel?: string;
   paceStatus?: 'on_track' | 'behind_pace';
   skills?: readonly string[];
+  videoResources?: readonly RoadmapStageVideo[];
   tasks: readonly RoadmapTask[];
 }
 

@@ -35,10 +35,10 @@ export const DiagnosticsDrawer: React.FC<DiagnosticsDrawerProps> = ({ isOpen, on
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed top-0 right-0 h-full w-full max-w-md bg-white border-l border-[rgba(124,92,252,0.08)] shadow-[-8px_0_32px_rgba(0,0,0,0.08)] z-50 flex flex-col overflow-hidden"
+            className="fixed top-0 right-0 h-full w-full max-w-md bg-white dark:bg-[#14191F] border-l border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-[-8px_0_32px_rgba(17,19,21,0.08)] z-50 flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="flex items-center justify-between p-5 border-b border-[rgba(124,92,252,0.06)]">
+            <div className="flex items-center justify-between p-5 border-b border-[rgba(17,19,21,0.08)] dark:border-white/10">
               <div className="flex items-center gap-2">
                 <Terminal className="w-4 h-4 text-dt-primary" />
                 <h2 className="text-[14px] font-semibold text-dt-text">Advanced Diagnostics</h2>

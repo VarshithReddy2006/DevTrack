@@ -38,7 +38,7 @@ export class EngineeringSignalAggregator {
       }
     }
     
-    // 3. Synthesis using Gemini 1.5 Flash (ONLY for textual reasoning, NOT numeric math)
+    // 3. Synthesis using the configured inference provider (ONLY for textual reasoning, NOT numeric math)
     const systemPrompt = `You are an elite DevTrack Credibility Auditor.
 Your job is to compare the deterministic platform signals (LeetCode/GitHub) against the candidate's parsed resume claims.
 DO NOT recalculate the DSA or Project scores. Use the exact scores provided.
@@ -83,8 +83,6 @@ ${buildCandidateClaimsBlock(semanticAnalysis)}
         tenantScope: userId?.toString() ?? (sessionId ? `session:${sessionId}` : undefined),
         cache: Boolean(userId || sessionId),
         systemPrompt,
-        model: 'gemini-1.5-flash',
-        providerPreference: 'gemini',
         temperature: 0.1,
         maxTokens: 2000
       });

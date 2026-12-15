@@ -1,7 +1,10 @@
 import { Types } from 'mongoose';
-import { AIProviderAdapter, AIRequest } from '../provider/AIProviderAdapter.js';
+import { AIProviderAdapter, AIProvidersUnavailableError, AIRequest } from '../provider/AIProviderAdapter.js';
 import { ReadinessContextBuilder, ReadinessContext } from '../context/ReadinessContextBuilder.js';
 import { logger } from '../../../shared/logger.js';
+import type { CopilotIntent, CopilotSource } from '../../../db/models/aiConversation.model.js';
+import { DsaPatternMastery } from '../../../db/models/dsaPatternMastery.model.js';
+import { CareerIntent } from '../../../db/models/careerIntent.model.js';
 
 export interface ConversationInput {
   userId: string;
@@ -16,6 +19,8 @@ export interface ConversationMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+  intent?: CopilotIntent;
+  sources?: CopilotSource[];
 }
 
 export interface ConversationResponse {
@@ -53,30 +58,65 @@ class AIConversationServiceClass {
         ? conversationHistory
         : await this.getConversationHistory(userId, threadId);
 
-      // Build deterministic context
-      const context = await ReadinessContextBuilder.buildContext({
-        userId,
-        targetRole,
-        contextType: contextType === 'roadmap' ? 'roadmap' : 'general',
-      });
-      
+      // Build deterministic context + DSA V2 pattern mastery & career intent
+      const [context, patternMasteries, careerIntent] = await Promise.all([
+        ReadinessContextBuilder.buildContext({
+          userId,
+          targetRole,
+          contextType: contextType === 'roadmap' ? 'roadmap' : 'general',
+        }),
+        DsaPatternMastery.find({ userId })
+          .select('patternId topicId masteryState masteryScore problemsSolved problemsTotal')
+          .lean()
+          .catch(() => []),
+        CareerIntent.findOne({ userId: toUserQueryId(userId) })
+          .select('dreamRole goal weeklyHours')
+          .lean()
+          .catch(() => null),
+      ]);
+
+      const resolvedRole = targetRole || careerIntent?.dreamRole;
+      const weakPatterns = patternMasteries
+        .filter((m) => m.masteryState === 'Needs Revision' || m.masteryState === 'Learning' || (m.problemsSolved > 0 && m.masteryScore < 55))
+        .sort((a, b) => a.masteryScore - b.masteryScore)
+        .slice(0, 5);
+
       // Construct system prompt
-      const systemPrompt = this.constructSystemPrompt(context, targetRole);
-      
-      // Construct user prompt with context & history
-      const userPrompt = this.constructUserPrompt(question, context, historyToUse);
-      
-      // Generate AI response
+      const systemPrompt = this.constructSystemPrompt(context, resolvedRole);
+
+      // Construct user prompt with context, DSA V2 pattern mastery & history
+      let userPrompt = this.constructUserPrompt(question, context, historyToUse);
+      if (weakPatterns.length > 0) {
+        userPrompt += `\nDSA V2 Weak/Revision Patterns:\n${weakPatterns
+          .map((p) => `- ${p.patternId} (${p.topicId}): ${p.masteryState}, ${p.masteryScore}% (${p.problemsSolved}/${p.problemsTotal} solved)`)
+          .join('\n')}\n`;
+      }
+
+      // Generate AI response with deterministic fallback if external providers are unavailable
       const aiRequest: AIRequest = {
         prompt: userPrompt,
         tenantScope: userId,
         systemPrompt,
         temperature: 0.7,
-        maxTokens: 500,
+        maxTokens: 1100,
       };
-      
-      const aiResponse = await AIProviderAdapter.generateResponse(aiRequest);
-      
+
+      let aiResponse;
+      try {
+        aiResponse = await AIProviderAdapter.generateResponse(aiRequest);
+      } catch (err) {
+        if (!(err instanceof AIProvidersUnavailableError)) throw err;
+        aiResponse = {
+          content: this.buildDeterministicCareerReply(question, context, resolvedRole, weakPatterns),
+          model: 'devtrack-deterministic-v2',
+          provider: 'deterministic' as any,
+          tokensUsed: 0,
+          latency: 0,
+          cached: false,
+          fallbackTriggered: true,
+        };
+      }
+
       // Calculate confidence based on context quality
       const confidence = this.calculateConfidence(context);
 
@@ -87,9 +127,10 @@ class AIConversationServiceClass {
         question,
         aiResponse.content,
         contextType,
-        targetRole,
+        resolvedRole,
         aiResponse.tokensUsed,
-        confidence
+        confidence,
+        { intent: 'career' },
       );
       
       logger.info('[AIConversationService] Question processed', { 
@@ -127,7 +168,8 @@ class AIConversationServiceClass {
     contextType: 'copilot' | 'roadmap' | 'mentor' | 'general' = 'copilot',
     targetRole?: string,
     tokensUsed?: number,
-    confidence?: number
+    confidence?: number,
+    metadata?: { intent: CopilotIntent; sources?: CopilotSource[] },
   ): Promise<void> {
     const userMsg: ConversationMessage = {
       role: 'user',
@@ -138,6 +180,7 @@ class AIConversationServiceClass {
       role: 'assistant',
       content: answer,
       timestamp: new Date(),
+      ...metadata,
     };
 
     // Update in-memory cache
@@ -163,7 +206,7 @@ class AIConversationServiceClass {
             messages: {
               $each: [
                 { role: 'user', content: question, timestamp: userMsg.timestamp },
-                { role: 'assistant', content: answer, timestamp: assistantMsg.timestamp, tokensUsed, confidence },
+                { ...assistantMsg, tokensUsed, confidence },
               ],
               $slice: -this.maxHistoryLength * 2,
             },
@@ -195,6 +238,8 @@ class AIConversationServiceClass {
           role: m.role,
           content: m.content,
           timestamp: new Date(m.timestamp),
+          intent: m.intent,
+          sources: m.sources,
         }));
         this.conversationHistory.set(cacheKey, msgs);
         return msgs;
@@ -261,12 +306,10 @@ class AIConversationServiceClass {
     let prompt = `You are an engineering progression mentor for DevTrack, a placement readiness system. Your role is to explain engineering readiness, roadmap progression, and technical growth guidance.\n\n`;
     
     prompt += `IMPORTANT CONSTRAINTS:\n`;
-    prompt += `- You MUST ONLY use the deterministic readiness data provided in context\n`;
-    prompt += `- You MUST NOT invent analytics, scores, or metrics not in the context\n`;
-    prompt += `- You MUST NOT make placement guarantees, salary predictions, or hiring promises\n`;
-    prompt += `- You MUST remain technical, evidence-backed, and engineering-focused\n`;
-    prompt += `- You MUST acknowledge uncertainty honestly when confidence is low\n`;
-    prompt += `- You MUST explain reasoning based on evidence chains provided\n\n`;
+    prompt += `- Never invent analytics, scores, or metrics not in the user's DevTrack context\n`;
+    prompt += `- Never make placement guarantees, salary predictions, or hiring promises\n`;
+    prompt += `- Think through the user's actual question (e.g. resume bullets, ATS strategy, role readiness, interview prep, or study plan) using your engineering expertise, grounded in their DevTrack metrics when relevant\n`;
+    prompt += `- Acknowledge uncertainty honestly when confidence or evidence coverage is low\n\n`;
     
     prompt += `USER CONTEXT:\n`;
     prompt += `- Overall readiness score: ${context.readinessSummary.overallScore}%\n`;
@@ -362,6 +405,65 @@ class AIConversationServiceClass {
     prompt += `\nPlease provide a technical, evidence-backed explanation based on the deterministic context above.`;
     
     return prompt;
+  }
+
+  private buildDeterministicCareerReply(
+    question: string,
+    context: ReadinessContext,
+    targetRole: string | undefined,
+    weakPatterns: Array<{ patternId: string; topicId: string; masteryState: string; masteryScore: number }>
+  ): string {
+    const s = context.readinessSummary;
+    const isResumeQuery = /\b(?:resume|ats|bullet\s*points?|cv|portfolio)\b/i.test(question);
+    const askedRoleMatch = question.match(/\b(backend|frontend|full[\s-]?stack|devops|ai|data analyst|mobile)\s+(?:engineer|developer)\b/i);
+    const askedRole = askedRoleMatch ? askedRoleMatch[0] : targetRole;
+
+    if (isResumeQuery) {
+      return [
+        `### Resume & ATS Improvement Guide${askedRole ? ` · ${askedRole}` : ''}`,
+        `- **1. Use Action + Metric + Impact Bullets:** Replace generic duties ("Worked on APIs") with measurable outcomes ("Reduced API p95 latency by 38% across 12 endpoints using Redis caching and connection pooling").`,
+        `- **2. Match Target Role Keywords:** Mirror exact stack and architecture terms from your target ${askedRole || 'engineering'} job descriptions in your Skills and Experience sections without keyword stuffing.`,
+        `- **3. Keep ATS Formatting Clean:** Use a single-column layout, standard headings (Experience, Projects, Skills, Education), and avoid tables, icons, or multi-column text boxes.`,
+        `- **4. Run DevTrack Resume Audit:** Upload your latest PDF/DOCX on the **Resume** page to inspect your current ATS score, missing role keywords, and bullet-level rewrites.`,
+      ].join('\n');
+    }
+
+    const lines: string[] = [
+      `### ${askedRole ? `${askedRole} Readiness Snapshot` : 'DevTrack Progress Summary'}`,
+      `- **Overall Readiness:** ${s.overallScore}% (DSA: ${s.dsaScore}%, Skills: ${s.skillsScore}%, Projects: ${s.projectsScore}%, Roadmap: ${s.roadmapProgress}%)`,
+      `- **Current Stage:** ${context.progressionState.currentState} (${context.progressionState.readinessForNextState}% toward next stage)`,
+    ];
+
+    if (askedRole && targetRole && askedRole.toLowerCase() !== targetRole.toLowerCase()) {
+      lines.push(`- **Role Note:** Your saved target role is **${targetRole}**, while your question asks about **${askedRole}**. Focus on core DSA patterns and system/project proof aligned with ${askedRole}.`);
+    }
+
+    if (weakPatterns.length > 0) {
+      lines.push(
+        `\n### Priority DSA Patterns to Focus On`,
+        ...weakPatterns.map((p) => `- **${p.patternId}** (${p.topicId}): ${p.masteryState} · ${p.masteryScore}%`)
+      );
+    }
+
+    if (context.roadmapGaps.length > 0) {
+      lines.push(
+        `\n### Top Roadmap Gaps`,
+        ...context.roadmapGaps.slice(0, 3).map((g) => `- **${g.nodeName}**: ${g.description}`)
+      );
+    }
+
+    if (context.recommendations.length > 0) {
+      lines.push(
+        `\n### Recommended Next Actions`,
+        ...context.recommendations.slice(0, 3).map((r) => `- **${r.title}**: ${r.reasoning}`)
+      );
+    }
+
+    if (lines.length <= 3) {
+      lines.push(`\n*Question noted:* "${question}". Sync your LeetCode, GitHub, or Resume in DevTrack to unlock deeper personalized recommendations.`);
+    }
+
+    return lines.join('\n');
   }
 
   /**

@@ -1,949 +1,671 @@
-import React, { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useInRouterContext, useSearchParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUpRight,
-  BookOpen,
-  CheckCircle,
-  Clock,
-  Code2,
-  Cpu,
-  Download,
-  FileText,
-  HelpCircle,
-  Layers,
-  Loader2,
-  RefreshCw,
-  Target,
-  TrendingUp,
-  Zap,
-} from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Clock, Download, RefreshCw, Shuffle } from 'lucide-react';
 import { useDSAIntelligence, useSyncDSAIntelligence } from '../../features/readiness/hooks/useDSAIntelligence';
-import { EmptyState } from '../../components/shared/EmptyState';
-import { DsaPatternFlowSection } from '../../features/readiness/components/DsaPatternFlowSection';
+import { DsaCurriculumSection } from '../../features/readiness/dsa/components/DsaCurriculumSection';
 import { RevisionNoteViewerModal } from '../../features/readiness/components/RevisionNoteViewerModal';
 import { DSA_FALLBACK_REVISION_ENTRY } from '../../features/readiness/dsaPatternCatalog';
+import { formatTopicLabel } from '../../features/readiness/dsaTopicCatalog';
+import { useDsaPractice } from '../../features/readiness/useDsaPractice';
 import { triggerBlobDownload } from '../../features/readiness/utils/conceptHelpers';
-import { readinessService, type RevisionSubjectEntry } from '../../services/readinessService';
-import type {
-  TopicDifficultyBreakdown,
-  TopicTier,
-} from '../../features/readiness/services/dsaIntelligenceService';
-import {
-  deriveTopicTier,
-  estimateProblemsToBridge,
-  formatTopicLabel,
-  getProblemSearchUrl,
-  TOPIC_CATALOG,
-} from '../../features/readiness/dsaTopicCatalog';
+import { readinessService } from '../../services/readinessService';
+import { useUserStore } from '../../store/userStore';
+import type { DsaIntelligenceResponse, DsaTopicAnalysisItem } from '../../features/readiness/services/dsaIntelligenceService';
 
-const DATA_STRUCTURE_KEYS = [
-  'arrays',
-  'hashing',
-  'strings',
-  'linkedList',
-  'stack',
-  'queue',
-  'trees',
-  'graphs',
-  'heaps',
-] as const;
+const card = 'rounded-2xl border border-[rgba(17,19,21,0.09)] bg-white p-5 shadow-[0_10px_30px_-24px_rgba(17,19,21,0.18)] dark:border-white/10 dark:bg-[#14191F] sm:p-6';
+const muted = 'text-sm text-[#5A5E66] dark:text-[#A6B0BD]';
+const secondaryBtn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[rgba(17,19,21,0.12)] bg-white px-3.5 py-2 text-sm font-semibold text-[#111315] transition-colors hover:border-[#0F766E]/40 hover:bg-[#F6F5F1] disabled:opacity-50 dark:border-white/15 dark:bg-[#1B222A] dark:text-[#F3F5F7] dark:hover:bg-[#232B35]';
+const primaryBtn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0D625B] disabled:opacity-50';
+const number = new Intl.NumberFormat();
 
-const ALGORITHM_KEYS = [
-  'dp',
-  'greedy',
-  'binarySearch',
-  'backtracking',
-  'recursion',
-] as const;
+type View = 'overview' | 'topics' | 'curriculum';
 
-const TIER_BADGE_CLASSES: Record<TopicTier, string> = {
-  Mastery: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-  Advanced: 'text-sky-700 bg-sky-50 border-sky-200',
-  Proficient: 'text-teal-700 bg-teal-50 border-teal-200',
-  Novice: 'text-amber-700 bg-amber-50 border-amber-200',
-};
+const TOPIC_TARGET = 25;
 
-function barFillClass(mastery: number): string {
-  if (mastery >= 70) return 'bg-emerald-500';
-  if (mastery >= 40) return 'bg-teal-500';
-  if (mastery > 0) return 'bg-amber-500';
-  return 'bg-slate-300';
+function platformLabel(name: string): string {
+  if (name === 'leetcode') return 'LeetCode';
+  if (name === 'codeforces') return 'Codeforces';
+  if (name === 'codechef') return 'CodeChef';
+  return name;
 }
 
-function badgeTextClass(mastery: number): string {
-  if (mastery >= 70) return 'text-emerald-700 bg-emerald-50 border-emerald-200';
-  if (mastery >= 40) return 'text-teal-700 bg-teal-50 border-teal-200';
-  if (mastery > 0) return 'text-amber-700 bg-amber-50 border-amber-200';
-  return 'text-slate-500 bg-slate-50 border-slate-200';
+function difficultyBadgeClass(difficulty: string): string {
+  if (difficulty === 'Hard') return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300';
+  if (difficulty === 'Medium') return 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300';
+  return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300';
 }
 
-const UNRATED_TOOLTIP =
-  'Problems solved in unrated platforms or contests without standard LeetCode difficulty tags';
+function ReadinessRing({ score }: { score: number }) {
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const radius = 38;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (clamped / 100) * circumference;
 
-const DifficultyChart: React.FC<{ dist: { easy: number; medium: number; hard: number; total: number } }> = ({ dist }) => {
-  const isZeroState = dist.total === 0;
-  const knownSum = dist.easy + dist.medium + dist.hard;
-  const unrated = Math.max(0, dist.total - knownSum);
-  const denom = Math.max(1, dist.total, knownSum + unrated);
+  return (
+    <div className="relative flex size-24 shrink-0 items-center justify-center">
+      <svg className="size-24 -rotate-90" viewBox="0 0 96 96" aria-hidden="true">
+        <circle cx="48" cy="48" r={radius} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="8" />
+        <circle
+          cx="48"
+          cy="48"
+          r={radius}
+          fill="none"
+          stroke="#10B981"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="text-2xl font-bold tracking-tight tabular-nums text-white">{clamped}</span>
+        <span className="text-[10px] font-medium text-teal-100/80">/ 100</span>
+      </div>
+    </div>
+  );
+}
 
-  const buckets = [
-    {
-      label: 'Easy',
-      value: dist.easy,
-      pct: Math.round((dist.easy / denom) * 100),
-      barClass: 'bg-emerald-500',
-      badgeClass: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-      tooltip: 'Solved Easy problems tagged on synced platforms',
-    },
-    {
-      label: 'Medium',
-      value: dist.medium,
-      pct: Math.round((dist.medium / denom) * 100),
-      barClass: 'bg-amber-500',
-      badgeClass: 'text-amber-700 bg-amber-50 border-amber-200',
-      tooltip: 'Solved Medium problems tagged on synced platforms',
-    },
-    {
-      label: 'Hard',
-      value: dist.hard,
-      pct: Math.round((dist.hard / denom) * 100),
-      barClass: 'bg-rose-500',
-      badgeClass: 'text-rose-700 bg-rose-50 border-rose-200',
-      tooltip: 'Solved Hard problems tagged on synced platforms',
-    },
-    {
-      label: 'Unrated / Contest',
-      value: unrated,
-      pct: Math.round((unrated / denom) * 100),
-      barClass: 'bg-slate-400',
-      badgeClass: 'text-slate-600 bg-slate-100 border-slate-200',
-      tooltip: UNRATED_TOOLTIP,
-    },
+function TopicMasteryBar({ row }: { row: DsaTopicAnalysisItem }) {
+  const target = Math.max(TOPIC_TARGET, row.solved);
+  const diff = row.isEstimatedDifficulty ? undefined : row.difficulty;
+  const known = (diff?.easy ?? 0) + (diff?.medium ?? 0) + (diff?.hard ?? 0);
+
+  if (diff && known > 0) {
+    const easyPct = (diff.easy / target) * 100;
+    const medPct = (diff.medium / target) * 100;
+    const hardPct = (diff.hard / target) * 100;
+    const restPct = Math.max(0, ((row.solved - known) / target) * 100);
+    return (
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-[#EFECE4] dark:bg-white/10" aria-hidden="true">
+        <span className="bg-emerald-500" style={{ width: `${easyPct}%` }} />
+        <span className="bg-amber-400" style={{ width: `${medPct}%` }} />
+        <span className="bg-rose-500" style={{ width: `${hardPct}%` }} />
+        {restPct > 0 && <span className="bg-teal-500/70" style={{ width: `${restPct}%` }} />}
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFECE4] dark:bg-white/10" aria-hidden="true">
+      <div className="h-full rounded-full bg-[#0F766E]" style={{ width: `${Math.min(100, Math.round(row.mastery))}%` }} />
+    </div>
+  );
+}
+
+function OverviewAndNextAction({
+  data,
+  practice,
+  onSelectTopics,
+  onSelectPatterns,
+}: {
+  data: DsaIntelligenceResponse;
+  practice: ReturnType<typeof useDsaPractice>;
+  onSelectTopics: () => void;
+  onSelectPatterns: (topic?: string) => void;
+}) {
+  const { easy, medium, hard, unknown, total } = data.difficultyDistribution;
+  const remaining = unknown ?? Math.max(0, total - easy - medium - hard);
+  const counts = [
+    { label: 'Easy', value: easy, color: 'bg-emerald-400' },
+    { label: 'Medium', value: medium, color: 'bg-amber-400' },
+    { label: 'Hard', value: hard, color: 'bg-rose-400' },
+    ...(remaining > 0 ? [{ label: 'Unclassified', value: remaining, color: 'bg-slate-400' }] : []),
   ];
 
+  const question = practice.assigned;
+  const weakSet = new Set(data.weakTopics.map(t => t.topic));
+  const priorityTopics = [...data.weakTopics, ...data.strongTopics]
+    .sort((a, b) => a.mastery - b.mastery || a.solved - b.solved)
+    .slice(0, 6);
+
   return (
-    <section className="rounded-2xl bg-white border border-slate-200 p-6 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">Difficulty Distribution</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Breakdown of solved problems across difficulty tiers and unrated contests
-          </p>
-        </div>
-        {!isZeroState && (
-          <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <span className="text-xs font-medium text-slate-500">Total Analyzed</span>
-            <span className="text-sm font-bold text-slate-900 tabular-nums">{dist.total}</span>
-          </div>
-        )}
-      </div>
-
-      {isZeroState ? (
-        <div className="flex flex-col items-center justify-center py-8 rounded-xl border border-dashed border-slate-200 bg-slate-50/50">
-          <Cpu className="w-8 h-8 text-slate-400 mb-2" />
-          <p className="text-sm font-medium text-slate-500">Awaiting initial telemetry...</p>
-        </div>
-      ) : (
-        <>
-          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex mb-6">
-            {buckets.map((b) => (
-              <div
-                key={b.label}
-                className={`${b.barClass} h-full transition-all duration-500`}
-                style={{ width: `${(b.value / denom) * 100}%` }}
-                title={`${b.label}: ${b.value} (${b.pct}%) — ${b.tooltip}`}
-              />
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {buckets.map((d) => (
-              <div
-                key={d.label}
-                title={d.tooltip}
-                className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4"
-              >
-                <div className="flex items-baseline justify-between gap-2 mb-2">
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    {d.label}
-                    {d.label === 'Unrated / Contest' && (
-                      <HelpCircle
-                        size={12}
-                        className="text-slate-400 shrink-0"
-                        aria-label={UNRATED_TOOLTIP}
-                      />
-                    )}
-                  </span>
-                  <span className="text-2xl font-bold text-slate-900 tabular-nums">{d.value}</span>
-                </div>
-                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mb-2">
-                  <div className={`h-full ${d.barClass} rounded-full`} style={{ width: `${d.pct}%` }} />
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-slate-500">Share of solved</span>
-                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${d.badgeClass}`}>
-                    {d.pct}%
-                  </span>
+    <div className="space-y-6">
+      <div className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
+        {/* Hero Score & Difficulty Breakdown */}
+        <section className="flex flex-col justify-between gap-6 rounded-2xl bg-[#0D3532] p-6 text-white shadow-[0_20px_45px_-28px_rgba(13,53,50,0.8)] sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-6">
+            <div className="flex items-center gap-5">
+              <ReadinessRing score={data.readinessScore} />
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-300">DSA Readiness Score</p>
+                <div className="mt-2 space-y-1 text-xs text-teal-100/90">
+                  <p>Consistency: <span className="font-semibold text-white tabular-nums">{Math.round(data.consistencyScore)}/100</span></p>
+                  <p>Hard Velocity: <span className="font-semibold text-white tabular-nums">{Math.round(data.hardProgressScore)}/100</span></p>
                 </div>
               </div>
-            ))}
+            </div>
+            <div className="text-left sm:text-right">
+              <p className="text-3xl font-bold tracking-tight tabular-nums">{number.format(total)}</p>
+              <p className="text-xs text-teal-100/80">Total Solved</p>
+            </div>
           </div>
-        </>
-      )}
-    </section>
-  );
-};
 
-interface CategoryTopicItem {
-  topic: string;
-  label: string;
-  solved: number;
-  mastery: number;
-  tier: TopicTier;
-  difficulty?: TopicDifficultyBreakdown;
-  isEstimatedDifficulty?: boolean;
-}
-
-const ESTIMATED_DIFFICULTY_TOOLTIP =
-  'Estimated from overall platform difficulty distribution';
-
-const CategoryBreakdownCard: React.FC<{
-  title: string;
-  subtitle: string;
-  items: CategoryTopicItem[];
-}> = ({ title, subtitle, items }) => {
-  const avgMastery = items.length
-    ? Math.round(items.reduce((sum, item) => sum + item.mastery, 0) / items.length)
-    : 0;
-  const totalTaggedSolves = items.reduce((sum, item) => sum + item.solved, 0);
-
-  return (
-    <section className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs flex flex-col min-w-0">
-      <div className="flex flex-wrap items-start justify-between gap-2 mb-5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center shrink-0">
-            <Layers size={16} className="text-teal-600" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-base font-bold text-slate-900">{title}</h2>
-            <p className="text-xs text-slate-500">{subtitle}</p>
-          </div>
-        </div>
-        <span className="text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md shrink-0 tabular-nums">
-          Avg {avgMastery}% · {totalTaggedSolves} tagged
-        </span>
-      </div>
-
-      <div className="space-y-4">
-        {items.map((item) => (
-          <div key={item.topic} className="space-y-1.5">
-            {/* Line 1: Topic label + Tier badge (left), Mastery % pill (right) */}
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-medium text-slate-800 truncate">{item.label}</span>
-                {item.solved > 0 && (
-                  <span
-                    className={`inline-flex shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded border ${TIER_BADGE_CLASSES[item.tier]}`}
-                  >
-                    {item.tier}
+          <div>
+            {total > 0 && (
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+                {counts.map(({ label, value, color }) => (
+                  <span key={label} className={color} style={{ width: `${(value / total) * 100}%` }} />
+                ))}
+              </div>
+            )}
+            <dl className="mt-3.5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {counts.map(({ label, value, color }) => (
+                <div key={label} className="flex items-center gap-2 text-xs">
+                  <span className={`inline-block size-2 shrink-0 rounded-full ${color}`} aria-hidden="true" />
+                  <dt className="text-teal-100/80">{label}:</dt>
+                  <dd className="font-semibold text-white tabular-nums">{number.format(value)}</dd>
+                </div>
+              ))}
+            </dl>
+            {data.codeforcesRatingBands && (
+              <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-[11px]">
+                <span className="font-semibold uppercase tracking-wider text-teal-200/80">Codeforces Bands</span>
+                {(['800-1100', '1200-1400', '1500-1700', '1800+'] as const).map(band => (
+                  <span key={band} className="rounded-md bg-white/10 px-2 py-0.5 font-medium text-white tabular-nums">
+                    {band}: {number.format(data.codeforcesRatingBands![band])}
+                  </span>
+                ))}
+                {data.codeforcesRatingBands.unrated > 0 && (
+                  <span className="rounded-md bg-white/10 px-2 py-0.5 font-medium text-teal-100/80 tabular-nums">
+                    Unrated: {number.format(data.codeforcesRatingBands.unrated)}
                   </span>
                 )}
               </div>
-              <span className={`shrink-0 text-xs font-semibold px-2 py-0.5 rounded border tabular-nums ${badgeTextClass(item.mastery)}`}>
-                {item.mastery}%
-              </span>
-            </div>
-
-            {/* Line 2: Full-width smooth progress bar */}
-            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${barFillClass(item.mastery)}`}
-                style={{ width: `${Math.min(100, Math.max(0, item.mastery))}%` }}
-              />
-            </div>
-
-            {/* Line 3 (caption): X solved (left) + [ E | M | H ] breakdown (right) */}
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-              <span className="tabular-nums">{item.solved} solved</span>
-              {item.difficulty && (
-                <span
-                  title={item.isEstimatedDifficulty ? ESTIMATED_DIFFICULTY_TOOLTIP : undefined}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums"
-                  aria-label={`${item.isEstimatedDifficulty ? 'Estimated ' : ''}Easy ${item.difficulty.easy}, Medium ${item.difficulty.medium}, Hard ${item.difficulty.hard}`}
-                >
-                  {item.isEstimatedDifficulty && (
-                    <span className="text-slate-400" aria-hidden="true">~</span>
-                  )}
-                  <span className="text-slate-400">[</span>
-                  <span className="text-emerald-600">E: {item.difficulty.easy}</span>
-                  <span className="text-slate-300">|</span>
-                  <span className="text-amber-600">M: {item.difficulty.medium}</span>
-                  <span className="text-slate-300">|</span>
-                  <span className="text-rose-600">H: {item.difficulty.hard}</span>
-                  <span className="text-slate-400">]</span>
-                </span>
-              )}
-            </div>
+            )}
+            {typeof data.identifiedSolved === 'number' && total > 0 && data.identifiedSolved < total && (
+              <p className="mt-3 text-[11px] text-teal-100/70">
+                {number.format(data.identifiedSolved)} of {number.format(total)} solves have detailed problem records indexed.
+              </p>
+            )}
           </div>
-        ))}
+        </section>
+
+        {/* Next Recommended Problem */}
+        <section className={`${card} flex flex-col justify-between`}>
+          {question ? (
+            <>
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">
+                    Next Recommended Problem
+                  </span>
+                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${difficultyBadgeClass(question.difficulty)}`}>
+                    {formatTopicLabel(question.topic)} · {question.difficulty}
+                  </span>
+                </div>
+                <h2 className="mt-3 text-2xl font-bold tracking-tight text-[#111315] dark:text-[#F3F5F7]">
+                  {question.title}
+                </h2>
+                <p className="mt-2 inline-flex items-center rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-xs font-medium text-[#0F766E] dark:bg-emerald-500/15 dark:text-emerald-300">
+                  {data.nextTopics.includes(question.topic)
+                    ? `Closes priority gap in ${formatTopicLabel(question.topic)}`
+                    : `Recommended next in ${formatTopicLabel(question.topic)}`}
+                </p>
+              </div>
+
+              <div className="mt-5 space-y-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <a className={primaryBtn} href={question.url} target="_blank" rel="noreferrer">
+                    Solve problem <ArrowUpRight size={15} />
+                  </a>
+                  <Link
+                    className={secondaryBtn}
+                    to={`/focus?mission=${encodeURIComponent(question.title)}&duration=25&mode=dsa`}
+                  >
+                    <Clock size={15} /> 25m Focus Sprint
+                  </Link>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-[#5A5E66] hover:text-[#111315] disabled:opacity-40 dark:text-[#A6B0BD] dark:hover:text-white"
+                    disabled={!practice.canSwap}
+                    onClick={() => practice.dismiss('skipped')}
+                  >
+                    <Shuffle size={14} /> Swap
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs font-medium text-[#5A5E66] dark:text-[#A6B0BD]">
+                  <button type="button" className="hover:text-[#0F766E] hover:underline" onClick={() => practice.dismiss('solved')}>
+                    Mark already solved
+                  </button>
+                  <button type="button" className="hover:text-[#0F766E] hover:underline" onClick={() => onSelectPatterns(question.topic)}>
+                    Review pattern template
+                  </button>
+                </div>
+                {practice.priority.filter(t => t !== question.topic).length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-[rgba(17,19,21,0.06)] pt-3 dark:border-white/10">
+                    <span className="text-[11px] font-medium text-[#5A5E66] dark:text-[#8C98A8]">Up next:</span>
+                    {practice.priority.filter(t => t !== question.topic).slice(0, 3).map(t => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => practice.select(t)}
+                        className="rounded-lg bg-[#FAF9F6] px-2 py-1 text-[11px] font-semibold text-[#111315] hover:bg-[#ECFDF5] hover:text-[#0F766E] dark:bg-[#1B222A] dark:text-[#D5DCE4] dark:hover:text-[#34D399]"
+                      >
+                        {formatTopicLabel(t)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#5A5E66]">Next Recommended Problem</p>
+              <h2 className="text-xl font-bold">Practice pool complete</h2>
+              <p className={muted}>All curated problems for your active queue have been solved or skipped.</p>
+              <button type="button" className={secondaryBtn} onClick={() => onSelectPatterns()}>
+                Open Pattern Flow <ArrowRight size={15} />
+              </button>
+            </div>
+          )}
+        </section>
       </div>
+
+      {/* Topic Mastery Matrix Preview */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">
+            Topic Mastery Matrix
+          </h2>
+          <button
+            type="button"
+            onClick={onSelectTopics}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline dark:text-[#34D399]"
+          >
+            View all topics <ArrowRight size={14} />
+          </button>
+        </div>
+
+        {priorityTopics.length > 0 ? (
+          <div className="grid gap-3.5 md:grid-cols-2">
+            {priorityTopics.map(row => {
+              const isWeak = weakSet.has(row.topic) || row.mastery < 45;
+              const isStrong = !isWeak && row.mastery >= 75;
+              return (
+                <div key={row.topic} className={`${card} flex flex-col justify-between gap-3 p-4 sm:p-5`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <h3 className="truncate text-sm font-bold text-[#111315] dark:text-[#F3F5F7]">
+                        {formatTopicLabel(row.topic)}
+                      </h3>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          isWeak
+                            ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
+                            : isStrong
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                              : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-300'
+                        }`}
+                      >
+                        {Math.round(row.mastery)}%{isWeak ? ' · Focus' : isStrong ? ' · Strong' : ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => practice.select(row.topic)}
+                      className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline dark:text-[#34D399]"
+                    >
+                      Practice <ArrowRight size={13} />
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    <TopicMasteryBar row={row} />
+                    <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD] tabular-nums">
+                      {number.format(row.solved)} / {TOPIC_TARGET} target solves
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className={card}>
+            <p className={muted}>Sync your LeetCode or Codeforces account in <Link to="/profile" className="underline">Profile</Link> to populate topic mastery.</p>
+          </div>
+        )}
+      </section>
+
+      {/* Pattern Mastery Roadmap Callout */}
+      <section className={`${card} flex flex-wrap items-center justify-between gap-4 py-4`}>
+        <div className="min-w-0 flex-1 space-y-1">
+          <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">
+            Pattern Mastery Roadmap
+          </span>
+          <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
+            Explore all 24 data structures &amp; algorithms across 4 progressive stages with Striver videos, LeetCode links, and English hints.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onSelectPatterns()}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F766E] hover:underline dark:text-[#34D399]"
+        >
+          Open Pattern Mastery Roadmap <ArrowRight size={15} />
+        </button>
+      </section>
+    </div>
+  );
+}
+
+function TopicMasteryView({
+  data,
+  onPracticeTopic,
+  onReviewPattern,
+}: {
+  data: DsaIntelligenceResponse;
+  onPracticeTopic: (topic: string) => void;
+  onReviewPattern: (topic: string) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState('priority');
+  const weakSet = new Set(data.weakTopics.map(t => t.topic));
+  const rows = [...data.weakTopics, ...data.strongTopics]
+    .filter(row => formatTopicLabel(row.topic).toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) =>
+      sort === 'count'
+        ? b.solved - a.solved
+        : sort === 'name'
+          ? formatTopicLabel(a.topic).localeCompare(formatTopicLabel(b.topic))
+          : a.mastery - b.mastery || a.solved - b.solved
+    );
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold">Topic Mastery Matrix</h2>
+          <p className={muted}>Counts reflect available problem tags. Multi-tag solves count toward each matching topic.</p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <input
+            aria-label="Search topics"
+            className="min-h-10 min-w-48 rounded-xl border border-[rgba(17,19,21,0.12)] bg-white px-3.5 text-sm text-[#111315] placeholder:text-[#5A5E66] dark:border-white/15 dark:bg-[#1B222A] dark:text-[#F3F5F7]"
+            type="search"
+            placeholder="Search topics..."
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+          />
+          <select
+            aria-label="Sort topics"
+            className={secondaryBtn}
+            value={sort}
+            onChange={event => setSort(event.target.value)}
+          >
+            <option value="priority">Least coverage first</option>
+            <option value="count">Most solved first</option>
+            <option value="name">Topic name</option>
+          </select>
+        </div>
+      </div>
+
+      {rows.length === 0 ? (
+        <div className={card}><p className={muted}>No topics match your search.</p></div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {rows.map(row => {
+            const diff = row.isEstimatedDifficulty ? undefined : row.difficulty;
+            const known = (diff?.easy ?? 0) + (diff?.medium ?? 0) + (diff?.hard ?? 0);
+            const examples = data.topicExamples?.[row.topic] ?? [];
+            const isWeak = weakSet.has(row.topic) || row.mastery < 45;
+            return (
+              <div key={row.topic} className={`${card} flex flex-col justify-between gap-4`}>
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-base font-bold text-[#111315] dark:text-[#F3F5F7]">
+                        {formatTopicLabel(row.topic)}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[#5A5E66] dark:text-[#A6B0BD] tabular-nums">
+                        {row.solved > 0 ? `${number.format(row.solved)} / ${TOPIC_TARGET} target solves` : 'Limited solve history'}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        isWeak
+                          ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
+                          : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                      }`}
+                    >
+                      {Math.round(row.mastery)}%{row.tier ? ` · ${row.tier}` : ''}
+                    </span>
+                  </div>
+
+                  <TopicMasteryBar row={row} />
+
+                  <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
+                    {diff && known > 0
+                      ? `Easy ${diff.easy} · Medium ${diff.medium} · Hard ${diff.hard}`
+                      : 'Individual difficulty breakdown unavailable for older solves.'}
+                  </p>
+
+                  {examples.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {examples.slice(0, 3).map(ex => (
+                        <a
+                          key={ex.url}
+                          href={ex.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg border border-[rgba(17,19,21,0.08)] bg-[#FAF9F6] px-2 py-1 text-[11px] font-medium text-[#111315] hover:border-[#0F766E]/40 dark:border-white/10 dark:bg-[#1B222A] dark:text-[#D5DCE4]"
+                        >
+                          {ex.title}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 border-t border-[rgba(17,19,21,0.06)] pt-3 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => onPracticeTopic(row.topic)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline dark:text-[#34D399]"
+                  >
+                    Practice topic <ArrowRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onReviewPattern(row.topic)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#5A5E66] hover:text-[#111315] hover:underline dark:text-[#A6B0BD] dark:hover:text-white"
+                  >
+                    View pattern
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
-};
+}
 
-type DsaWorkspaceTab = 'telemetry' | 'patterns';
+export default function DSAIntelligencePage() {
+  const [params, setParams] = useSearchParams();
+  const topic = params.get('topic')?.trim();
+  const tab = params.get('tab');
+  const view: View = topic || tab === 'curriculum' ? 'curriculum' : tab === 'topics' ? 'topics' : 'overview';
 
-const DsaQuerySync: React.FC<{
-  onQueryChange: (tab: DsaWorkspaceTab, topic: string | null) => void;
-}> = ({ onQueryChange }) => {
-  const [searchParams] = useSearchParams();
-  const tabParam = searchParams.get('tab');
-  const topicParam = searchParams.get('topic');
+  const navigate = (next: View, selectedTopic?: string) => {
+    const nextParams = new URLSearchParams(params);
+    if (next === 'overview') nextParams.delete('tab');
+    else nextParams.set('tab', next);
+    if (selectedTopic) nextParams.set('topic', selectedTopic);
+    else nextParams.delete('topic');
+    setParams(nextParams);
+  };
 
-  useEffect(() => {
-    const trimmedTopic = topicParam?.trim() || null;
-    const nextTab: DsaWorkspaceTab =
-      tabParam === 'patterns' || Boolean(trimmedTopic) ? 'patterns' : 'telemetry';
-    onQueryChange(nextTab, trimmedTopic);
-  }, [tabParam, topicParam, onQueryChange]);
+  const { user } = useUserStore();
+  const query = useDSAIntelligence();
+  const sync = useSyncDSAIntelligence();
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [pdfError, setPdfError] = useState(false);
 
-  return null;
-};
-
-const DSAIntelligencePage: React.FC = () => {
-  const inRouter = useInRouterContext();
-  const [showAllStrong, setShowAllStrong] = useState(false);
-  const [activeTab, setActiveTab] = useState<DsaWorkspaceTab>(() => {
-    if (typeof window !== 'undefined') {
-      const sp = new URLSearchParams(window.location.search);
-      if (sp.get('tab') === 'patterns' || Boolean(sp.get('topic')?.trim())) {
-        return 'patterns';
-      }
-    }
-    return 'telemetry';
-  });
-  const [selectedTopicSlug, setSelectedTopicSlug] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') {
-      return new URLSearchParams(window.location.search).get('topic')?.trim() || null;
-    }
-    return null;
-  });
-  const [pdfModalOpen, setPdfModalOpen] = useState(false);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
-  const [pdfError, setPdfError] = useState<string | null>(null);
-
-  const { data, isLoading, isFetching, isRefetchError, error } = useDSAIntelligence();
-  const syncMutation = useSyncDSAIntelligence();
-  const isSyncing = isFetching || syncMutation.isPending;
-  const hasSyncError = (isRefetchError || syncMutation.isError) && !isSyncing;
-
-  const catalogQuery = useQuery<RevisionSubjectEntry[]>({
+  const catalog = useQuery({
     queryKey: ['revisionNotesCatalog'],
     queryFn: ({ signal }) => readinessService.getRevisionNotesCatalog({ signal }),
     staleTime: 5 * 60_000,
     retry: false,
   });
+  const subject = catalog.data?.find(entry => entry.slug === 'dsa') ?? DSA_FALLBACK_REVISION_ENTRY;
 
-  const dsaSubjectEntry =
-    catalogQuery.data?.find((entry) => entry.slug === 'dsa') ?? DSA_FALLBACK_REVISION_ENTRY;
-
-  const handleQuerySync = React.useCallback((tab: DsaWorkspaceTab, topic: string | null) => {
-    setActiveTab(tab);
-    if (topic) setSelectedTopicSlug(topic);
-  }, []);
-
-  const handleReviewPattern = React.useCallback((topicSlug: string) => {
-    setSelectedTopicSlug(topicSlug);
-    setActiveTab('patterns');
-  }, []);
-
-  const handleDownloadDsaPdf = async () => {
-    if (downloadingPdf) return;
+  async function downloadPdf() {
+    setDownloading(true);
+    setPdfError(false);
     try {
-      setDownloadingPdf(true);
-      setPdfError(null);
       const { blob, filename } = await readinessService.fetchRevisionNotePdf('dsa', 'attachment');
       triggerBlobDownload(blob, filename);
-    } catch (err) {
-      setPdfError(
-        err instanceof Error && err.message ? err.message : 'Unable to download DSA PDF right now.'
-      );
+    } catch {
+      setPdfError(true);
     } finally {
-      setDownloadingPdf(false);
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex flex-col gap-6 max-w-[1400px] mx-auto w-full pb-28 px-4 pt-6 animate-pulse">
-        <div className="h-14 w-72 bg-slate-200 rounded-xl" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-28 bg-white rounded-2xl border border-slate-200" />
-          ))}
-        </div>
-        <div className="h-56 bg-white rounded-2xl border border-slate-200" />
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-slate-800">
-        <EmptyState
-          size="lg"
-          icon="alert"
-          title="Unable to Load DSA Intelligence"
-          description={error?.message || 'Could not load algorithmic analysis.'}
-          action={
-            <button
-              type="button"
-              onClick={() => syncMutation.mutate()}
-              className="px-5 py-2.5 bg-teal-600 text-white text-sm font-semibold rounded-xl hover:bg-teal-700 transition-colors"
-            >
-              Retry Connection
-            </button>
-          }
-        />
-      </div>
-    );
-  }
-
-  const isZeroState =
-    data.readinessScore === 0 &&
-    data.consistencyScore === 0 &&
-    data.difficultyDistribution.total === 0;
-
-  // Merge strongTopics + weakTopics into a single map for categorized rendering
-  const topicMap = new Map<
-    string,
-    { solved: number; mastery: number; tier: TopicTier; difficulty?: TopicDifficultyBreakdown; isEstimatedDifficulty?: boolean }
-  >();
-  for (const t of [...(data.strongTopics ?? []), ...(data.weakTopics ?? [])]) {
-    if (typeof t === 'string') {
-      if (!topicMap.has(t)) topicMap.set(t, { solved: 0, mastery: 0, tier: 'Novice' });
-    } else {
-      topicMap.set(t.topic, {
-        solved: t.solved,
-        mastery: t.mastery,
-        tier: deriveTopicTier(t.mastery, t.tier),
-        difficulty: t.difficulty,
-        isEstimatedDifficulty: t.isEstimatedDifficulty,
-      });
+      setDownloading(false);
     }
   }
 
-  const buildCategoryItems = (keys: readonly string[]): CategoryTopicItem[] =>
-    keys.map((key) => {
-      const entry = topicMap.get(key) ?? { solved: 0, mastery: 0, tier: 'Novice' as TopicTier };
-      return {
-        topic: key,
-        label: formatTopicLabel(key),
-        solved: entry.solved,
-        mastery: entry.mastery,
-        tier: entry.tier,
-        difficulty: entry.difficulty,
-        isEstimatedDifficulty: entry.isEstimatedDifficulty,
-      };
-    });
-
-  const dataStructureItems = buildCategoryItems(DATA_STRUCTURE_KEYS);
-  const algorithmItems = buildCategoryItems(ALGORITHM_KEYS);
-  const strongTopics = data.strongTopics ?? [];
-  const visibleStrongTopics = showAllStrong ? strongTopics : strongTopics.slice(0, 6);
-  const weakTopics = data.weakTopics ?? [];
-  const nextTopicSet = new Set(data.nextTopics ?? []);
-  const remainingWeakTopics = weakTopics.filter((t) => {
-    const key = typeof t === 'string' ? t : t.topic;
-    return !nextTopicSet.has(key);
-  });
-
-  const statusMeta: Record<string, { label: string; className: string }> = {
-    improving: { label: 'Improving Trend', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-    declining: { label: 'Declining Trend', className: 'bg-rose-50 text-rose-700 border-rose-200' },
-    stable: { label: 'Steady Pace', className: 'bg-slate-100 text-slate-700 border-slate-200' },
-  };
-  const currentStatus = statusMeta[data.status] ?? statusMeta.stable;
-
-  const kpiCards = [
-    {
-      label: 'Readiness Core',
-      value: data.readinessScore,
-      suffix: '%',
-      helper: 'Problem volume, difficulty mix & topic depth',
-      icon: <Target className="w-4 h-4 text-teal-600" />,
-      iconBg: 'bg-teal-50 border-teal-100',
-    },
-    {
-      label: 'Consistency',
-      value: data.consistencyScore,
-      suffix: '%',
-      helper: 'Active streak & recent solve frequency',
-      icon: <Zap className="w-4 h-4 text-emerald-600" />,
-      iconBg: 'bg-emerald-50 border-emerald-100',
-    },
-    {
-      label: 'Hard Progress',
-      value: data.hardProgressScore,
-      suffix: '%',
-      helper: 'Hard problem share & recent trajectory',
-      icon: <TrendingUp className="w-4 h-4 text-rose-600" />,
-      iconBg: 'bg-rose-50 border-rose-100',
-    },
-    {
-      label: 'Impact Factor',
-      value: data.readinessImpact,
-      suffix: 'pts',
-      helper: 'Contribution to overall placement score',
-      icon: <CheckCircle className="w-4 h-4 text-sky-600" />,
-      iconBg: 'bg-sky-50 border-sky-100',
-    },
-  ];
-
-  const backLink = inRouter ? (
-    <Link
-      to="/readiness"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors mb-2"
-    >
-      <ArrowLeft size={14} />
-      Readiness Overview
-    </Link>
-  ) : (
-    <a
-      href="/readiness"
-      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors mb-2"
-    >
-      <ArrowLeft size={14} />
-      Readiness Overview
-    </a>
-  );
+  const data = query.data;
+  const refreshing = sync.isPending || query.isFetching;
+  const refreshError = !refreshing && (sync.isError || query.isError || Boolean(data?.failedSources));
+  const topicCount = data ? data.weakTopics.length + data.strongTopics.length : 0;
 
   return (
-    <div className="min-h-screen bg-[#F6F5F1] dark:bg-[#09090B] text-slate-900 pb-28 md:pb-24 overflow-x-hidden">
-      {inRouter && <DsaQuerySync onQueryChange={handleQuerySync} />}
-      <div className="max-w-[1400px] mx-auto w-full px-4 md:px-6 pt-4 flex flex-col gap-6 min-w-0">
-        {/* Header */}
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            {backLink}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center shrink-0">
-                <Code2 className="w-5 h-5 text-teal-600" />
-              </div>
-              <div>
-                <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">DSA Intelligence</h1>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-0.5">
-                  Algorithmic Readiness, Topic Mastery &amp; Pattern Flow
-                </p>
-              </div>
-            </div>
-          </div>
+    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-16 pt-7 text-[#111315] dark:text-[#F3F5F7] sm:px-7">
+      <Link to="/readiness" className={`inline-flex items-center gap-2 ${muted} hover:underline`}>
+        <ArrowLeft size={16} /> Readiness
+      </Link>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className={`inline-flex items-center px-3 py-1.5 rounded-lg border text-xs font-semibold ${currentStatus.className}`}>
-              {currentStatus.label}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPdfModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 cursor-pointer"
-            >
-              <FileText size={14} aria-hidden="true" className="text-teal-600" />
-              View DSA PDF
-            </button>
-            <button
-              type="button"
-              disabled={downloadingPdf}
-              onClick={() => void handleDownloadDsaPdf()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-teal-700 disabled:opacity-60 cursor-pointer"
-            >
-              {downloadingPdf ? (
-                <Loader2 size={14} aria-hidden="true" className="animate-spin" />
-              ) : (
-                <Download size={14} aria-hidden="true" />
-              )}
-              {downloadingPdf ? 'Preparing PDF…' : 'Download PDF'}
-            </button>
-            {!isZeroState && (
-              <button
-                type="button"
-                onClick={() => syncMutation.mutate()}
-                disabled={isSyncing}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
-              >
-                <RefreshCw size={15} aria-hidden="true" className={isSyncing ? 'motion-safe:animate-spin' : ''} />
-                {isSyncing ? 'Syncing…' : 'Refresh Telemetry'}
-              </button>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">DSA Readiness</h1>
+          <p className={`mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 ${muted}`}>
+            {data?.platformBreakdown && data.platformBreakdown.length > 0 && (
+              <span>
+                Synced:{' '}
+                {data.platformBreakdown
+                  .map(item => `${platformLabel(item.platform)} (${number.format(item.solved)})`)
+                  .join(' · ')}
+              </span>
             )}
-          </div>
-        </header>
-
-        {pdfError && (
-          <div
-            role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-800 flex items-center justify-between gap-2"
-          >
-            <span>{pdfError}</span>
-            <button
-              type="button"
-              onClick={() => setPdfError(null)}
-              className="font-bold hover:underline cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* Clean 2-Tab Switch */}
-        <nav
-          role="tablist"
-          aria-label="DSA workspace sections"
-          className="inline-flex flex-wrap items-center gap-1.5 self-start rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'telemetry'}
-            onClick={() => setActiveTab('telemetry')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
-              activeTab === 'telemetry'
-                ? 'bg-slate-900 text-white shadow-2xs'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            <Target size={14} aria-hidden="true" />
-            Telemetry &amp; Gaps
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'patterns'}
-            onClick={() => setActiveTab('patterns')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
-              activeTab === 'patterns'
-                ? 'bg-teal-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            <BookOpen size={14} aria-hidden="true" />
-            DSA Pattern Flow
-          </button>
-        </nav>
-
-        {activeTab === 'patterns' ? (
-          <DsaPatternFlowSection
-            selectedTopicSlug={selectedTopicSlug}
-            onViewPdf={() => setPdfModalOpen(true)}
-            onDownloadPdf={() => void handleDownloadDsaPdf()}
-            isDownloadingPdf={downloadingPdf}
-          />
-        ) : (
-          <>
-            {/* Empty State Sync Callout */}
-            {isZeroState && (
-              <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div className="flex items-start sm:items-center gap-3.5">
-                  <div className="shrink-0 rounded-xl bg-teal-100 p-2.5">
-                    <Cpu className="w-5 h-5 text-teal-600" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900">No DSA practice telemetry synced yet</h2>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      Connect your LeetCode or Codeforces handle in Profile → Platforms &amp; Links, or sync now to extract solved problems and topic tags.
-                    </p>
-                  </div>
-                </div>
-            <button
-              type="button"
-              onClick={() => syncMutation.mutate()}
-              disabled={isSyncing}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-teal-700 disabled:opacity-70"
-            >
-              {isSyncing && <RefreshCw size={15} aria-hidden="true" className="motion-safe:animate-spin" />}
-              {isSyncing ? 'Syncing…' : 'Sync Data'}
-            </button>
-          </div>
-        )}
-
-        {hasSyncError && (
-          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">
-            Could not refresh DSA data. Showing the last loaded results.
+            {data?.lastUpdated && (
+              <span>
+                {data?.platformBreakdown?.length ? '· ' : 'Latest sync '}
+                <time dateTime={data.lastUpdated}>
+                  {new Date(data.lastUpdated).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                </time>
+              </span>
+            )}
           </p>
-        )}
-
-        {/* KPI Cards */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {kpiCards.map((m) => (
-            <div
-              key={m.label}
-              className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs hover:border-slate-300 transition-colors"
-            >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">{m.label}</span>
-                <div className={`p-2 rounded-lg border ${m.iconBg}`}>{m.icon}</div>
-              </div>
-              <div className="flex items-baseline gap-1">
-                <span className="text-3xl font-bold tracking-tight text-slate-900">{m.value}</span>
-                <span className="text-sm font-semibold text-slate-500">{m.suffix}</span>
-              </div>
-              <p className="text-xs text-slate-500 mt-2">{m.helper}</p>
-            </div>
-          ))}
-        </section>
-
-        {/* Difficulty Distribution */}
-        <DifficultyChart dist={data.difficultyDistribution} />
-
-        {/* Categorized Data Structures & Algorithms Mastery */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <CategoryBreakdownCard
-            title="Data Structures Mastery"
-            subtitle="Extracted from solved problem tags across connected platforms"
-            items={dataStructureItems}
-          />
-          <CategoryBreakdownCard
-            title="Algorithmic Paradigms"
-            subtitle="Core problem-solving patterns weighted by interview benchmarks"
-            items={algorithmItems}
-          />
         </div>
 
-        {/* Balanced Bottom Workspace: Topic Health Summary (Left) + Actionable Practice Cards (Right) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Strong Topics + Remaining Topics Below 60% */}
-          <div className="lg:col-span-5 flex flex-col gap-6 min-w-0">
-            <section className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs min-w-0">
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-100 shrink-0">
-                    <CheckCircle size={16} className="text-emerald-600" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-bold text-slate-900">Strong Topics</h2>
-                    <p className="text-xs text-slate-500">Topics with 60%+ difficulty-weighted mastery</p>
-                  </div>
-                </div>
-                {strongTopics.length > 6 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllStrong((prev) => !prev)}
-                    className="text-xs font-semibold text-teal-600 hover:text-teal-800 px-2.5 py-1 rounded-lg hover:bg-teal-50 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
-                  >
-                    {showAllStrong ? 'Show top 6' : `Show all (${strongTopics.length})`}
-                  </button>
-                )}
-              </div>
-              {strongTopics.length > 0 ? (
-                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                  {visibleStrongTopics.map((t, i) => {
-                    const topicKey = typeof t === 'string' ? t : t.topic;
-                    const tier = typeof t === 'string' ? 'Novice' : deriveTopicTier(t.mastery, t.tier);
-                    return (
-                      <div
-                        key={topicKey || i}
-                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-emerald-50/40 border border-emerald-100"
-                      >
-                        <span className="text-sm font-medium text-slate-800 truncate min-w-0">
-                          {formatTopicLabel(topicKey)}
-                        </span>
-                        {typeof t !== 'string' && (
-                          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
-                            <span className="text-xs font-bold text-emerald-700 tabular-nums">
-                              {t.solved} solved ({t.mastery}%)
-                            </span>
-                            <span
-                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${TIER_BADGE_CLASSES[tier]}`}
-                            >
-                              {tier}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="py-6 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
-                  <p className="text-xs text-slate-500 font-medium">Solve more weighted problems to unlock strong domains.</p>
-                </div>
-              )}
-            </section>
-
-            {remainingWeakTopics.length > 0 && (
-              <section className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs min-w-0">
-                <div className="flex items-center gap-2.5 mb-4">
-                  <div className="p-2 rounded-lg bg-amber-50 border border-amber-100 shrink-0">
-                    <Target size={16} className="text-amber-600" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-bold text-slate-900">Additional Gaps Below 60%</h2>
-                    <p className="text-xs text-slate-500">Secondary topics outside your top action cards</p>
-                  </div>
-                </div>
-                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                  {remainingWeakTopics.map((t, i) => {
-                    const topicKey = typeof t === 'string' ? t : t.topic;
-                    const tier = typeof t === 'string' ? 'Novice' : deriveTopicTier(t.mastery, t.tier);
-                    return (
-                      <div
-                        key={topicKey || i}
-                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70"
-                      >
-                        <span className="text-sm font-medium text-slate-800 truncate min-w-0">
-                          {formatTopicLabel(topicKey)}
-                        </span>
-                        {typeof t !== 'string' && (
-                          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
-                            <span className="text-xs font-semibold text-amber-700 tabular-nums">
-                              {t.solved} solved ({t.mastery}%)
-                            </span>
-                            <span
-                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${TIER_BADGE_CLASSES[tier]}`}
-                            >
-                              {tier}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-          </div>
-
-          {/* Right Column: Actionable Next Topic Practice Cards */}
-          <section className="lg:col-span-7 rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-teal-50 border border-teal-100">
-                  <Zap size={16} className="text-teal-600" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">Recommended Next Topics</h2>
-                  <p className="text-xs text-slate-500">
-                    Actionable practice plan prioritized for your target role
-                  </p>
-                </div>
-              </div>
-              {data.nextTopics && data.nextTopics.length > 0 && (
-                <span className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md">
-                  {data.nextTopics.length} High-Leverage Targets
-                </span>
-              )}
-            </div>
-
-            {data.nextTopics && data.nextTopics.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {data.nextTopics.map((topic, i) => {
-                  const catalog = TOPIC_CATALOG[topic];
-                  const topicLabel = formatTopicLabel(topic);
-                  const entry = topicMap.get(topic);
-                  const currentMastery = entry?.mastery ?? 0;
-                  const gapEstimate = estimateProblemsToBridge(topic, currentMastery);
-                  const priorityLabel = i === 0 ? 'Top Priority · High Impact' : catalog?.priorityBadge ?? 'High Impact';
-                  const curated = catalog?.curatedProblem;
-                  const problemText = curated
-                    ? `${curated.title} (${curated.difficulty})`
-                    : `${topicLabel} Practice Set`;
-                  const problemUrl = getProblemSearchUrl(topic);
-                  const focusMission = `Master ${topicLabel}`;
-                  const focusPath = `/focus?mission=${encodeURIComponent(focusMission)}&duration=25&mode=dsa`;
-
-                  return (
-                    <article
-                      key={topic}
-                      className="rounded-xl border border-teal-100 bg-gradient-to-br from-[#ECFDF5]/60 via-white to-[#F6F5F1] dark:from-[#12221E]/60 dark:via-[#121216] dark:to-[#18181D] p-4 flex flex-col justify-between gap-3.5 hover:border-teal-200 transition-colors"
-                    >
-                      <div className="space-y-2.5 min-w-0">
-                        <div className="flex flex-col gap-2 min-w-0">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-6 h-6 rounded-full bg-teal-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
-                              {i + 1}
-                            </span>
-                            <h3 className="text-sm font-bold text-slate-900 leading-snug break-words">{topicLabel}</h3>
-                          </div>
-                          <span className="inline-flex w-fit text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-md border border-teal-200 bg-teal-50 text-teal-700">
-                            {priorityLabel}
-                          </span>
-                        </div>
-
-                        <div className="rounded-lg bg-white/90 border border-slate-200/80 px-3 py-2">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                            Recommended Problem
-                          </p>
-                          <p className="text-xs font-semibold text-slate-800 mt-0.5">{problemText}</p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                          <span className="whitespace-nowrap">
-                            Mastery: <strong className="text-slate-700 tabular-nums">{currentMastery}%</strong>
-                          </span>
-                          <span className="font-medium text-amber-700 whitespace-nowrap">{gapEstimate}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <a
-                          href={problemUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex flex-1 min-w-[120px] items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-700 transition-colors"
-                        >
-                          Solve Problem
-                          <ArrowUpRight size={13} aria-hidden="true" />
-                        </a>
-                        {inRouter ? (
-                          <Link
-                            to={focusPath}
-                            className="inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
-                          >
-                            <Clock size={13} aria-hidden="true" className="text-teal-600" />
-                            Start 25m Focus Block
-                          </Link>
-                        ) : (
-                          <a
-                            href={focusPath}
-                            className="inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
-                          >
-                            <Clock size={13} aria-hidden="true" className="text-teal-600" />
-                            Start 25m Focus Block
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleReviewPattern(topic)}
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-100 transition-colors cursor-pointer"
-                        >
-                          Review Pattern
-                          <ArrowRight size={12} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="py-10 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
-                <p className="text-xs text-slate-500 font-medium">No pending topic recommendations — you are on track!</p>
-              </div>
-            )}
-          </section>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button type="button" className={secondaryBtn} onClick={() => setPdfOpen(true)}>
+            <BookOpen size={15} /> DSA Handbook PDF
+          </button>
+          <button
+            type="button"
+            className={secondaryBtn}
+            onClick={() => void downloadPdf()}
+            disabled={downloading}
+            aria-label="Download DSA PDF"
+          >
+            <Download size={15} /> {downloading ? 'Downloading…' : 'PDF'}
+          </button>
+          <button type="button" className={primaryBtn} disabled={refreshing} onClick={() => sync.mutate()}>
+            <RefreshCw size={15} className={refreshing ? 'animate-spin' : undefined} />
+            {refreshing ? 'Syncing…' : 'Sync Now'}
+          </button>
         </div>
-          </>
-        )}
-      </div>
+      </header>
 
-      <RevisionNoteViewerModal
-        subject={pdfModalOpen ? dsaSubjectEntry : null}
-        initialTab="pdf"
-        onClose={() => setPdfModalOpen(false)}
-      />
+      <nav aria-label="DSA Readiness views" className="inline-flex flex-wrap gap-1 rounded-xl bg-[#EFECE4]/80 p-1 dark:bg-[#1B222A]">
+        {([
+          ['overview', 'Overview & Next Action'],
+          ['curriculum', 'Pattern Mastery Roadmap'],
+          ['topics', topicCount > 0 ? `Topic Mastery (${topicCount})` : 'Topic Mastery'],
+        ] as Array<[View, string]>).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-current={view === value ? 'page' : undefined}
+            className={`min-h-9 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-all ${
+              view === value
+                ? 'bg-white text-[#0F766E] shadow-xs dark:bg-[#14191F] dark:text-[#34D399]'
+                : `${muted} hover:text-[#111315] dark:hover:text-white`
+            }`}
+            onClick={() => navigate(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {refreshError && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          {data ? 'Some DSA data could not be refreshed. Showing the latest available records.' : 'Could not load DSA data. Use Sync Now to try again.'}
+        </p>
+      )}
+      {!refreshError && Boolean(data?.pendingSources) && (
+        <p role="status" className={muted}>Some connected accounts are awaiting their first sync.</p>
+      )}
+      {!refreshError && Boolean(data?.staleSources) && (
+        <p role="status" className={muted}>Some solve data is at least a week old. Click Sync Now to get the latest counts.</p>
+      )}
+      {pdfError && <p role="alert" className={muted}>Could not download the DSA PDF. Try again.</p>}
+
+      {view === 'curriculum' && <DsaCurriculumSection initialTopicId={topic} />}
+
+      {view !== 'curriculum' && !data && query.isLoading && (
+        <p className={card} role="status">Loading DSA readiness…</p>
+      )}
+
+      {view !== 'curriculum' && data && (
+        <ReadinessBody
+          key={user?.id}
+          userId={user?.id}
+          data={data}
+          view={view}
+          navigate={navigate}
+        />
+      )}
+
+      <RevisionNoteViewerModal subject={pdfOpen ? subject : null} initialTab="pdf" onClose={() => setPdfOpen(false)} />
     </div>
   );
-};
+}
 
-export default DSAIntelligencePage;
+function ReadinessBody({
+  userId,
+  data,
+  view,
+  navigate,
+}: {
+  userId?: string;
+  data: DsaIntelligenceResponse;
+  view: 'overview' | 'topics';
+  navigate: (view: View, topic?: string) => void;
+}) {
+  const practice = useDsaPractice(userId, data);
+
+  if (view === 'topics') {
+    return (
+      <TopicMasteryView
+        data={data}
+        onPracticeTopic={(topicSlug) => {
+          practice.select(topicSlug);
+          navigate('overview');
+        }}
+        onReviewPattern={(topicSlug) => navigate('curriculum', topicSlug)}
+      />
+    );
+  }
+
+  return (
+    <OverviewAndNextAction
+      data={data}
+      practice={practice}
+      onSelectTopics={() => navigate('topics')}
+      onSelectPatterns={(topicSlug) => navigate('curriculum', topicSlug)}
+    />
+  );
+}

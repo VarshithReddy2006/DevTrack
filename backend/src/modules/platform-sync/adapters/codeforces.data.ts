@@ -30,6 +30,15 @@ interface CodeforcesProblem {
   index?: string;
   name?: string;
   type?: string;
+  rating?: number;
+}
+
+export interface CodeforcesRatingBands {
+  '800-1100': number;
+  '1200-1400': number;
+  '1500-1700': number;
+  '1800+': number;
+  unrated: number;
 }
 
 interface CodeforcesSubmissionBackend {
@@ -71,8 +80,8 @@ export async function fetchStatsData(username: string): Promise<FetchedPlatformS
     logger.debug('[sync] Optional codeforces rating fetch failed', { username, error: err instanceof Error ? err.message : String(err) });
   }
 
-  // Count unique solved problems
-  const uniqueSolved = await fetchUniqueSolvedProblems(username);
+  // Count unique solved problems and native rating bands
+  const { totalSolved: uniqueSolved, ratingBands } = await fetchUniqueSolvedProblems(username);
 
   const rawData: Record<string, unknown> = {
     handle: user.handle,
@@ -84,6 +93,7 @@ export async function fetchStatsData(username: string): Promise<FetchedPlatformS
     organization: user.organization ?? null,
     registrationTimeSeconds: user.registrationTimeSeconds ?? null,
     ratingHistory: ratingHistory.slice(-10),
+    ratingBands,
   };
 
   return {
@@ -100,8 +110,15 @@ export async function fetchStatsData(username: string): Promise<FetchedPlatformS
 }
 
 // A partial count must never be returned: it would be stored as the user's solved total.
-async function fetchUniqueSolvedProblems(handle: string): Promise<number> {
+async function fetchUniqueSolvedProblems(handle: string): Promise<{ totalSolved: number; ratingBands: CodeforcesRatingBands }> {
   const solvedProblems = new Set<string>();
+  const ratingBands: CodeforcesRatingBands = {
+    '800-1100': 0,
+    '1200-1400': 0,
+    '1500-1700': 0,
+    '1800+': 0,
+    unrated: 0,
+  };
   let from = 1;
   const count = 5000;
 
@@ -119,7 +136,15 @@ async function fetchUniqueSolvedProblems(handle: string): Promise<number> {
     for (const submission of data.result) {
       if (submission.verdict === 'OK' && submission.problem) {
         const key = `${submission.problem.contestId ?? 'na'}-${submission.problem.index ?? submission.problem.name ?? 'na'}`;
-        solvedProblems.add(key);
+        if (!solvedProblems.has(key)) {
+          solvedProblems.add(key);
+          const rating = submission.problem.rating;
+          if (typeof rating !== 'number' || rating <= 0) ratingBands.unrated++;
+          else if (rating <= 1100) ratingBands['800-1100']++;
+          else if (rating <= 1400) ratingBands['1200-1400']++;
+          else if (rating <= 1700) ratingBands['1500-1700']++;
+          else ratingBands['1800+']++;
+        }
       }
     }
 
@@ -130,5 +155,5 @@ async function fetchUniqueSolvedProblems(handle: string): Promise<number> {
     from += count;
   }
 
-  return solvedProblems.size;
+  return { totalSolved: solvedProblems.size, ratingBands };
 }

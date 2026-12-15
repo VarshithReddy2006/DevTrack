@@ -57,7 +57,6 @@ vi.mock('../components/layout/AppShell', async () => {
 vi.mock('./LoginPage', () => ({ LoginPage: () => <h1>Sign in to DevTrack</h1> }));
 vi.mock('./SignupPage', () => ({ SignupPage: () => null }));
 vi.mock('./LandingPage', () => ({ LandingPage: () => <h1>Welcome to DevTrack</h1> }));
-vi.mock('./FocusPage', () => ({ default: () => null }));
 vi.mock('../hooks/useDashboardData', () => ({
   useDashboardData: () => ({ data: null, loading: false, error: 'Dashboard unavailable', refetch: vi.fn() }),
 }));

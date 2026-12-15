@@ -127,7 +127,7 @@ it('updates browser document.title while running and restores original title whe
   fireEvent.click(screen.getByRole('button', { name: '25m' }));
   fireEvent.click(screen.getByRole('button', { name: 'Start Focus' }));
 
-  await waitFor(() => expect(document.title).toContain('Deep Work — DevTrack'));
+  await waitFor(() => expect(document.title).toContain('Deep Work - DevTrack'));
 
   fireEvent.click(screen.getByRole('button', { name: 'Reset timer' }));
   await waitFor(() => expect(document.title).toBe('DevTrack Studio'));
@@ -244,6 +244,7 @@ it('handles Space/F/M/R keyboard shortcuts globally and ignores shortcuts while 
 
   fireEvent.keyDown(view.container, { key: ' ', bubbles: true });
   await waitFor(() => expect(activityService.startFocusSession).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pause' }).disabled).toBe(false));
 
   fireEvent.keyDown(view.container, { key: 'r', bubbles: true });
   await waitFor(() => expect(activityService.cancelFocusSession).toHaveBeenCalledOnce());

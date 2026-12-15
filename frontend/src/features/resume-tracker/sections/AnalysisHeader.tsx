@@ -38,7 +38,7 @@ export const AnalysisHeader: React.FC<AnalysisHeaderProps> = ({ onOpenDiagnostic
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full bg-white rounded-2xl border border-[rgba(124,92,252,0.08)] shadow-[0_4px_24px_rgba(124,92,252,0.06)] p-6 lg:p-8"
+        className="w-full bg-white dark:bg-[#14191F] rounded-[28px] border border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-[0_18px_46px_-28px_rgba(17,19,21,0.18)] p-6 lg:p-8"
       >
         <div className="flex items-center justify-between">
           <div>

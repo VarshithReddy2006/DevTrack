@@ -254,7 +254,7 @@ const DashboardPageContent: React.FC = () => {
                   <span className="sd-serif-italic sd-gradient-text font-normal">{firstName}.</span>
                 </h1>
                 <p className="mt-1 text-[13.5px] text-[#5A5E66] dark:text-[#A6B0BD]">
-                  Architectural concepts, deep focus blocks, upcoming contests, and shipped builds in one flow.
+                  DSA V2 patterns, Core CS concept flows, upcoming contests, and shipped builds in one flow.
                 </p>
               </div>
             </div>
@@ -268,10 +268,10 @@ const DashboardPageContent: React.FC = () => {
                 <span>New Project</span>
               </Link>
               <Link
-                to="/focus"
+                to="/pluto"
                 className="sd-gradient-bg inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-[12.5px] font-semibold text-white shadow-[0_12px_26px_-10px_rgba(15,118,110,0.55)] hover:opacity-95 transition-opacity"
               >
-                <span>Resume Focus Sprint</span>
+                <span>Ask Pluto</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -279,17 +279,17 @@ const DashboardPageContent: React.FC = () => {
 
           {/* Hairline-divided editorial telemetry row */}
           <div className="relative mt-6 pt-5 border-t border-[rgba(17,19,21,0.07)] dark:border-white/10 grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-4 lg:divide-x lg:divide-[rgba(17,19,21,0.08)] dark:lg:divide-white/10">
-            <Link to="/focus" className="lg:pr-5 group min-w-0">
+            <Link to="/readiness" className="lg:pr-5 group min-w-0">
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#A6B0BD]">
                 <Timer className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#34D399] shrink-0" />
-                <span className="truncate">Focus Today</span>
+                <span className="truncate">Active Streak</span>
               </div>
               <div className="mt-1.5 flex items-baseline gap-2 flex-nowrap">
                 <span className="font-mono text-[22px] font-bold tracking-tight text-[#111315] dark:text-[#F3F5F7] group-hover:text-[#0F766E] dark:group-hover:text-[#34D399] transition-colors whitespace-nowrap">
-                  {todayHoursText}
+                  {data?.stats?.currentStreak ?? 0}d
                 </span>
                 <span className="text-[11.5px] text-[#5A5E66] dark:text-[#A6B0BD] whitespace-nowrap truncate">
-                  {focusToday?.completedSessionsToday ?? 0} sprints
+                  {data?.stats?.longestStreak ?? 0}d best
                 </span>
               </div>
             </Link>
@@ -380,29 +380,29 @@ const DashboardPageContent: React.FC = () => {
                   </div>
                 </Link>
                 <Link
-                  to={
-                    activeProjects[0]
-                      ? `/focus?project=${encodeURIComponent(activeProjects[0].id)}`
-                      : '/focus'
-                  }
+                  to="/pluto"
                   className="rounded-2xl bg-[rgba(15,118,110,0.28)] hover:bg-[rgba(15,118,110,0.4)] border border-[#10B981]/50 p-4 transition-colors"
                 >
-                  <div className="font-mono text-[10px] text-[#A7F3D0]">STEP 02 · EXECUTE</div>
+                  <div className="font-mono text-[10px] text-[#A7F3D0]">STEP 02 · REASON</div>
                   <div className="mt-1 text-[13.5px] font-semibold text-white">
-                    Launch Focus Sprint →
+                    Ask Pluto AI →
                   </div>
                 </Link>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-white/55">
-                <span>Quick sprint:</span>
-                {[25, 50, 90].map((mins) => (
+                <span>Quick ask:</span>
+                {[
+                  { label: 'DSA Hint', q: 'Give me a no-spoiler hint on my weakest DSA pattern' },
+                  { label: 'System Design', q: 'Quiz me on System Design trade-offs' },
+                  { label: 'Resume Gap', q: 'How can I improve my resume ATS alignment?' },
+                ].map((item) => (
                   <Link
-                    key={mins}
-                    to={`/focus?duration=${mins}`}
+                    key={item.label}
+                    to={`/pluto?q=${encodeURIComponent(item.q)}`}
                     className="px-2.5 py-0.5 rounded-full bg-white/[0.07] hover:bg-[#10B981] hover:text-[#052E16] border border-white/10 font-mono text-white/85 transition-colors"
                   >
-                    {mins}m
+                    {item.label}
                   </Link>
                 ))}
               </div>
@@ -546,10 +546,10 @@ const DashboardPageContent: React.FC = () => {
                         {proj.name}
                       </button>
                       <Link
-                        to={`/focus?project=${encodeURIComponent(proj.id)}`}
+                        to={`/projects?project=${encodeURIComponent(proj.id)}`}
                         className="shrink-0 text-[11px] font-semibold text-[#0F766E] dark:text-[#34D399] hover:underline"
                       >
-                        Focus →
+                        Open →
                       </Link>
                     </div>
                   ))}

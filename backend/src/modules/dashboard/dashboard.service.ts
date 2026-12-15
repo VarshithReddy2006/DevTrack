@@ -42,7 +42,7 @@ export interface GithubDashboardStatsData {
 
 
 export async function getDashboard(userId: string): Promise<ApiDashboardResponse> {
-  return cacheManager.getOrSet(CACHE_KEYS.dashboard(userId), () => loadDashboard(userId), 300);
+  return cacheManager.getOrSet(CACHE_KEYS.dashboard(userId), () => loadDashboard(userId), 300, { memoryFallback: true });
 }
 
 async function loadDashboard(userId: string): Promise<ApiDashboardResponse> {

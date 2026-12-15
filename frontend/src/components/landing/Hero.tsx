@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import {
   ArrowRight,
   Award,
@@ -8,11 +8,12 @@ import {
   CheckCircle2,
   FolderKanban,
   MousePointer2,
-  Timer,
+  Sparkles,
 } from 'lucide-react';
+import { CINEMATIC_EASE } from './landingMotion';
 
 interface OutcomeFrame {
-  id: 'learn' | 'focus' | 'ship' | 'prove';
+  id: 'learn' | 'pluto' | 'ship' | 'prove';
   keyword: string;
   step: string;
   label: string;
@@ -26,16 +27,16 @@ const OUTCOME_FRAMES: OutcomeFrame[] = [
     keyword: 'System Fluency.',
     step: '01',
     label: 'Learn',
-    caption: 'Linear Concept Flows · Consistent Hashing & Quorum',
-    statusTag: 'Module 03 · Active',
+    caption: 'DSA V2 & Linear Concept Flows · 24 Topics',
+    statusTag: 'Stage 03 · Active',
   },
   {
-    id: 'focus',
-    keyword: 'Deep Focus.',
+    id: 'pluto',
+    keyword: 'Pluto Guidance.',
     step: '02',
-    label: 'Focus',
-    caption: 'Quiet 50-Minute Sprints · Brown Noise Acoustic Layer',
-    statusTag: 'Zen Timer · 42:15',
+    label: 'Pluto AI',
+    caption: 'All-in-One Engineering AI · Non-Spoiler Hints & Notes',
+    statusTag: 'Pluto · Grounded',
   },
   {
     id: 'ship',
@@ -55,62 +56,69 @@ const OUTCOME_FRAMES: OutcomeFrame[] = [
   },
 ];
 
-const StageWorkspacePane: React.FC<{ frameId: OutcomeFrame['id']; frameIndex: number }> = ({
-  frameId,
-  frameIndex,
-}) => {
+const PLUTO_HINTS = [
+  {
+    label: 'Validate BST',
+    prompt: 'Give me a hint for Validate Binary Search Tree',
+    hint: 'Checking only immediate children isn’t enough—pass strict (minBound, maxBound) intervals down recursively so every descendant stays valid.',
+    source: 'Cited: DSA V2 · Trees & BSTs',
+  },
+  {
+    label: 'Trapping Rain Water',
+    prompt: 'Hint for Trapping Rain Water without code',
+    hint: 'Water above bar i depends on min(maxLeft, maxRight) − height[i]. Move two pointers inward from the shorter wall so the limiting bound is always known.',
+    source: 'Cited: DSA V2 · Arrays & Two Pointers',
+  },
+  {
+    label: 'LRU Cache',
+    prompt: 'How do I achieve O(1) get and put in LRU Cache?',
+    hint: 'Combine a Hash Map (key -> node pointer) for O(1) lookup with a Doubly Linked List to promote recently used nodes and evict the tail in O(1).',
+    source: 'Cited: DSA V2 · Linked Lists & Design',
+  },
+];
+
+const StageWorkspacePane: React.FC<{
+  frameId: OutcomeFrame['id'];
+  plutoIdx: number;
+  onSelectPluto: (idx: number) => void;
+}> = ({ frameId, plutoIdx, onSelectPluto }) => {
   if (frameId === 'learn') {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         <div className="flex items-center justify-between text-[11px] font-mono text-[#5A5E66]">
-          <span>CONCEPT SPINE · DISTRIBUTED CACHING</span>
-          <span className="text-[#0F766E] font-semibold">STEP 02 / 04</span>
+          <span>DSA V2 CURRICULUM · 24 TOPICS</span>
+          <span className="text-[#0F766E] font-semibold">4 STAGES · STRIVER + LEETCODE</span>
         </div>
-        <div className="relative rounded-2xl bg-white border border-[rgba(17,19,21,0.08)] p-4 overflow-hidden">
-          <svg viewBox="0 0 360 112" className="w-full h-28" aria-label="Guided engineering topology path">
-            <path d="M 36 56 C 95 56, 105 22, 180 22 C 255 22, 265 56, 324 56" fill="none" stroke="rgba(17,19,21,0.12)" strokeWidth="1.5" />
-            <path d="M 36 56 C 95 56, 105 90, 180 90 C 255 90, 265 56, 324 56" fill="none" stroke="rgba(17,19,21,0.12)" strokeWidth="1.5" />
-            <motion.path
-              d="M 36 56 L 324 56"
-              fill="none"
-              stroke="#0F766E"
-              strokeWidth="2"
-              strokeDasharray="6 6"
-              animate={{ strokeDashoffset: [0, -24] }}
-              transition={{ duration: 1.8, repeat: Infinity, ease: 'linear' }}
-            />
-            <circle r="3.5" fill="#10B981">
-              <animateMotion dur="3s" repeatCount="indefinite" path="M 36 56 C 95 56, 105 22, 180 22 C 255 22, 265 56, 324 56" />
-            </circle>
-            {[36, 132, 228, 324].map((x, idx) => (
-              <g key={x}>
-                {idx === frameIndex && (
-                  <motion.circle
-                    cx={x}
-                    cy={56}
-                    r={13}
-                    fill="none"
-                    stroke="#10B981"
-                    strokeWidth="1.5"
-                    initial={{ scale: 0.7, opacity: 0.85 }}
-                    animate={{ scale: 1.5, opacity: 0 }}
-                    transition={{ duration: 1.3, repeat: Infinity }}
-                  />
-                )}
-                <circle
-                  cx={x}
-                  cy={56}
-                  r={idx === frameIndex ? 7 : 5}
-                  fill={idx <= frameIndex ? '#10B981' : '#FFFFFF'}
-                  stroke="#0F766E"
-                  strokeWidth="2"
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {[
+            { topic: '01 · Arrays & Sliding Window', pct: '92%', stage: 'Foundations' },
+            { topic: '07 · Linked Lists & LRU', pct: '84%', stage: 'Core Structures' },
+            { topic: '13 · Trees, Views & LCA', pct: '76%', stage: 'Interview Mastery' },
+            { topic: '15 · Dynamic Programming', pct: '64%', stage: 'Interview Mastery' },
+          ].map((row) => (
+            <div
+              key={row.topic}
+              className="rounded-xl bg-white border border-[rgba(17,19,21,0.08)] p-3 space-y-1.5"
+            >
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="font-semibold text-[#111315] truncate">{row.topic}</span>
+                <span className="font-mono text-[11px] font-semibold text-[#0F766E]">{row.pct}</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-[#F6F5F1] overflow-hidden">
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 0.7, ease: CINEMATIC_EASE }}
+                  style={{ width: row.pct, transformOrigin: 'left' }}
+                  className="h-full sd-gradient-bg rounded-full"
                 />
-              </g>
-            ))}
-          </svg>
+              </div>
+              <span className="block text-[10.5px] text-[#5A5E66]">{row.stage}</span>
+            </div>
+          ))}
         </div>
         <div className="grid grid-cols-3 gap-2.5 text-[11.5px]">
-          {['Mental Model', 'Architecture SVG', 'Active Recall'].map((item) => (
+          {['Mental Model', 'Complexity & Intuition', 'No-Spoiler Hints'].map((item) => (
             <div key={item} className="rounded-xl bg-white border border-[rgba(17,19,21,0.07)] px-3 py-2 font-medium text-[#111315] flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
               <span className="truncate">{item}</span>
@@ -121,49 +129,41 @@ const StageWorkspacePane: React.FC<{ frameId: OutcomeFrame['id']; frameIndex: nu
     );
   }
 
-  if (frameId === 'focus') {
+  if (frameId === 'pluto') {
+    const activeHint = PLUTO_HINTS[plutoIdx] ?? PLUTO_HINTS[0];
     return (
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-6 rounded-2xl bg-[#111315] text-white p-5 border border-white/10">
-        <div className="relative w-28 h-28 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90" aria-hidden="true">
-            <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="6" />
-            <motion.circle
-              cx="60"
-              cy="60"
-              r="48"
-              fill="none"
-              stroke="#10B981"
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeDasharray="301"
-              initial={{ strokeDashoffset: 180 }}
-              animate={{ strokeDashoffset: 54 }}
-              transition={{ duration: 0.9, ease: 'easeOut' }}
-            />
-          </svg>
-          <div className="absolute flex flex-col items-center">
-            <span className="font-mono text-xl font-semibold">42:15</span>
-            <span className="text-[9px] uppercase tracking-widest text-[#10B981]">Deep Work</span>
-          </div>
-        </div>
-        <div className="flex-1 w-full space-y-3">
-          <div className="flex items-center justify-between text-[11px] font-mono text-white/60">
-            <span>ZEN MODE · BROWN NOISE</span>
-            <span className="text-[#10B981]">ACTIVE</span>
-          </div>
-          <div className="flex items-end gap-1 h-8" aria-hidden="true">
-            {[42, 85, 58, 92, 65, 88, 52, 74, 62, 84].map((h, i) => (
-              <motion.span
-                key={i}
-                animate={{ scaleY: [0.4, 1, 0.5] }}
-                transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.08 }}
-                className="flex-1 rounded-full bg-gradient-to-t from-[#0F766E] to-[#10B981] origin-bottom"
-                style={{ height: `${h}%` }}
-              />
+      <div className="space-y-3 rounded-2xl bg-white border border-[rgba(17,19,21,0.08)] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#5A5E66]">
+          <span>PLUTO AI · TRY NO-SPOILER HINT</span>
+          <div className="flex flex-wrap gap-1.5">
+            {PLUTO_HINTS.map((item, idx) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => onSelectPluto(idx)}
+                className={`px-2 py-0.5 rounded-full text-[10.5px] font-sans font-medium transition-colors cursor-pointer ${
+                  idx === plutoIdx
+                    ? 'bg-[#0F766E] text-white'
+                    : 'bg-[#F6F5F1] text-[#5A5E66] hover:text-[#111315]'
+                }`}
+              >
+                {item.label}
+              </button>
             ))}
           </div>
-          <div className="rounded-xl bg-white/[0.06] border border-white/10 px-3 py-2 text-[12px] text-white/85">
-            Goal: Draft socket pooler & backpressure spec
+        </div>
+        <div className="flex justify-end">
+          <div className="rounded-2xl rounded-br-sm bg-[#111315] px-3.5 py-2 text-[12px] text-white">
+            {activeHint.prompt}
+          </div>
+        </div>
+        <div className="rounded-2xl bg-[#F6F5F1] border border-[rgba(17,19,21,0.08)] p-3.5 space-y-2">
+          <p className="text-[12.5px] leading-relaxed text-[#111315]">
+            {activeHint.hint}
+          </p>
+          <div className="flex items-center gap-2 text-[11px] font-medium text-[#0F766E]">
+            <Sparkles className="w-3 h-3" />
+            <span>{activeHint.source}</span>
           </div>
         </div>
       </div>
@@ -188,7 +188,13 @@ const StageWorkspacePane: React.FC<{ frameId: OutcomeFrame['id']; frameIndex: nu
                 <span className="font-mono text-[11.5px] font-semibold text-[#0F766E]">{proj.pct}</span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-[#F6F5F1] overflow-hidden">
-                <div className="h-full sd-gradient-bg rounded-full" style={{ width: proj.pct }} />
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 0.7, ease: CINEMATIC_EASE }}
+                  style={{ width: proj.pct, transformOrigin: 'left' }}
+                  className="h-full sd-gradient-bg rounded-full"
+                />
               </div>
             </div>
           ))}
@@ -222,15 +228,24 @@ const StageWorkspacePane: React.FC<{ frameId: OutcomeFrame['id']; frameIndex: nu
 
 export const Hero: React.FC = () => {
   const [frameIndex, setFrameIndex] = useState(0);
+  const [plutoIdx, setPlutoIdx] = useState(0);
   const [autoPlay, setAutoPlay] = useState(true);
+  const reduced = useReducedMotion();
+  const windowRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: windowRef,
+    offset: ['start end', 'end start'],
+  });
+  const windowY = useTransform(scrollYProgress, [0, 0.5, 1], reduced ? [0, 0, 0] : [18, 0, -14]);
+  const windowScale = useTransform(scrollYProgress, [0, 0.45], reduced ? [1, 1] : [0.975, 1]);
 
   useEffect(() => {
-    if (!autoPlay) return;
+    if (!autoPlay || reduced) return;
     const timer = window.setInterval(() => {
       setFrameIndex((prev) => (prev + 1) % OUTCOME_FRAMES.length);
-    }, 3000);
+    }, 2100);
     return () => window.clearInterval(timer);
-  }, [autoPlay]);
+  }, [autoPlay, reduced]);
 
   const active = OUTCOME_FRAMES[frameIndex] ?? OUTCOME_FRAMES[0];
 
@@ -261,9 +276,9 @@ export const Hero: React.FC = () => {
 
       <div className="relative mx-auto max-w-5xl px-6 text-center">
         <motion.div
-          initial={{ opacity: 0, y: 16, filter: 'blur(6px)' }}
+          initial={{ opacity: 0, y: 24, filter: 'blur(6px)' }}
           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.9, ease: CINEMATIC_EASE }}
           className="mx-auto max-w-3xl"
         >
           <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/90 border border-[rgba(17,19,21,0.09)] text-[11px] font-semibold tracking-[0.16em] uppercase text-[#0F766E] mb-4">
@@ -277,15 +292,15 @@ export const Hero: React.FC = () => {
           <h1 className="text-[2.35rem] sm:text-[3.55rem] lg:text-[4.05rem] leading-[1.07] tracking-[-0.032em] font-semibold text-[#111315]">
             One path from learning <br className="hidden sm:inline" />
             to{' '}
-            <span className="relative inline-flex items-center px-3.5 py-0.5 rounded-2xl bg-white/90 border border-[rgba(17,19,21,0.08)] shadow-[0_12px_30px_-14px_rgba(15,118,110,0.28)] align-baseline">
-              <AnimatePresence mode="wait">
+            <span className="relative inline-flex items-center px-3.5 py-0.5 rounded-2xl bg-white/90 border border-[rgba(17,19,21,0.08)] shadow-[0_12px_30px_-14px_rgba(15,118,110,0.28)] align-baseline overflow-hidden">
+              <AnimatePresence mode="popLayout" initial={false}>
                 <motion.span
                   key={active.keyword}
-                  initial={{ opacity: 0, y: 10, filter: 'blur(6px)' }}
-                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, y: -10, filter: 'blur(6px)' }}
-                  transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                  className="sd-serif-italic sd-gradient-text font-normal"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.24, ease: CINEMATIC_EASE }}
+                  className="sd-serif-italic sd-gradient-text font-normal whitespace-nowrap"
                 >
                   {active.keyword}
                 </motion.span>
@@ -294,29 +309,61 @@ export const Hero: React.FC = () => {
           </h1>
 
           <p className="mt-4 text-[16px] sm:text-[17.5px] leading-[1.55] text-[#5A5E66] max-w-2xl mx-auto">
-            Structured concepts, quiet focus sprints, milestone builds, and calibrated resumes—in one flow.
+            Sync LeetCode, Codeforces &amp; GitHub, master 24 DSA topics &amp; System Design, get no-spoiler Pluto AI hints, and audit your ATS resume—free.
           </p>
 
-          <div className="mt-6 flex items-center justify-center">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}>
               <Link
                 to="/signup"
-                className="sd-gradient-bg sd-shimmer-btn inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full text-[14.5px] font-medium text-white shadow-[0_14px_34px_-10px_rgba(15,118,110,0.62)] transition-shadow hover:shadow-[0_18px_40px_-8px_rgba(16,185,129,0.55)]"
+                className="sd-gradient-bg sd-shimmer-btn inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full text-[14.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgba(15,118,110,0.6)] hover:shadow-[0_16px_34px_-8px_rgba(16,185,129,0.5)] transition-shadow"
               >
                 <span>Enter the Studio</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </motion.div>
+            <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+              <Link
+                to="/docs"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-[14.5px] font-medium text-[#111315] bg-white/90 border border-[rgba(17,19,21,0.12)] hover:border-[rgba(15,118,110,0.4)] hover:text-[#0F766E] transition-colors"
+              >
+                <span>Explore Docs</span>
+              </Link>
+            </motion.div>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12px] text-[#5A5E66]">
+            <span className="font-medium text-[#111315]">Syncs with:</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />LeetCode</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />Codeforces</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />CodeChef</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />GitHub</span>
+            <span className="hidden sm:inline text-[rgba(17,19,21,0.2)]">|</span>
+            <span className="font-mono text-[11px] text-[#0F766E] font-medium">24 DSA Topics · 5 Core CS Tracks · Free</span>
           </div>
         </motion.div>
 
         {/* Elevated Studio Mini-Dashboard Window — Positioned Above the Fold */}
         <motion.div
-          initial={{ opacity: 0, y: 22, scale: 0.985 }}
+          ref={windowRef}
+          style={{ y: windowY, scale: windowScale }}
+          initial={{ opacity: 0, y: 20, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.6, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-          className="mt-8 sm:mt-10 sd-glass-panel rounded-[26px] overflow-hidden text-left"
+          transition={{ duration: 0.55, delay: 0.08, ease: CINEMATIC_EASE }}
+          className="relative mt-8 sm:mt-10 sd-glass-panel rounded-[26px] overflow-hidden text-left"
         >
+          {/* Fast 2.1s First-Card Cycle Progress Hairline */}
+          {autoPlay && !reduced && (
+            <motion.div
+              key={`progress-${frameIndex}`}
+              aria-hidden="true"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 2.1, ease: 'linear' }}
+              style={{ transformOrigin: 'left' }}
+              className="h-[2px] w-full sd-gradient-bg"
+            />
+          )}
           {/* Minimal Workspace Title Bar */}
           <div className="px-5 py-3 border-b border-[rgba(17,19,21,0.07)] bg-white/85 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -360,7 +407,7 @@ export const Hero: React.FC = () => {
                         {item.step}
                       </span>
                       {item.id === 'learn' && <BookOpen className={`w-3.5 h-3.5 ${isActive ? 'text-[#0F766E]' : 'text-[#5A5E66]'}`} />}
-                      {item.id === 'focus' && <Timer className={`w-3.5 h-3.5 ${isActive ? 'text-[#0F766E]' : 'text-[#5A5E66]'}`} />}
+                      {item.id === 'pluto' && <Sparkles className={`w-3.5 h-3.5 ${isActive ? 'text-[#0F766E]' : 'text-[#5A5E66]'}`} />}
                       {item.id === 'ship' && <FolderKanban className={`w-3.5 h-3.5 ${isActive ? 'text-[#0F766E]' : 'text-[#5A5E66]'}`} />}
                       {item.id === 'prove' && <Award className={`w-3.5 h-3.5 ${isActive ? 'text-[#0F766E]' : 'text-[#5A5E66]'}`} />}
                       <span className="text-[13.5px] font-semibold text-[#111315]">{item.label}</span>
@@ -378,15 +425,22 @@ export const Hero: React.FC = () => {
 
             {/* Active Workspace View */}
             <div className="lg:col-span-8 relative">
-              <AnimatePresence mode="wait">
+              <AnimatePresence mode="popLayout" initial={false}>
                 <motion.div
                   key={active.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22 }}
+                  initial={{ opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.24, ease: CINEMATIC_EASE }}
                 >
-                  <StageWorkspacePane frameId={active.id} frameIndex={frameIndex} />
+                  <StageWorkspacePane
+                    frameId={active.id}
+                    plutoIdx={plutoIdx}
+                    onSelectPluto={(idx) => {
+                      setAutoPlay(false);
+                      setPlutoIdx(idx);
+                    }}
+                  />
                 </motion.div>
               </AnimatePresence>
 

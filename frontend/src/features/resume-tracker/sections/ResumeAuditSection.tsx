@@ -96,7 +96,7 @@ export const ResumeAuditSection: React.FC = () => {
         {formattingWarnings.length > 0 || formattingIssues.length > 0 ? (
           <div className="flex flex-col gap-3">
             {formattingWarnings.map((w: any, idx: number) => (
-              <div key={`pw-${idx}`} className="flex items-start gap-3 p-3 rounded-xl bg-[rgba(124,92,252,0.02)] border border-[rgba(124,92,252,0.05)]">
+              <div key={`pw-${idx}`} className="flex items-start gap-3 p-3 rounded-xl bg-[#F6F5F1] dark:bg-white/[0.03] border border-[rgba(17,19,21,0.08)] dark:border-white/10">
                 <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border shrink-0 mt-0.5 ${
                   w.severity === 'critical' ? 'bg-rose-50 text-rose-600 border-rose-100' :
                   w.severity === 'warning' ? 'bg-amber-50 text-amber-600 border-amber-100' :
@@ -176,7 +176,7 @@ export const ResumeAuditSection: React.FC = () => {
                 <span className="font-semibold text-dt-text capitalize">{report.executiveSummary?.recruiterTrustLevel || 'Moderate'}</span>
               </div>
               {recruiter.rejectionTriggers?.length > 0 && (
-                <div className="mt-2 pt-2 border-t border-[rgba(124,92,252,0.06)]">
+                <div className="mt-2 pt-2 border-t border-[rgba(17,19,21,0.08)] dark:border-white/10">
                   <p className="text-[11px] font-bold text-rose-500 uppercase tracking-wider mb-1.5">Rejection Triggers</p>
                   {recruiter.rejectionTriggers.slice(0, 3).map((t: unknown, idx: number) => (
                     <p key={idx} className="text-[12px] text-dt-textSecondary font-medium leading-relaxed italic">• {toDisplayText(t)}</p>
@@ -184,7 +184,7 @@ export const ResumeAuditSection: React.FC = () => {
                 </div>
               )}
               {recruiter.interviewTriggers?.length > 0 && (
-                <div className="mt-2 pt-2 border-t border-[rgba(124,92,252,0.06)]">
+                <div className="mt-2 pt-2 border-t border-[rgba(17,19,21,0.08)] dark:border-white/10">
                   <p className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider mb-1.5">Interview Triggers</p>
                   {recruiter.interviewTriggers.slice(0, 3).map((t: unknown, idx: number) => (
                     <p key={idx} className="text-[12px] text-dt-textSecondary font-medium leading-relaxed italic">• {toDisplayText(t)}</p>
@@ -215,7 +215,7 @@ export const ResumeAuditSection: React.FC = () => {
           </div>
         )}
         {(unsupportedClaims.length > 0 || credWarnings.length > 0) && (
-          <div className={verifiedClaims.length > 0 ? 'pt-4 border-t border-[rgba(124,92,252,0.06)]' : ''}>
+          <div className={verifiedClaims.length > 0 ? 'pt-4 border-t border-[rgba(17,19,21,0.08)] dark:border-white/10' : ''}>
             <p className="text-[11px] font-bold text-amber-600 uppercase tracking-wider mb-2 flex items-center gap-1.5">
               <ShieldAlert className="w-3.5 h-3.5" /> Evidence Validation Issues
             </p>
@@ -293,11 +293,11 @@ export const ResumeAuditSection: React.FC = () => {
               <span className="text-[13px] font-semibold text-dt-text">{infra?.ciCdEvidence ? 'Detected' : 'Not detected'}</span>
             </div>
             {tech.length > 0 && (
-              <div className="mt-2 pt-2 border-t border-[rgba(124,92,252,0.06)]">
+              <div className="mt-2 pt-2 border-t border-[rgba(17,19,21,0.08)] dark:border-white/10">
                 <p className="text-[11px] font-bold text-dt-textMuted uppercase tracking-wider mb-2">Detected Technologies</p>
                 <div className="flex flex-wrap gap-1.5">
                   {tech.map((t: string, i: number) => (
-                    <span key={i} className="text-[11px] font-medium text-dt-primary bg-[rgba(124,92,252,0.06)] border border-[rgba(124,92,252,0.1)] px-2 py-0.5 rounded-md">{t}</span>
+                    <span key={i} className="text-[11px] font-medium text-[#0F766E] dark:text-emerald-300 bg-[#ECFDF5] dark:bg-emerald-500/15 border border-[#0F766E]/20 dark:border-emerald-500/25 px-2 py-0.5 rounded-md">{t}</span>
                   ))}
                 </div>
               </div>
@@ -316,7 +316,7 @@ export const ResumeAuditSection: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead>
-                <tr className="border-b border-[rgba(124,92,252,0.06)]">
+                <tr className="border-b border-[rgba(17,19,21,0.08)] dark:border-white/10">
                   <th className="pb-3 font-semibold text-dt-textMuted text-[11px] uppercase tracking-wider">Project</th>
                   <th className="pb-3 font-semibold text-dt-textMuted text-[11px] uppercase tracking-wider text-center">Originality</th>
                   <th className="pb-3 font-semibold text-dt-textMuted text-[11px] uppercase tracking-wider text-center">Infra Depth</th>
@@ -325,7 +325,7 @@ export const ResumeAuditSection: React.FC = () => {
               </thead>
               <tbody>
                 {projectRankings.map((p: any, idx: number) => (
-                  <tr key={idx} className="border-b border-[rgba(124,92,252,0.03)]">
+                  <tr key={idx} className="border-b border-[rgba(17,19,21,0.05)] dark:border-white/5">
                     <td className="py-3 font-medium text-dt-text">{p.name}</td>
                     <td className="py-3 text-center">
                       <span className={`text-[12px] font-bold ${p.originalityScore > 70 ? 'text-emerald-600' : 'text-amber-600'}`}>
@@ -363,7 +363,7 @@ export const ResumeAuditSection: React.FC = () => {
           </div>
         </div>
         {(parsingWarnings.length > 0 || parsingErrors.length > 0) && (
-          <div className="mt-4 pt-4 border-t border-[rgba(124,92,252,0.06)]">
+          <div className="mt-4 pt-4 border-t border-[rgba(17,19,21,0.08)] dark:border-white/10">
             {parsingErrors.length > 0 && (
               <div className="mb-3">
                 <p className="text-[12px] font-semibold text-rose-600 mb-1.5">Errors</p>

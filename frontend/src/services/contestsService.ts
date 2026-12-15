@@ -37,3 +37,16 @@ export async function updateContestRegistration(
 
   return data.data;
 }
+
+export async function updateContestEmailReminder(
+  platform: ContestPlatform,
+  externalId: string,
+  enabled: boolean,
+): Promise<boolean> {
+  const { data } = await axiosClient.patch<ApiResponse<{ emailReminder: boolean }>>(
+    `/contests/${platform}/${encodeURIComponent(externalId)}/email-reminder`,
+    { enabled },
+  );
+  if (!data.success) throw new Error(data.message || 'Unable to update the email reminder.');
+  return data.data.emailReminder;
+}

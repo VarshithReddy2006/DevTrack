@@ -16,12 +16,13 @@ import {
   ChevronRight,
   Menu,
   Search,
+  Sparkles,
   X,
-  Target,
   TrendingUp,
   FileText,
 } from 'lucide-react';
 import { BrandMark } from '../landing/BrandMark';
+import { GlobalCopilotDrawer } from '../../features/readiness/components/GlobalCopilotDrawer';
 import { useDialogFocus } from '../ui/useDialogFocus';
 import { cn } from '../../lib/design-system/tokens.css';
 import { useSse } from '../../hooks/useSse';
@@ -46,7 +47,7 @@ interface NavItem {
 
 const coreNav: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={20} />, path: '/dashboard' },
-  { id: 'focus', label: 'Focus', icon: <Target size={20} />, path: '/focus' },
+  { id: 'pluto', label: 'Pluto', icon: <Sparkles size={20} />, path: '/pluto' },
   { id: 'projects', label: 'Projects', icon: <FolderKanban size={20} />, path: '/projects' },
   { id: 'resume', label: 'Resume', icon: <FileText size={20} />, path: '/resume' },
   { id: 'readiness', label: 'Readiness', icon: <TrendingUp size={20} />, path: '/readiness' },
@@ -354,6 +355,7 @@ export const AppShell = () => {
           </div>
         </div>
       </main>
+      <GlobalCopilotDrawer />
 
       {/* ─── MOBILE BOTTOM NAVIGATION (Premium Glassmorphic) ─── */}
       <nav 

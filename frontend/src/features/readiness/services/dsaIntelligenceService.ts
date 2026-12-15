@@ -27,6 +27,7 @@ export interface DsaIntelligenceResponse {
     medium: number;
     hard: number;
     total: number;
+    unknown?: number;
   };
   strongTopics: DsaTopicAnalysisItem[];
   weakTopics: DsaTopicAnalysisItem[];
@@ -34,7 +35,21 @@ export interface DsaIntelligenceResponse {
   confidenceScore: number;
   verificationCoverage: number;
   status: string;
-  lastUpdated: string;
+  lastUpdated: string | null;
+  identifiedSolved?: number;
+  solvedProblemKeys?: string[];
+  topicExamples?: Record<string, Array<{ title: string; url: string }>>;
+  pendingSources?: number;
+  staleSources?: number;
+  failedSources?: number;
+  platformBreakdown?: Array<{ platform: string; solved: number }>;
+  codeforcesRatingBands?: {
+    '800-1100': number;
+    '1200-1400': number;
+    '1500-1700': number;
+    '1800+': number;
+    unrated: number;
+  };
 }
 
 export const fetchDsaIntelligence = async (): Promise<DsaIntelligenceResponse> => {

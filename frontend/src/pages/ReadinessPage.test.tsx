@@ -192,9 +192,9 @@ describe('ReadinessPage interactive overview', () => {
 
     // Unique workspace cards & quick links
     expect(screen.getAllByText('640 solved').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByRole('link', { name: 'Pattern Flow' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'DSA Roadmap' })).toHaveAttribute(
       'href',
-      '/readiness/dsa?tab=patterns'
+      '/readiness/dsa?tab=curriculum'
     );
     expect(screen.getByText('5 Tracks · 6 PDFs')).toBeInTheDocument();
     expect(screen.getByText('2 nodes')).toBeInTheDocument();
@@ -207,15 +207,8 @@ describe('ReadinessPage interactive overview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Toggle readiness score breakdown' }));
     expect(screen.queryByTestId('score-breakdown-panel')).not.toBeInTheDocument();
 
-    // AI Guidance starter prompt pills route with ?q=
-    expect(screen.getByRole('link', { name: 'Why is my score 68?' })).toHaveAttribute(
-      'href',
-      '/readiness/copilot?q=Why%20is%20my%20score%2068%3F'
-    );
-    expect(screen.getByRole('link', { name: 'Fix weakest topic' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('/readiness/copilot?q=')
-    );
+    // AI Guidance moved to top-level Pluto page
+    expect(screen.queryByText('AI Guidance')).not.toBeInTheDocument();
 
     // System Design & CS Core Concepts subject quick jump pills
     expect(screen.getByRole('link', { name: 'OOPs & LLD' })).toHaveAttribute(

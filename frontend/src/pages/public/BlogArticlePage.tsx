@@ -3,11 +3,28 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { PublicPageLayout } from './PublicPageLayout';
 import { JOURNAL_ARTICLES } from '../../data/editorialContent';
+import { usePageSeo } from '../../hooks/usePageSeo';
 
 export const BlogArticlePage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const article = JOURNAL_ARTICLES.find((a) => a.slug === slug) ?? JOURNAL_ARTICLES[0];
   const related = JOURNAL_ARTICLES.filter((a) => a.slug !== article.slug).slice(0, 2);
+
+  usePageSeo({
+    title: `${article.title} — DevTrack Journal`,
+    description: article.excerpt,
+    path: `/blog/${article.slug}`,
+    type: 'article',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'BlogPosting',
+      headline: article.title,
+      description: article.excerpt,
+      author: { '@type': 'Organization', name: article.author.name },
+      publisher: { '@type': 'Organization', name: 'DevTrack', url: 'https://dev-track.app' },
+      mainEntityOfPage: `https://dev-track.app/blog/${article.slug}`,
+    },
+  });
 
   return (
     <PublicPageLayout>

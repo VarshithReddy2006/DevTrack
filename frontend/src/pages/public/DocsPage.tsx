@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, Compass, Layers } from 'lucide-react';
 import { PublicPageLayout } from './PublicPageLayout';
 import { DOCS_GUIDES } from '../../data/editorialContent';
+import { usePageSeo } from '../../hooks/usePageSeo';
 
 interface DocsPageProps {
   mode?: 'docs' | 'guides' | 'architecture';
@@ -44,6 +45,12 @@ const KEYBOARD_SHORTCUTS = [
 
 export const DocsPage: React.FC<DocsPageProps> = ({ mode = 'docs' }) => {
   const meta = HEADER_META[mode];
+  const path = mode === 'docs' ? '/docs' : mode === 'guides' ? '/guides' : '/architecture';
+  usePageSeo({
+    title: `${meta.eyebrow} — DevTrack`,
+    description: meta.subtitle,
+    path,
+  });
 
   return (
     <PublicPageLayout

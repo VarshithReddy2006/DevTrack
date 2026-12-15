@@ -1,5 +1,6 @@
 // src/middleware/auth.ts
 import type { Request, Response, NextFunction } from 'express';
+import { createHash } from 'node:crypto';
 import { verifyToken } from '@clerk/backend';
 import { commonErrors } from '../shared/response.js';
 import { User } from '../db/models/index.js';
@@ -22,6 +23,37 @@ const AUTH_USER_CACHE_TTL_MS = 60_000;
 const AUTH_USER_CACHE_MAX = 2_000;
 const authUserCache = new Map<string, { user: AuthUser; expiresAt: number }>();
 
+const VERIFIED_TOKEN_CACHE_TTL_MS = 30_000;
+const VERIFIED_TOKEN_CACHE_MAX = 5_000;
+const verifiedTokenCache = new Map<string, { userId: string; expiresAt: number }>();
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function getCachedTokenUserId(token: string): string | null {
+  const key = hashToken(token);
+  const entry = verifiedTokenCache.get(key);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAt) {
+    verifiedTokenCache.delete(key);
+    return null;
+  }
+  return entry.userId;
+}
+
+function setCachedTokenUserId(token: string, userId: string, expSeconds?: number): void {
+  const now = Date.now();
+  const expMs = typeof expSeconds === 'number' ? expSeconds * 1000 : now + VERIFIED_TOKEN_CACHE_TTL_MS;
+  const expiresAt = Math.min(now + VERIFIED_TOKEN_CACHE_TTL_MS, expMs);
+  if (expiresAt <= now) return;
+  if (verifiedTokenCache.size >= VERIFIED_TOKEN_CACHE_MAX) {
+    const oldestKey = verifiedTokenCache.keys().next().value;
+    if (oldestKey) verifiedTokenCache.delete(oldestKey);
+  }
+  verifiedTokenCache.set(hashToken(token), { userId, expiresAt });
+}
+
 function getCachedAuthUser(clerkId: string): AuthUser | null {
   const entry = authUserCache.get(clerkId);
   if (!entry) return null;
@@ -42,6 +74,7 @@ function setCachedAuthUser(clerkId: string, user: AuthUser): void {
 
 export function clearAuthUserCache(): void {
   authUserCache.clear();
+  verifiedTokenCache.clear();
 }
 
 // Intercept the clerk requireAuth to also inject our Mongo user
@@ -63,13 +96,16 @@ export const authMiddleware = [
         return commonErrors.unauthorized(res);
       }
 
-      const payload = await verifyToken(token, {
-        secretKey: process.env.CLERK_SECRET_KEY,
-      });
-      
-      const userId = payload.sub;
+      let userId = getCachedTokenUserId(token);
       if (!userId) {
-        return commonErrors.unauthorized(res);
+        const payload = await verifyToken(token, {
+          secretKey: process.env.CLERK_SECRET_KEY,
+        });
+        userId = payload.sub ?? null;
+        if (!userId) {
+          return commonErrors.unauthorized(res);
+        }
+        setCachedTokenUserId(token, userId, typeof payload.exp === 'number' ? payload.exp : undefined);
       }
 
       const cached = getCachedAuthUser(userId);

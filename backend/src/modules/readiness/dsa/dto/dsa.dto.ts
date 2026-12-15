@@ -42,6 +42,7 @@ export const DifficultyDistributionSchema = z.object({
   medium: z.number().int().min(0),
   hard: z.number().int().min(0),
   total: z.number().int().min(0),
+  unknown: z.number().int().min(0).optional(),
 });
 
 export const TopicTierSchema = z.enum(['Novice', 'Proficient', 'Advanced', 'Mastery']);
@@ -73,7 +74,13 @@ export const DSAIntelligenceResponseSchema = z.object({
   confidenceScore: z.number().min(0).max(100),
   verificationCoverage: z.number().min(0).max(100),
   status: z.enum(['improving', 'stable', 'declining']),
-  lastUpdated: z.coerce.date(),
+  lastUpdated: z.coerce.date().nullable(),
+  identifiedSolved: z.number().int().nonnegative().optional(),
+  solvedProblemKeys: z.array(z.string()).optional(),
+  topicExamples: z.record(z.string(), z.array(z.object({ title: z.string(), url: z.string() }))).optional(),
+  pendingSources: z.number().int().nonnegative().optional(),
+  staleSources: z.number().int().nonnegative().optional(),
+  failedSources: z.number().int().nonnegative().optional(),
 });
 
 export type DSAIntelligenceResponse = z.infer<typeof DSAIntelligenceResponseSchema>;

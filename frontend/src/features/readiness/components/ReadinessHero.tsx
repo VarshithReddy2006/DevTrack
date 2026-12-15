@@ -5,11 +5,6 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
-  Shield,
-  Target,
-  TrendingDown,
-  TrendingUp,
-  Minus,
 } from 'lucide-react';
 import type { ReadinessSnapshot } from '../../../services/readinessService';
 import type { PlacementRadarReport } from '../placementRadar';
@@ -66,9 +61,7 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const inRouter = useInRouterContext();
   const { dynamicState, rawMetrics } = data;
-  const isStale = rawMetrics?.core?.isDegraded || false;
   const score = dynamicState?.overallScore || 0;
-  const momentum = dynamicState?.momentumTrend || 'stagnating';
   const confidence = dynamicState?.confidence || 0;
   const matchScore = dynamicState?.roleAlignment?.matchScore || 0;
   const targetRole = dynamicState?.roleAlignment?.role || 'Software Engineer';
@@ -78,19 +71,6 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
     rawMetrics?.dsa?.consistencyScore ?? rawMetrics?.dsa?.solveConsistency ?? 0;
   const radarCoverage = radar?.coverage;
   const nextCta = resolveNextAction(data, radar);
-
-  const getMomentumConfig = () => {
-    switch (momentum) {
-      case 'improving':
-        return { icon: <TrendingUp size={16} />, label: 'Accelerating', color: 'text-emerald-300', glow: 'from-emerald-500/20' };
-      case 'declining':
-        return { icon: <TrendingDown size={16} />, label: 'Declining', color: 'text-rose-300', glow: 'from-rose-500/20' };
-      default:
-        return { icon: <Minus size={16} />, label: 'Steady', color: 'text-amber-300', glow: 'from-amber-500/20' };
-    }
-  };
-
-  const momCfg = getMomentumConfig();
 
   // Score ring geometry
   const ringSize = 100;
@@ -116,23 +96,22 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      className="relative overflow-hidden rounded-[24px] bg-[#111315] text-white shadow-xl border border-white/10"
+      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+      className="relative overflow-hidden rounded-3xl border border-[rgba(17,19,21,0.08)] bg-white/95 text-[#111315] shadow-[0_18px_40px_-28px_rgba(15,118,110,0.22)] dark:border-white/10 dark:bg-[#13181E] dark:text-white"
     >
-      {/* Subtle radial gradient background */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-emerald-500/20 via-[#111315] to-[#111315]" />
-      <div className={`absolute inset-0 bg-gradient-to-bl ${momCfg.glow} via-transparent to-transparent opacity-60`} />
+      {/* Subtle LandingPage emerald wash */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(15,118,110,0.08),transparent_60%)] dark:from-emerald-500/10" />
 
-      <div className="relative z-10 p-6 md:p-8 flex flex-col gap-5">
-        <div className="flex flex-col xl:flex-row xl:items-center gap-6 xl:gap-8">
-          <div className="flex flex-col md:flex-row items-center gap-6 md:gap-8 flex-1 min-w-0">
+      <div className="relative z-10 flex flex-col gap-5 p-6 md:p-7">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-5 sm:flex-row sm:gap-6">
             {/* Interactive Score Ring */}
             <button
               type="button"
               onClick={() => setBreakdownOpen((prev) => !prev)}
               aria-expanded={breakdownOpen}
               aria-label="Toggle readiness score breakdown"
-              className="group relative shrink-0 rounded-full p-1 hover:bg-white/5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+              className="group relative shrink-0 rounded-full p-1 transition-colors hover:bg-slate-100/80 dark:hover:bg-white/5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             >
               <svg width={ringSize} height={ringSize} className="-rotate-90">
                 <circle
@@ -140,7 +119,8 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
                   cy={ringSize / 2}
                   r={radius}
                   fill="none"
-                  stroke="rgba(255,255,255,0.08)"
+                  stroke="currentColor"
+                  className="text-slate-200/80 dark:text-white/10"
                   strokeWidth={strokeWidth}
                 />
                 <motion.circle
@@ -154,67 +134,42 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
                   strokeDasharray={circumference}
                   initial={{ strokeDashoffset: circumference }}
                   animate={{ strokeDashoffset: offset }}
-                  transition={{ delay: 0.3, duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ delay: 0.2, duration: 1, ease: [0.16, 1, 0.3, 1] }}
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <motion.span
-                  initial={{ opacity: 0, scale: 0.8 }}
+                  initial={{ opacity: 0, scale: 0.85 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.5 }}
-                  className="text-3xl font-black bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-300 tabular-nums"
+                  transition={{ delay: 0.3 }}
+                  className="text-3xl font-black text-slate-900 dark:text-white tabular-nums"
                 >
                   {score}
                 </motion.span>
               </div>
             </button>
 
-            {/* Info & Interactive Pills */}
-            <div className="flex-1 text-center md:text-left min-w-0 w-full">
-              <div className="flex flex-wrap items-center gap-2 justify-center md:justify-start mb-1">
-                <span className="px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-md bg-teal-500/20 text-teal-300 border border-teal-500/20">
+            {/* Clean Stage & Role Info */}
+            <div className="min-w-0 flex-1 text-center md:text-left">
+              <div className="mb-1.5 flex flex-wrap items-center justify-center gap-2 md:justify-start">
+                <span className="rounded-full bg-[#0F766E]/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#0F766E] dark:bg-emerald-500/15 dark:text-emerald-300">
                   Readiness Score
                 </span>
-                {isStale && (
-                  <span className="px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/20">
-                    Reduced Confidence
-                  </span>
-                )}
+                <span className="rounded-full border border-[rgba(17,19,21,0.08)] bg-[#F6F5F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#5A5E66] dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                  Target: {targetRole}
+                </span>
               </div>
 
-              <h2 className="text-xl md:text-2xl font-bold text-white mt-2 mb-3 break-words">
+              <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#111315] md:text-2xl dark:text-white break-words">
                 {dynamicState?.progressionState || 'Discovery & Foundation'}
               </h2>
 
-              {/* Interactive Metric Strip */}
-              <div className="flex flex-wrap items-center gap-2.5 justify-center md:justify-start">
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10">
-                  <span className={momCfg.color}>{momCfg.icon}</span>
-                  <span className="text-xs font-semibold text-slate-200">{momCfg.label}</span>
-                </div>
-
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10">
-                  <Target size={12} className="text-teal-300" aria-hidden="true" />
-                  <span className="text-xs font-semibold text-slate-200 tabular-nums">{matchScore}% Match</span>
-                </div>
-
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 md:justify-start">
                 <button
                   type="button"
                   onClick={() => setBreakdownOpen((prev) => !prev)}
                   aria-expanded={breakdownOpen}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-                >
-                  <Shield size={12} className="text-cyan-300" aria-hidden="true" />
-                  <span className="text-xs font-semibold text-slate-200 tabular-nums">
-                    {confidence}% Confidence
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setBreakdownOpen((prev) => !prev)}
-                  aria-expanded={breakdownOpen}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-500/20 border border-teal-400/30 hover:bg-teal-500/30 text-xs font-semibold text-teal-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(17,19,21,0.1)] bg-[#F6F5F1] px-3.5 py-1.5 text-xs font-semibold text-[#111315] transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E] cursor-pointer dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
                 >
                   <span>Score Breakdown</span>
                   {breakdownOpen ? (
@@ -227,26 +182,19 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
             </div>
           </div>
 
-          {/* Right Action Panel: Target Role + Primary Next Best Action CTA */}
-          <div className="shrink-0 w-full xl:w-auto xl:max-w-[260px] flex flex-col items-stretch xl:items-end gap-2.5">
-            <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10">
-              <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400 shrink-0">
-                Target Role
-              </span>
-              <span className="text-xs font-bold text-white text-right break-words">{targetRole}</span>
-            </div>
-
+          {/* Right Action Panel */}
+          <div className="flex w-full shrink-0 flex-col items-stretch gap-2 lg:w-auto lg:items-end">
             {inRouter ? (
               <Link
                 to={nextCta.to}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-500 hover:bg-teal-400 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
+                className="sd-gradient-bg inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-xs font-semibold text-white shadow-[0_12px_26px_-10px_rgba(15,118,110,0.55)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
               >
                 {ctaContent}
               </Link>
             ) : (
               <a
                 href={nextCta.to}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-500 hover:bg-teal-400 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
+                className="sd-gradient-bg inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-xs font-semibold text-white shadow-[0_12px_26px_-10px_rgba(15,118,110,0.55)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
               >
                 {ctaContent}
               </a>
@@ -258,49 +206,49 @@ export const ReadinessHero: React.FC<Props> = ({ data, radar }) => {
         {breakdownOpen && (
           <div
             data-testid="score-breakdown-panel"
-            className="pt-4 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs"
+            className="grid grid-cols-1 gap-3 border-t border-slate-200/80 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-4 dark:border-white/10"
           >
-            <div className="rounded-xl bg-white/5 border border-white/10 px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="rounded-xl border border-slate-200/70 bg-[#FAF9F6] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 DSA Solve Volume
               </div>
-              <div className="text-sm font-black text-white mt-0.5 tabular-nums">
+              <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white tabular-nums">
                 {dsaTotal} solved
               </div>
-              <p className="text-[11px] text-slate-300 mt-1">
+              <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
                 {dsaConsistency}% solve consistency
               </p>
             </div>
 
-            <div className="rounded-xl bg-white/5 border border-white/10 px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="rounded-xl border border-slate-200/70 bg-[#FAF9F6] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Role Alignment
               </div>
-              <div className="text-sm font-black text-white mt-0.5 tabular-nums">
+              <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white tabular-nums">
                 {matchScore}% match
               </div>
-              <p className="text-[11px] text-slate-300 mt-1">
+              <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
                 Target: {targetRole}
               </p>
             </div>
 
-            <div className="rounded-xl bg-white/5 border border-white/10 px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="rounded-xl border border-slate-200/70 bg-[#FAF9F6] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Radar Axis Coverage
               </div>
-              <div className="text-sm font-black text-white mt-0.5 tabular-nums">
+              <div className="mt-0.5 text-sm font-black text-slate-900 dark:text-white tabular-nums">
                 {radarCoverage !== undefined ? `${radarCoverage}/5 axes active` : '5-axis model'}
               </div>
-              <p className="text-[11px] text-slate-300 mt-1">
+              <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
                 Combines DSA, Architecture, Core CS &amp; Behavioral
               </p>
             </div>
 
-            <div className="rounded-xl bg-white/5 border border-white/10 px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="rounded-xl border border-slate-200/70 bg-[#FAF9F6] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Signal Confidence ({confidence}%)
               </div>
-              <p className="text-[11px] text-slate-200 mt-1 leading-relaxed">
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
                 {confidenceExplanation}
               </p>
             </div>

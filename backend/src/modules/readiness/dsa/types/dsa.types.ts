@@ -34,6 +34,7 @@ export interface DifficultyDistribution {
   medium: number;
   hard: number;
   total: number;
+  unknown?: number;
 }
 
 export interface TopicAnalysis {
@@ -50,6 +51,19 @@ export interface DSAIntelligenceInput {
   platform?: Platform;
 }
 
+export interface PlatformBreakdownItem {
+  platform: string;
+  solved: number;
+}
+
+export interface CodeforcesRatingBands {
+  '800-1100': number;
+  '1200-1400': number;
+  '1500-1700': number;
+  '1800+': number;
+  unrated: number;
+}
+
 export interface DSAIntelligenceOutput {
   readinessScore: number;
   consistencyScore: number;
@@ -62,7 +76,15 @@ export interface DSAIntelligenceOutput {
   confidenceScore: number;
   verificationCoverage: number;
   status: TrendStatus;
-  lastUpdated: Date;
+  lastUpdated: Date | null;
+  identifiedSolved?: number;
+  solvedProblemKeys?: string[];
+  topicExamples?: Record<string, Array<{ title: string; url: string }>>;
+  pendingSources?: number;
+  staleSources?: number;
+  failedSources?: number;
+  platformBreakdown?: PlatformBreakdownItem[];
+  codeforcesRatingBands?: CodeforcesRatingBands;
 }
 
 export interface ReadinessScoreInput {
@@ -108,6 +130,7 @@ export interface TrendInput {
 }
 
 export interface RecommendationInput {
+  evidenceOnly?: boolean;
   targetRole?: string;
   topicBreakdown: TopicBreakdown;
   difficultyDistribution?: {

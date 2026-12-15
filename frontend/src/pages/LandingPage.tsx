@@ -4,12 +4,23 @@ import { motion, useScroll, useSpring } from 'framer-motion';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { Navbar } from '../components/landing/Navbar';
 import { Hero } from '../components/landing/Hero';
+import { CapabilitiesMarquee } from '../components/landing/CapabilitiesMarquee';
 import { GuidedPathStoryboard } from '../components/landing/GuidedPathStoryboard';
-import { ConnectedLoopReel } from '../components/landing/ConnectedLoopReel';
+import { StudioFeaturesShowcase } from '../components/landing/StudioFeaturesShowcase';
+import { WhyDevTrackComparison } from '../components/landing/WhyDevTrackComparison';
+import { LandingFaq } from '../components/landing/LandingFaq';
 import { Footer } from '../components/landing/Footer';
+import { CINEMATIC_EASE, VIEWPORT_ONCE } from '../components/landing/landingMotion';
 import { JOURNAL_ARTICLES } from '../data/editorialContent';
+import { usePageSeo } from '../hooks/usePageSeo';
 
 export const LandingPage: React.FC = () => {
+  usePageSeo({
+    title: 'DevTrack — All-in-One Developer Progress, DSA & Career Tracker',
+    description:
+      'Track DSA across LeetCode, Codeforces, and CodeChef, master System Design & Core CS, ship milestone projects, get no-spoiler Pluto AI hints, and audit your ATS resume in one studio.',
+    path: '/',
+  });
   const featuredArticles = JOURNAL_ARTICLES.slice(0, 3);
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 200, damping: 28 });
@@ -29,20 +40,26 @@ export const LandingPage: React.FC = () => {
         {/* Scene 1: Cycling Outcome Hero + Aesthetic Mini-Dashboard Preview */}
         <Hero />
 
-        {/* Scene 2: Scroll-Driven 4-Frame Zigzag Path Storyboard */}
+        {/* Scene 2A: Slow-Motion Capabilities Marquee */}
+        <CapabilitiesMarquee />
+
+        {/* Scene 3: Scroll-Driven 4-Frame Zigzag Path Storyboard */}
         <GuidedPathStoryboard />
 
-        {/* Scene 3: Auto-Cycling 4-Pill Connected Loop Reel */}
-        <ConnectedLoopReel />
+        {/* Scene 3B: Interactive ResoLLM-style Feature Tabs + Typewriter */}
+        <StudioFeaturesShowcase />
+
+        {/* Scene 4: Fragmented Prep vs DevTrack Studio Comparison */}
+        <WhyDevTrackComparison />
 
         {/* Scene 4A: Compact Journal Strip */}
         <section className="py-20 sm:py-24 border-t border-[rgba(17,19,21,0.08)]">
           <div className="mx-auto max-w-5xl px-6">
             <motion.div
-              initial={{ opacity: 0, y: 14 }}
+              initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.45 }}
+              viewport={VIEWPORT_ONCE}
+              transition={{ duration: 0.95, ease: CINEMATIC_EASE }}
               className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10"
             >
               <div>
@@ -67,10 +84,10 @@ export const LandingPage: React.FC = () => {
               {featuredArticles.map((article, idx) => (
                 <motion.div
                   key={article.slug}
-                  initial={{ opacity: 0, y: 18 }}
+                  initial={{ opacity: 0, y: 26 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.45, delay: idx * 0.08 }}
+                  viewport={VIEWPORT_ONCE}
+                  transition={{ duration: 0.85, delay: idx * 0.12, ease: CINEMATIC_EASE }}
                   whileHover={{ y: -6 }}
                 >
                   <Link
@@ -102,7 +119,10 @@ export const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Scene 4B: Minimal Daylight Horizon Finale */}
+        {/* Scene 7: FAQ Accordion */}
+        <LandingFaq />
+
+        {/* Scene 8: Minimal Daylight Horizon Finale */}
         <section className="py-24 sm:py-32 relative overflow-hidden border-t border-[rgba(17,19,21,0.08)]">
           <div
             aria-hidden="true"
@@ -119,10 +139,10 @@ export const LandingPage: React.FC = () => {
           </motion.svg>
 
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.35 }}
-            transition={{ duration: 0.55 }}
+            initial={{ opacity: 0, y: 26, scale: 0.97 }}
+            whileInView={{ opacity: 1, y: 0, scale: 1 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.95, ease: CINEMATIC_EASE }}
             className="relative mx-auto max-w-2xl px-6 text-center space-y-5"
           >
             <h2 className="text-3xl sm:text-[3rem] font-semibold tracking-[-0.028em] leading-[1.1] text-[#111315]">
@@ -130,7 +150,7 @@ export const LandingPage: React.FC = () => {
               <span className="sd-serif-italic sd-gradient-text font-normal">Master the craft.</span>
             </h2>
             <p className="text-[16px] leading-relaxed text-[#5A5E66]">
-              One calm flow from Core CS and deep focus to verifiable engineering proof.
+              One calm flow from DSA V2 and Pluto AI to verifiable engineering proof.
             </p>
             <div className="pt-2 flex justify-center">
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}>

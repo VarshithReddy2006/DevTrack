@@ -51,6 +51,7 @@ export interface ResumeSession {
     executiveSummary: any;
     atsAnalysis: any;
     roleAlignment: any;
+    roleGapAnalysis?: RoleGapAnalysis;
     credibilityAnalysis: any;
     infrastructureMaturity: any;
     recommendations: any[];
@@ -61,6 +62,27 @@ export interface ResumeSession {
     evolution?: any;
     finalVerdict: string;
   };
+}
+
+export interface RoleGapProfile {
+  role: string;
+  slug: string;
+  matchScore: number;
+  matchedCount: number;
+  totalRequired: number;
+  demonstratedSkills: string[];
+  listedOnlySkills: string[];
+  missingSkills: {
+    critical: Array<{ skill: string; phase: string; hint: string }>;
+    recommended: Array<{ skill: string; phase: string; hint: string }>;
+  };
+  sectionChecklist: Array<{ label: string; met: boolean; detail: string }>;
+}
+
+export interface RoleGapAnalysis {
+  detectedBestRole: string;
+  selectedTargetRole: string;
+  roles: RoleGapProfile[];
 }
 
 export interface StageResult {

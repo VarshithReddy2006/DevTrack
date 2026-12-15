@@ -63,7 +63,7 @@ export const OverviewSection: React.FC = () => {
         <Card>
           <p className="text-section-label mb-3">Recruiter Readiness</p>
           <div className="flex items-end gap-2">
-            <span className={`text-2xl font-bold leading-none ${credScore >= 80 ? 'text-emerald-600' : credScore >= 60 ? 'text-amber-600' : 'text-rose-500'}`}>
+            <span className={`text-2xl font-bold leading-none ${credScore >= 80 ? 'text-[#0F766E]' : credScore >= 50 ? 'text-[#B45309]' : 'text-[#BE123C]'}`}>
               {credScore}
             </span>
             <span className="text-[11px] font-semibold text-dt-textMuted mb-0.5">/ 100</span>
@@ -76,31 +76,31 @@ export const OverviewSection: React.FC = () => {
         <Card>
           <p className="text-section-label mb-3">Interview Probability</p>
           <div className="flex items-end gap-2">
-            <span className={`text-2xl font-bold leading-none ${interviewProbability >= 70 ? 'text-emerald-600' : interviewProbability >= 50 ? 'text-amber-600' : 'text-rose-500'}`}>
+            <span className={`text-2xl font-bold leading-none ${interviewProbability >= 75 ? 'text-[#0F766E]' : interviewProbability >= 50 ? 'text-[#B45309]' : 'text-[#BE123C]'}`}>
               {interviewProbability}%
             </span>
           </div>
           <p className="text-[12px] text-dt-textMuted font-medium mt-2 flex items-center gap-1.5">
             <BarChart3 className="w-3.5 h-3.5 text-dt-textMuted" />
-            {interviewProbability >= 70 ? 'Likely to pass screening' : interviewProbability >= 50 ? 'May need improvements' : 'Needs targeted revisions'}
+            {interviewProbability >= 75 ? 'Likely to pass screening' : interviewProbability >= 50 ? 'May need improvements' : 'Needs targeted revisions'}
           </p>
         </Card>
 
         <Card>
           <p className="text-section-label mb-3">Analysis Confidence</p>
           <div className="flex items-end gap-2">
-            <span className={`text-2xl font-bold leading-none ${parsingConfidence >= 85 ? 'text-emerald-600' : 'text-amber-600'}`}>
+            <span className={`text-2xl font-bold leading-none ${parsingConfidence >= 80 ? 'text-[#0F766E]' : 'text-[#B45309]'}`}>
               {parsingConfidence}%
             </span>
           </div>
           <p className="text-[12px] text-dt-textMuted font-medium mt-2 flex items-center gap-1.5">
             <Brain className="w-3.5 h-3.5 text-dt-textMuted" />
-            {parsingConfidence >= 85 ? 'High extraction accuracy' : 'Moderate — some data gaps'}
+            {parsingConfidence >= 80 ? 'High extraction accuracy' : 'Moderate — some data gaps'}
           </p>
         </Card>
       </div>
 
-      {/* Row 2: Executive Assessment & Key Weaknesses */}
+      {/* Row 2: Executive Assessment */}
       <Card>
         <p className="text-section-label mb-3">Executive Assessment</p>
         <div className="p-4 rounded-xl bg-[#F6F5F1] dark:bg-[#1B222A] border border-[rgba(17,19,21,0.06)] dark:border-white/10">
@@ -108,21 +108,57 @@ export const OverviewSection: React.FC = () => {
             {quickSummary}
           </p>
         </div>
-
-        {recommendations.length > 0 && (
-          <div className="mt-4 flex flex-col gap-2">
-            <p className="text-[11px] font-bold text-amber-600 uppercase tracking-wider">Priority Gaps</p>
-            <ul className="flex flex-col gap-1.5">
-              {recommendations.slice(0, 3).map((rec: any, idx: number) => (
-                <li key={idx} className="text-[13px] text-dt-textSecondary font-medium flex items-start gap-2">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                  <span>{rec.suggestion || rec.title}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </Card>
+
+      {/* Row 2.5: Missing Skills Snapshot */}
+      {(() => {
+        const gapAnalysis = report.roleGapAnalysis;
+        const targetProfile = gapAnalysis?.roles?.find(
+          (r) => r.role === (gapAnalysis.selectedTargetRole || gapAnalysis.detectedBestRole),
+        ) ?? gapAnalysis?.roles?.[0];
+        const criticalMissing = targetProfile?.missingSkills?.critical ?? [];
+        const recommendedMissing = targetProfile?.missingSkills?.recommended ?? [];
+        const combinedMissing = [...criticalMissing, ...recommendedMissing].slice(0, 8);
+        if (!targetProfile || combinedMissing.length === 0) return null;
+
+        return (
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <p className="text-section-label">Missing Skills in Your Resume</p>
+                <p className="text-xs text-dt-textSecondary mt-0.5">
+                  Top gaps for <strong className="text-dt-text">{targetProfile.role}</strong> ({targetProfile.matchScore}% match)
+                </p>
+              </div>
+              <Link
+                to="?tab=missing-skills"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] dark:text-[#34D399] hover:underline"
+              >
+                <span>View all gaps</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {combinedMissing.map((item) => {
+                const isCritical = criticalMissing.some((c) => c.skill === item.skill);
+                return (
+                  <span
+                    key={item.skill}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                      isCritical
+                        ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/25 dark:bg-rose-950/30 dark:text-rose-300'
+                        : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/25 dark:bg-amber-950/30 dark:text-amber-300'
+                    }`}
+                  >
+                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                    {item.skill}
+                  </span>
+                );
+              })}
+            </div>
+          </Card>
+        );
+      })()}
 
       {/* Row 3: Next Actions */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

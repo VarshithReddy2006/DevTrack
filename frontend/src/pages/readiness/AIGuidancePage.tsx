@@ -1,377 +1,609 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { useInRouterContext, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  MessageSquare,
-  Sparkles,
-  Send,
-  Loader2,
+  ArrowUp,
   Bot,
-  User,
-  AlertTriangle,
-  RefreshCcw,
+  Check,
+  Code2,
+  Compass,
+  Copy,
+  FileText,
+  History,
+  Lightbulb,
+  MessageSquarePlus,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  X,
 } from 'lucide-react';
+import {
+  readinessService,
+  type CopilotMessage,
+  type CopilotMode,
+  type CopilotThreadSummary,
+} from '../../services/readinessService';
+import { MarkdownMessage } from '../../features/readiness/components/MarkdownMessage';
 
-import { useReadinessDomain, useReadinessData } from '../../features/readiness/hooks/useReadinessData';
-import { WorkspaceHeader } from '../../features/readiness/components/WorkspaceHeader';
-import { EmptyState } from '../../components/shared/EmptyState';
-import { readinessService } from '../../services/readinessService';
+const MAX_PROMPT_LENGTH = 2400;
+const DEFAULT_THREAD_ID = 'career-copilot';
 
-type Message = {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  isError?: boolean;
-};
+const suggestions = [
+  'Explain binary tree level-order traversal',
+  'Give me a hint for binary search',
+  'Show me revision notes on TCP congestion control',
+  'What should I practice based on my DSA progress?',
+];
 
-const PromptQueryPrefill: React.FC<{ onPrefill: (prompt: string) => void }> = ({ onPrefill }) => {
-  const [searchParams] = useSearchParams();
-  const prompt = searchParams.get('q') ?? searchParams.get('prompt');
+const STARTER_CARDS = [
+  {
+    category: 'DSA Walkthrough',
+    question: suggestions[0],
+    icon: Code2,
+    accent: 'text-teal-700 bg-teal-50 dark:text-teal-300 dark:bg-teal-950/60',
+  },
+  {
+    category: 'No-Spoiler Hint',
+    question: suggestions[1],
+    icon: Lightbulb,
+    accent: 'text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-950/50',
+  },
+  {
+    category: 'Revision Notes',
+    question: suggestions[2],
+    icon: FileText,
+    accent: 'text-sky-700 bg-sky-50 dark:text-sky-300 dark:bg-sky-950/50',
+  },
+  {
+    category: 'Career & Resume',
+    question: suggestions[3],
+    icon: Compass,
+    accent: 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/50',
+  },
+];
+
+const FOLLOW_UP_CHIPS = [
+  'Give me another hint without full code',
+  'What is the time and space complexity?',
+  'What edge cases should I watch out for?',
+];
+
+export default function AIGuidancePage() {
+  const [params] = useSearchParams();
+  const prefill = (params.get('q') ?? params.get('prompt') ?? '').trim().slice(0, MAX_PROMPT_LENGTH);
+  const [threadId, setThreadId] = useState(DEFAULT_THREAD_ID);
+  const [threads, setThreads] = useState<CopilotThreadSummary[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [hintOnly, setHintOnly] = useState(() =>
+    /without giving away full code|no spoiler/i.test(prefill)
+  );
+  const mode: CopilotMode = hintOnly ? 'dsa' : 'auto';
+  const [input, setInput] = useState(prefill);
+  const [messages, setMessages] = useState<CopilotMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [failedPrompt, setFailedPrompt] = useState('');
+  const [error, setError] = useState('');
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const busy = useRef(false);
+  const nextId = useRef(0);
+  const skipHistoryFetchRef = useRef<string | null>(null);
+  const transcriptEnd = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+
   useEffect(() => {
-    if (prompt && prompt.trim()) {
-      onPrefill(prompt.trim());
+    if (prefill) {
+      setInput(current => current || prefill);
+      if (/without giving away full code|no spoiler/i.test(prefill)) {
+        setHintOnly(true);
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prompt]);
-  return null;
-};
+  }, [prefill]);
 
-const AIGuidancePage: React.FC = () => {
-  const inRouter = useInRouterContext();
-  const { data: copilotData, loading: copilotLoading, error: copilotError } = useReadinessDomain('copilot');
-  const { data: dsaData } = useReadinessDomain('dsa');
-  const { data: roadmapData } = useReadinessDomain('roadmap');
-  const { data: evolutionData } = useReadinessDomain('evolution');
-  const { data: snapshotData } = useReadinessData();
-
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const refreshThreads = async () => {
+    if (typeof readinessService.listCopilotThreads !== 'function') return;
+    const list = await readinessService.listCopilotThreads();
+    setThreads(list);
   };
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, isTyping]);
-
-  // Restore persisted conversation turns on mount
-  useEffect(() => {
+    if (skipHistoryFetchRef.current === threadId) {
+      skipHistoryFetchRef.current = null;
+      setLoading(false);
+      return;
+    }
     let active = true;
-    const fetchHistory = async () => {
-      try {
-        const history = await readinessService.getCopilotHistory('career-copilot');
-        if (active && history && history.length > 0) {
-          setMessages(history);
-        }
-      } catch (err) {
-        console.warn('Could not restore AI guidance history', err);
-      }
-    };
-    void fetchHistory();
-    return () => {
-      active = false;
-    };
-  }, []);
+    setLoading(true);
+    void Promise.all([
+      readinessService.getCopilotHistory(threadId),
+      typeof readinessService.listCopilotThreads === 'function'
+        ? readinessService.listCopilotThreads()
+        : Promise.resolve([]),
+    ])
+      .then(([history, threadList]) => {
+        if (!active) return;
+        setMessages(history);
+        setThreads(threadList);
+      })
+      .catch(() => {
+        if (active) setError('Could not load the conversation.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [threadId]);
 
-  if (copilotLoading) {
-    return (
-      <div className="flex flex-col gap-6 max-w-[1400px] mx-auto w-full pb-16 px-4 animate-pulse">
-        <div className="h-16 w-64 bg-slate-200/50 rounded-2xl" />
-        <div className="h-[600px] bg-slate-200/50 rounded-[32px]" />
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (messages.length > 0) transcriptEnd.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [messages, pending]);
 
-  if (copilotError || !copilotData) {
-    return (
-      <div className="flex flex-col items-center justify-center h-[60vh]">
-        <EmptyState size="lg" icon="alert" title="AI Guidance Unavailable" description="Could not load guidance terminal." />
-      </div>
-    );
-  }
+  async function send(question: string, retry = false) {
+    const prompt = question.trim();
+    if (loading || busy.current || !prompt || prompt.length > MAX_PROMPT_LENGTH) return;
 
+    const effectivePrompt =
+      hintOnly && !/\bhint\b|\bwithout giving away\b|\bno spoiler\b/i.test(prompt)
+        ? `${prompt} (give a hint without giving away full code)`
+        : prompt;
 
-
-  // Generate Suggested Questions dynamically
-  const getSuggestedQuestions = () => {
-    const suggestions: string[] = [];
-    
-    // Resume (Using overallScore as proxy if ATS not immediately flat)
-    if (snapshotData && snapshotData.dynamicState.overallScore < 60) {
-      suggestions.push("How can I improve my resume and profile?");
+    busy.current = true;
+    setPending(true);
+    setError('');
+    setFailedPrompt('');
+    if (!retry) {
+      setInput('');
+      const id = 'local-' + nextId.current++;
+      setMessages(current => [...(failedPrompt ? current.slice(0, -1) : current), { id, role: 'user', content: prompt }]);
     }
 
-    // DSA
-    const dsa = dsaData as any;
-    if (dsa && dsa.intelligence) {
-      if (dsa.intelligence.consistencyScore < 50) {
-        suggestions.push("Create a DSA improvement plan.");
-      }
-    }
-
-    // Roadmap
-    const roadmap = roadmapData as any;
-    if (roadmap && roadmap.roadmapProgress !== undefined) {
-      if (roadmap.roadmapProgress < 40) {
-        suggestions.push("What should I learn next?");
-      }
-    }
-
-    // Evolution/Career
-    const evolution = evolutionData as any;
-    if (evolution && evolution.biggestBlocker && evolution.biggestBlocker.skill) {
-      suggestions.push("What is blocking my career growth?");
-    }
-
-    // Fallbacks if not enough suggestions
-    if (suggestions.length < 4) {
-      const fallbacks = [
-        "Am I placement ready?", 
-        "What role fits me best?", 
-        "Generate my roadmap.",
-        "Why is my ATS score low?",
-        "What topics should I practice?",
-        "What project should I build next?"
-      ];
-      for (const fallback of fallbacks) {
-        if (!suggestions.includes(fallback)) {
-          suggestions.push(fallback);
-          if (suggestions.length >= 4) break;
-        }
-      }
-    }
-
-    return suggestions.slice(0, 4);
-  };
-
-  const handleSend = async (text: string) => {
-    if (!text.trim()) return;
-    
-    const userMsg: Message = { id: Date.now().toString(), role: 'user', content: text };
-    setMessages(prev => [...prev, userMsg]);
-    setInput('');
-    setIsTyping(true);
-
-    const context = {
-      resumeIntelligence: snapshotData?.rawMetrics?.skills,
-      dsaIntelligence: dsaData && 'intelligence' in dsaData ? dsaData.intelligence : null,
-      roadmapIntelligence: roadmapData,
-      evolutionIntelligence: evolutionData,
-      careerProfile: snapshotData?.dynamicState?.roleAlignment,
-    };
-
+    const assistantId = 'local-' + nextId.current++;
     try {
-      const history = messages.map(m => ({ role: m.role, content: m.content }));
-      // Call persistent copilot endpoint
-      const aiResponseText = await readinessService.sendCopilotChatRequest(text, context, history, 'career-copilot');
-      
-      setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), role: 'assistant', content: aiResponseText }]);
-    } catch (error) {
-      setMessages(prev => [...prev, { 
-        id: (Date.now() + 1).toString(),
-        role: 'assistant', 
-        content: 'Unable to generate guidance. Please try again.', 
-        isError: true 
-      }]);
-    } finally {
-      setIsTyping(false);
-    }
-  };
-
-  const handleClearHistory = async () => {
-    await readinessService.clearCopilotHistory('career-copilot');
-    setMessages([]);
-  };
-
-  const handleRetry = (text: string) => {
-    setMessages(prev => {
-      const newMsgs = [...prev];
-      if (newMsgs[newMsgs.length - 1].isError) {
-        newMsgs.pop(); // remove error
+      let result: { answer: string; sources?: CopilotMessage['sources'] };
+      if (typeof readinessService.sendCopilotChatStream === 'function') {
+        setMessages(current => [...current, { id: assistantId, role: 'assistant', content: '' }]);
+        result = await readinessService.sendCopilotChatStream(effectivePrompt, threadId, mode, (partial) => {
+          setMessages(current =>
+            current.map(m => (m.id === assistantId ? { ...m, content: partial } : m))
+          );
+        });
+        setMessages(current =>
+          current.map(m =>
+            m.id === assistantId ? { ...m, content: result.answer, sources: result.sources } : m
+          )
+        );
+      } else {
+        result =
+          threadId === DEFAULT_THREAD_ID && mode === 'auto'
+            ? await readinessService.sendCopilotChatRequest(effectivePrompt)
+            : await readinessService.sendCopilotChatRequest(effectivePrompt, threadId, mode);
+        setMessages(current => [...current, { id: assistantId, role: 'assistant', content: result.answer, sources: result.sources }]);
       }
-      return newMsgs;
-    });
-    handleSend(text);
-  };
+      void refreshThreads();
+    } catch (cause) {
+      setMessages(current => current.filter(m => !(m.id === assistantId && !m.content)));
+      setFailedPrompt(prompt);
+      setError(cause && typeof cause === 'object' && 'statusCode' in cause && cause.statusCode === 503
+        ? 'Career guidance is temporarily unavailable. You can retry or ask a study question.'
+        : 'Could not get a response. Please try again.');
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
 
-  const suggestions = getSuggestedQuestions();
+  async function clearHistory(targetThread = threadId) {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setError('');
+    try {
+      const result = await readinessService.clearCopilotHistory(targetThread);
+      if (!result.success) throw new Error('Could not clear conversation');
+      if (targetThread === threadId) {
+        setMessages([]);
+        setFailedPrompt('');
+        composer.current?.focus();
+      }
+      void refreshThreads();
+    } catch {
+      setError('Could not clear the conversation. Please try again.');
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+
+  function startNewThread() {
+    if (pending || loading) return;
+    const newId = `copilot-${Date.now().toString(36)}`;
+    skipHistoryFetchRef.current = newId;
+    setThreadId(newId);
+    setMessages([]);
+    setFailedPrompt('');
+    setError('');
+    setHistoryOpen(false);
+    composer.current?.focus();
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void send(input);
+  }
+
+  async function copyMessage(id: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgId(id);
+      setTimeout(() => setCopiedMsgId(null), 1400);
+    } catch {
+      // Ignore clipboard denial
+    }
+  }
+
+  const lastMessage = messages.at(-1);
+  const showStudyFollowUps = !pending && lastMessage?.role === 'assistant' && Boolean(lastMessage.sources?.length);
+  const savedThreads = threads.filter(t => t.threadId !== DEFAULT_THREAD_ID);
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-[#F6F5F1] dark:bg-[#09090B] relative flex flex-col">
-      {inRouter && <PromptQueryPrefill onPrefill={(q) => setInput((prev) => prev || q)} />}
-      {/* Soft background glow */}
-      <div className="absolute top-0 inset-x-0 h-[600px] bg-gradient-to-b from-[#ECEAE2]/70 via-[#F6F5F1] to-transparent dark:from-emerald-950/20 dark:via-[#09090B] dark:to-transparent pointer-events-none" />
-      
-      <div className="max-w-[1200px] mx-auto w-full pb-12 px-4 md:px-8 flex flex-col flex-1 relative z-10">
-        <div className="pt-6 pb-6 flex justify-between items-center">
-          <WorkspaceHeader
-            domain="AI Guidance"
-            title="AI Career Copilot"
-            coreQuestion="What should I do next based on my DevTrack data?"
-            icon={<MessageSquare size={24} />}
-            accentColor="#0F766E"
-          />
-          {messages.length > 0 && (
-            <button
-              onClick={handleClearHistory}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-slate-500 hover:text-rose-600 bg-white/80 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded-xl transition shadow-sm cursor-pointer"
-              title="Reset conversation thread"
-            >
-              <RefreshCcw size={13} />
-              Reset Thread
-            </button>
-          )}
-        </div>
-
-        {/* ─── Main Chat Container ─── */}
-        <div className="flex flex-col flex-1 bg-white/70 backdrop-blur-xl border border-white/60 rounded-[32px] shadow-[0_8px_40px_rgb(0,0,0,0.06)] overflow-hidden min-h-[650px] mb-8">
-          
-          {/* Messages List Area */}
-          <div className="flex-1 overflow-y-auto p-6 md:p-10 space-y-8 scroll-smooth">
-            {messages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center max-w-2xl mx-auto py-12">
-                <div className="relative mb-8">
-                  <div className="absolute inset-0 bg-gradient-to-br from-[#0F766E] to-[#10B981] rounded-3xl blur-[40px] opacity-20 animate-pulse" />
-                  <div className="w-24 h-24 bg-gradient-to-br from-[#ECFDF5] to-[#F0FDFA] dark:from-[#12221E] dark:to-[#131C1B] border border-white rounded-3xl flex items-center justify-center shadow-lg relative z-10">
-                    <Sparkles size={40} className="text-teal-500" />
-                  </div>
-                </div>
-                <h3 className="text-3xl font-bold text-slate-800 mb-4 tracking-tight">Welcome to your Copilot</h3>
-                <p className="text-base text-slate-500 mb-12 font-medium leading-relaxed max-w-md">
-                  Your personal career coach powered by your DevTrack data. Ask anything about your skills, roadmap, or placement readiness.
-                </p>
-                
-                <div className="w-full">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {suggestions.map((q, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => handleSend(q)}
-                        className="p-4 text-left bg-white/80 backdrop-blur-sm border border-slate-200/60 rounded-2xl text-sm font-semibold text-slate-700 hover:border-teal-300 hover:shadow-md hover:-translate-y-0.5 transition-all group"
-                      >
-                        <span className="group-hover:text-teal-600 transition-colors">{q}</span>
-                        <div className="mt-2 text-[11px] font-medium text-slate-400">Click to ask &rarr;</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="max-w-4xl mx-auto w-full space-y-8 pb-10">
-                {messages.map((msg) => {
-                  const isUser = msg.role === 'user';
-                  return (
-                    <motion.div
-                      key={msg.id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className={`flex gap-5 w-full ${isUser ? 'flex-row-reverse' : ''}`}
-                    >
-                      {/* Avatar */}
-                      <div className="shrink-0 pt-1">
-                        {isUser ? (
-                          <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center shadow-sm">
-                            <User size={18} className="text-slate-600" />
-                          </div>
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#ECFDF5] to-[#F0FDFA] dark:from-[#12221E] dark:to-[#131C1B] border border-teal-100 flex items-center justify-center shadow-sm relative">
-                            <Bot size={18} className="text-teal-500 relative z-10" />
-                            <div className="absolute inset-0 bg-emerald-400 rounded-full blur-[10px] opacity-20" />
-                          </div>
-                        )}
-                      </div>
-                      
-                      {/* Bubble */}
-                      <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} max-w-[85%] md:max-w-[75%]`}>
-                        <div className={`px-6 py-4 text-[15px] leading-relaxed shadow-sm ${
-                          isUser 
-                            ? 'bg-slate-100 text-slate-800 rounded-3xl rounded-tr-sm font-medium' 
-                            : msg.isError
-                              ? 'bg-rose-50/80 backdrop-blur-sm border border-rose-100 text-rose-800 rounded-3xl rounded-tl-sm'
-                              : 'bg-white/80 backdrop-blur-md border border-slate-100 text-slate-800 rounded-3xl rounded-tl-sm'
-                        }`}>
-                          {msg.isError ? (
-                            <div className="flex flex-col gap-3">
-                              <div className="flex items-center gap-2">
-                                <AlertTriangle size={18} className="text-rose-500" />
-                                <span className="font-semibold text-[15px]">{msg.content}</span>
-                              </div>
-                              <button
-                                onClick={() => {
-                                  const lastUserMsg = [...messages].reverse().find(m => m.role === 'user');
-                                  if (lastUserMsg) handleRetry(lastUserMsg.content as string);
-                                }}
-                                className="flex items-center gap-1.5 px-4 py-2 bg-rose-100 hover:bg-rose-200 text-rose-700 text-sm font-bold rounded-xl transition-colors w-fit shadow-sm hover:shadow"
-                              >
-                                <RefreshCcw size={14} /> Retry
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="whitespace-pre-wrap">{msg.content}</div>
-                          )}
-                        </div>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-
-                {isTyping && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="flex gap-5 max-w-4xl mx-auto w-full"
-                  >
-                    <div className="shrink-0 pt-1">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#ECFDF5] to-[#F0FDFA] dark:from-[#12221E] dark:to-[#131C1B] border border-teal-100 flex items-center justify-center shadow-sm relative">
-                        <Bot size={18} className="text-teal-500 relative z-10" />
-                        <div className="absolute inset-0 bg-emerald-400 rounded-full blur-[10px] opacity-20 animate-pulse" />
-                      </div>
-                    </div>
-                    <div className="px-6 py-4 rounded-3xl rounded-tl-sm bg-white/80 backdrop-blur-md border border-slate-100 shadow-sm flex items-center gap-3">
-                      <Loader2 size={18} className="text-teal-500 animate-spin" />
-                      <span className="text-[15px] text-slate-500 font-medium animate-pulse">DevTrack AI is analyzing your profile...</span>
-                    </div>
-                  </motion.div>
-                )}
-                <div ref={messagesEndRef} />
-              </div>
-            )}
+    <main className="mx-auto flex h-[calc(100dvh-7.25rem)] min-h-[460px] w-full max-w-4xl flex-col overflow-hidden px-3 sm:px-6">
+      {/* Minimal Studio Header */}
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-black/[0.06] pb-3 dark:border-white/10">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-xs">
+            <Sparkles size={15} />
           </div>
-
-          {/* ─── Input Area ─── */}
-          <div className="p-6 md:px-10 md:pb-8 md:pt-4 bg-white/50 backdrop-blur-lg border-t border-slate-100/50">
-            <div className="max-w-4xl mx-auto">
-              <div className="relative flex items-end gap-3 bg-white rounded-3xl p-2 shadow-[0_2px_12px_rgb(0,0,0,0.04)] border border-slate-200/80 focus-within:border-teal-300 focus-within:ring-4 focus-within:ring-teal-100/50 transition-all">
-                <textarea
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSend(input);
-                    }
-                  }}
-                  placeholder="Ask your career copilot..."
-                  className="w-full max-h-40 min-h-[56px] bg-transparent border-none px-4 py-4 text-[15px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0 resize-none font-medium leading-relaxed"
-                  rows={1}
-                />
-                <button
-                  onClick={() => handleSend(input)}
-                  disabled={!input.trim() || isTyping}
-                  className="shrink-0 w-14 h-14 bg-gradient-to-br bg-[#0F766E] hover:bg-[#0D645D] dark:bg-[#10B981] dark:hover:bg-[#059669] dark:text-[#052E16] disabled:from-slate-200 disabled:to-slate-200 disabled:text-slate-400 text-white rounded-2xl flex items-center justify-center transition-all shadow-md disabled:shadow-none mb-0.5 mr-0.5"
-                >
-                  <Send size={22} className={input.trim() && !isTyping ? "translate-x-0.5 -translate-y-0.5 transition-transform" : ""} />
-                </button>
-              </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-base font-bold tracking-tight text-slate-950 dark:text-white">
+                Pluto
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                Engineering AI
+              </span>
             </div>
           </div>
         </div>
-      </div>
-    </div>
-  );
-};
 
-export default AIGuidancePage;
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(v => !v)}
+            aria-expanded={historyOpen}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-teal-400 hover:text-teal-800 cursor-pointer dark:border-white/10 dark:bg-slate-900 dark:text-slate-200"
+          >
+            <History size={13} />
+            <span>History</span>
+            {savedThreads.length > 0 && (
+              <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {1 + savedThreads.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={pending || loading}
+            onClick={startNewThread}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D3532] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 disabled:opacity-50 cursor-pointer dark:bg-teal-700 dark:hover:bg-teal-600"
+          >
+            <MessageSquarePlus size={13} /> New Chat
+          </button>
+
+          {messages.length > 0 && (
+            <button
+              type="button"
+              disabled={pending || loading}
+              onClick={() => void clearHistory()}
+              className="inline-flex items-center gap-1 rounded-xl border border-black/[0.08] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-rose-300 hover:text-rose-700 disabled:opacity-50 cursor-pointer dark:border-white/10 dark:bg-slate-900 dark:text-slate-300"
+            >
+              <RotateCcw size={13} />
+              <span className="hidden sm:inline">Clear conversation</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Slide-down Thread History Panel */}
+      {historyOpen && (
+        <aside
+          aria-label="Conversation threads"
+          className="mt-3 shrink-0 rounded-2xl border border-black/[0.08] bg-white p-3 shadow-sm dark:border-white/10 dark:bg-slate-900"
+        >
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Conversations
+            </span>
+            <button
+              type="button"
+              aria-label="Close history"
+              onClick={() => setHistoryOpen(false)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer dark:hover:bg-slate-800"
+            >
+              <X size={13} />
+            </button>
+          </div>
+          <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setThreadId(DEFAULT_THREAD_ID);
+                setHistoryOpen(false);
+              }}
+              className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                threadId === DEFAULT_THREAD_ID
+                  ? 'bg-teal-50 text-teal-900 ring-1 ring-teal-300 dark:bg-teal-950/60 dark:text-teal-200 dark:ring-teal-700'
+                  : 'border border-slate-200 bg-slate-50/70 text-slate-700 hover:border-teal-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${threadId === DEFAULT_THREAD_ID ? 'bg-teal-600' : 'bg-slate-400'}`} />
+              Main Pluto Chat
+            </button>
+
+            {savedThreads.map(t => (
+              <div
+                key={t.threadId}
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs ${
+                  threadId === t.threadId
+                    ? 'bg-teal-50 text-teal-900 font-semibold ring-1 ring-teal-300 dark:bg-teal-950/60 dark:text-teal-200 dark:ring-teal-700'
+                    : 'border border-slate-200 bg-slate-50/70 text-slate-700 hover:border-teal-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setThreadId(t.threadId);
+                    setHistoryOpen(false);
+                  }}
+                  className="max-w-[180px] truncate cursor-pointer"
+                >
+                  {t.title || t.threadId}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete thread ${t.title || t.threadId}`}
+                  onClick={() => void clearHistory(t.threadId)}
+                  className="rounded p-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </aside>
+      )}
+
+      {/* Main Conversation Stream */}
+      <section aria-label="Copilot conversation" className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto py-4 pr-1">
+          {loading && (
+            <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500 dark:text-slate-400">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-teal-600" />
+              Loading conversation…
+            </div>
+          )}
+
+          {!loading && messages.length === 0 && (
+            <div className="flex h-full flex-col justify-center py-2">
+              <div className="mb-5 text-center">
+                <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-sm">
+                  <Bot size={20} />
+                </div>
+                <h2 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
+                  What are we mastering today?
+                </h2>
+                <p className="mx-auto mt-1 max-w-md text-xs text-slate-500 sm:text-sm dark:text-slate-400">
+                  DSA patterns, no-spoiler hints, CS revision notes, and resume/career guidance in one place.
+                </p>
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {STARTER_CARDS.map(card => {
+                  const Icon = card.icon;
+                  return (
+                    <button
+                      type="button"
+                      key={card.question}
+                      aria-label={card.question}
+                      disabled={pending}
+                      onClick={() => void send(card.question)}
+                      className="group flex items-start gap-3 rounded-2xl border border-black/[0.06] bg-white p-3.5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-teal-400/70 hover:shadow-sm cursor-pointer dark:border-white/10 dark:bg-slate-900 dark:hover:border-teal-600"
+                    >
+                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${card.accent}`}>
+                        <Icon size={15} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          {card.category}
+                        </span>
+                        <span className="mt-0.5 block text-[13px] font-semibold leading-snug text-slate-800 group-hover:text-teal-900 dark:text-slate-100 dark:group-hover:text-white">
+                          {card.question}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <ol aria-label="Messages" className="space-y-5">
+            {messages.map(message => (
+              <li
+                key={message.id}
+                className={`flex items-start gap-3 ${message.role === 'user' ? 'justify-end' : ''}`}
+              >
+                {message.role === 'assistant' && (
+                  <div
+                    aria-hidden="true"
+                    className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D3532] to-teal-600 text-white shadow-2xs"
+                  >
+                    <Bot size={16} />
+                  </div>
+                )}
+
+                <div
+                  className={`min-w-0 break-words text-sm leading-relaxed ${
+                    message.role === 'user'
+                      ? 'max-w-[80%] rounded-2xl rounded-br-sm bg-[#0D3532] px-4 py-2.5 text-white shadow-xs dark:bg-teal-700'
+                      : 'flex-1 rounded-2xl border border-black/[0.06] bg-white px-5 py-4 text-slate-900 shadow-2xs dark:border-white/10 dark:bg-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  <span className="sr-only">{message.role === 'user' ? 'You' : 'Pluto'}</span>
+                  {message.role === 'assistant' ? (
+                    <MarkdownMessage content={message.content} />
+                  ) : (
+                    <p className="whitespace-pre-wrap">{message.content}</p>
+                  )}
+
+                  {message.role === 'assistant' && (message.content || message.sources?.length) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                      {message.content && (
+                        <button
+                          type="button"
+                          onClick={() => void copyMessage(message.id, message.content)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors hover:bg-slate-100 hover:text-teal-700 cursor-pointer dark:hover:bg-slate-800"
+                        >
+                          {copiedMsgId === message.id ? <Check size={12} /> : <Copy size={12} />}
+                          {copiedMsgId === message.id ? 'Copied' : 'Copy'}
+                        </button>
+                      )}
+                      {!!message.sources?.length && (
+                        <details className="inline-block">
+                          <summary className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-950/50">
+                            Sources ({message.sources.length})
+                          </summary>
+                          <ul className="mt-2 space-y-1.5 pl-2 text-xs">
+                            {message.sources.map(source => {
+                              const label = `${source.handbook} · ${source.title}`;
+                              const className =
+                                'text-teal-700 underline decoration-teal-300 underline-offset-2 hover:text-teal-900 dark:text-teal-300';
+                              return (
+                                <li key={source.id}>
+                                  {source.href.startsWith('https://') ? (
+                                    <a href={source.href} target="_blank" rel="noopener noreferrer" className={className}>
+                                      {label}
+                                    </a>
+                                  ) : (
+                                    <Link to={source.href} className={className}>
+                                      {label}
+                                    </Link>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          {showStudyFollowUps && (
+            <div className="mt-4 flex flex-wrap gap-2 pl-11">
+              {FOLLOW_UP_CHIPS.map(chip => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => void send(chip)}
+                  className="rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-all hover:border-teal-500 hover:bg-teal-50/50 hover:text-teal-800 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {pending && (
+            <div role="status" className="mt-4 flex items-center gap-2.5 pl-11 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="inline-flex gap-1">
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.3s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.15s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600" />
+              </span>
+              Thinking…
+            </div>
+          )}
+
+          {error && (
+            <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+              <span>{error}</span>
+              {failedPrompt && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => void send(failedPrompt, true)}
+                  className="font-semibold underline cursor-pointer"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
+          <div ref={transcriptEnd} />
+        </div>
+
+        {/* Docked Composer */}
+        <div className="shrink-0 pt-2">
+          <form
+            onSubmit={submit}
+            className="rounded-2xl border border-black/[0.08] bg-white p-2.5 shadow-sm focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/15 dark:border-white/10 dark:bg-slate-900"
+          >
+            <div className="flex items-end gap-2">
+              <textarea
+                ref={composer}
+                aria-label="Message Pluto"
+                placeholder="Ask Pluto anything — DSA patterns, no-spoiler hints, CS notes, resume bullets, or career readiness…"
+                value={input}
+                maxLength={MAX_PROMPT_LENGTH}
+                rows={1}
+                onChange={event => setInput(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    void send(input);
+                  }
+                }}
+                className="min-h-[38px] max-h-32 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-slate-950 placeholder:text-slate-400 focus:outline-none dark:text-white"
+              />
+              <button
+                aria-label="Send message"
+                type="submit"
+                disabled={loading || pending || !input.trim()}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0D3532] text-white transition-colors hover:bg-teal-800 disabled:opacity-35 cursor-pointer dark:bg-teal-700 dark:hover:bg-teal-600"
+              >
+                <ArrowUp size={17} />
+              </button>
+            </div>
+
+            <div className="mt-1.5 flex items-center justify-between border-t border-slate-100 px-1.5 pt-1.5 text-[11px] text-slate-400 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={hintOnly}
+                  onClick={() => setHintOnly(v => !v)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    hintOnly
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Lightbulb size={11} /> No-Spoiler Hint
+                </button>
+                <span className="hidden sm:inline">Enter to send · Shift+Enter for new line</span>
+              </div>
+              {input.length > MAX_PROMPT_LENGTH - 300 && (
+                <span>
+                  {input.length}/{MAX_PROMPT_LENGTH}
+                </span>
+              )}
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  );
+}

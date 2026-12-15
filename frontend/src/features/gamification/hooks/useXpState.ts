@@ -8,6 +8,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useGamificationStore } from '../../../store/gamificationStore';
 import { xpService } from '../../../services/xpService';
+import { useUserStore } from '../../../store/userStore';
 
 // ---------------------------------------------------------------------------
 // Query Keys
@@ -52,6 +53,8 @@ export interface UseXpStateReturn {
  * const { totalXp, currentLevel, liveXp, pendingXpGain } = useXpState();
  */
 export const useXpState = (): UseXpStateReturn => {
+  const userId = useUserStore((s) => s.user?.id ?? null);
+
   // Server state from TanStack Query
   const {
     data,
@@ -62,6 +65,7 @@ export const useXpState = (): UseXpStateReturn => {
   } = useQuery({
     queryKey: xpQueryKeys.current,
     queryFn: xpService.getCurrent,
+    enabled: !!userId, // Don't fetch XP data if user is not authenticated
     staleTime: 30_000, // 30s — SSE keeps it fresh
     gcTime: 5 * 60_000, // 5min cache
   });
@@ -102,9 +106,12 @@ export const useXpState = (): UseXpStateReturn => {
  * Hook to access XP history
  */
 export const useXpHistory = () => {
+  const userId = useUserStore((s) => s.user?.id ?? null);
+
   return useQuery({
     queryKey: xpQueryKeys.history,
     queryFn: xpService.getHistory,
+    enabled: !!userId, // Don't fetch XP history if user is not authenticated
     staleTime: 60_000, // 1min
     gcTime: 10 * 60_000, // 10min cache
   });
@@ -114,9 +121,12 @@ export const useXpHistory = () => {
  * Hook to access recent XP transactions
  */
 export const useXpTransactions = (limit = 10) => {
+  const userId = useUserStore((s) => s.user?.id ?? null);
+
   return useQuery({
     queryKey: xpQueryKeys.transactions(limit),
     queryFn: () => xpService.getTransactions(limit),
+    enabled: !!userId, // Don't fetch XP transactions if user is not authenticated
     staleTime: 30_000, // 30s
     gcTime: 5 * 60_000, // 5min cache
   });

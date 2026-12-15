@@ -74,11 +74,11 @@ export const IntelligenceDropzone: React.FC<DropzoneProps> = ({
         onClick={!isUploading ? () => document.getElementById('resume-upload')?.click() : undefined}
         className={`
           w-full relative cursor-pointer
-          bg-white dark:bg-[#121216] rounded-2xl
+          bg-white dark:bg-[#14191F] rounded-2xl
           border transition-all duration-300
           ${isDragging 
-            ? 'border-dt-primary shadow-[0_0_0_3px_rgba(124,92,252,0.12),0_12px_48px_rgba(124,92,252,0.14)]' 
-            : 'border-[rgba(124,92,252,0.08)] dark:border-white/10 shadow-[0_4px_24px_rgba(124,92,252,0.06)] dark:shadow-none hover:shadow-[0_8px_32px_rgba(124,92,252,0.12)] dark:hover:shadow-none hover:border-[rgba(124,92,252,0.15)] dark:hover:border-emerald-500/30'
+            ? 'border-[#0F766E] shadow-[0_0_0_3px_rgba(15,118,110,0.12),0_12px_40px_rgba(15,118,110,0.12)]' 
+            : 'border-[rgba(17,19,21,0.08)] dark:border-white/10 shadow-[0_4px_24px_rgba(17,19,21,0.04)] dark:shadow-none hover:shadow-[0_8px_32px_rgba(15,118,110,0.08)] dark:hover:shadow-none hover:border-[#0F766E]/35 dark:hover:border-emerald-500/30'
           }
           ${isUploading ? 'opacity-80 cursor-not-allowed pointer-events-none' : ''}
         `}
@@ -91,8 +91,8 @@ export const IntelligenceDropzone: React.FC<DropzoneProps> = ({
               w-10 h-10 rounded-xl flex items-center justify-center shrink-0
               transition-all duration-300
               ${isDragging 
-                ? 'bg-dt-primary/10 border border-dt-primary/20' 
-                : 'bg-[rgba(124,92,252,0.05)] dark:bg-emerald-500/15 border border-[rgba(124,92,252,0.08)] dark:border-emerald-500/25'
+                ? 'bg-[#ECFDF5] border border-[#0F766E]/25' 
+                : 'bg-[#F6F5F1] dark:bg-emerald-500/15 border border-[rgba(17,19,21,0.08)] dark:border-emerald-500/25'
               }
             `}>
               {isUploading ? (
@@ -141,9 +141,9 @@ export const IntelligenceDropzone: React.FC<DropzoneProps> = ({
           )}
 
           {isUploading && (
-            <div className="w-full h-1.5 bg-[rgba(124,92,252,0.08)] rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-[#F6F5F1] dark:bg-white/10 rounded-full overflow-hidden">
               <motion.div
-                className="h-full rounded-full bg-gradient-to-r from-dt-primary to-dt-secondary"
+                className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-[#10B981]"
                 initial={{ width: '0%' }}
                 animate={{ width: '85%' }}
                 transition={{ duration: 8, ease: 'easeOut' }}

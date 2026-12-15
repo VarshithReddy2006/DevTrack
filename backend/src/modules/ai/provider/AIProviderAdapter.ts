@@ -1,18 +1,19 @@
 import { logger } from '../../../shared/logger.js';
 import { getRedisClient } from '../../../shared/redis/index.js';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { defaultInferenceProvider, inferenceChain, inferenceKey, inferenceModel, inferenceProviders, isInferenceProviderConfigured, type AIProvider } from '../../../config/inferenceProviders.js';
 import { CircuitBreaker, CircuitOpenError } from '../../../shared/circuit-breaker/circuitBreaker.js';
 import { AIResponseAuditLog } from '../audit/AIResponseAuditLog.js';
 import type { AIAuditErrorCode } from '../../../db/models/aiResponseAuditLog.model.js';
 import { AICacheManager } from '../cache/AICacheManager.js';
 import { AIStreamInterruptedError } from './AIStreamInterruptedError.js';
 
-export type AIProvider = 'openai' | 'gemini';
+export type { AIProvider } from '../../../config/inferenceProviders.js';
 export interface AIRequest {
   prompt: string;
   systemPrompt?: string;
   temperature?: number;
   maxTokens?: number;
+  reasoningEffort?: 'none';
   model?: string;
   providerPreference?: AIProvider;
   responseSchemaVersion?: string;
@@ -59,10 +60,11 @@ export interface TokenUsage {
   timestamp: Date;
 }
 
-const defaultModels: Record<AIProvider, string> = { openai: 'gpt-4o-mini', gemini: 'gemini-1.5-flash' };
 const providerTimeoutMs = 15_000;
 /** A streamed reply may outlive the 15s request timeout, but never indefinitely. */
 const streamMaxDurationMs = 90_000;
+
+export class AIProvidersUnavailableError extends Error {}
 
 class ProviderConfigurationError extends Error {}
 
@@ -103,10 +105,10 @@ function providerCircuit(provider: AIProvider): CircuitBreaker {
 }
 
 class AIProviderAdapterClass {
-  private readonly circuits = { openai: providerCircuit('openai'), gemini: providerCircuit('gemini') };
+  private readonly circuits = { nvidia: providerCircuit('nvidia'), groq: providerCircuit('groq'), ollama: providerCircuit('ollama') };
   private providerHealth: Map<AIProvider, ProviderHealth> = new Map();
   private tokenUsage: TokenUsage[] = [];
-  private currentProvider: AIProvider = 'openai';
+  private currentProvider?: AIProvider;
   private maxRetries: number = 3;
   private retryDelay: number = 1000; // ms
   private cacheTTL: number = 60 * 60 * 1000; // 1 hour for general AI responses
@@ -121,32 +123,25 @@ class AIProviderAdapterClass {
   private initializeProviderHealth(): void {
     const now = new Date();
     
-    this.providerHealth.set('openai', {
-      provider: 'openai',
-      status: 'healthy',
-      lastCheck: now,
-      lastSuccess: null,
-      failureCount: 0,
-      avgLatency: 0,
-      rateLimitRemaining: 100000,
-    });
-    
-    this.providerHealth.set('gemini', {
-      provider: 'gemini',
-      status: 'healthy',
-      lastCheck: now,
-      lastSuccess: null,
-      failureCount: 0,
-      avgLatency: 0,
-      rateLimitRemaining: 100000,
-    });  }
+    for (const provider of Object.keys(inferenceProviders) as AIProvider[]) {
+      this.providerHealth.set(provider, {
+        provider,
+        status: 'healthy',
+        lastCheck: now,
+        lastSuccess: null,
+        failureCount: 0,
+        avgLatency: 0,
+        rateLimitRemaining: 100000,
+      });
+    }
+  }
 
   /**
    * Generate AI response with provider abstraction
    */
   async generateResponse(request: AIRequest): Promise<AIResponse> {
-    const primary = request.providerPreference ?? this.currentProvider;
-    const chain: AIProvider[] = [primary, primary === 'openai' ? 'gemini' : 'openai'];
+    const primary = request.providerPreference ?? this.getCurrentProvider();
+    const chain = inferenceChain(primary);
     const startTime = Date.now();
     let lastFailure: { provider: AIProvider; model: string; errorCode: AIAuditErrorCode } | undefined;
     const audit = (outcome: {
@@ -169,7 +164,7 @@ class AIProviderAdapterClass {
       const fallbackTriggered = provider !== primary;
       const effectiveRequest = {
         ...request,
-        model: (!fallbackTriggered && request.model) || defaultModels[provider],
+        model: (!fallbackTriggered && request.model) || inferenceModel(provider),
         temperature: request.temperature ?? 0.7,
         maxTokens: request.maxTokens ?? 1000,
       };
@@ -177,7 +172,7 @@ class AIProviderAdapterClass {
         ...effectiveRequest,
         provider,
         userPrompt: request.prompt,
-        responseFormat: provider === 'gemini' ? 'application/json' : 'text/plain',
+        responseFormat: 'text/plain',
       });
       const cached = cacheKey && await this.getFromCache(cacheKey);
       if (cached) {
@@ -198,7 +193,10 @@ class AIProviderAdapterClass {
         lastFailure = { provider, model: effectiveRequest.model, errorCode };
         if (!(error instanceof CircuitOpenError)) {
           this.updateProviderHealth(provider, false, 0);
-          logger.error('[AIProviderAdapter] Provider failed', { provider, errorCode });
+          logger.error('[AIProviderAdapter] Provider failed', {
+            provider, model: effectiveRequest.model, errorCode,
+            status: error instanceof ProviderHttpError ? error.status : undefined,
+          });
         }
       }
     }
@@ -206,7 +204,7 @@ class AIProviderAdapterClass {
     // All providers failed
     if (lastFailure) audit({ ...lastFailure, tokensUsed: 0, cached: false, success: false });
     logger.error('[AIProviderAdapter] All providers failed', { errorCode: lastFailure?.errorCode });
-    throw new Error(`All AI providers failed. Last error: ${lastFailure?.errorCode ?? 'provider_error'}`);
+    throw new AIProvidersUnavailableError(`All AI providers failed. Last error: ${lastFailure?.errorCode ?? 'provider_error'}`);
   }
 
   /**
@@ -221,8 +219,8 @@ class AIProviderAdapterClass {
    * - There is no response cache here (the LLMGateway owns prompt-hash caching).
    */
   async *streamResponse(request: AIRequest, options: AIStreamOptions = {}): AsyncGenerator<AIStreamEvent> {
-    const primary = request.providerPreference ?? this.currentProvider;
-    const chain: AIProvider[] = [primary, primary === 'openai' ? 'gemini' : 'openai'];
+    const primary = request.providerPreference ?? this.getCurrentProvider();
+    const chain = inferenceChain(primary);
     const startTime = Date.now();
     let lastFailure: { provider: AIProvider; model: string; errorCode: AIAuditErrorCode } | undefined;
     const audit = (outcome: {
@@ -246,7 +244,7 @@ class AIProviderAdapterClass {
       const fallbackTriggered = provider !== primary;
       const effectiveRequest: EffectiveAIRequest = {
         ...request,
-        model: (!fallbackTriggered && request.model) || defaultModels[provider],
+        model: (!fallbackTriggered && request.model) || inferenceModel(provider),
         temperature: request.temperature ?? 0.7,
         maxTokens: request.maxTokens ?? 1000,
       };
@@ -288,7 +286,7 @@ class AIProviderAdapterClass {
 
     if (lastFailure) audit({ ...lastFailure, tokensUsed: 0, success: false });
     logger.error('[AIProviderAdapter] All providers failed to stream', { errorCode: lastFailure?.errorCode });
-    throw new Error(`All AI providers failed. Last error: ${lastFailure?.errorCode ?? 'provider_error'}`);
+    throw new AIProvidersUnavailableError(`All AI providers failed. Last error: ${lastFailure?.errorCode ?? 'provider_error'}`);
   }
 
   /**
@@ -336,24 +334,11 @@ class AIProviderAdapterClass {
   }
 
   /** Call one provider's streaming endpoint. Yields text deltas, returns the total token count. */
-  private streamProvider(
+  private async *streamProvider(
     provider: AIProvider, request: EffectiveAIRequest, signal?: AbortSignal,
   ): AsyncGenerator<string, number> {
-    switch (provider) {
-      case 'openai':
-        return this.streamOpenAI(request, signal);
-      case 'gemini':
-        return this.streamGemini(request, signal);
-      default:
-        throw new Error(`Unknown provider: ${provider}`);
-    }
-  }
-
-  private async *streamOpenAI(request: EffectiveAIRequest, signal?: AbortSignal): AsyncGenerator<string, number> {
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey || apiKey.startsWith('sk-or-')) {
-      throw new ProviderConfigurationError('OpenAI is not configured');
-    }
+    const apiKey = inferenceKey(provider);
+    if (!isInferenceProviderConfigured(provider)) throw new ProviderConfigurationError(`${provider} is not configured`);
 
     const messages = [];
     if (request.systemPrompt) messages.push({ role: 'system', content: request.systemPrompt });
@@ -369,24 +354,23 @@ class AIProviderAdapterClass {
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 
     try {
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      const res = await fetch(inferenceProviders[provider].endpoint, {
         method: 'POST',
         signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
         body: JSON.stringify({
           model: request.model,
           messages,
           temperature: request.temperature,
           max_tokens: request.maxTokens,
           stream: true,
-          stream_options: { include_usage: true },
         }),
       });
       clearTimeout(connectTimer);
 
       if (!res.ok || !res.body) {
         await res.body?.cancel().catch(() => {});
-        throw res.ok ? new Error('OpenAI returned an empty stream body') : new ProviderHttpError(res.status);
+        throw res.ok ? new Error('Provider returned an empty stream body') : new ProviderHttpError(res.status);
       }
 
       reader = res.body.getReader();
@@ -401,9 +385,13 @@ class AIProviderAdapterClass {
         if (!trimmed.startsWith('data:')) return undefined;
         const data = trimmed.slice(5).trim();
         if (!data || data === '[DONE]') return undefined;
-        let parsed: { choices?: { delta?: { content?: unknown } }[]; usage?: { total_tokens?: number } };
+        let parsed: {
+          choices?: { delta?: { content?: unknown } }[];
+          usage?: { total_tokens?: number };
+          x_groq?: { usage?: { total_tokens?: number } };
+        };
         try { parsed = JSON.parse(data); } catch { return undefined; }
-        if (parsed.usage?.total_tokens) totalTokens = parsed.usage.total_tokens;
+        totalTokens = parsed.usage?.total_tokens ?? parsed.x_groq?.usage?.total_tokens ?? totalTokens;
         const delta = parsed.choices?.[0]?.delta?.content;
         return typeof delta === 'string' && delta ? delta : undefined;
       };
@@ -429,31 +417,6 @@ class AIProviderAdapterClass {
     }
   }
 
-  private async *streamGemini(request: EffectiveAIRequest, signal?: AbortSignal): AsyncGenerator<string, number> {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || apiKey === 'dummy_key_for_dev') {
-      throw new ProviderConfigurationError('Gemini is not configured');
-    }
-
-    const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
-      model: request.model,
-      systemInstruction: request.systemPrompt ? { parts: [{ text: request.systemPrompt }], role: 'system' } : undefined,
-    });
-    const result = await model.generateContentStream({
-      contents: [{ role: 'user', parts: [{ text: request.prompt }] }],
-      // Streamed replies are prose, unlike the JSON mime type generateResponse asks for.
-      generationConfig: { temperature: request.temperature, maxOutputTokens: request.maxTokens },
-    }, { timeout: providerTimeoutMs, signal });
-
-    let content = '';
-    for await (const chunk of result.stream) {
-      const delta = chunk.text();
-      if (delta) { content += delta; yield delta; }
-    }
-    const final = await result.response;
-    return final.usageMetadata?.totalTokenCount || this.estimateTokens(request.prompt + content);
-  }
-
   /**
    * Generate with retry logic
    */
@@ -468,7 +431,7 @@ class AIProviderAdapterClass {
           return this.callProvider(provider, request);
         });
       } catch (error) {
-        if (probing || error instanceof CircuitOpenError) throw error;
+        if (probing || error instanceof CircuitOpenError || !isRetryableStreamError(error)) throw error;
         lastError = error instanceof Error ? error : new Error(String(error));
         if (this.circuits[provider].getState() === 'open') throw lastError;
         
@@ -486,27 +449,12 @@ class AIProviderAdapterClass {
   /**
    * Call specific provider
    */
-  private async callProvider(provider: AIProvider, request: EffectiveAIRequest): Promise<Omit<AIResponse, 'latency' | 'cached' | 'fallbackTriggered'>> {
-    switch (provider) {
-      case 'openai':
-        return this.callOpenAI(request);
-      case 'gemini':
-        return this.callGemini(request);
-      default:
-        throw new Error(`Unknown provider: ${provider}`);
-    }
-  }
-
-  /**
-   * Call OpenAI API
-   */
-  private async callOpenAI(request: EffectiveAIRequest): Promise<Omit<AIResponse, 'latency' | 'cached' | 'fallbackTriggered'>> {
+  private async callProvider(
+    provider: AIProvider, request: EffectiveAIRequest,
+  ): Promise<Omit<AIResponse, 'latency' | 'cached' | 'fallbackTriggered'>> {
     const model = request.model;
-    const apiKey = process.env.OPENAI_API_KEY;
-    
-    if (!apiKey || apiKey.startsWith('sk-or-')) {
-      throw new ProviderConfigurationError('OpenAI is not configured');
-    }
+    const apiKey = inferenceKey(provider);
+    if (!isInferenceProviderConfigured(provider)) throw new ProviderConfigurationError(`${provider} is not configured`);
 
     const messages = [];
     if (request.systemPrompt) {
@@ -514,18 +462,22 @@ class AIProviderAdapterClass {
     }
     messages.push({ role: 'user', content: request.prompt });
 
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    const res = await fetch(inferenceProviders[provider].endpoint, {
       method: 'POST',
       signal: AbortSignal.timeout(providerTimeoutMs),
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
       },
       body: JSON.stringify({
         model,
         messages,
         temperature: request.temperature,
-        max_tokens: request.maxTokens
+        max_tokens: request.maxTokens,
+        ...(request.reasoningEffort && (
+          (provider === 'ollama' && model.startsWith('qwen3:'))
+          || (provider === 'groq' && model.startsWith('qwen/qwen3.8-'))
+        ) ? { reasoning_effort: request.reasoningEffort } : {}),
       })
     });
 
@@ -535,53 +487,14 @@ class AIProviderAdapterClass {
     }
 
     const data = await res.json();
-    const content = data.choices?.[0]?.message?.content || '';
+    const content = data.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) throw new Error('Provider returned an empty reply');
     const tokensUsed = data.usage?.total_tokens || this.estimateTokens(request.prompt + content);
     
     return {
       content,
       model,
-      provider: 'openai',
-      tokensUsed,
-    };
-  }
-
-  /**
-   * Call Gemini API
-   */
-  private async callGemini(request: EffectiveAIRequest): Promise<Omit<AIResponse, 'latency' | 'cached' | 'fallbackTriggered'>> {
-    const modelName = request.model;
-    const apiKey = process.env.GEMINI_API_KEY;
-
-    if (!apiKey || apiKey === 'dummy_key_for_dev') {
-      throw new ProviderConfigurationError('Gemini is not configured');
-    }
-
-    const genAI = new GoogleGenerativeAI(apiKey);
-    
-    const model = genAI.getGenerativeModel({
-      model: modelName,
-      systemInstruction: request.systemPrompt ? { parts: [{ text: request.systemPrompt }], role: 'system' } : undefined
-    });
-
-    const generationConfig = {
-      temperature: request.temperature,
-      maxOutputTokens: request.maxTokens,
-      responseMimeType: "application/json",
-    };
-
-    const result = await model.generateContent({
-      contents: [{ role: 'user', parts: [{ text: request.prompt }] }],
-      generationConfig
-    }, { timeout: providerTimeoutMs });
-
-    const content = result.response.text();
-    const tokensUsed = result.response.usageMetadata?.totalTokenCount || this.estimateTokens(request.prompt + content);
-
-    return {
-      content,
-      model: modelName,
-      provider: 'gemini',
+      provider,
       tokensUsed,
     };
   }
@@ -650,7 +563,7 @@ class AIProviderAdapterClass {
    * Get current provider
    */
   getCurrentProvider(): AIProvider {
-    return this.currentProvider;
+    return this.currentProvider ?? defaultInferenceProvider();
   }
 
   /**

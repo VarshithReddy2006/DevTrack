@@ -1,0 +1,97 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import mongoose from 'mongoose';
+import { ALL_PATTERNS, ALL_PROBLEMS, ALL_TOPICS, DSA_STAGES, TOPIC_BY_ID } from './index.js';
+import { curriculumApiService } from './curriculumApi.service.js';
+import { DsaCurriculumProgress } from '../../../../db/models/dsaCurriculumProgress.model.js';
+import { DsaPatternMastery } from '../../../../db/models/dsaPatternMastery.model.js';
+import { DsaAssessmentSession } from '../../../../db/models/dsaAssessmentSession.model.js';
+
+describe('DSA V2 Curriculum & Assessment Integration (Phase 2)', () => {
+  beforeAll(async () => {
+    const uri = process.env.MONGO_URI || process.env.MONGODB_URI;
+    if (uri && mongoose.connection.readyState === 0) {
+      await mongoose.connect(uri);
+    }
+  });
+
+  beforeEach(async () => {
+    await Promise.all([
+      DsaCurriculumProgress.deleteMany({}),
+      DsaPatternMastery.deleteMany({}),
+      DsaAssessmentSession.deleteMany({}),
+    ]);
+  });
+
+  afterAll(async () => {
+    await Promise.all([
+      DsaCurriculumProgress.deleteMany({}),
+      DsaPatternMastery.deleteMany({}),
+      DsaAssessmentSession.deleteMany({}),
+    ]);
+  });
+
+  it('exposes all 4 stages and 24 topics with Trees ordered Fundamentals -> Traversals -> Views -> LCA -> BST', () => {
+    expect(DSA_STAGES).toHaveLength(4);
+    expect(ALL_TOPICS).toHaveLength(24);
+    expect(ALL_PATTERNS.length).toBeGreaterThanOrEqual(45);
+    expect(ALL_PROBLEMS.length).toBeGreaterThanOrEqual(100);
+
+    const trees = TOPIC_BY_ID.get('trees');
+    expect(trees).toBeDefined();
+    expect(trees!.subtopics.map((s) => s.id)).toEqual([
+      'trees-sub-fundamentals',
+      'trees-sub-traversals',
+      'trees-sub-views',
+      'trees-sub-lca-patterns',
+      'trees-sub-bst',
+    ]);
+  });
+
+  it('runs Level 5 Assessment Mode hiding answers until submit, grades accuracy, and enforces user isolation', async () => {
+    const userA = new mongoose.Types.ObjectId().toString();
+    const userB = new mongoose.Types.ObjectId().toString();
+
+    const session = await curriculumApiService.startAssessment(userA, {
+      mode: 'topic',
+      targetId: 'trees',
+    });
+    expect(session).not.toBeNull();
+    expect(session!.questions.length).toBeGreaterThan(0);
+
+    // Ensure hints/expectedPatternId are NOT leaked in startAssessment response
+    for (const q of session!.questions) {
+      expect((q as any).expectedPatternId).toBeUndefined();
+      expect((q as any).englishHint).toBeUndefined();
+    }
+
+    // Cross-user submission must be rejected (null)
+    const crossSubmit = await curriculumApiService.submitAssessment(userB, session!.sessionId, {
+      answers: session!.questions.map((q) => ({
+        canonicalProblemId: q.canonicalProblemId,
+        selectedPatternId: session!.candidatePatterns[0].id,
+        solvedOnPlatform: false,
+        usedHint: false,
+      })),
+    });
+    expect(crossSubmit).toBeNull();
+
+    // Valid owner submission grades and reveals hints + expected patterns
+    const ownerSubmit = await curriculumApiService.submitAssessment(userA, session!.sessionId, {
+      answers: session!.questions.map((q) => ({
+        canonicalProblemId: q.canonicalProblemId,
+        selectedPatternId: 'trees-traversals',
+        solvedOnPlatform: true,
+        usedHint: false,
+      })),
+    });
+    expect(ownerSubmit).not.toBeNull();
+    expect(ownerSubmit!.status).toBe('completed');
+    expect(ownerSubmit!.results[0].englishHint.length).toBeGreaterThan(10);
+
+    const overviewA = await curriculumApiService.getCurriculumOverview(userA);
+    const overviewB = await curriculumApiService.getCurriculumOverview(userB);
+    expect(overviewA.summary.insufficientAssessmentData).toBe(false);
+    expect(overviewB.summary.insufficientAssessmentData).toBe(true);
+    expect(overviewB.summary.canonicalProblemsSolved).toBe(0);
+  });
+});

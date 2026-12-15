@@ -1,8 +1,10 @@
+import { inferenceKey, isInferenceProviderConfigured } from './config/inferenceProviders.js';
 // DevTrack HTTP server
 import { shutdownTelemetry } from './instrumentation.js';
 import { aiCredentialAction } from './config/aiCredentials.js';
 import { createRequire } from 'node:module';
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
@@ -60,6 +62,17 @@ function createBaseApp(): { app: express.Express; mountAllRoutes: () => Promise<
   app.use(metricsMiddleware);
 
   app.use(securityHeaders({ isProd: env.IS_PROD }));
+
+  app.use(compression({
+    threshold: 1024,
+    filter: (req, res) => {
+      if (req.headers['x-no-compression']) return false;
+      if (req.path.endsWith('/events') || res.getHeader('Content-Type') === 'text/event-stream') {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+  }));
 
   app.use(cors({
     origin: (origin, callback) => {
@@ -148,16 +161,17 @@ async function bootstrap() {
   const aiAction = aiCredentialAction({
     isProd: env.IS_PROD,
     corsOrigin: env.CORS_ORIGIN,
-    hasOpenAi: Boolean(process.env.OPENAI_API_KEY),
-    hasGemini: Boolean(env.GEMINI_API_KEY),
+    hasNvidia: Boolean(inferenceKey('nvidia')),
+    hasGroq: Boolean(inferenceKey('groq')),
+    hasOllama: isInferenceProviderConfigured('ollama'),
     requireAi: process.env.REQUIRE_AI_KEYS === 'true',
   });
   if (aiAction === 'exit') {
-    logger.error('CRITICAL: At least one AI API key (OPENAI_API_KEY or GEMINI_API_KEY) must be set when REQUIRE_AI_KEYS is enabled');
+    logger.error('CRITICAL: Set NVIDIA_API_KEY, GROQ_API_KEY, or enable local Ollama when REQUIRE_AI_KEYS is enabled');
     process.exit(1);
   } else if (aiAction === 'warn') {
     logger.warn('WARNING: No AI API keys set. Intelligence features will operate in degraded mode (deterministic fallbacks).');
-    logger.warn('Set OPENAI_API_KEY or GEMINI_API_KEY for full intelligence capabilities.');
+    logger.warn('Set NVIDIA_API_KEY, GROQ_API_KEY, or enable local Ollama for model inference.');
   }
 
   const { app, mountAllRoutes } = createBaseApp();
@@ -165,16 +179,18 @@ async function bootstrap() {
   // Phase 6: HTTP server start (bind immediately to 0.0.0.0 and PORT so cloud port scanners like Render succeed instantly)
   const host = (env.IS_PROD || process.env.RENDER === 'true') ? '0.0.0.0' : (process.env.HOST || '0.0.0.0');
   const port = process.env.PORT ? parseInt(process.env.PORT, 10) : env.PORT;
-  const server = app.listen(port, host, () => {
+  const server = app.listen(port, host);
+
+  server.on('error', (err: unknown) => {
+    logger.error(`CRITICAL: HTTP server failed on ${host}:${port}`, err);
+    process.exit(1);
+  });
+
+  server.once('listening', () => {
     logger.info(`DevTrack backend listening on ${host}:${port}`);
     logger.info(`Environment: ${env.NODE_ENV}`);
     logger.info(`API base path: ${API_BASE_PATH}`);
-    logger.info(`AI Provider: ${process.env.OPENAI_API_KEY ? 'OpenAI configured' : env.GEMINI_API_KEY ? 'Gemini configured' : 'None (degraded mode)'}`);
-  });
-
-  server.on('error', (err: unknown) => {
-    logger.error('CRITICAL: HTTP server failed to bind or listen', err);
-    process.exit(1);
+    logger.info(`AI Provider: ${isInferenceProviderConfigured('ollama') ? 'Ollama configured' : inferenceKey('nvidia') ? 'NVIDIA configured' : inferenceKey('groq') ? 'Groq configured' : 'None (degraded mode)'}`);
   });
 
   registerShutdownSignals(server, shutdownTelemetry);
