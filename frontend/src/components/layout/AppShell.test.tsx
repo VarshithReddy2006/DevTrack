@@ -117,7 +117,7 @@ describe('command palette keyboard behaviour', () => {
 
   it('renders the 6 active Core Systems sidebar links and omits Settings', () => {
     renderShell();
-    for (const label of ['Dashboard', 'Focus', 'Projects', 'Resume', 'Readiness', 'Profile']) {
+    for (const label of ['Dashboard', 'Pluto', 'Projects', 'Resume', 'Readiness', 'Profile']) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThanOrEqual(1);
     }
     expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();

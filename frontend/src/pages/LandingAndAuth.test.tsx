@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LandingPage } from './LandingPage';
@@ -35,9 +35,6 @@ const FORBIDDEN_PATTERNS = [
   /\$9\/mo/i,
   /\$29\/mo/i,
   /Start Free/i,
-  /LeetCode/i,
-  /Codeforces/i,
-  /CodeChef/i,
   /Activity Heatmap/i,
   /Contribution Activity/i,
   /akash_dev/i,
@@ -65,30 +62,31 @@ describe('Studio Daylight Landing, Auth & Public Pages', () => {
     clerkMock.signUpProps = null;
   });
 
-  it('renders the LandingPage in Studio Daylight Guided Path without pricing, heatmaps, or CP tags', async () => {
+  it('renders the guided path, platform sync, and interactive Pluto showcase', async () => {
     const { container } = renderInRouter(<LandingPage />);
 
     expect(container.querySelector('.sd-world')).toBeTruthy();
     expect(screen.getByText(/One path from learning/i)).toBeTruthy();
 
     // Scene 1: Interactive Hero Flow sequence stepping
-    fireEvent.click(screen.getByRole('button', { name: /02\s*Focus/i }));
-    expect(await screen.findByText(/Deep Focus\./i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /02\s*Pluto AI/i }));
+    expect(await screen.findByText(/Pluto Guidance\./i)).toBeTruthy();
 
     // Scene 2: 4-Frame Guided Path Storyboard (including Frame 04 Readiness radar SVG)
     expect(screen.getByText(/Learn cleanly\./i)).toBeTruthy();
-    expect(screen.getByText(/Focus deeply\./i)).toBeTruthy();
+    expect(screen.getByText(/Reason with Pluto\./i)).toBeTruthy();
     expect(screen.getByText(/Ship proof\./i)).toBeTruthy();
     expect(screen.getByText(/Stand out ready\./i)).toBeTruthy();
     expect(screen.getByLabelText(/Readiness domain radar/i)).toBeTruthy();
-    expect(screen.getByText(/Draft socket pooler spec/i)).toBeTruthy();
+    expect(screen.getByText('Core Build')).toBeTruthy();
     expect(container.textContent ?? '').not.toMatch(/Minimal micro-goal/i);
 
-    // Scene 3: Connected Loop Reel interactive tab switching
-    fireEvent.click(screen.getByRole('tab', { name: /02\s*Focus Studio/i }));
-    expect(await screen.findByText(/Distraction-free sprint cycles with ambient audio\./i)).toBeTruthy();
+    const features = screen.getByRole('region', { name: 'Interactive DevTrack studio features' });
+    fireEvent.click(within(features).getByRole('button', { name: 'Pluto AI' }));
+    expect(await within(features).findByRole('heading', { name: /No-spoiler engineering hints/i })).toBeTruthy();
 
     const pageText = container.textContent ?? '';
+    expect(pageText).toMatch(/Sync LeetCode, Codeforces & GitHub/i);
     for (const pattern of FORBIDDEN_PATTERNS) {
       expect(pageText).not.toMatch(pattern);
     }

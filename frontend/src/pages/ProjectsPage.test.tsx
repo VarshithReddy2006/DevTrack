@@ -45,9 +45,9 @@ afterAll(() => {
   globalThis.IntersectionObserver = originalIntersectionObserver;
 });
 
-function FocusLocationMarker() {
+function PlutoLocationMarker() {
   const loc = useLocation();
-  return <div data-testid="focus-location">{`${loc.pathname}${loc.search}`}</div>;
+  return <div data-testid="pluto-prompt">{new URLSearchParams(loc.search).get('q')}</div>;
 }
 
 const projectAlpha: ApiProject = {
@@ -130,7 +130,7 @@ function renderProjectsPage() {
     <MemoryRouter initialEntries={['/projects']}>
       <Routes>
         <Route path="/projects" element={<ProjectsPage />} />
-        <Route path="/focus" element={<FocusLocationMarker />} />
+        <Route path="/pluto" element={<PlutoLocationMarker />} />
       </Routes>
     </MemoryRouter>
   );
@@ -186,7 +186,7 @@ describe('ProjectsPage upgrades, sorting, views & Create/Edit modal', () => {
     expect(screen.getByRole('button', { name: 'Focus on Alpha Pipeline' })).toBeInTheDocument();
   });
 
-  it('creates projects with interactive tech chips & Live URL inside a viewport-safe modal, edits existing cards, and jumps to Focus', async () => {
+  it('creates and edits projects and opens Pluto with a milestone prompt', async () => {
     mockProjectsResponse([projectAlpha]);
     vi.mocked(createProject).mockResolvedValue({
       success: true,
@@ -243,9 +243,9 @@ describe('ProjectsPage upgrades, sorting, views & Create/Edit modal', () => {
       );
     });
 
-    // Click Focus -> navigates to /focus?project=proj-alpha without opening workspace
-    fireEvent.click(screen.getByRole('button', { name: 'Focus on Alpha Pipeline' }));
-    expect(await screen.findByTestId('focus-location')).toHaveTextContent('/focus?project=proj-alpha');
+    const askPluto = await screen.findByRole('button', { name: 'Ask Pluto about Alpha Pipeline' });
+    fireEvent.click(askPluto);
+    expect(await screen.findByTestId('pluto-prompt')).toHaveTextContent('Help me plan the next milestone for my project "Alpha Pipeline"');
   });
 
   it('opens projects in the inline full-page Project Workspace and returns cleanly via All Projects', async () => {
