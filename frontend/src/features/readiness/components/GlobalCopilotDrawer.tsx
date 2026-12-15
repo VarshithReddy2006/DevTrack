@@ -87,7 +87,7 @@ export function GlobalCopilotDrawer() {
           <div className="flex-1 space-y-3 overflow-y-auto p-3.5">
             {messages.length === 0 && (
               <p className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3 text-xs text-[#5A5E66] dark:border-white/10 dark:bg-white/5 dark:text-[#A6B0BD]">
-                Ask about any DSA problem (hint without spoilers), your readiness gaps, or revision concepts.
+                Ask Pluto about DSA problems (method &amp; hints first), core CS &amp; engineering concepts, or your DevTrack career readiness.
               </p>
             )}
             {messages.map((m) => (
@@ -102,7 +102,7 @@ export function GlobalCopilotDrawer() {
                 {m.role === 'assistant' ? <MarkdownMessage content={m.content} /> : m.content}
               </div>
             ))}
-            {pending && <p className="text-xs text-[#5A5E66]">Thinking…</p>}
+            {pending && <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD]">Thinking…</p>}
           </div>
 
           <form onSubmit={(e) => void handleSend(e)} className="flex items-center gap-2 border-t border-[#E5E3DC] p-3 dark:border-white/10">
@@ -110,7 +110,7 @@ export function GlobalCopilotDrawer() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask a quick question..."
+              placeholder="Ask about DSA, CS concepts, or career readiness..."
               aria-label="Quick Copilot message"
               className="min-w-0 flex-1 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-2 text-xs text-[#111315] focus:border-[#0F766E] focus:bg-white focus:outline-none dark:border-white/15 dark:bg-[#1B222A] dark:text-white"
             />

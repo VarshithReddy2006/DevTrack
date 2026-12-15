@@ -42,9 +42,13 @@ it('uses one composer for study and career turns and shows external and handbook
 
 it('supports mode switching, New Chat thread creation, and Markdown rendering', async () => {
   vi.mocked(readinessService.getCopilotHistory).mockResolvedValue([]);
-  vi.mocked(readinessService.sendCopilotChatRequest).mockResolvedValue({
-    answer: '### Hint\n- Track **running sum** at each index.',
-  });
+  vi.mocked(readinessService.sendCopilotChatRequest)
+    .mockResolvedValueOnce({
+      answer: '### Hint\n- Track **running sum** at each index.',
+    })
+    .mockResolvedValueOnce({
+      answer: '### Walkthrough\nReset running sum when it drops below zero.',
+    });
 
   render(<MemoryRouter><AIGuidancePage /></MemoryRouter>);
 
@@ -57,4 +61,52 @@ it('supports mode switching, New Chat thread creation, and Markdown rendering', 
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
 
   expect(await screen.findByText('running sum')).toBeInTheDocument();
+  const walkthroughChip = await screen.findByRole('button', { name: 'I tried it — walk through the approach' });
+  expect(walkthroughChip).toBeVisible();
+
+  fireEvent.click(walkthroughChip);
+  expect(await screen.findByText(/Reset running sum/)).toBeInTheDocument();
+  expect(readinessService.sendCopilotChatRequest).toHaveBeenLastCalledWith(
+    'I tried it — walk through the approach',
+    expect.any(String),
+    'auto'
+  );
+  // Walkthrough reply hides "I tried it — walk through the approach" chip
+  expect(screen.queryByRole('button', { name: 'I tried it — walk through the approach' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'What edge cases should I watch out for?' })).toBeVisible();
+});
+
+it('does not force dsa hint mode for career prompts even when No-Spoiler Hint is toggled on', async () => {
+  vi.mocked(readinessService.getCopilotHistory).mockResolvedValue([]);
+  vi.mocked(readinessService.sendCopilotChatRequest).mockResolvedValue({
+    answer: '### Direct Answer\nFocus on graphs.\n\n### Based on Your DevTrack Progress\n- Overall: 70%',
+  });
+
+  render(<MemoryRouter><AIGuidancePage /></MemoryRouter>);
+
+  fireEvent.click(await screen.findByRole('button', { name: /No-Spoiler Hint/i }));
+  const composer = screen.getByRole('textbox', { name: 'Message Pluto' });
+  fireEvent.change(composer, { target: { value: 'Am I placement ready?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+  expect(await screen.findByText(/Focus on graphs/)).toBeVisible();
+  expect(readinessService.sendCopilotChatRequest).toHaveBeenCalledWith('Am I placement ready?');
+  expect(screen.queryByRole('button', { name: 'I tried it — walk through the approach' })).not.toBeInTheDocument();
+});
+
+it('hides study follow-up chips on scope refusal replies', async () => {
+  vi.mocked(readinessService.getCopilotHistory).mockResolvedValue([]);
+  vi.mocked(readinessService.sendCopilotChatRequest).mockResolvedValue({
+    answer:
+      "I'm **Pluto**, DevTrack's engineering and career readiness assistant, so I can only help with:\n\n- **DSA & Problem Solving**",
+  });
+
+  render(<MemoryRouter><AIGuidancePage /></MemoryRouter>);
+
+  const composer = await screen.findByRole('textbox', { name: 'Message Pluto' });
+  fireEvent.change(composer, { target: { value: 'How do I make pasta?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+  expect(await screen.findByText(/DevTrack's engineering and career readiness assistant/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'I tried it — walk through the approach' })).not.toBeInTheDocument();
 });
