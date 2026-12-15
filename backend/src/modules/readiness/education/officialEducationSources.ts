@@ -7,7 +7,7 @@ const officialDomains = [
   'docs.python.org', 'developer.mozilla.org', 'nodejs.org', 'typescriptlang.org', 'react.dev',
   'docs.oracle.com', 'docs.github.com', 'postgresql.org', 'mongodb.com', 'sqlite.org', 'kubernetes.io',
   'docs.docker.com', 'rfc-editor.org', 'ietf.org', 'w3.org', 'nist.gov', 'ocw.mit.edu', 'csail.mit.edu',
-  'openstax.org', 'khanacademy.org', 'usaco.guide', 'leetcode.com',
+  'usaco.guide', 'leetcode.com',
 ];
 
 // Reviewed summaries keep common questions grounded even when web search is unavailable.
