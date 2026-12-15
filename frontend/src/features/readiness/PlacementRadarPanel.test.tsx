@@ -107,7 +107,7 @@ describe("PlacementRadarPanel interactive controls", () => {
     expect(screen.getByTestId("radar-delta-algorithms")).toHaveTextContent("-12 to goal");
 
     // Segmented tier pill switches target polygon and deltas dynamically
-    fireEvent.click(screen.getByRole("button", { name: "Advanced � 85" }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced · 85" }));
     expect(screen.getByText("Advanced goal (85) (dashed)")).toBeVisible();
     expect(screen.getByTestId("radar-delta-structures")).toHaveTextContent("-4 to goal");
     expect(screen.getByTestId("radar-delta-algorithms")).toHaveTextContent("-32 to goal");
