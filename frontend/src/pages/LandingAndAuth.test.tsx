@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LandingPage } from './LandingPage';
 import { LoginPage } from './LoginPage';
 import { SignupPage } from './SignupPage';
+import axiosClient from '../utils/axiosClient';
 import { AboutPage } from './public/AboutPage';
 import { BlogPage } from './public/BlogPage';
 import { BlogArticlePage } from './public/BlogArticlePage';
@@ -58,6 +59,7 @@ if (typeof window.IntersectionObserver === 'undefined') {
 describe('Studio Daylight Landing, Auth & Public Pages', () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     clerkMock.signInProps = null;
     clerkMock.signUpProps = null;
   });
@@ -115,7 +117,7 @@ describe('Studio Daylight Landing, Auth & Public Pages', () => {
     expect((clerkMock.signUpProps?.appearance as Record<string, unknown>)?.baseTheme).toBeUndefined();
   });
 
-  it('renders populated About, Blog + Article, Careers, Docs, Contact, and Legal pages', () => {
+  it('renders populated About, Blog + Article, Careers, Docs, and Legal pages', () => {
     renderInRouter(<AboutPage />, '/about');
     expect(screen.getByText(/Sequence Over Noise/i)).toBeTruthy();
     cleanup();
@@ -147,15 +149,28 @@ describe('Studio Daylight Landing, Auth & Public Pages', () => {
     expect(screen.getByText(/From Mental Model to Career Verification/i)).toBeTruthy();
     cleanup();
 
-    renderInRouter(<ContactPage />, '/contact');
-    fireEvent.change(screen.getByPlaceholderText('Varshith Reddy'), { target: { value: 'Alex Rivera' } });
-    fireEvent.change(screen.getByPlaceholderText('you@domain.com'), { target: { value: 'alex@example.com' } });
-    fireEvent.change(screen.getByPlaceholderText(/Share context/i), { target: { value: 'Excited to connect.' } });
-    fireEvent.click(screen.getByRole('button', { name: /Send Message/i }));
-    expect(screen.getByText(/Note received, Alex Rivera/i)).toBeTruthy();
-    cleanup();
-
     renderInRouter(<LegalPage policyKey="privacy" />, '/privacy');
     expect(screen.getByText(/Clear stewardship of your/i)).toBeTruthy();
+  });
+
+  it('keeps contact fields after a delivery error and confirms a successful retry', async () => {
+    const post = vi.spyOn(axiosClient, 'post')
+      .mockRejectedValueOnce(new Error('Delivery unavailable'))
+      .mockResolvedValueOnce({ data: { success: true } });
+    renderInRouter(<ContactPage />, '/contact');
+    fireEvent.change(screen.getByLabelText('Full Name'), { target: { value: 'Alex Rivera' } });
+    fireEvent.change(screen.getByLabelText('Email Address'), { target: { value: 'alex@example.com' } });
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Excited to connect.' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send Message' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/could not be sent/i);
+    expect(screen.queryByText(/Note received/i)).toBeNull();
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Message').value).toBe('Excited to connect.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send Message' }));
+    expect(await screen.findByText(/Note received, Alex Rivera/i)).toBeTruthy();
+    expect(post).toHaveBeenLastCalledWith('/contact', {
+      name: 'Alex Rivera', email: 'alex@example.com', subject: 'General Studio Inquiry', message: 'Excited to connect.',
+    });
   });
 });

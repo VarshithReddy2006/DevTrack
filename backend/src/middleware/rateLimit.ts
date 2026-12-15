@@ -12,6 +12,7 @@ interface RateLimitOptions {
   windowMs: number;     // Time window in ms
   maxRequests: number;  // Max requests per window
   message?: string;
+  keyPrefix?: string;
 }
 
 const requestCounts = new Map<string, { count: number; resetAt: number }>();
@@ -25,7 +26,7 @@ setInterval(() => {
 }, 5 * 60 * 1000);
 
 export function rateLimit(options: RateLimitOptions) {
-  const { windowMs, maxRequests, message = 'Too many requests. Please try again later.' } = options;
+  const { windowMs, maxRequests, message = 'Too many requests. Please try again later.', keyPrefix } = options;
 
   return (req: Request, res: Response, next: NextFunction): void => {
     if (req.method === 'OPTIONS' || process.env.NODE_ENV === 'development') {
@@ -34,7 +35,8 @@ export function rateLimit(options: RateLimitOptions) {
     }
 
     const authReq = req as AuthenticatedRequest;
-    const key = authReq.user?.id || req.ip || 'anonymous';
+    const identifier = authReq.user?.id || req.ip || 'anonymous';
+    const key = keyPrefix ? `${keyPrefix}:${identifier}` : identifier;
     const now = Date.now();
 
     const entry = requestCounts.get(key);

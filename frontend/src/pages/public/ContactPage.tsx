@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Mail, Send } from 'lucide-react';
 import { PublicPageLayout } from './PublicPageLayout';
 import { usePageSeo } from '../../hooks/usePageSeo';
+import axiosClient from '../../utils/axiosClient';
 
 export const ContactPage: React.FC = () => {
   usePageSeo({
@@ -22,11 +23,29 @@ export const ContactPage: React.FC = () => {
       : ''
   );
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionError, setSubmissionError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !message.trim()) return;
-    setSubmitted(true);
+    if (submitting) return;
+    const fields = { name: name.trim(), email: email.trim(), subject: topic.trim(), message: message.trim() };
+    if (!fields.name || !fields.email || !fields.subject || fields.message.length < 10) {
+      setSubmissionError('Complete all fields and enter a message of at least 10 characters.');
+      return;
+    }
+
+    setSubmitting(true);
+    setSubmissionError('');
+    try {
+      const { data } = await axiosClient.post<{ success: boolean }>('/contact', fields);
+      if (!data.success) throw new Error('Contact delivery failed');
+      setSubmitted(true);
+    } catch {
+      setSubmissionError('Your message could not be sent. Please try again or email studio@dev-track.app.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -96,6 +115,7 @@ export const ContactPage: React.FC = () => {
                   <input
                     type="text"
                     required
+                    maxLength={255}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Varshith Reddy"
@@ -108,6 +128,7 @@ export const ContactPage: React.FC = () => {
                   <input
                     type="email"
                     required
+                    maxLength={255}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@domain.com"
@@ -121,6 +142,7 @@ export const ContactPage: React.FC = () => {
                 <input
                   type="text"
                   required
+                  maxLength={255}
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl bg-[#F6F5F1] border border-[rgba(17,19,21,0.1)] text-[14px] text-[#111315] focus:outline-none focus:border-[#0F766E]"
@@ -131,6 +153,8 @@ export const ContactPage: React.FC = () => {
                 <span className="text-[13px] font-medium text-[#111315]">Message</span>
                 <textarea
                   required
+                  minLength={10}
+                  maxLength={5000}
                   rows={5}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
@@ -139,11 +163,13 @@ export const ContactPage: React.FC = () => {
                 />
               </label>
 
+              {submissionError && <p role="alert" className="text-sm text-red-700">{submissionError}</p>}
               <button
                 type="submit"
-                className="sd-gradient-bg inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-[14.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgba(15,118,110,0.6)] hover:opacity-95 transition-opacity cursor-pointer"
+                disabled={submitting}
+                className="sd-gradient-bg inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-[14.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgba(15,118,110,0.6)] hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-60"
               >
-                <span>Send Message</span>
+                <span>{submitting ? 'Sending…' : 'Send Message'}</span>
                 <Send className="w-4 h-4" />
               </button>
             </form>

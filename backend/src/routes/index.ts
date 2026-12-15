@@ -43,6 +43,7 @@ import { aiQuotaRoutes } from '../modules/ai/quota.routes.js';
 import { searchRoutes } from '../modules/search/index.js';
 import { privacyRoutes } from '../modules/privacy/index.js';
 import { interviewRoutes } from '../modules/interview/interview.routes.js';
+import { contactRoutes } from '../modules/contact/contact.routes.js';
 import { rateLimiters } from '../middleware/rateLimitAdvanced.js';
 
 const router = Router();
@@ -69,6 +70,7 @@ router.use((req, res, next) => {
 
 // Auth routes (no auth required for login/register)
 router.use('/auth', authRoutes);
+router.use('/contact', contactRoutes);
 
 // SSE endpoint. EventSource cannot send an Authorization header, so the handshake is a
 // single-use ticket (POST /auth/sse-handshake). The limiter runs first so a client cannot
