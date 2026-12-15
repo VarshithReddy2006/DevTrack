@@ -17,8 +17,9 @@ export const redis = {
   eval: vi.fn(async (script: string, count: number, ...args: Array<string | number>) => {
     const keys = args.slice(0, count).map(String);
     if (script.includes("redis.call('INCR'")) {
+      const ttl = Number(args[count]);
       for (let i = 0; i < keys.length; i += 2) {
-        entries.set(keys[i + 1], { value: String(Number(read(keys[i + 1]) ?? '0') + 1) });
+        entries.set(keys[i + 1], { value: String(Number(read(keys[i + 1]) ?? '0') + 1), expires: Date.now() + ttl * 1000 });
         entries.delete(keys[i]);
       }
       return 1;

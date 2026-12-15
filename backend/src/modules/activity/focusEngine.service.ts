@@ -5,8 +5,9 @@
 // ============================================================================
 
 import { Types, type ClientSession, type HydratedDocument } from 'mongoose';
-import { FocusSession, ProfileAuditLog, UnifiedRuntimeState, User, UserXp, type IFocusSession } from '../../db/models/index.js';
+import { FocusSession, UnifiedRuntimeState, User, UserXp, type IFocusSession } from '../../db/models/index.js';
 import { runInTransaction } from '../../db/transaction.js';
+import { appendChainedAuditEvent } from '../audit/auditLedger.service.js';
 import { logger } from '../../shared/logger.js';
 import { writeOutboxEvent } from '../../shared/events/outbox.js';
 import { focusSessionCompletedV1Schema } from '../../shared/events/eventContract.js';
@@ -15,6 +16,8 @@ import { eventBus } from '../../shared/sse/index.js';
 import { ensureUserXp, readFocusXpForDay } from '../xp/focusXpLedger.js';
 import { computeActiveSec, decideFocusXp, FOCUS_HEARTBEAT_SECONDS } from './focusXpDecision.js';
 import { analyzeKeystrokeEntropy, type KeystrokeAnalysis } from '../focus/keystrokeEntropy.service.js';
+import { getCanonicalStreakData } from '../streak/streak.service.js';
+import { localDateString, localDayBounds, resolveTimezone } from '../../shared/date.js';
 
 export interface FocusSessionResult {
   sessionId: string;
@@ -63,6 +66,9 @@ export interface FocusHistoryItem {
   startedAt: Date;
   completedAt: Date | null;
   heartbeatCount: number;
+  /** Null until completion has decided the XP, which abandoned sessions never reach. */
+  xpAwarded: number | null;
+  xpReason: string | null;
 }
 
 export interface FocusHistoryResult {
@@ -79,8 +85,19 @@ export interface FocusSummaryResult {
   totalDurationMinutes: number;
   averageQualityScore: number;
   modeBreakdown: Record<string, { sessions: number; totalMinutes: number }>;
+  /** Completed sessions of the current calendar day in the user's timezone, whatever `days` is. */
+  today: FocusDayTotals;
+  currentStreak: number;
 }
 
+export interface FocusDayTotals {
+  date: string;
+  completedSessions: number;
+  totalDurationMinutes: number;
+}
+
+/** Stale sessions handled per query pass of reapStaleSessions. */
+export const REAP_BATCH_SIZE = 500;
 /** A running session with no sign of life for this long is considered abandoned. */
 export const RUNNING_STALE_MS = 15 * 60 * 1000;
 /** A paused session is given far longer, since the user may step away on purpose. */
@@ -211,38 +228,49 @@ export class FocusEngine {
 
   /**
    * Marks stale running/paused sessions abandoned and clears the matching
-   * runtime-state context. Each session is flipped with a conditional update,
-   * so concurrent or repeated runs are safe and a second run finds nothing.
+   * runtime-state context. Stale sessions are handled in bounded batches with
+   * one conditional `updateMany` per batch, so a sweep over N sessions costs
+   * about N / batchSize writes instead of N round-trips. The update repeats the
+   * staleness filter, so a heartbeat that lands after the scan keeps its
+   * session alive, and concurrent or repeated runs are safe.
    * Pass `userId` to limit it to one user (session-start self-healing).
    */
   async reapStaleSessions(
-    options: { userId?: string; now?: Date; runningMs?: number; pausedMs?: number } = {}
+    options: { userId?: string; now?: Date; runningMs?: number; pausedMs?: number; batchSize?: number } = {}
   ): Promise<number> {
     const now = options.now ?? new Date();
+    const batchSize = Math.max(1, Math.floor(options.batchSize ?? REAP_BATCH_SIZE));
     const filter = {
       ...(options.userId ? { userId: new Types.ObjectId(options.userId) } : {}),
       ...staleFilter(now, options.runningMs ?? RUNNING_STALE_MS, options.pausedMs ?? PAUSED_STALE_MS),
     };
-    const candidates = await FocusSession.find(filter).select('_id').lean();
-    const reaped: Types.ObjectId[] = [];
-    for (const { _id } of candidates) {
+    let total = 0;
+    for (;;) {
+      const batch = await FocusSession.find(filter).select('_id').limit(batchSize).lean();
+      if (!batch.length) break;
+      const ids = batch.map(({ _id }) => _id);
       // Re-check staleness in the update itself: a heartbeat that landed after
-      // the scan makes the filter miss and the session survives.
-      const done = await FocusSession.findOneAndUpdate(
-        { _id, ...filter },
-        { $set: { status: 'abandoned', isOpen: false, completedAt: now, lastResumedAt: null } },
-        { new: true }
+      // the scan makes the filter miss and that session survives.
+      const { modifiedCount } = await FocusSession.updateMany(
+        { _id: { $in: ids }, ...filter },
+        { $set: { status: 'abandoned', isOpen: false, completedAt: now, lastResumedAt: null } }
       );
-      if (done) reaped.push(done._id);
+      if (modifiedCount > 0) {
+        // Only sessions that really ended up abandoned lose their runtime context.
+        const abandoned = await FocusSession.find({ _id: { $in: ids }, status: 'abandoned' }).select('_id').lean();
+        await UnifiedRuntimeState.updateMany(
+          { 'sessionContext.sessionId': { $in: abandoned.map(({ _id }) => String(_id)) }, 'sessionContext.isActive': true },
+          { $set: { 'sessionContext.isActive': false, 'sessionContext.status': 'abandoned', 'sessionContext.lastResumedAt': null } }
+        );
+        total += modifiedCount;
+      }
+      // A short batch means the scan is drained; zero modified means nothing is left to flip.
+      if (batch.length < batchSize || modifiedCount === 0) break;
     }
-    if (reaped.length) {
-      await UnifiedRuntimeState.updateMany(
-        { 'sessionContext.sessionId': { $in: reaped.map(String) }, 'sessionContext.isActive': true },
-        { $set: { 'sessionContext.isActive': false, 'sessionContext.status': 'abandoned', 'sessionContext.lastResumedAt': null } }
-      );
-      logger.info('[focus] Reaped stale focus sessions', { count: reaped.length, userId: options.userId });
+    if (total) {
+      logger.info('[focus] Reaped stale focus sessions', { count: total, userId: options.userId });
     }
-    return reaped.length;
+    return total;
   }
 
   async pauseSession(sessionId: string, userId: string): Promise<FocusTiming | null> {
@@ -264,7 +292,18 @@ export class FocusEngine {
       { $set: { status: 'paused', pauses, activeSec, activeDurationMs, lastResumedAt: null, lastHeartbeatAt: now } },
       { new: true }
     );
-    return paused ? { activeDurationMs, lastResumedAt: null } : null;
+    if (!paused) return null;
+
+    await this.syncRuntimeSessionTransition({
+      sessionId: String(paused._id),
+      userId,
+      status: 'paused',
+      isActive: true,
+      lastResumedAt: null,
+      activeDurationMs,
+      lastHeartbeat: now,
+    });
+    return { activeDurationMs, lastResumedAt: null };
   }
 
   async resumeSession(sessionId: string, userId: string): Promise<FocusTiming | null> {
@@ -288,7 +327,69 @@ export class FocusEngine {
       { $set: { status: 'running', pauses, activeSec, activeDurationMs, lastResumedAt: now, lastHeartbeatAt: now } },
       { new: true }
     );
-    return resumed ? { activeDurationMs: resumed.activeDurationMs ?? 0, lastResumedAt: now } : null;
+    if (!resumed) return null;
+
+    const resumedActiveMs = resumed.activeDurationMs ?? 0;
+    await this.syncRuntimeSessionTransition({
+      sessionId: String(resumed._id),
+      userId,
+      status: 'running',
+      isActive: true,
+      lastResumedAt: now,
+      activeDurationMs: resumedActiveMs,
+      lastHeartbeat: now,
+    });
+    return { activeDurationMs: resumedActiveMs, lastResumedAt: now };
+  }
+
+  /** Reconciles UnifiedRuntimeState, dashboard cache, and SSE subscribers on session lifecycle transitions. */
+  private async syncRuntimeSessionTransition(params: {
+    sessionId: string;
+    userId: string;
+    status: 'paused' | 'running' | 'abandoned';
+    isActive: boolean;
+    lastResumedAt: Date | null;
+    activeDurationMs: number;
+    lastHeartbeat?: Date;
+  }): Promise<void> {
+    const setFields: Record<string, unknown> = {
+      'sessionContext.isActive': params.isActive,
+      'sessionContext.status': params.status,
+      'sessionContext.lastResumedAt': params.lastResumedAt,
+      'sessionContext.activeDurationMs': params.activeDurationMs,
+    };
+    if (params.lastHeartbeat) {
+      setFields['sessionContext.lastHeartbeat'] = params.lastHeartbeat;
+    }
+
+    const runtime = await UnifiedRuntimeState.findOneAndUpdate(
+      { 'sessionContext.sessionId': params.sessionId, 'sessionContext.isActive': true },
+      { $set: setFields },
+      { new: true }
+    );
+
+    try {
+      const { cacheManager } = await import('../../shared/cache/cacheManager.js');
+      await cacheManager.invalidateDashboard(params.userId);
+    } catch (err) {
+      logger.warn('[focus] Failed to invalidate dashboard cache on session transition', {
+        userId: params.userId,
+        status: params.status,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    if (runtime) {
+      try {
+        await eventBus.emitRuntimeStatePatch(params.userId, { sessionContext: runtime.sessionContext });
+      } catch (err) {
+        logger.warn('[focus] Failed to emit runtime state patch on session transition', {
+          userId: params.userId,
+          status: params.status,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
   }
 
   /**
@@ -385,39 +486,14 @@ export class FocusEngine {
     );
 
     if (abandoned) {
-      const runtime = await UnifiedRuntimeState.findOneAndUpdate(
-        { 'sessionContext.sessionId': String(abandoned._id), 'sessionContext.isActive': true },
-        {
-          $set: {
-            'sessionContext.isActive': false,
-            'sessionContext.status': 'abandoned',
-            'sessionContext.lastResumedAt': null,
-            'sessionContext.activeDurationMs': activeDurationMs,
-          },
-        },
-        { new: true }
-      );
-
-      try {
-        const { cacheManager } = await import('../../shared/cache/cacheManager.js');
-        await cacheManager.invalidateDashboard(userId);
-      } catch (err) {
-        logger.warn('[focus] Failed to invalidate dashboard cache on abandon', {
-          userId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-
-      if (runtime) {
-        try {
-          await eventBus.emitRuntimeStatePatch(userId, { sessionContext: runtime.sessionContext });
-        } catch (err) {
-          logger.warn('[focus] Failed to emit runtime state patch on abandon', {
-            userId,
-            error: err instanceof Error ? err.message : String(err),
-          });
-        }
-      }
+      await this.syncRuntimeSessionTransition({
+        sessionId: String(abandoned._id),
+        userId,
+        status: 'abandoned',
+        isActive: false,
+        lastResumedAt: null,
+        activeDurationMs,
+      });
     }
 
     return abandoned;
@@ -513,6 +589,8 @@ export class FocusEngine {
 
     const qualityScore = Math.min(100, Math.max(0, Math.round(score)));
 
+    const user = await User.findById(session.userId).select('timezone').session(dbSession).lean();
+
     // Serialize decisions with legacy XP workers that may still settle this day's prior sessions.
     await UserXp.updateOne({ userId: session.userId }, { $inc: { focusReservationVersion: 1 } }, { session: dbSession });
 
@@ -521,7 +599,7 @@ export class FocusEngine {
     let decision: ReturnType<typeof decideFocusXp>;
     if (analysis.verdict === 'synthetic_activity_detected') {
       decision = { qualified: false, xpAmount: 0, reason: 'anti_gaming', capApplied: false };
-      await ProfileAuditLog.create([{
+      await appendChainedAuditEvent({
         userId: session.userId,
         eventType: 'anti_gaming_check',
         triggeredBy: 'system',
@@ -535,12 +613,12 @@ export class FocusEngine {
         },
         suspicionScoreBefore: null,
         suspicionScoreAfter: null,
-      }], { session: dbSession });
+      }, dbSession);
       logger.info('[focus] Synthetic activity detected, XP denied', {
         userId: String(session.userId), sessionId: String(session._id), reason: analysis.reason,
       });
     } else {
-      const prior = await readFocusXpForDay(session.userId, completedAt, dbSession);
+      const prior = await readFocusXpForDay(session.userId, completedAt, dbSession, resolveTimezone(user?.timezone));
       decision = decideFocusXp({
         plannedSec: session.$isDefault('plannedSec') ? session.plannedDurationMinutes * 60 : session.plannedSec,
         activeSec: computeActiveSec(activeDurationMs),
@@ -567,7 +645,6 @@ export class FocusEngine {
     );
     if (!completed) throw new Error('Focus session disappeared during completion');
 
-    const user = await User.findById(session.userId).select('timezone').session(dbSession).lean();
     const payload = focusSessionCompletedV1Schema.parse({
       sessionId: String(completed._id),
       plannedDurationMinutes: session.plannedDurationMinutes,
@@ -661,6 +738,8 @@ export class FocusEngine {
         startedAt: s.startedAt,
         completedAt: s.completedAt ?? null,
         heartbeatCount: s.heartbeatCount ?? 0,
+        xpAwarded: s.xp?.amount ?? null,
+        xpReason: s.xp?.reason ?? null,
       })),
       total,
       limit,
@@ -685,7 +764,11 @@ export class FocusEngine {
       query.startedAt = { $gte: since };
     }
 
-    const sessions = await FocusSession.find(query).lean();
+    const [sessions, today, streak] = await Promise.all([
+      FocusSession.find(query).lean(),
+      this.getFocusDayTotals(userObjId, new Date()),
+      getCanonicalStreakData(userId),
+    ]);
 
     let completedSessions = 0;
     let abandonedSessions = 0;
@@ -725,6 +808,25 @@ export class FocusEngine {
       totalDurationMinutes,
       averageQualityScore,
       modeBreakdown,
+      today,
+      currentStreak: streak.currentStreak,
+    };
+  }
+
+  /** A session counts on the local day it was completed. */
+  private async getFocusDayTotals(userId: Types.ObjectId, now: Date): Promise<FocusDayTotals> {
+    const user = await User.findById(userId).select('timezone').lean();
+    const timezone = resolveTimezone(user?.timezone);
+    const date = localDateString(now, timezone);
+    const { start, end } = localDayBounds(date, timezone);
+    const sessions = await FocusSession.find({ userId, status: 'completed', completedAt: { $gte: start, $lt: end } })
+      .select('actualDurationMinutes activeDurationMs')
+      .lean();
+    return {
+      date,
+      completedSessions: sessions.length,
+      totalDurationMinutes: sessions.reduce(
+        (total, s) => total + (s.actualDurationMinutes ?? Math.round((s.activeDurationMs ?? 0) / 60000)), 0),
     };
   }
 }

@@ -51,7 +51,12 @@ export async function resumeSession(req: AuthenticatedRequest, res: Response, ne
       return;
     }
     if (getRedisHealth().status !== 'connected') {
-      errorResponse(res, 'Resume processing queue is unavailable', 'QUEUE_UNAVAILABLE', 503);
+      const { ResumeProcessingOrchestrator } = await import('../orchestration/ResumeProcessingOrchestrator.js');
+      const orchestrator = new ResumeProcessingOrchestrator(false);
+      void orchestrator.startProcessing(sessionId, true).catch((err) => {
+        logger.error('[UploadController] In-process resume recovery failed:', err, { sessionId });
+      });
+      successResponse(res, { sessionId }, 'Resume recovery started in-process', 202);
       return;
     }
 

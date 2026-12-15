@@ -76,6 +76,15 @@ describe('profile HTTP/database persistence',()=>{
     expect(await UserProfile.findOne({userId:other._id}).lean()).toMatchObject({techStack:['Private tag']});
   });
 
+  it('persists avatarUrl updates and clears avatar explicitly',async()=>{
+    const dataImg='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    expect((await patch({avatarUrl:dataImg})).status).toBe(200);
+    expect(await read()).toMatchObject({avatarUrl:dataImg});
+    expect((await patch({avatarUrl:''})).status).toBe(200);
+    expect((await read()).avatarUrl).toBeNull();
+    expect((await patch({avatarUrl:'javascript:alert(1)'})).status).toBe(400);
+  });
+
   it('requires authentication before accepting profile writes',async()=>{
     actor.id='';expect((await patch({location:'No account',techStack:['Node']})).status).toBe(401);
     expect(await UserProfile.countDocuments()).toBe(0);

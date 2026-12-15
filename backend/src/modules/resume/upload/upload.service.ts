@@ -77,7 +77,7 @@ export class UploadService {
         userId,
         uploadMetadata: {
           originalFilename: safeOriginalName,
-          fileType: safeOriginalName.split('.').pop() as 'pdf' | 'docx' | 'txt' | 'md',
+          fileType: (safeOriginalName.split('.').pop() || 'pdf').toLowerCase() as 'pdf' | 'docx' | 'txt' | 'md',
           fileSize: file.size,
           mimeType: file.mimetype,
           uploadPath,
@@ -121,12 +121,12 @@ export class UploadService {
       throw new Error(`Failed to initialize resume session: ${err.message}`);
     }
 
+    let queued = false;
     try {
       const { getRedisHealth } = await import('../../../shared/redis/index.js');
       const redisHealth = getRedisHealth();
 
       if (redisHealth.status === 'connected') {
-        // Kick off processing orchestration via BullMQ
         const queue = getResumeUploadQueue();
         await queue.add('process', {
           sessionId,
@@ -134,28 +134,35 @@ export class UploadService {
           filePath: uploadPath,
           originalFilename: safeOriginalName,
         });
+        queued = true;
         logger.info(`[UploadService] Upload processed and queued to BullMQ: ${sessionId}`);
-      } else {
-        logger.error(`[UploadService] Redis offline. Cannot process resume asynchronously. Session: ${sessionId}`);
-        throw new Error('Redis database services are offline. Asynchronous queue submissions are disabled.');
       }
     } catch (err: any) {
-      logger.error('[UploadService] Failed to queue job', err, { sessionId });
-      // Update session failure status in DB
-      await ResumeSession.updateOne(
-        { sessionId },
-        {
-          currentStage: 'FAILED',
-          failureState: {
-            failed: true,
-            failureReason: `Failed to queue processing orchestration: ${err.message}`,
-            failedAt: new Date(),
-          },
-        }
-      ).catch((dbErr: unknown) => {
-        logger.warn('[UploadService] Failed to update session failure state in DB', { sessionId, error: dbErr instanceof Error ? dbErr.message : String(dbErr) });
+      logger.warn('[UploadService] BullMQ queue unavailable, falling back to in-process orchestrator', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
       });
-      throw new Error(`Failed to queue processing orchestration: ${err.message}`);
+    }
+
+    if (!queued) {
+      logger.info(`[UploadService] Running resume processing in-process (no Redis queue): ${sessionId}`);
+      const { ResumeProcessingOrchestrator } = await import('../orchestration/ResumeProcessingOrchestrator.js');
+      const orchestrator = new ResumeProcessingOrchestrator(false);
+      void orchestrator.startProcessing(sessionId).catch(async (procErr: unknown) => {
+        const message = procErr instanceof Error ? procErr.message : String(procErr);
+        logger.error('[UploadService] In-process orchestration failed', procErr, { sessionId });
+        await ResumeSession.updateOne(
+          { sessionId },
+          {
+            currentStage: 'FAILED',
+            failureState: {
+              failed: true,
+              failureReason: message,
+              failedAt: new Date(),
+            },
+          },
+        ).catch(() => {});
+      });
     }
 
     return result;

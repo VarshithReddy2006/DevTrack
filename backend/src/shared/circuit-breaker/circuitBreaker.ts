@@ -132,7 +132,10 @@ export class CircuitBreaker {
       const jitter = this.options.resetJitterMs ? Math.floor(Math.random() * this.options.resetJitterMs) : 0;
       this.openUntil = Date.now() + this.options.resetTimeoutMs + jitter;
     }
-    if (newState === 'closed') this.failureCount = 0;
+    if (newState === 'closed') {
+      this.failureCount = 0;
+      this.openUntil = 0;
+    }
     this.successCount = 0;
 
     logger.warn(`[circuit-breaker] ${this.options.name}: ${oldState} → ${newState}`, {
@@ -145,7 +148,13 @@ export class CircuitBreaker {
       totalRejected: this.totalRejected,
     });
 
-    this.options.onStateChange(oldState, newState, this.options.name);
+    try {
+      this.options.onStateChange(oldState, newState, this.options.name);
+    } catch (err) {
+      logger.warn(`[circuit-breaker] ${this.options.name}: onStateChange listener threw`, {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   // ─── Diagnostics ───────────────────────────────────────────────────────
@@ -171,6 +180,8 @@ export class CircuitBreaker {
   reset(): void {
     this.transitionTo('closed');
     this.generation++;
+    this.openUntil = 0;
+    this.probeInFlight = false;
     this.failureCount = 0;
     this.successCount = 0;
   }

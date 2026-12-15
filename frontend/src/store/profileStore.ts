@@ -12,10 +12,30 @@ import {
   connectPlatform,
   syncAllPlatforms as syncAllPlatformsApi,
   getProfile as getProfileApi,
-  updateProfile as updateProfileApi
+  getPlatformStats as getPlatformStatsApi,
+  getAchievements as getAchievementsApi,
+  updateProfile as updateProfileApi,
+  type ProfileAchievementItem,
 } from '../services/profileService';
 import type { ApiPlatformStats, ApiUserProfile, ApiProfileUpdatePayload } from '../types/api.types';
 import { type GithubDashboardStats } from '../services/dashboardService';
+import { useUserStore } from './userStore';
+
+// ---------------------------------------------------------------------------
+// HELPERS
+// ---------------------------------------------------------------------------
+
+/**
+ * Extracts a GitHub handle from either a plain username ("VarshithReddy2006"),
+ * an @-prefixed handle, or a full profile URL ("https://github.com/VarshithReddy2006").
+ */
+export function extractGithubHandle(value: string): string {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return '';
+  const withoutProtocol = trimmed.replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/^github\.com\//i, '');
+  const handle = withoutProtocol.split('/')[0] || '';
+  return handle.replace(/^@+/, '').trim();
+}
 
 // ---------------------------------------------------------------------------
 // STORE INTERFACE
@@ -23,15 +43,25 @@ import { type GithubDashboardStats } from '../services/dashboardService';
 
 type SyncState = 'idle' | 'syncing' | 'success' | 'error';
 
+export interface ProfileAchievementsState {
+  unlocked: ProfileAchievementItem[];
+  available: ProfileAchievementItem[];
+}
+
 interface ProfileStore {
   // Profile data
   profile: ProfileData;
 
-  // Platform stats (derived from dashboard data)
+  // Platform stats
   leetcode: PlatformState<LeetCodeStats>;
   codeforces: PlatformState<CodeforcesStats>;
   codechef: PlatformState<CodeChefStats>;
   github: PlatformState<GithubStats>;
+  statsLoading: boolean;
+
+  // Achievements
+  achievements: ProfileAchievementsState;
+  achievementsLoading: boolean;
 
   // Sync lifecycle
   syncState: SyncState;
@@ -54,7 +84,11 @@ interface ProfileStore {
   addTechStack: (tag: string) => void;
   removeTechStack: (tag: string) => void;
 
-  // Actions: Sync (triggers backend sync, then invalidates dashboard)
+  // Actions: Live telemetry & achievements hydration
+  fetchPlatformStats: () => Promise<void>;
+  fetchAchievements: () => Promise<void>;
+
+  // Actions: Sync (triggers backend sync, refreshes stats/achievements + invalidates dashboard)
   fetchAllPlatforms: () => Promise<{ success: boolean; results?: any[] | null; message: string }>;
   clearSyncMessage: () => void;
 
@@ -67,22 +101,22 @@ interface ProfileStore {
 // ---------------------------------------------------------------------------
 
 function mapApiToProfileData(api: ApiUserProfile): ProfileData {
-  const a = api;
   return {
     fullName: api.displayName,
     email: api.email,
-    role: a.roleTitle || 'Full Stack Developer',
+    avatarUrl: api.avatarUrl || '',
+    role: api.roleTitle || 'Full Stack Developer',
     bio: api.bio || '',
-    location: a.location || '',
-    targetRole: a.targetRole || '',
-    targetCompanies: (a.targetCompanies || []).join(', '),
-    techStack: a.techStack || [],
-    githubUrl: api.socialLinks.github || '',
-    linkedinUrl: api.socialLinks.linkedin || '',
-    portfolioUrl: api.socialLinks.portfolio || '',
-    leetcodeUsername: api.socialLinks.leetcode || '',
-    codeforcesUsername: api.socialLinks.codeforces || '',
-    codechefUsername: api.socialLinks.codechef || '',
+    location: api.location || '',
+    targetRole: api.targetRole || '',
+    targetCompanies: (api.targetCompanies || []).join(', '),
+    techStack: api.techStack || [],
+    githubUrl: api.socialLinks?.github || '',
+    linkedinUrl: api.socialLinks?.linkedin || '',
+    portfolioUrl: api.socialLinks?.portfolio || '',
+    leetcodeUsername: api.socialLinks?.leetcode || '',
+    codeforcesUsername: api.socialLinks?.codeforces || '',
+    codechefUsername: api.socialLinks?.codechef || '',
   };
 }
 
@@ -90,21 +124,112 @@ function mapProfileDataToApi(data: ProfileData): ApiProfileUpdatePayload {
   return {
     displayName: data.fullName,
     bio: data.bio,
+    avatarUrl: (data.avatarUrl || '').trim() || null,
     roleTitle: data.role,
     location: data.location,
     techStack: data.techStack,
     targetRole: data.targetRole,
-    targetCompanies: data.targetCompanies.split(',').map(s => s.trim()).filter(Boolean),
+    targetCompanies: data.targetCompanies.split(',').map((s) => s.trim()).filter(Boolean),
     socialLinks: {
-      github: data.githubUrl || null,
-      linkedin: data.linkedinUrl || null,
-      portfolio: data.portfolioUrl || null,
-      leetcode: data.leetcodeUsername || null,
-      codeforces: data.codeforcesUsername || null,
-      codechef: data.codechefUsername || null,
+      github: data.githubUrl.trim() || null,
+      linkedin: data.linkedinUrl.trim() || null,
+      portfolio: data.portfolioUrl.trim() || null,
+      leetcode: data.leetcodeUsername.trim() || null,
+      codeforces: data.codeforcesUsername.trim() || null,
+      codechef: data.codechefUsername.trim() || null,
       twitter: null,
-    }
+    },
   };
+}
+
+function mergePlatformsIntoStates(
+  platforms: ApiPlatformStats[],
+  prevState: Pick<ProfileStore, 'leetcode' | 'codeforces' | 'codechef' | 'github'>,
+  githubStats?: GithubDashboardStats | null
+) {
+  const now = Date.now();
+  const nextLc: PlatformState<LeetCodeStats> = { ...prevState.leetcode, loading: false };
+  const nextCf: PlatformState<CodeforcesStats> = { ...prevState.codeforces, loading: false };
+  const nextCc: PlatformState<CodeChefStats> = { ...prevState.codechef, loading: false };
+  const nextGh: PlatformState<GithubStats> = { ...prevState.github, loading: false };
+
+  let latestFetchedAt: string | null = null;
+
+  for (const p of platforms) {
+    const name = p.platformName.toLowerCase();
+    const fetchedIso = (p as { fetchedAt?: string; lastSyncedAt?: string }).fetchedAt || p.lastSyncedAt;
+    if (fetchedIso && (!latestFetchedAt || fetchedIso > latestFetchedAt)) {
+      latestFetchedAt = fetchedIso;
+    }
+
+    if (name === 'leetcode') {
+      const mapped = mapToLeetCodeStats(p);
+      const prev = prevState.leetcode.data;
+      nextLc.data = prev
+        ? {
+            ...prev,
+            ...mapped,
+            contestGlobalRanking: mapped.contestGlobalRanking || prev.contestGlobalRanking,
+            contestTopPercentage: mapped.contestTopPercentage || prev.contestTopPercentage,
+          }
+        : mapped;
+      nextLc.lastFetchedAt = now;
+      nextLc.error = null;
+    } else if (name === 'codeforces') {
+      const mapped = mapToCodeforcesStats(p);
+      nextCf.data = prevState.codeforces.data ? { ...prevState.codeforces.data, ...mapped } : mapped;
+      nextCf.lastFetchedAt = now;
+      nextCf.error = null;
+    } else if (name === 'codechef') {
+      const mapped = mapToCodeChefStats(p);
+      const prev = prevState.codechef.data;
+      nextCc.data = prev
+        ? {
+            ...prev,
+            ...mapped,
+            highestRating: mapped.highestRating || prev.highestRating,
+            stars: mapped.stars !== '0★' ? mapped.stars : prev.stars,
+            globalRank: mapped.globalRank || prev.globalRank,
+            countryRank: mapped.countryRank || prev.countryRank,
+            totalProblemsSolved: mapped.totalProblemsSolved || prev.totalProblemsSolved,
+          }
+        : mapped;
+      nextCc.lastFetchedAt = now;
+      nextCc.error = null;
+    } else if (name === 'github') {
+      const prev = prevState.github.data;
+      const mapped = githubStats
+        ? {
+            username: p.username,
+            publicRepos: githubStats.repos,
+            followers: githubStats.followers,
+            following: githubStats.following,
+            totalStars: githubStats.totalStars,
+            topLanguages: githubStats.topLanguages,
+            createdAt: githubStats.lastSyncedAt,
+            updatedAt: githubStats.lastSyncedAt,
+          }
+        : mapToGithubStats(p);
+
+      nextGh.data = prev
+        ? {
+            ...prev,
+            username: mapped.username || prev.username,
+            publicRepos: mapped.publicRepos || prev.publicRepos,
+            followers: mapped.followers || prev.followers,
+            following: mapped.following || prev.following,
+            totalStars: mapped.totalStars || prev.totalStars,
+            topLanguages: mapped.topLanguages.length > 0 ? mapped.topLanguages : prev.topLanguages,
+            createdAt: mapped.createdAt || prev.createdAt,
+            updatedAt: mapped.updatedAt || prev.updatedAt,
+          }
+        : mapped;
+      nextGh.lastFetchedAt = now;
+      nextGh.error = null;
+    }
+  }
+
+  return { nextLc, nextCf, nextCc, nextGh, latestFetchedAt };
 }
 
 // ---------------------------------------------------------------------------
@@ -118,6 +243,10 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
   codeforces: EMPTY_PLATFORM_STATE<CodeforcesStats>(),
   codechef: EMPTY_PLATFORM_STATE<CodeChefStats>(),
   github: EMPTY_PLATFORM_STATE<GithubStats>(),
+  statsLoading: false,
+
+  achievements: { unlocked: [], available: [] },
+  achievementsLoading: false,
 
   syncState: 'idle',
   syncMessage: null,
@@ -138,16 +267,72 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
     try {
       const response = await getProfileApi();
       const apiProfile = response.data.data as ApiUserProfile;
+      const mapped = mapApiToProfileData(apiProfile);
       // A delayed load must not discard edits made after it started.
-      set(state => state.profile === startedWith ? {
-        profile: mapApiToProfileData(apiProfile),
-        isDirty: false,
-        saveError: null,
-        isLoading: false,
-      } : { isLoading: false });
+      set((state) =>
+        state.profile === startedWith
+          ? {
+              profile: mapped,
+              isDirty: false,
+              saveError: null,
+              isLoading: false,
+            }
+          : { isLoading: false }
+      );
+      useUserStore.getState().updateUser({
+        avatarUrl: mapped.avatarUrl || null,
+        displayName: mapped.fullName || undefined,
+      });
     } catch (error) {
       console.error('Failed to fetch profile:', error);
       set({ isLoading: false });
+    }
+  },
+
+  // ─── Fetch live platform stats directly from GET /profile/platforms/stats
+  fetchPlatformStats: async () => {
+    if (typeof getPlatformStatsApi !== 'function') return;
+    set({ statsLoading: true });
+    try {
+      const response = await getPlatformStatsApi();
+      const payload = response?.data?.data;
+      const platforms = Array.isArray(payload?.platforms) ? payload.platforms : [];
+      set((state) => {
+        const { nextLc, nextCf, nextCc, nextGh, latestFetchedAt } = mergePlatformsIntoStates(
+          platforms,
+          state
+        );
+        return {
+          leetcode: nextLc,
+          codeforces: nextCf,
+          codechef: nextCc,
+          github: nextGh,
+          lastSyncedAt: latestFetchedAt ?? state.lastSyncedAt,
+          statsLoading: false,
+        };
+      });
+    } catch (error) {
+      console.error('Failed to fetch platform stats:', error);
+      set({ statsLoading: false });
+    }
+  },
+
+  // ─── Fetch live achievements directly from GET /profile/achievements ───
+  fetchAchievements: async () => {
+    if (typeof getAchievementsApi !== 'function') return;
+    set({ achievementsLoading: true });
+    try {
+      const response = await getAchievementsApi();
+      const payload = response?.data?.data;
+      const unlocked = Array.isArray(payload?.unlocked) ? payload.unlocked : [];
+      const available = Array.isArray(payload?.available) ? payload.available : [];
+      set({
+        achievements: { unlocked, available },
+        achievementsLoading: false,
+      });
+    } catch (error) {
+      console.error('Failed to fetch achievements:', error);
+      set({ achievementsLoading: false });
     }
   },
 
@@ -159,16 +344,28 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
     try {
       const payload = mapProfileDataToApi(profile);
       const response = await updateProfileApi(payload);
-      const savedProfile = response?.data?.data ? mapApiToProfileData(response.data.data as ApiUserProfile) : profile;
-      set(state => ({
+      const savedProfile = response?.data?.data
+        ? mapApiToProfileData(response.data.data as ApiUserProfile)
+        : profile;
+      set((state) => ({
         profile: state.profile === profile ? savedProfile : state.profile,
         isDirty: state.profile === profile ? false : state.isDirty,
         isSaving: false,
         saveError: null,
       }));
+      useUserStore.getState().updateUser({
+        avatarUrl: (savedProfile.avatarUrl || '').trim() || null,
+        displayName: savedProfile.fullName || undefined,
+      });
+      // A saved or cleared handle changes which platforms are connected.
+      const { useDashboardStore } = await import('./dashboardStore');
+      useDashboardStore.getState().invalidate();
     } catch (error) {
       console.error('Failed to save profile:', error);
-      set({ isSaving: false, saveError: 'Could not save profile. Your changes are still unsaved. Please check the fields and try again.' });
+      set({
+        isSaving: false,
+        saveError: 'Could not save profile. Your changes are still unsaved. Please check the fields and try again.',
+      });
     }
   },
 
@@ -178,6 +375,13 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
       profile: { ...state.profile, [field]: value },
       isDirty: true,
     }));
+    if (field === 'avatarUrl') {
+      useUserStore.getState().updateUser({
+        avatarUrl: typeof value === 'string' && value.trim() ? value.trim() : null,
+      });
+    } else if (field === 'fullName' && typeof value === 'string' && value.trim()) {
+      useUserStore.getState().updateUser({ displayName: value.trim() });
+    }
   },
 
   // ─── Tech stack tags ────────────────────────────────────────────────
@@ -209,41 +413,22 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
   // ─── Clear sync feedback message ────────────────────────────────────
   clearSyncMessage: () => set({ syncMessage: null }),
 
-  // ─── Populate platform stats from dashboard data ────────────────────
+  // ─── Populate platform stats from dashboard data (non-destructive) ──
   populateFromDashboard: (platforms: ApiPlatformStats[], githubStats?: GithubDashboardStats | null) => {
-    const now = Date.now();
-
-    // Reset all first
-    const lc = EMPTY_PLATFORM_STATE<LeetCodeStats>();
-    const cf = EMPTY_PLATFORM_STATE<CodeforcesStats>();
-    const cc = EMPTY_PLATFORM_STATE<CodeChefStats>();
-    const gh = EMPTY_PLATFORM_STATE<GithubStats>();
-
-    for (const p of platforms) {
-      const name = p.platformName.toLowerCase();
-      if (name === 'leetcode') {
-        Object.assign(lc, { data: mapToLeetCodeStats(p), loading: false, lastFetchedAt: now });
-      } else if (name === 'codeforces') {
-        Object.assign(cf, { data: mapToCodeforcesStats(p), loading: false, lastFetchedAt: now });
-      } else if (name === 'codechef') {
-        Object.assign(cc, { data: mapToCodeChefStats(p), loading: false, lastFetchedAt: now });
-      } else if (name === 'github') {
-        const data = githubStats ? {
-          username: p.username,
-          publicRepos: githubStats.repos,
-          followers: githubStats.followers,
-          following: githubStats.following,
-          totalStars: githubStats.totalStars,
-          topLanguages: githubStats.topLanguages,
-          createdAt: githubStats.lastSyncedAt,
-          updatedAt: githubStats.lastSyncedAt,
-        } : mapToGithubStats(p);
-
-        Object.assign(gh, { data, loading: false, lastFetchedAt: now });
-      }
-    }
-
-    set({ leetcode: lc, codeforces: cf, codechef: cc, github: gh });
+    set((state) => {
+      const { nextLc, nextCf, nextCc, nextGh, latestFetchedAt } = mergePlatformsIntoStates(
+        platforms,
+        state,
+        githubStats
+      );
+      return {
+        leetcode: nextLc,
+        codeforces: nextCf,
+        codechef: nextCc,
+        github: nextGh,
+        lastSyncedAt: latestFetchedAt ?? state.lastSyncedAt,
+      };
+    });
   },
 
   // ─── Sync All Platforms ─────────────────────────────────────────────
@@ -267,19 +452,11 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
       console.error('Failed to reset gamification session total:', e);
     }
 
-    const getGithubUsername = (url: string) => {
-      if (!url) return '';
-      const trimmed = url.trim();
-      if (!trimmed.includes('/')) return trimmed;
-      // Handle https://github.com/username or github.com/username
-      return trimmed.split('/').filter(Boolean).pop() || '';
-    };
-
     const platformMap: [string, string][] = [
       ['leetcode', (profile.leetcodeUsername || '').trim()],
       ['codeforces', (profile.codeforcesUsername || '').trim()],
       ['codechef', (profile.codechefUsername || '').trim()],
-      ['github', getGithubUsername(profile.githubUrl || '')],
+      ['github', extractGithubHandle(profile.githubUrl || '')],
     ];
 
     const platformsToConnect = platformMap.filter(([, username]) => username.length > 0);
@@ -300,19 +477,27 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
     let progressPercent = 5;
     let timeRemaining = Math.max(4, activePlatforms.length * 2);
 
-    set({
+    // Keep existing data intact during sync (non-destructive background refresh)
+    set((state) => ({
       syncState: 'syncing',
       syncMessage: null,
       syncingPlatform: activePlatforms[0] || null,
       syncProgressPercent: progressPercent,
       syncTimeRemaining: timeRemaining,
-      leetcode: activePlatforms.includes('leetcode') ? { ...get().leetcode, loading: true, error: null } : { ...get().leetcode, loading: false },
-      codeforces: activePlatforms.includes('codeforces') ? { ...get().codeforces, loading: true, error: null } : { ...get().codeforces, loading: false },
-      codechef: activePlatforms.includes('codechef') ? { ...get().codechef, loading: true, error: null } : { ...get().codechef, loading: false },
-      github: activePlatforms.includes('github') ? { ...get().github, loading: true, error: null } : { ...get().github, loading: false },
-    });
+      leetcode: activePlatforms.includes('leetcode')
+        ? { ...state.leetcode, loading: true, error: null }
+        : { ...state.leetcode, loading: false },
+      codeforces: activePlatforms.includes('codeforces')
+        ? { ...state.codeforces, loading: true, error: null }
+        : { ...state.codeforces, loading: false },
+      codechef: activePlatforms.includes('codechef')
+        ? { ...state.codechef, loading: true, error: null }
+        : { ...state.codechef, loading: false },
+      github: activePlatforms.includes('github')
+        ? { ...state.github, loading: true, error: null }
+        : { ...state.github, loading: false },
+    }));
 
-    // Start progress simulator
     const progressInterval = setInterval(() => {
       const currentStoreState = get();
       if (currentStoreState.syncState !== 'syncing') {
@@ -320,13 +505,11 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
         return;
       }
 
-      // Step up the progress percent and estimated time remaining
       progressPercent = Math.min(95, progressPercent + Math.floor(Math.random() * 8) + 4);
       if (timeRemaining > 1) {
         timeRemaining -= 1;
       }
 
-      // Map progress to active platforms
       const platformStep = 95 / Math.max(1, activePlatforms.length);
       const index = Math.min(activePlatforms.length - 1, Math.floor(progressPercent / platformStep));
       const currentPlatform = activePlatforms[index] || null;
@@ -339,14 +522,16 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
     }, 1000);
 
     const connectResults = await Promise.allSettled(
-      platformsToConnect.map(([name, username]) => connectPlatform(name, username).catch((err) => {
-        console.error(`Failed to connect ${name}:`, err);
-        throw err;
-      }))
+      platformsToConnect.map(([name, username]) =>
+        connectPlatform(name, username).catch((err) => {
+          console.error(`Failed to connect ${name}:`, err);
+          throw err;
+        })
+      )
     );
 
     const failedConnections = connectResults
-      .map((r, i) => r.status === 'rejected' ? platformsToConnect[i][0] : null)
+      .map((r, i) => (r.status === 'rejected' ? platformsToConnect[i]![0] : null))
       .filter((name): name is string => Boolean(name));
 
     let syncSucceeded = false;
@@ -371,7 +556,7 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
           syncSucceeded = failedConnections.length === 0;
         } else if (succeeded > 0) {
           syncMessage += `${succeeded}/${results.length} synced. Failed: ${failed.map((f) => `${f.platform}${f.error ? ` (${f.error})` : ''}`).join(', ')}`;
-          syncSucceeded = true; // Partial success
+          syncSucceeded = true;
         } else {
           syncMessage += `Sync failed: ${failed.map((f) => `${f.platform}: ${f.error || 'unknown'}`).join('; ')}`;
           syncSucceeded = false;
@@ -381,7 +566,6 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
         syncSucceeded = failedConnections.length === 0;
       }
     } catch (err: any) {
-      // Extract per-platform results from error if present (e.g., 502/207 responses)
       const data = err?.response?.data?.data || err?.details?.data || err?.rawData?.data;
       if (data?.results && Array.isArray(data.results)) {
         apiResults = data.results;
@@ -397,7 +581,10 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
           syncSucceeded = false;
         }
       } else {
-        const errMsg = err?.response?.data?.message || err?.message || (err instanceof Error ? err.message : 'Platform sync failed');
+        const errMsg =
+          err?.response?.data?.message ||
+          err?.message ||
+          (err instanceof Error ? err.message : 'Platform sync failed');
         syncMessage += errMsg;
         syncSucceeded = false;
       }
@@ -405,7 +592,6 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
 
     clearInterval(progressInterval);
 
-    // Reset platform loading flags and attach individual error messages if any
     const currentLc = get().leetcode;
     const currentCf = get().codeforces;
     const currentCc = get().codechef;
@@ -448,6 +634,9 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
       github: nextGh,
     });
 
+    // Refresh live stats & achievements immediately after sync, and invalidate dashboard cache
+    await Promise.allSettled([get().fetchPlatformStats(), get().fetchAchievements()]);
+
     const { useDashboardStore } = await import('./dashboardStore');
     useDashboardStore.getState().invalidate();
 
@@ -470,17 +659,17 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
 }));
 
 // ---------------------------------------------------------------------------
-// MAPPING HELPERS: Dashboard ApiPlatformStats → Profile-specific types
+// MAPPING HELPERS: ApiPlatformStats → Profile-specific types
 // ---------------------------------------------------------------------------
 
 function mapToLeetCodeStats(p: ApiPlatformStats): LeetCodeStats {
   const contestData = (p.rawData?.userContestRanking as Record<string, unknown>) || {};
   return {
     username: p.username,
-    solvedProblem: p.totalSolved,
-    easySolved: p.easySolved,
-    mediumSolved: p.mediumSolved,
-    hardSolved: p.hardSolved,
+    solvedProblem: p.totalSolved ?? 0,
+    easySolved: p.easySolved ?? 0,
+    mediumSolved: p.mediumSolved ?? 0,
+    hardSolved: p.hardSolved ?? 0,
     totalEasy: 850,
     totalMedium: 1800,
     totalHard: 800,
@@ -490,7 +679,7 @@ function mapToLeetCodeStats(p: ApiPlatformStats): LeetCodeStats {
     reputation: 0,
     contestRating: typeof p.rating === 'number' ? p.rating : 0,
     contestGlobalRanking: (contestData.globalRanking as number) || 0,
-    totalContests: p.totalContests,
+    totalContests: p.totalContests ?? 0,
     contestTopPercentage: (contestData.topPercentage as number) || 0,
   };
 }
@@ -507,8 +696,8 @@ function mapToCodeforcesStats(p: ApiPlatformStats): CodeforcesStats {
     friendOfCount: 0,
     organization: '',
     registrationTimeSeconds: 0,
-    totalSolved: p.totalSolved,
-    totalContests: p.totalContests,
+    totalSolved: p.totalSolved ?? 0,
+    totalContests: p.totalContests ?? 0,
   };
 }
 
@@ -522,7 +711,7 @@ function mapToCodeChefStats(p: ApiPlatformStats): CodeChefStats {
     globalRank: parseInt(String(raw.globalRank || '0'), 10),
     countryRank: parseInt(String(raw.countryRank || '0'), 10),
     countryName: '',
-    totalProblemsSolved: (raw.totalSolved as number) || p.totalSolved,
+    totalProblemsSolved: (raw.totalSolved as number) || p.totalSolved || 0,
   };
 }
 
@@ -530,7 +719,7 @@ function mapToGithubStats(p: ApiPlatformStats): GithubStats {
   const raw = p.rawData || {};
   return {
     username: p.username,
-    publicRepos: (raw.public_repos as number) ?? 0,
+    publicRepos: (raw.public_repos as number) ?? p.totalSolved ?? 0,
     followers: (raw.followers as number) ?? 0,
     following: (raw.following as number) ?? 0,
     totalStars: (raw.total_stars as number) ?? 0,

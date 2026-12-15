@@ -57,13 +57,20 @@ function fill(slug: string, source: Source, generation: string | null): Promise<
   const existing = pending.get(pendingKey);
   if (existing) return existing;
   const promise = (async () => {
-    const profile = await PublicProfile.findOne({ _id: source.profile._id, slug, published: true, visibility: 'public' });
+    let profile = await PublicProfile.findOne({ _id: source.profile._id, slug, published: true, visibility: 'public' });
+    let current: Source | null = null;
+    let fillGeneration = generation;
     if (!profile) return null;
     if (!isCurrentProfileSnapshot(profile.snapshot)) {
       await PublicProfileService.ensureCurrentSnapshot(profile.userId);
-      return null; // Re-read the new snapshot's metadata and generation before filling it.
+      profile = await PublicProfile.findOne({ _id: source.profile._id, slug, published: true, visibility: 'public' });
+      if (!profile || !isCurrentProfileSnapshot(profile.snapshot)) return null;
+      current = await publicSource(slug);
+      if (!current) return null;
+      source = current;
+      fillGeneration = (await readTaggedCache(portfolioCacheKey(slug), portfolioTag(String(profile.userId))))?.generation ?? null;
     }
-    const current = await publicSource(slug);
+    current ??= await publicSource(slug);
     if (!current || current.fingerprint !== source.fingerprint
       || fingerprint(profile, current.privacy) !== current.fingerprint) return null;
     const body = JSON.stringify({
@@ -71,10 +78,10 @@ function fill(slug: string, source: Source, generation: string | null): Promise<
       message: 'Public profile retrieved successfully', timestamp: profile.snapshot.computedAt.toISOString(),
     });
     const entry: Entry = {
-      format: FORMAT_VERSION, fingerprint: current.fingerprint, generation: generation ?? 'bypass',
+      format: FORMAT_VERSION, fingerprint: current.fingerprint, generation: fillGeneration ?? 'bypass',
       body, etag: '"' + digest(body) + '"', refreshedAt: Date.now(),
     };
-    if (generation !== null) await writeTaggedCache(portfolioCacheKey(slug), portfolioTag(String(profile.userId)), generation, JSON.stringify(entry), PORTFOLIO_TTL_SECONDS);
+    if (fillGeneration !== null) await writeTaggedCache(portfolioCacheKey(slug), portfolioTag(String(profile.userId)), fillGeneration, JSON.stringify(entry), PORTFOLIO_TTL_SECONDS);
     return entry;
   })().finally(() => { if (pending.get(pendingKey) === promise) pending.delete(pendingKey); });
   pending.set(pendingKey, promise);
@@ -92,7 +99,8 @@ export async function getCachedPortfolio(username: string): Promise<Pick<Entry, 
     if (cached?.value) {
       try {
         const parsed = entrySchema.safeParse(JSON.parse(cached.value));
-        if (parsed.success && parsed.data.fingerprint === source.fingerprint && parsed.data.generation === cached.generation
+        if (isCurrentProfileSnapshot(source.profile.snapshot)
+          && parsed.success && parsed.data.fingerprint === source.fingerprint && parsed.data.generation === cached.generation
           && parsed.data.etag === '"' + digest(parsed.data.body) + '"') {
           if (Date.now() - parsed.data.refreshedAt >= PORTFOLIO_REFRESH_MS) {
             void fill(slug, source, cached.generation).catch(error => logger.warn('[portfolio-cache] Background refresh failed', { error }));

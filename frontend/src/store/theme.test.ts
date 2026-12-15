@@ -20,8 +20,8 @@ describe('theme state management and persistence', () => {
     window.matchMedia = originalMatchMedia;
   });
 
-  it('defaults to system theme when no stored preference exists', () => {
-    expect(getInitialTheme()).toBe('system');
+  it('defaults to light theme when no stored preference exists', () => {
+    expect(getInitialTheme()).toBe('light');
   });
 
   it('retrieves saved theme from localStorage when valid', () => {
@@ -31,8 +31,11 @@ describe('theme state management and persistence', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'light');
     expect(getInitialTheme()).toBe('light');
 
-    localStorage.setItem(THEME_STORAGE_KEY, 'invalid');
+    localStorage.setItem(THEME_STORAGE_KEY, 'system');
     expect(getInitialTheme()).toBe('system');
+
+    localStorage.setItem(THEME_STORAGE_KEY, 'invalid');
+    expect(getInitialTheme()).toBe('light');
   });
 
   it('applies dark theme by setting .dark class and data-theme attribute', () => {

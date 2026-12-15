@@ -1,12 +1,15 @@
 // src/modules/dsa/dsa.service.ts
-import { cacheManager } from '../../shared/cache/cacheManager.js';
+import { cacheManager, CACHE_KEYS } from '../../shared/cache/cacheManager.js';
 import { Types } from 'mongoose';
 import { DsaProblem, DsaTopicProgress, DsaSubmission, DsaContest, DailyActivity, PlatformStats } from '../../db/models/index.js';
 import { logger } from '../../shared/logger.js';
 import { escapeRegExp } from '../../shared/regex.js';
+import { localDateString, localDayBounds, resolveTimezone } from '../../shared/date.js';
+import { getUserTimezone } from '../../shared/userTimezone.js';
 import { dsaProblemIdentity } from './dsa-problem-identity.js';
 import { reconcileUserDsaSummary } from './dsa-reconciliation.js';
 import { isReservedPlatformTopic } from './dsa.constants.js';
+import { recordAttempt } from './recommendation/topicMastery.service.js';
 import type {
   ApiDsaListResponse,
   ApiDsaProblem,
@@ -39,8 +42,12 @@ const ALLOWED_SORT_FIELDS = ['title', 'difficulty', 'lastSubmittedAt', 'solvedAt
  * Parse a LeetCode submission calendar from PlatformStats.rawData.
  * Returns Record<YYYY-MM-DD, number>.
  */
-export function parseLeetCodeCalendar(rawData: Record<string, unknown>): Record<string, number> {
+export function parseLeetCodeCalendar(
+  rawData: Record<string, unknown>,
+  timeZone = 'UTC',
+): Record<string, number> {
   const calendar: Record<string, number> = {};
+  const tz = resolveTimezone(timeZone);
   try {
     const normalized = rawData?.submissionCalendar;
     if (normalized && typeof normalized === 'object' && !Array.isArray(normalized)) {
@@ -57,7 +64,7 @@ export function parseLeetCodeCalendar(rawData: Record<string, unknown>): Record<
         if (/^\d+$/.test(key)) {
           const d = new Date(parseInt(key, 10) * 1000);
           if (Number.isNaN(d.getTime())) continue;
-          const dateStr = d.toISOString().split('T')[0];
+          const dateStr = localDateString(d, tz);
           calendar[dateStr] = (calendar[dateStr] ?? 0) + value;
         }
       }
@@ -78,7 +85,7 @@ export function parseLeetCodeCalendar(rawData: Record<string, unknown>): Record<
         if (typeof count !== 'number' || count <= 0) continue;
         const d = new Date(parseInt(ts, 10) * 1000);
         if (Number.isNaN(d.getTime())) continue;
-        const dateStr = d.toISOString().split('T')[0];
+        const dateStr = localDateString(d, tz);
         calendar[dateStr] = (calendar[dateStr] ?? 0) + count;
       }
     }
@@ -88,19 +95,26 @@ export function parseLeetCodeCalendar(rawData: Record<string, unknown>): Record<
   return calendar;
 }
 
+async function resolveHeatmapTimezone(userId: string, timeZone?: string): Promise<string> {
+  return timeZone !== undefined ? resolveTimezone(timeZone) : getUserTimezone(userId);
+}
+
 /**
- * Generate a rolling 365-day heatmap (today-364 through today).
+ * Generate a rolling 365-day heatmap (today-364 through today) in the user's timezone.
  * Per day = LeetCode calendar count + Codeforces DsaSubmission count.
  */
 export async function generateRollingHeatmap(
-  userId: string
+  userId: string,
+  timeZone?: string
 ): Promise<Array<{ date: string; count: number }>> {
   const userObjId = new Types.ObjectId(userId);
-  const today = new Date();
-  today.setUTCHours(23, 59, 59, 999);
-  const start = new Date(today);
-  start.setUTCDate(start.getUTCDate() - 364);
-  start.setUTCHours(0, 0, 0, 0);
+  const tz = await resolveHeatmapTimezone(userId, timeZone);
+  const todayDateStr = localDateString(new Date(), tz);
+  const todayCalendarMs = Date.parse(`${todayDateStr}T00:00:00.000Z`);
+  const startCalendarMs = todayCalendarMs - 364 * 86_400_000;
+  const startDateStr = new Date(startCalendarMs).toISOString().slice(0, 10);
+  const { start: windowStart } = localDayBounds(startDateStr, tz);
+  const { end: windowEnd } = localDayBounds(todayDateStr, tz);
 
   // 1. Get Codeforces submissions grouped by day (from DsaSubmission)
   const t0 = Date.now();
@@ -109,12 +123,12 @@ export async function generateRollingHeatmap(
       $match: {
         userId: userObjId,
         platform: 'codeforces',
-        submittedAt: { $gte: start, $lte: today },
+        submittedAt: { $gte: windowStart, $lt: windowEnd },
       },
     },
     {
       $group: {
-        _id: { $dateToString: { format: '%Y-%m-%d', date: '$submittedAt', timezone: 'UTC' } },
+        _id: { $dateToString: { format: '%Y-%m-%d', date: '$submittedAt', timezone: tz } },
         count: { $sum: 1 },
       },
     },
@@ -135,18 +149,16 @@ export async function generateRollingHeatmap(
     .lean();
 
   const lcCalendar = leetcodeStats?.rawData
-    ? parseLeetCodeCalendar(leetcodeStats.rawData)
+    ? parseLeetCodeCalendar(leetcodeStats.rawData, tz)
     : {};
 
   // 3. Build rolling 365-day array
   const heatmap: Array<{ date: string; count: number }> = [];
-  const cursor = new Date(start);
-  while (cursor <= today) {
-    const dateStr = cursor.toISOString().split('T')[0];
+  for (let i = 0; i < 365; i++) {
+    const dateStr = new Date(startCalendarMs + i * 86_400_000).toISOString().slice(0, 10);
     const cfCount = cfMap.get(dateStr) ?? 0;
     const lcCount = lcCalendar[dateStr] ?? 0;
     heatmap.push({ date: dateStr, count: cfCount + lcCount });
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
 
   return heatmap;
@@ -156,7 +168,8 @@ export async function generateRollingHeatmap(
  * Calculate current and longest streaks from a rolling heatmap array.
  */
 export function calculateStreaksFromHeatmap(
-  heatmap: Array<{ date: string; count: number }>
+  heatmap: Array<{ date: string; count: number }>,
+  timeZone = 'UTC'
 ): { current: number; longest: number } {
   let longest = 0;
   let tempStreak = 0;
@@ -172,10 +185,9 @@ export function calculateStreaksFromHeatmap(
   }
 
   // Current streak — walk backwards from today (or yesterday)
-  const todayStr = new Date().toISOString().split('T')[0];
-  const yesterday = new Date();
-  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  const yesterdayStr = yesterday.toISOString().split('T')[0];
+  const tz = resolveTimezone(timeZone);
+  const todayStr = localDateString(new Date(), tz);
+  const yesterdayStr = new Date(Date.parse(`${todayStr}T00:00:00.000Z`) - 86_400_000).toISOString().slice(0, 10);
 
   let current = 0;
   const todayIdx = heatmap.findIndex(h => h.date === todayStr);
@@ -196,8 +208,9 @@ export function calculateStreaksFromHeatmap(
   return { current, longest };
 }
 
-export async function getDashboard(userId: string): Promise<ApiDsaDashboardResponse> {
+export async function getDashboard(userId: string, timeZone?: string): Promise<ApiDsaDashboardResponse> {
   const userObjId = new Types.ObjectId(userId);
+  const tz = await resolveHeatmapTimezone(userId, timeZone);
 
   // Rolling 365-day DSA-only heatmap (LeetCode + Codeforces)
   const t0 = Date.now();
@@ -208,12 +221,12 @@ export async function getDashboard(userId: string): Promise<ApiDsaDashboardRespo
       .limit(20)
       .populate('problemId', 'title category difficulty')
       .lean(),
-    generateRollingHeatmap(userId),
+    generateRollingHeatmap(userId, tz),
   ]);
   logger.perf('getDashboard_parallel_queries', Date.now() - t0, { userId });
 
   // Streaks derived from the DSA-only rolling heatmap
-  const streaks = calculateStreaksFromHeatmap(heatmapData);
+  const streaks = calculateStreaksFromHeatmap(heatmapData, tz);
 
   // Build heatmap count array (rolling 365 days)
   const heatmap: number[] = heatmapData.map((day) => day.count);
@@ -287,13 +300,11 @@ export async function getProblems(userId: string, filters: ApiDsaFilters): Promi
   const skip = getSkipCount({ page, pageSize });
   const sort = buildSortOptions(filters.sortBy, filters.sortOrder, ALLOWED_SORT_FIELDS);
 
-  const [problems, totalCount] = await Promise.all([
+  const [problems, totalCount, stats] = await Promise.all([
     DsaProblem.find(query).sort(sort).skip(skip).limit(pageSize).lean(),
     DsaProblem.countDocuments(query),
+    getStats(userId),
   ]);
-
-  // Get stats
-  const stats = await getStats(userId);
 
   const pagination: ApiPagination = createPagination(totalCount, { page, pageSize });
 
@@ -327,7 +338,7 @@ export async function createProblem(userId: string, payload: ApiDsaProblemCreate
     isFavorite: false,
   });
 
-  await cacheManager.invalidateDashboard(userId);
+  await invalidateDsaCaches(userId);
 
   // Update topic progress
   await updateTopicProgress(userId, payload.category, payload.difficulty);
@@ -380,14 +391,23 @@ export async function updateProblem(
   const problemObjId = new Types.ObjectId(problemId);
 
   const existing = await DsaProblem.findOne({ _id: problemObjId, userId: userObjId })
-    .select('category')
+    .select('category status')
     .lean();
   if (!existing) return null;
 
   const problem = await applyProblemUpdate(userObjId, problemObjId, payload);
 
   if (problem) {
-    await cacheManager.invalidateDashboard(userId);
+    await invalidateDsaCaches(userId);
+
+    // Feed the BKT model once per status transition, so re-sending the same status is a no-op.
+    if ((payload.status === 'solved' || payload.status === 'attempted') && payload.status !== existing.status) {
+      try {
+        await recordAttempt(userId, problem.category, payload.status === 'solved');
+      } catch (err) {
+        logger.warn('Failed to update topic mastery', { userId, problemId, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
 
     const categoriesToReconcile = new Set<string>();
     if (payload.status !== undefined || (problem.category && problem.category !== existing.category)) {
@@ -419,7 +439,7 @@ export async function deleteProblem(userId: string, problemId: string): Promise<
   });
 
   if (result.deletedCount > 0) {
-    await cacheManager.invalidateDashboard(userId);
+    await invalidateDsaCaches(userId);
 
     if (existing.category && !isReservedPlatformTopic(existing.category)) {
       await reconcileBulkTopicProgress(userObjId, existing.category);
@@ -467,7 +487,7 @@ export async function bulkUpdateStatus(
     update
   );
 
-  if (result.modifiedCount > 0) await cacheManager.invalidateDashboard(userId);
+  if (result.modifiedCount > 0) await invalidateDsaCaches(userId);
 
   // Legacy reserved-category problems still accept status changes. Their
   // platform summaries are exclusively owned by platform-sync.
@@ -534,30 +554,40 @@ async function reconcileBulkTopicProgress(userId: Types.ObjectId, topicName: str
   throw new Error('Topic progress changed concurrently; retry the bulk status update');
 }
 
+async function invalidateDsaCaches(userId: string): Promise<void> {
+  await Promise.all([
+    cacheManager.invalidateDashboard(userId),
+    cacheManager.invalidateKey(CACHE_KEYS.dsaStats(userId)),
+    cacheManager.invalidateKey(CACHE_KEYS.dsaTopics(userId)),
+  ]);
+}
+
 export async function getStats(userId: string): Promise<ApiDsaStats> {
-  const [summary, weeklyProgress] = await Promise.all([reconcileUserDsaSummary(userId), getWeeklyProgress(userId)]);
-  return {
-    totalProblems: summary.totalProblems,
-    totalSolved: summary.totals.solved,
-    totalAttempted: summary.totals.attempted,
-    totalUnsolved: summary.totals.unsolved,
-    totalRevisit: summary.totals.revisit,
-    easySolved: summary.solvedByDifficulty.easy,
-    easyTotal: summary.totalByDifficulty.easy,
-    mediumSolved: summary.solvedByDifficulty.medium,
-    mediumTotal: summary.totalByDifficulty.medium,
-    hardSolved: summary.solvedByDifficulty.hard,
-    hardTotal: summary.totalByDifficulty.hard,
-    unknownSolved: summary.solvedByDifficulty.unknown,
-    unknownTotal: summary.totalByDifficulty.unknown,
-    provenance: summary.provenance,
-    averageTime: summary.averageTime,
-    fastestSolve: summary.fastestSolve,
-    categories: summary.topics.map(({ topicName, solveRate: _solveRate, ...counts }) => ({
-      ...counts, name: topicName, slug: topicName.toLowerCase().replace(/\s+/g, '-'),
-    })),
-    weeklyProgress,
-  };
+  return cacheManager.getOrSet(CACHE_KEYS.dsaStats(userId), async () => {
+    const [summary, weeklyProgress] = await Promise.all([reconcileUserDsaSummary(userId), getWeeklyProgress(userId)]);
+    return {
+      totalProblems: summary.totalProblems,
+      totalSolved: summary.totals.solved,
+      totalAttempted: summary.totals.attempted,
+      totalUnsolved: summary.totals.unsolved,
+      totalRevisit: summary.totals.revisit,
+      easySolved: summary.solvedByDifficulty.easy,
+      easyTotal: summary.totalByDifficulty.easy,
+      mediumSolved: summary.solvedByDifficulty.medium,
+      mediumTotal: summary.totalByDifficulty.medium,
+      hardSolved: summary.solvedByDifficulty.hard,
+      hardTotal: summary.totalByDifficulty.hard,
+      unknownSolved: summary.solvedByDifficulty.unknown,
+      unknownTotal: summary.totalByDifficulty.unknown,
+      provenance: summary.provenance,
+      averageTime: summary.averageTime,
+      fastestSolve: summary.fastestSolve,
+      categories: summary.topics.map(({ topicName, solveRate: _solveRate, ...counts }) => ({
+        ...counts, name: topicName, slug: topicName.toLowerCase().replace(/\s+/g, '-'),
+      })),
+      weeklyProgress,
+    };
+  }, 120, { memoryFallback: true });
 }
 
 async function getWeeklyProgress(userId: string): Promise<ApiDsaWeeklyProgress[]> {
@@ -894,8 +924,10 @@ export async function getProblemDistribution(userId: string): Promise<DsaDistrib
 }
 
 export async function getTopicAnalytics(userId: string): Promise<ApiDsaTopicsListResponse> {
-  const { topics, totals, totalProblems } = await reconcileUserDsaSummary(userId);
-  return { topics, summary: { totalTopics: topics.length, totalSolved: totals.solved, totalProblems } };
+  return cacheManager.getOrSet(CACHE_KEYS.dsaTopics(userId), async () => {
+    const { topics, totals, totalProblems } = await reconcileUserDsaSummary(userId);
+    return { topics, summary: { totalTopics: topics.length, totalSolved: totals.solved, totalProblems } };
+  }, 120, { memoryFallback: true });
 }
 
 async function updateTopicProgress(userId: string, topicName: string, difficulty: string): Promise<void> {
@@ -937,19 +969,26 @@ function mapProblemToApi(problem: Record<string, unknown> & { _id: { toString():
 // HEATMAP - Rolling 365-day DSA-only heatmap (LeetCode + Codeforces)
 // ---------------------------------------------------------------------------
 
-export async function getHeatmap(userId: string, _year?: number): Promise<ApiDsaHeatmapResponse> {
+export async function getHeatmap(
+  userId: string,
+  _year?: number,
+  timeZone?: string
+): Promise<ApiDsaHeatmapResponse> {
   // Always use rolling 365-day window regardless of year param
-  const heatmapData = await generateRollingHeatmap(userId);
-  const streaks = calculateStreaksFromHeatmap(heatmapData);
+  const tz = await resolveHeatmapTimezone(userId, timeZone);
+  return cacheManager.getOrSet(CACHE_KEYS.dsaHeatmap(userId, tz), async () => {
+    const heatmapData = await generateRollingHeatmap(userId, tz);
+    const streaks = calculateStreaksFromHeatmap(heatmapData, tz);
 
-  const totalSubmissions = heatmapData.reduce((sum: number, day: { count: number }) => sum + day.count, 0);
-  const activeDays = heatmapData.filter((day: { count: number }) => day.count > 0).length;
+    const totalSubmissions = heatmapData.reduce((sum: number, day: { count: number }) => sum + day.count, 0);
+    const activeDays = heatmapData.filter((day: { count: number }) => day.count > 0).length;
 
-  return {
-    heatmap: heatmapData,
-    totalSubmissions,
-    activeDays,
-    currentStreak: streaks.current,
-    longestStreak: streaks.longest,
-  };
+    return {
+      heatmap: heatmapData,
+      totalSubmissions,
+      activeDays,
+      currentStreak: streaks.current,
+      longestStreak: streaks.longest,
+    };
+  }, 120, { memoryFallback: true });
 }

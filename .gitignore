@@ -64,6 +64,7 @@ claude/
 scripts/
 !/scripts/
 /scripts/*
+!/scripts/launch-dev.mjs
 !/scripts/OwnedRuntime.ps1
 !/scripts/OwnedRuntime.test.ps1
 !/scripts/README.md

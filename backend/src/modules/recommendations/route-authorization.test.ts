@@ -32,10 +32,16 @@ vi.mock('../../middleware/auth.js', () => ({
 }));
 
 vi.mock('../../middleware/rateLimitAdvanced.js', () => ({
-  rateLimiters: {
-    expensiveAction: (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
-    ai: (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
-  },
+  rateLimiters: new Proxy(
+    {
+      expensiveAction: (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
+      ai: (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
+    },
+    {
+      get: (target: Record<string, any>, prop: string) =>
+        prop in target ? target[prop] : (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
+    }
+  ),
 }));
 
 let server: Server;

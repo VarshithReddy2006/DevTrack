@@ -26,10 +26,12 @@ export { DailyActivity, type IDailyActivity } from './dailyActivity.model.js';
 export { DsaProblem, type IDsaProblem } from './dsaProblem.model.js';
 export { DSAProfile, DSAProfile as DsaProfile, type IDSAProfile } from './dsaProfile.model.js';
 export { DsaTopicProgress, type IDsaTopicProgress } from './dsaTopicProgress.model.js';
+export { UserTopicMastery, type IUserTopicMastery } from './userTopicMastery.model.js';
 export { DsaSubmission, type IDsaSubmission } from './dsaSubmission.model.js';
 export { DsaSubmissionArchive, type IDsaSubmissionArchive } from './dsaSubmissionArchive.model.js';
 export { DsaContest, type IDsaContest } from './dsaContest.model.js';
 export { DsaContestParticipation } from './dsaContestParticipation.model.js';
+export { ContestRegistration, type IContestRegistration } from './contestRegistration.model.js';
 export { Project, type IProject, type IProjectContributor, type IProjectMilestone } from './project.model.js';
 export { ProjectTask, type IProjectTask } from './projectTask.model.js';
 export { Mission, type IMission } from './mission.model.js';
@@ -46,6 +48,9 @@ export {
   type SagaCohortStatus,
   type SagaCohortStep,
   type ILeagueRolloverSnapshotMember,
+  type ILeagueRolloverPreviousStanding,
+  type ILeagueRolloverNextWeekPlacement,
+  type ILeagueRolloverRollbackRecord,
   type ILeagueRolloverError,
 } from './leagueRolloverLog.model.js';
 export { RenderArtifact, RENDER_ARTIFACT_TYPES, RENDER_ARTIFACT_STATUSES, type IRenderArtifact, type RenderArtifactType, type RenderArtifactStatus } from './renderArtifact.model.js';
@@ -53,6 +58,7 @@ export { UserStreakLog, type IUserStreakLog, type StreakType } from './userStrea
 export { UserAnalytics, type IUserAnalytics } from './userAnalytics.model.js';
 export { ProcessedEvent, type IProcessedEvent } from './processedEvent.model.js';
 export { DailyChallenge, type IDailyChallenge } from './dailyChallenge.model.js';
+export { DailyChallengeAssignment, type IDailyChallengeAssignment } from './dailyChallengeAssignment.model.js';
 export { UserDailyChallenge, type IUserDailyChallenge } from './userDailyChallenge.model.js';
 
 // Phase-I Validation Models
@@ -70,6 +76,7 @@ export { FocusSession, type IFocusSession } from './focusSession.model.js';
 // Verified Proof-of-Work Models
 export { PublicProfile, type IPublicProfile } from './publicProfile.model.js';
 export { UsernameReservation, type IUsernameReservation } from './usernameReservation.model.js';
+export { CustomDomain, CUSTOM_DOMAIN_STATUSES, type ICustomDomain, type CustomDomainStatus } from './customDomain.model.js';
 export { VerifiedProject, type IVerifiedProject } from './verifiedProject.model.js';
 export {
   ProfileAuditLog,
@@ -78,6 +85,8 @@ export {
   type IAuditEncryptionKey,
   type ProfileAuditEventType,
 } from './profileAuditLog.model.js';
+export { AuditCheckpoint, type IAuditCheckpoint } from './auditCheckpoint.model.js';
+export { AntiGamingDecision, type IAntiGamingDecision } from './antiGamingDecision.model.js';
 export { ProfileView, type IProfileView } from './profileView.model.js';
 export { ProfileTimelineEvent, type IProfileTimelineEvent } from './profileTimelineEvent.model.js';
 export { AIConversation, type IAIConversation, type IConversationTurn } from './aiConversation.model.js';

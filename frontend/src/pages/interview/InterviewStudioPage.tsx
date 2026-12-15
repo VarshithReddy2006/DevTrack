@@ -25,7 +25,7 @@ function Studio({ userId }: { userId: string }) {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5 px-4 py-8 text-slate-900 sm:px-8">
       <header className="space-y-2">
-        <Link to="/readiness" className="inline-flex items-center gap-1.5 text-sm font-medium text-violet-700 hover:underline">
+        <Link to="/readiness" className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 hover:underline">
           <ArrowLeft size={16} aria-hidden="true" /> Readiness
         </Link>
         <h1 className="text-3xl font-bold tracking-tight">Interview studio</h1>
@@ -45,7 +45,7 @@ function Studio({ userId }: { userId: string }) {
       {session?.status === 'in_progress' && (
         <>
           {processing && session.state !== 'SCORING' && (
-            <p role="status" className="rounded-xl bg-violet-50 p-4 text-sm text-violet-900">
+            <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">
               {session.state === 'FINAL_SCORECARD' ? 'Preparing your scorecard…' : 'Preparing your question…'}
             </p>
           )}
@@ -64,9 +64,9 @@ function Studio({ userId }: { userId: string }) {
       {session && session.status !== 'in_progress' && (
         <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-sm">
           {session.status === 'completed' ? (
-            <Link to={interviewReviewPath(session.id)} className="font-semibold text-violet-700 underline">Review scorecard</Link>
+            <Link to={interviewReviewPath(session.id)} className="font-semibold text-emerald-700 underline">Review scorecard</Link>
           ) : <p>{session.status === 'expired' ? 'This interview has expired.' : 'This interview has ended.'}</p>}
-          <button type="button" className="font-medium text-violet-700 underline" onClick={reset}>Start another interview</button>
+          <button type="button" className="font-medium text-emerald-700 underline" onClick={reset}>Start another interview</button>
         </div>
       )}
       {session && (

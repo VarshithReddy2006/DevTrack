@@ -9,6 +9,7 @@ export const DEFAULT_LAUNCH_TIMEOUT_MS = 15_000;
 export const DEFAULT_MAX_RENDERS_PER_BROWSER = 500;
 export const DEFAULT_MAX_MEMORY_BYTES = 512 * 1024 * 1024;
 export const DEFAULT_SHUTDOWN_TIMEOUT_MS = 10_000;
+export const DEFAULT_CLOSE_TIMEOUT_MS = 5_000;
 
 export interface PoolPageLike {
   close(): Promise<void>;
@@ -46,6 +47,8 @@ export interface BrowserPoolOptions<TPage extends PoolPageLike = Page> {
   maxMemoryBytes?: number;
   /** Maximum time shutdown waits for active renders to finish before forcing close (default: 10000). */
   shutdownTimeoutMs?: number;
+  /** Maximum time closeEntry waits for browser.close() before releasing the pool slot (default: 5000). */
+  closeTimeoutMs?: number;
   /** Puppeteer launch options override. */
   launchOptions?: LaunchOptions;
   /** Custom browser launcher (primarily for testing). */
@@ -144,6 +147,7 @@ export class BrowserPool<TPage extends PoolPageLike = Page> {
   private readonly maxRendersPerBrowser: number;
   private readonly maxMemoryBytes: number;
   private readonly shutdownTimeoutMs: number;
+  private readonly closeTimeoutMs: number;
   private readonly launchOptions: LaunchOptions;
   private readonly launcher: (options: LaunchOptions) => Promise<PoolBrowserLike<TPage>>;
   private readonly getMemoryUsageBytes: (
@@ -174,6 +178,7 @@ export class BrowserPool<TPage extends PoolPageLike = Page> {
     this.maxRendersPerBrowser = Math.max(1, options.maxRendersPerBrowser ?? DEFAULT_MAX_RENDERS_PER_BROWSER);
     this.maxMemoryBytes = Math.max(1, options.maxMemoryBytes ?? DEFAULT_MAX_MEMORY_BYTES);
     this.shutdownTimeoutMs = Math.max(1, options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS);
+    this.closeTimeoutMs = Math.max(1, options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS);
     this.launchOptions = {
       headless: true,
       args: ['--no-sandbox', '--disable-dev-shm-usage'],
@@ -292,11 +297,13 @@ export class BrowserPool<TPage extends PoolPageLike = Page> {
       }
 
       entry.activeCount = Math.max(0, entry.activeCount - 1);
-      if (entry.retiring && entry.activeCount === 0) {
-        await this.closeEntry(entry);
+      try {
+        if (entry.retiring && entry.activeCount === 0) {
+          await this.closeEntry(entry);
+        }
+      } finally {
+        this.releaseSlot();
       }
-
-      this.releaseSlot();
     }
   }
 
@@ -488,15 +495,33 @@ export class BrowserPool<TPage extends PoolPageLike = Page> {
     if (this.currentEntry === entry) {
       this.currentEntry = null;
     }
-    entry.browser.off?.('disconnected', entry.onDisconnected);
-    entry.closePromise = entry.browser
-      .close()
+    try {
+      entry.browser.off?.('disconnected', entry.onDisconnected);
+    } catch (error) {
+      logger.warn('[BrowserPool] Failed to detach disconnect listener during close', { error: String(error) });
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const closePromise = Promise.resolve()
+      .then(() => entry.browser.close())
       .catch(error => {
         logger.warn('[BrowserPool] Could not close PDF browser', { error: String(error) });
-      })
-      .finally(() => {
-        this.retiringEntries.delete(entry);
       });
+    const timeoutPromise = new Promise<void>(resolve => {
+      timer = setTimeout(() => {
+        logger.warn('[BrowserPool] Timed out waiting for PDF browser close', {
+          closeTimeoutMs: this.closeTimeoutMs,
+        });
+        resolve();
+      }, this.closeTimeoutMs);
+    });
+
+    entry.closePromise = Promise.race([closePromise, timeoutPromise]).finally(() => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      this.retiringEntries.delete(entry);
+    });
     return entry.closePromise;
   }
 

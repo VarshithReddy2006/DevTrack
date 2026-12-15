@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-const headers = { Authorization: 'Bearer devtrack-e2e-token' };
+const suiteHeaders = { 'X-DevTrack-E2E-Suite': 'resume-editor' };
+const headers = { ...suiteHeaders, Authorization: 'Bearer devtrack-e2e-token' };
 const resumeText = '# Experience\n- Built Node.js APIs serving 20 users.\n# Skills\n- Docker and Node.js\n# Projects\n- Created a service with Docker.\n# Education\n- B.Tech Computer Science';
 
 test.describe.configure({ mode: 'serial' });
+test.use({ extraHTTPHeaders: suiteHeaders });
 test.beforeAll(async ({ request }) => {
   const response = await request.put('http://127.0.0.1:3001/api/resume-intelligence/profile', {
     headers, data: { targetRole: 'Backend Engineer', summary: 'Built Node.js APIs.', selectedSkills: ['Docker', 'Node.js'] },
@@ -105,4 +107,34 @@ test('preserves a failed-save draft and supports a mobile keyboard-accessible di
   await expect(editor).toContainText('Reduced latency by 30%.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/resume-editor-mobile.png', fullPage: true });
+});
+
+test('saves completed work with its source and interview prompts through the real API', async ({ page }) => {
+  const projectId = '1'.repeat(24);
+  const taskId = '2'.repeat(24);
+  await page.route(`**/api/projects/${projectId}`, route => route.fulfill({
+    json: { success: true, data: { name: 'Fixture project', milestones: [] } },
+  }));
+  await page.route(`**/api/projects/${projectId}/tasks`, route => route.fulfill({
+    json: { success: true, data: [{ id: taskId, status: 'done', title: 'Add retry handling' }] },
+  }));
+  await page.goto(`/resume/editor?project=${projectId}`);
+  await page.getByRole('button', { name: 'Add retry handling Task' }).click();
+  await expect(page.getByLabel('Bullet draft')).toHaveValue('Added retry handling');
+  await page.getByRole('button', { name: 'Insert bullet' }).click();
+  await page.getByRole('button', { name: 'Save as variant' }).click();
+  const response = page.waitForResponse(result => result.url().endsWith('/resume-intelligence/variants') && result.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Save variant', exact: true }).click();
+  const savedResponse = await response;
+  expect(savedResponse.ok(), `Variant save returned ${savedResponse.status()}: ${await savedResponse.text()}`).toBe(true);
+  const { data: saved } = await savedResponse.json();
+  expect(saved.bulletEdits).toContainEqual(expect.objectContaining({
+    editedText: 'Added retry handling', source: { kind: 'task', projectId, itemId: taskId, title: 'Add retry handling' },
+  }));
+  await expect(page.getByText('No unsaved changes')).toBeVisible();
+  await page.reload();
+  await page.getByLabel('Resume source').selectOption(saved.id ?? saved._id);
+  await page.getByText('Source for “Added retry handling”', { exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Open project work' })).toHaveAttribute('href', `/projects?project=${projectId}&task=${taskId}`);
+  await expect(page.getByText('How did you verify this work was complete?')).toBeVisible();
 });

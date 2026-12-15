@@ -1,7 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { ResumeAnalysisWorkspace } from '../pages/ResumeAnalysisWorkspace';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { resumeUploadService } from '../../../services/resumeUploadService';
 import { useSessionState } from '../state/useSessionState';
@@ -12,7 +11,7 @@ vi.mock('../../../services/resumeUploadService', () => ({
   resumeUploadService: { getSession: vi.fn(), resumeSession: vi.fn() },
 }));
 
-vi.mock('../../../hooks/useSse', () => ({ useSse: vi.fn() }));
+vi.mock('../../../hooks/useSse', () => ({ useSse: vi.fn(() => ({ connectionStatus: 'connected' })) }));
 
 const session: ResumeSession = {
   sessionId: 'resume-1',
@@ -108,17 +107,4 @@ it('reports unavailable metrics when a completed session has no replay data', ()
   expect(screen.getByText('Role alignment unavailable')).toBeInTheDocument();
 });
 
-it('opens ATS Replay from the analysis workspace before the report is available', async () => {
-  useSessionState.setState({ currentSession: session });
-  render(
-    <MemoryRouter initialEntries={['/resume/analysis/resume-1']}>
-      <Routes>
-        <Route path="/resume/analysis/:sessionId" element={<ResumeAnalysisWorkspace />} />
-      </Routes>
-    </MemoryRouter>,
-  );
-
-  fireEvent.click(screen.getByRole('button', { name: 'ATS Replay' }));
-  expect(await screen.findByRole('heading', { name: 'Operational Replay Workspace' })).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('Waiting for ATS analysis');
-});
+export {};

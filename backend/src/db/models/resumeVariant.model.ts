@@ -1,5 +1,6 @@
 // src/db/models/resumeVariant.model.ts
 import { Schema, model, type Document } from 'mongoose';
+import type { BulletEdit, BulletSource } from '@devtrack/ats-core';
 
 export type RoleType = 'Backend' | 'Full Stack' | 'Frontend' | 'Infrastructure' | 'Startup' | 'Product Engineering';
 
@@ -11,12 +12,7 @@ export interface IWeightingProfile {
   leadershipWeight: number;
 }
 
-export interface IBulletEdit {
-  section: string;
-  bulletIndex: number;
-  originalText: string;
-  editedText: string;
-}
+export type IBulletEdit = BulletEdit;
 
 export interface IVariantAtsScore {
   score: number;
@@ -56,12 +52,22 @@ export interface IResumeVariant extends Document {
   updatedAt: Date;
 }
 
+const bulletSourceSchema = new Schema<BulletSource>({
+  kind: { type: String, enum: ['task', 'milestone', 'pull_request'], required: true },
+  title: { type: String, required: true, maxlength: 300 },
+  projectId: String,
+  itemId: String,
+  repository: String,
+  number: Number,
+}, { _id: false });
+
 const bulletEditSchema = new Schema<IBulletEdit>(
   {
     section: { type: String, required: true, trim: true, maxlength: 50 },
     bulletIndex: { type: Number, required: true, min: 0, validate: Number.isInteger },
     originalText: { type: String, default: '', maxlength: 1000 },
     editedText: { type: String, required: true, maxlength: 1000 },
+    source: { type: bulletSourceSchema, default: undefined },
   },
   { _id: false }
 );

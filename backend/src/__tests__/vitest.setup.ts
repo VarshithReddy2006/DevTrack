@@ -1,5 +1,7 @@
 import { vi, beforeEach, beforeAll, afterAll, afterEach } from 'vitest';
+import { disableLiveAiForTests } from './offlineAi.js';
 
+disableLiveAiForTests();
 process.env.MONGOMS_MD5_CHECK = '0';
 
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -221,6 +223,7 @@ vi.mock('../modules/ai/provider/AIProviderAdapter.js', () => {
         })
       }),
       getAllProviderHealth: vi.fn().mockReturnValue([]),
+      getProviderHealth: vi.fn().mockReturnValue({ status: 'healthy', failureCount: 0 }),
       getTokenUsageStats: vi.fn().mockReturnValue({ totalTokens: 0 }),
       getCurrentProvider: vi.fn().mockReturnValue('gemini')
     }

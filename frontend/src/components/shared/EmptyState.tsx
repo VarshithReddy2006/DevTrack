@@ -56,7 +56,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 0.8, ease: "easeOut" }}
-          className={`relative ${isSm ? 'w-14 h-14' : 'w-20 h-20'} dt-radius-xl bg-white shadow-dt-floating border border-dt-primary/10 flex items-center justify-center overflow-hidden group`}
+          className={`relative ${isSm ? 'w-14 h-14' : 'w-20 h-20'} dt-radius-xl bg-white dark:bg-[#18181D] shadow-dt-floating border border-dt-primary/10 dark:border-white/10 flex items-center justify-center overflow-hidden group`}
         >
           <div className="absolute inset-0 bg-gradient-to-br from-dt-primary/5 to-transparent" />
 

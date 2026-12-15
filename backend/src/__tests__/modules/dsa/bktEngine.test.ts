@@ -130,3 +130,74 @@ describe('recommendProblems', () => {
     expect(a).toEqual(b);
   });
 });
+
+describe('BKT properties and edge cases', () => {
+  it('replaying the same outcomes from the prior gives identical traces', () => {
+    const outcomes = [true, false, true, true, false, true];
+    expect(traceMastery(outcomes)).toEqual(traceMastery([...outcomes]));
+  });
+
+  it('a trace equals folding updateMastery over the outcomes', () => {
+    const outcomes = [false, true, true, false];
+    let p = DEFAULT_BKT_PARAMS.pInit;
+    const folded = outcomes.map((o) => (p = updateMastery(p, o)));
+    expect(traceMastery(outcomes)).toEqual(folded);
+  });
+
+  it('is monotone in the prior for either outcome', () => {
+    for (const correct of [true, false]) {
+      let last = -1;
+      for (let p = 0; p <= 1.0001; p += 0.05) {
+        const next = updateMastery(Math.min(p, 1), correct);
+        expect(next).toBeGreaterThanOrEqual(last);
+        last = next;
+      }
+    }
+  });
+
+  it('a solve never lowers mastery below an equal-prior failure', () => {
+    for (const p of [0.01, 0.2, 0.5, 0.9, 0.999]) {
+      expect(updateMastery(p, true)).toBeGreaterThan(updateMastery(p, false));
+    }
+  });
+
+  it('stays in [0, 1] with slip and guess at 0 or near the limit', () => {
+    const extremes = [
+      { ...DEFAULT_BKT_PARAMS, pSlip: 0, pGuess: 0 },
+      { ...DEFAULT_BKT_PARAMS, pSlip: 0.999, pGuess: 0 },
+      { ...DEFAULT_BKT_PARAMS, pSlip: 0, pGuess: 0.999 },
+      { ...DEFAULT_BKT_PARAMS, pLearn: 0 },
+      { ...DEFAULT_BKT_PARAMS, pLearn: 1 },
+    ];
+    for (const params of extremes) {
+      for (const start of [0, 1, 0.5]) {
+        for (const correct of [true, false]) {
+          const v = updateMastery(start, correct, params);
+          expect(Number.isFinite(v)).toBe(true);
+          expect(v).toBeGreaterThanOrEqual(0);
+          expect(v).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  it('with no learning, a hand-computed two-step sequence matches', () => {
+    // T=0, P(L)=0.5, S=0.1, G=0.2. Solve: 0.45/(0.45+0.1)=0.81818. Fail: 0.081818/(0.081818+0.18182*0.8)=0.36
+    const params = { pInit: 0.5, pLearn: 0, pGuess: 0.2, pSlip: 0.1 };
+    const [a, b] = traceMastery([true, false], params);
+    expect(a).toBeCloseTo(0.818182, 5);
+    expect(b).toBeCloseTo(0.36, 5);
+  });
+
+  it('survives a very long alternating sequence without drift outside (0, 1)', () => {
+    const outcomes = Array.from({ length: 50_000 }, (_, i) => i % 3 !== 0);
+    const trace = traceMastery(outcomes);
+    expect(trace.every((p) => p > 0 && p < 1 && Number.isFinite(p))).toBe(true);
+  });
+
+  it('updates fast enough for the 10ms budget', () => {
+    const start = performance.now();
+    traceMastery(Array(1000).fill(true));
+    expect(performance.now() - start).toBeLessThan(10);
+  });
+});

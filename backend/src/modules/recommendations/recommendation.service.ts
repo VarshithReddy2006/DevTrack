@@ -96,6 +96,10 @@ export class RecommendationIntelligenceService {
    * based on real database aggregates from IntelligenceRecommendation.
    */
   static async getRealismReport(userId?: string) {
+    // isValid() also accepts any 12-character string, so require the 24-hex form.
+    if (userId !== undefined && !(userId.length === 24 && Types.ObjectId.isValid(userId))) {
+      throw Object.assign(new Error('Invalid userId'), { statusCode: 400, code: 'VALIDATION_ERROR' });
+    }
     const userFilter = userId ? { userId: new Types.ObjectId(userId) } : {};
 
     const [

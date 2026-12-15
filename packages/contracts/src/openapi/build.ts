@@ -148,7 +148,7 @@ function main() {
     let committed: string;
     try { committed = readFileSync(outputPath, 'utf8'); }
     catch { throw new Error('openapi.json is missing. Run contracts:build-openapi and commit it.'); }
-    if (committed !== generated) throw new Error('openapi.json is stale. Run contracts:build-openapi and commit the diff.');
+    if (committed.replace(/\r\n/g, '\n') !== generated) throw new Error('openapi.json is stale. Run contracts:build-openapi and commit the diff.');
     console.log('OpenAPI contract is current.');
   } else {
     writeFileSync(outputPath, generated); console.log('Generated packages/contracts/openapi.json.');

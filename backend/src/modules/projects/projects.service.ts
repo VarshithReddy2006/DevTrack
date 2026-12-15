@@ -17,6 +17,9 @@ import type {
   ApiProjectUpdatePayload,
   ApiPagination,
   ApiProjectCommitDay,
+  ApiProjectMilestone,
+  ApiProjectMilestoneCreatePayload,
+  ApiProjectMilestoneUpdatePayload,
 } from '../../types/api.types.js';
 import { parsePaginationParams, createPagination, getSkipCount, buildSortOptions } from '../../shared/pagination.js';
 import { parseGitHubRepositoryUrl, fetchGitHubProjectMetrics } from './project-github-sync.js';
@@ -24,9 +27,93 @@ import { parseGitHubRepositoryUrl, fetchGitHubProjectMetrics } from './project-g
 import { VerifiedProjectIngestionService } from '../readiness/services/VerifiedProjectIngestionService.js';
 
 const ALLOWED_SORT_FIELDS = ['name', 'createdAt', 'updatedAt', 'stars', 'lastCommitAt'];
+const AUTO_SYNC_TIMEOUT_MS = 4500;
+
+/**
+ * Hydrates per-project and per-milestone task totals with a single grouped query
+ * so list/detail calls stay N+1-free while preserving standard Mongoose find pagination.
+ */
+async function attachTaskSummaries<T extends Record<string, unknown> & { _id: Types.ObjectId }>(
+  projects: T[]
+): Promise<T[]> {
+  if (projects.length === 0 || typeof ProjectTask?.aggregate !== 'function') {
+    return projects;
+  }
+
+  const projectIds = projects.map((p) => p._id);
+  const rows = await ProjectTask.aggregate<{
+    _id: { projectId: Types.ObjectId; milestoneId: string | null };
+    total: number;
+    done: number;
+  }>([
+    { $match: { projectId: { $in: projectIds } } },
+    {
+      $group: {
+        _id: { projectId: '$projectId', milestoneId: '$milestoneId' },
+        total: { $sum: 1 },
+        done: { $sum: { $cond: [{ $eq: ['$status', 'done'] }, 1, 0] } },
+      },
+    },
+  ]);
+
+  const byProject = new Map<string, Array<{ _id: string | null; total: number; done: number }>>();
+  for (const row of rows) {
+    const pid = String(row._id?.projectId ?? '');
+    if (!pid) continue;
+    const list = byProject.get(pid) ?? [];
+    list.push({
+      _id: row._id?.milestoneId ?? null,
+      total: Number(row.total ?? 0),
+      done: Number(row.done ?? 0),
+    });
+    byProject.set(pid, list);
+  }
+
+  return projects.map((project) => ({
+    ...project,
+    _taskBreakdown: byProject.get(project._id.toString()) ?? [],
+  }));
+}
 
 /** Longest project search term that is used; the route rejects anything longer. */
 export const MAX_PROJECT_SEARCH_LENGTH = 100;
+
+async function tryAutoSyncProjectMetrics(
+  userId: string,
+  projectId: Types.ObjectId,
+  repoUrl: string | null | undefined
+): Promise<boolean> {
+  const repository = parseGitHubRepositoryUrl(repoUrl ?? null);
+  if (!repository) return false;
+
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const result = await Promise.race([
+      syncProject(userId, projectId.toString()),
+      new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), AUTO_SYNC_TIMEOUT_MS);
+      }),
+    ]);
+    if (result === 'synced') {
+      return true;
+    }
+    if (result === 'timeout') {
+      logger.warn('Auto GitHub sync timed out during project mutation; continuing non-fatally', {
+        projectId: projectId.toString(),
+      });
+    }
+  } catch (error) {
+    logger.warn('Auto GitHub sync failed during project mutation; continuing non-fatally', {
+      projectId: projectId.toString(),
+      error: error instanceof Error ? error.message : String(error),
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+
+  await VerifiedProjectIngestionService.ingestAfterChange(userId, projectId);
+  return false;
+}
 
 export async function getProjects(userId: string, filters: ApiProjectFilters): Promise<ApiProjectListResponse> {
   const { page, pageSize } = parsePaginationParams({
@@ -53,11 +140,14 @@ export async function getProjects(userId: string, filters: ApiProjectFilters): P
   const skip = getSkipCount({ page, pageSize });
   const sort = buildSortOptions(filters.sortBy, filters.sortOrder, ALLOWED_SORT_FIELDS);
 
-  const [projects, totalCount, stats] = await Promise.all([
+  const [rawProjects, totalCount, stats] = await Promise.all([
     Project.find(query).sort(sort).skip(skip).limit(pageSize).lean(),
     Project.countDocuments(query),
     getProjectStats(userId),
   ]);
+  const projects = await attachTaskSummaries(
+    rawProjects as unknown as Array<Record<string, unknown> & { _id: Types.ObjectId }>
+  );
   const pagination: ApiPagination = createPagination(totalCount, { page, pageSize });
 
   return {
@@ -68,12 +158,16 @@ export async function getProjects(userId: string, filters: ApiProjectFilters): P
 }
 
 export async function getProjectById(userId: string, projectId: string): Promise<ApiProject | null> {
-  const project = await Project.findOne({
+  const rawProject = await Project.findOne({
     _id: new Types.ObjectId(projectId),
     userId: new Types.ObjectId(userId),
   }).lean();
 
-  return project ? mapProjectToApi(project) : null;
+  if (!rawProject) return null;
+  const [hydrated] = await attachTaskSummaries([
+    rawProject as unknown as Record<string, unknown> & { _id: Types.ObjectId },
+  ]);
+  return hydrated ? mapProjectToApi(hydrated) : null;
 }
 
 export async function createProject(userId: string, payload: ApiProjectCreatePayload): Promise<ApiProject> {
@@ -88,9 +182,7 @@ export async function createProject(userId: string, payload: ApiProjectCreatePay
     openIssues: 0,
   });
 
-  if (parseGitHubRepositoryUrl(project.repoUrl)) {
-    await VerifiedProjectIngestionService.ingestAfterChange(userId, project._id);
-  }
+  await tryAutoSyncProjectMetrics(userId, project._id, project.repoUrl);
   await cacheManager.invalidateDashboard(userId);
   await invalidateCacheTag(portfolioTag(userId));
 
@@ -111,23 +203,73 @@ export async function createProject(userId: string, payload: ApiProjectCreatePay
     logger.warn('Failed to log project create activity', { error: err instanceof Error ? err.message : String(err) });
   });
 
-  return mapProjectToApi(project.toObject() as unknown as Record<string, unknown> & { _id: { toString(): string } });
+  const hydrated = await getProjectById(userId, project._id.toString());
+  return hydrated ?? mapProjectToApi(project.toObject() as unknown as Record<string, unknown> & { _id: { toString(): string } });
 }
+
+const ALLOWED_PROJECT_UPDATE_FIELDS = [
+  'name',
+  'description',
+  'repoUrl',
+  'liveUrl',
+  'techStack',
+  'status',
+  'visibility',
+] as const;
 
 export async function updateProject(
   userId: string,
   projectId: string,
   payload: ApiProjectUpdatePayload
 ): Promise<ApiProject | null> {
+  const updateSet: Record<string, unknown> = {};
+  const rawPayload = payload as Record<string, unknown>;
+  for (const field of ALLOWED_PROJECT_UPDATE_FIELDS) {
+    if (rawPayload[field] !== undefined) {
+      updateSet[field] = rawPayload[field];
+    }
+  }
+
+  if (Object.keys(updateSet).length === 0) {
+    return getProjectById(userId, projectId);
+  }
+
+  const projectObjId = new Types.ObjectId(projectId);
+  const userObjId = new Types.ObjectId(userId);
+  const existing = await Project.findOne({ _id: projectObjId, userId: userObjId })
+    .select('repoUrl')
+    .lean();
+  if (!existing) {
+    return null;
+  }
+
+  const nextRepoUrl = updateSet.repoUrl as string | null | undefined;
+  const repoUrlChanged = nextRepoUrl !== undefined && (nextRepoUrl ?? null) !== (existing.repoUrl ?? null);
+  if (repoUrlChanged) {
+    updateSet.stars = 0;
+    updateSet.forks = 0;
+    updateSet.language = '';
+    updateSet.totalCommits = 0;
+    updateSet.totalPullRequests = 0;
+    updateSet.totalIssues = 0;
+    updateSet.openIssues = 0;
+    updateSet.lastCommitAt = null;
+    updateSet.lastCommitMessage = null;
+  }
+
   const project = await Project.findOneAndUpdate(
-    { _id: new Types.ObjectId(projectId), userId: new Types.ObjectId(userId) },
-    payload,
-    { new: true }
+    { _id: projectObjId, userId: userObjId },
+    { $set: updateSet },
+    { new: true, runValidators: true }
   ).lean();
 
   if (project) {
-    if (payload.repoUrl !== undefined) {
-      await VerifiedProjectIngestionService.ingestAfterChange(userId, project._id);
+    if (repoUrlChanged) {
+      if (parseGitHubRepositoryUrl(project.repoUrl)) {
+        await tryAutoSyncProjectMetrics(userId, project._id, project.repoUrl);
+      } else {
+        await VerifiedProjectIngestionService.ingestAfterChange(userId, project._id);
+      }
     }
     await cacheManager.invalidateDashboard(userId);
     await invalidateCacheTag(portfolioTag(userId));
@@ -137,6 +279,7 @@ export async function updateProject(
     if (payload.status) changes.push(`status → ${payload.status}`);
     if (payload.visibility) changes.push(`visibility → ${payload.visibility}`);
     if (payload.techStack) changes.push('updated tech stack');
+    if (repoUrlChanged) changes.push('updated repository link');
     const desc = changes.length > 0 ? changes.join(', ') : 'updated project details';
 
     createActivity(userId, {
@@ -153,9 +296,12 @@ export async function updateProject(
     }).catch((err: unknown) => {
       logger.warn('Failed to log project update activity', { error: err instanceof Error ? err.message : String(err) });
     });
+
+    const hydrated = await getProjectById(userId, projectId);
+    return hydrated ?? mapProjectToApi(project);
   }
 
-  return project ? mapProjectToApi(project) : null;
+  return null;
 }
 
 export async function deleteProject(userId: string, projectId: string): Promise<boolean> {
@@ -522,6 +668,184 @@ export async function deleteProjectTask(
   return Boolean(task);
 }
 
+export async function createProjectMilestone(
+  userId: string,
+  projectId: string,
+  payload: ApiProjectMilestoneCreatePayload
+): Promise<ApiProjectMilestone | null> {
+  const newMilestone = {
+    id: new Types.ObjectId().toHexString(),
+    title: payload.title.trim(),
+    description: (payload.description ?? '').trim(),
+    status: 'pending' as const,
+    dueDate: payload.dueDate ? new Date(payload.dueDate) : null,
+    completedAt: null,
+    taskCount: 0,
+    completedTaskCount: 0,
+  };
+
+  const updated = await Project.findOneAndUpdate(
+    { _id: new Types.ObjectId(projectId), userId: new Types.ObjectId(userId) },
+    { $push: { milestones: newMilestone } },
+    { new: true, runValidators: true }
+  ).lean();
+
+  if (!updated) return null;
+
+  await cacheManager.invalidateDashboard(userId);
+  await invalidateCacheTag(portfolioTag(userId));
+
+  createActivity(userId, {
+    type: 'project_updated',
+    title: `Added milestone "${newMilestone.title}" to ${updated.name}`,
+    description: newMilestone.description || 'Added project milestone',
+    platform: 'devtrack',
+    url: (updated.repoUrl as string) ?? null,
+    tags: ['project', 'milestone', 'create'],
+    metadata: {
+      projectId,
+      projectName: updated.name as string,
+      milestoneId: newMilestone.id,
+    },
+  }).catch((err: unknown) => {
+    logger.warn('Failed to log milestone create activity', { error: err instanceof Error ? err.message : String(err) });
+  });
+
+  const saved = (updated.milestones ?? []).find((m) => m.id === newMilestone.id);
+  return mapMilestoneToApi((saved ?? newMilestone) as unknown as Record<string, unknown>);
+}
+
+export async function updateProjectMilestone(
+  userId: string,
+  projectId: string,
+  milestoneId: string,
+  payload: ApiProjectMilestoneUpdatePayload
+): Promise<ApiProjectMilestone | null> {
+  const projectObjId = new Types.ObjectId(projectId);
+  const userObjId = new Types.ObjectId(userId);
+
+  const existingProject = await Project.findOne({
+    _id: projectObjId,
+    userId: userObjId,
+    'milestones.id': milestoneId,
+  })
+    .select('name repoUrl milestones')
+    .lean();
+
+  if (!existingProject) return null;
+
+  const current = (existingProject.milestones ?? []).find((m) => m.id === milestoneId);
+  if (!current) return null;
+
+  const nextStatus = payload.status ?? current.status;
+  const nextCompletedAt =
+    nextStatus === 'completed'
+      ? current.status === 'completed' && current.completedAt
+        ? current.completedAt
+        : new Date()
+      : null;
+  const nextTitle = payload.title !== undefined ? payload.title.trim() : current.title;
+  const nextDescription =
+    payload.description !== undefined ? payload.description.trim() : current.description;
+  const nextDueDate =
+    payload.dueDate !== undefined
+      ? payload.dueDate
+        ? new Date(payload.dueDate)
+        : null
+      : current.dueDate;
+
+  const [taskCounts] = await ProjectTask.aggregate<{ total: number; done: number }>([
+    { $match: { projectId: projectObjId, milestoneId } },
+    {
+      $group: {
+        _id: null,
+        total: { $sum: 1 },
+        done: { $sum: { $cond: [{ $eq: ['$status', 'done'] }, 1, 0] } },
+      },
+    },
+  ]);
+
+  const updated = await Project.findOneAndUpdate(
+    { _id: projectObjId, userId: userObjId, 'milestones.id': milestoneId },
+    {
+      $set: {
+        'milestones.$.title': nextTitle,
+        'milestones.$.description': nextDescription,
+        'milestones.$.status': nextStatus,
+        'milestones.$.dueDate': nextDueDate,
+        'milestones.$.completedAt': nextCompletedAt,
+        'milestones.$.taskCount': taskCounts?.total ?? current.taskCount ?? 0,
+        'milestones.$.completedTaskCount': taskCounts?.done ?? current.completedTaskCount ?? 0,
+      },
+    },
+    { new: true, runValidators: true }
+  ).lean();
+
+  if (!updated) return null;
+
+  await cacheManager.invalidateDashboard(userId);
+  await invalidateCacheTag(portfolioTag(userId));
+
+  createActivity(userId, {
+    type: 'project_updated',
+    title: `Updated milestone "${nextTitle}" in ${updated.name}`,
+    description: `status → ${nextStatus}`,
+    platform: 'devtrack',
+    url: (updated.repoUrl as string) ?? null,
+    tags: ['project', 'milestone', 'update'],
+    metadata: {
+      projectId,
+      projectName: updated.name as string,
+      milestoneId,
+      status: nextStatus,
+    },
+  }).catch((err: unknown) => {
+    logger.warn('Failed to log milestone update activity', { error: err instanceof Error ? err.message : String(err) });
+  });
+
+  const saved = (updated.milestones ?? []).find((m) => m.id === milestoneId);
+  return saved ? mapMilestoneToApi(saved as unknown as Record<string, unknown>) : null;
+}
+
+export async function deleteProjectMilestone(
+  userId: string,
+  projectId: string,
+  milestoneId: string
+): Promise<boolean> {
+  const projectObjId = new Types.ObjectId(projectId);
+  const userObjId = new Types.ObjectId(userId);
+
+  const updated = await Project.findOneAndUpdate(
+    { _id: projectObjId, userId: userObjId, 'milestones.id': milestoneId },
+    { $pull: { milestones: { id: milestoneId } } },
+    { new: false }
+  ).lean();
+
+  if (!updated) return false;
+
+  await ProjectTask.updateMany({ projectId: projectObjId, milestoneId }, { $set: { milestoneId: null } });
+  await cacheManager.invalidateDashboard(userId);
+  await invalidateCacheTag(portfolioTag(userId));
+
+  createActivity(userId, {
+    type: 'project_updated',
+    title: `Removed milestone from ${updated.name}`,
+    description: `Deleted milestone ${milestoneId}`,
+    platform: 'devtrack',
+    url: (updated.repoUrl as string) ?? null,
+    tags: ['project', 'milestone', 'delete'],
+    metadata: {
+      projectId,
+      projectName: updated.name as string,
+      milestoneId,
+    },
+  }).catch((err: unknown) => {
+    logger.warn('Failed to log milestone delete activity', { error: err instanceof Error ? err.message : String(err) });
+  });
+
+  return true;
+}
+
 export type ProjectSyncResult = 'synced' | 'not_found' | 'unsupported_repo' | 'upstream_error' | 'repo_changed';
 
 export async function syncProject(userId: string, projectId: string): Promise<ProjectSyncResult> {
@@ -555,7 +879,67 @@ export async function syncProject(userId: string, projectId: string): Promise<Pr
   return updated ? 'synced' : 'repo_changed';
 }
 
+function mapMilestoneToApi(milestone: Record<string, unknown>): ApiProjectMilestone {
+  const rawDue = milestone.dueDate;
+  const rawCompleted = milestone.completedAt;
+  return {
+    id: String(milestone.id ?? ''),
+    title: String(milestone.title ?? ''),
+    description: String(milestone.description ?? ''),
+    status: (milestone.status as ApiProjectMilestone['status']) || 'pending',
+    dueDate:
+      rawDue instanceof Date ? rawDue.toISOString() : typeof rawDue === 'string' ? rawDue : null,
+    completedAt:
+      rawCompleted instanceof Date
+        ? rawCompleted.toISOString()
+        : typeof rawCompleted === 'string'
+        ? rawCompleted
+        : null,
+    taskCount: Number(milestone.taskCount ?? 0),
+    completedTaskCount: Number(milestone.completedTaskCount ?? 0),
+  };
+}
+
 function mapProjectToApi(project: Record<string, unknown> & { _id: { toString(): string } }): ApiProject {
+  const breakdown = Array.isArray(project._taskBreakdown)
+    ? (project._taskBreakdown as Array<{ _id: string | null; total: number; done: number }>)
+    : [];
+
+  let totalTasks = 0;
+  let doneTasks = 0;
+  const milestoneCounts = new Map<string, { total: number; done: number }>();
+
+  for (const group of breakdown) {
+    const total = Number(group.total ?? 0);
+    const done = Number(group.done ?? 0);
+    totalTasks += total;
+    doneTasks += done;
+    if (typeof group._id === 'string' && group._id.length > 0) {
+      milestoneCounts.set(group._id, { total, done });
+    }
+  }
+
+  const taskStats = project.taskStats
+    ? {
+        total: Number((project.taskStats as { total?: number }).total ?? 0),
+        done: Number((project.taskStats as { done?: number }).done ?? 0),
+      }
+    : { total: totalTasks, done: doneTasks };
+
+  const rawMilestones = Array.isArray(project.milestones)
+    ? (project.milestones as Array<Record<string, unknown>>)
+    : [];
+
+  const milestones = rawMilestones.map((m) => {
+    const id = String(m.id ?? '');
+    const liveCounts = milestoneCounts.get(id);
+    return mapMilestoneToApi({
+      ...m,
+      taskCount: liveCounts ? liveCounts.total : Number(m.taskCount ?? 0),
+      completedTaskCount: liveCounts ? liveCounts.done : Number(m.completedTaskCount ?? 0),
+    });
+  });
+
   return {
     id: (project._id as Types.ObjectId).toString(),
     name: project.name as string,
@@ -576,7 +960,8 @@ function mapProjectToApi(project: Record<string, unknown> & { _id: { toString():
     lastCommitAt: project.lastCommitAt ? (project.lastCommitAt as Date).toISOString() : null,
     lastCommitMessage: (project.lastCommitMessage as string) || null,
     contributors: (project.contributors as ApiProject['contributors']) || [],
-    milestones: (project.milestones as ApiProject['milestones']) || [],
+    milestones,
+    taskStats,
     createdAt: (project.createdAt as Date).toISOString(),
     updatedAt: (project.updatedAt as Date).toISOString(),
   };

@@ -19,6 +19,32 @@ const MAX_SEEN_ENVELOPE_IDS = 1000;
 // accepts and immediately drops keeps backing off (same idea as STABLE_CONNECTION_MS in
 // lib/realtime/sse-manager.ts).
 const STABLE_CONNECTION_MS = 5_000;
+const RATE_LIMIT_BACKOFF_MIN_MS = 15_000;
+const RATE_LIMIT_BACKOFF_MAX_MS = 120_000;
+const RATE_LIMIT_DEFAULT_BACKOFF_MS = 30_000;
+
+function parseRateLimitRetryAfterMs(err: unknown): number | null {
+  if (!err || typeof err !== 'object') return null;
+  const candidate = err as { statusCode?: unknown; retryAfter?: unknown; response?: { status?: unknown; headers?: Record<string, unknown> } };
+  const status = typeof candidate.statusCode === 'number' ? candidate.statusCode : candidate.response?.status;
+  if (status !== 429) return null;
+
+  const rawRetry = candidate.retryAfter ?? candidate.response?.headers?.['retry-after'];
+  if (typeof rawRetry === 'number' && Number.isFinite(rawRetry)) {
+    return Math.min(Math.max(rawRetry * 1000, RATE_LIMIT_BACKOFF_MIN_MS), RATE_LIMIT_BACKOFF_MAX_MS);
+  }
+  if (typeof rawRetry === 'string') {
+    const asNumber = Number(rawRetry.trim());
+    if (Number.isFinite(asNumber)) {
+      return Math.min(Math.max(asNumber * 1000, RATE_LIMIT_BACKOFF_MIN_MS), RATE_LIMIT_BACKOFF_MAX_MS);
+    }
+    const asDate = Date.parse(rawRetry);
+    if (Number.isFinite(asDate)) {
+      return Math.min(Math.max(asDate - Date.now(), RATE_LIMIT_BACKOFF_MIN_MS), RATE_LIMIT_BACKOFF_MAX_MS);
+    }
+  }
+  return RATE_LIMIT_DEFAULT_BACKOFF_MS;
+}
 
 // ---------------------------------------------------------------------------
 // Event types taxonomy
@@ -423,8 +449,14 @@ async function openGlobalStream(
     const { default: axiosClient } = await import('../utils/axiosClient');
     const { data } = await axiosClient.post<{ data: { ticket: string } }>('/auth/sse-handshake');
     ticket = data.data.ticket;
-  } catch {
+  } catch (err) {
     if (generation !== connectGeneration) return;
+    const rateLimitBackoffMs = parseRateLimitRetryAfterMs(err);
+    if (rateLimitBackoffMs !== null) {
+      console.warn('[SSE] Rate limited during handshake; backing off before retry.');
+      scheduleReconnect(false, updateStatus, updateDegraded, rateLimitBackoffMs);
+      return;
+    }
     console.warn('[SSE] Failed to obtain SSE handshake ticket, will retry.');
     globalConsecutiveFailures += 1;
     store.consecutiveFailures = globalConsecutiveFailures;
@@ -495,6 +527,7 @@ async function openGlobalStream(
       globalConsecutiveFailures = 0;
       store.consecutiveFailures = 0;
       store.reconnectAttempt = 0;
+      updateDegraded(false);
       emitChange();
     }, STABLE_CONNECTION_MS);
 
@@ -643,15 +676,19 @@ export function disconnectGlobalSse(
 function scheduleReconnect(
   isHeartbeat: boolean,
   setSseStatus: (status: 'connected' | 'reconnecting' | 'disconnected') => void,
-  setInfrastructureDegraded: (degraded: boolean) => void
+  setInfrastructureDegraded: (degraded: boolean) => void,
+  overrideDelayMs?: number | null
 ) {
   if (globalReconnectTimeout !== null) return;
 
   const attempt = isHeartbeat ? store.reconnectAttempt + 1 : store.reconnectAttempt;
-  const delay = Math.min(
-    RECONNECT_DELAY_MS * Math.pow(1.5, attempt),
-    MAX_RECONNECT_DELAY_MS
-  );
+  const delay =
+    typeof overrideDelayMs === 'number' && Number.isFinite(overrideDelayMs) && overrideDelayMs > 0
+      ? overrideDelayMs
+      : Math.min(
+          RECONNECT_DELAY_MS * Math.pow(1.5, attempt),
+          MAX_RECONNECT_DELAY_MS
+        );
 
   store.reconnectAttempt = attempt + 1;
   store.nextReconnectAt = Date.now() + delay;
@@ -728,7 +765,14 @@ export function useSse(options: UseSseOptions = {}): UseSseResult {
     const cb = callbackRef.current;
     activeCallbacks.add(cb);
 
-    if (activeCallbacks.size === 1 || (isAuthenticated && globalEventSource === null)) {
+    if (
+      activeCallbacks.size === 1 ||
+      (isAuthenticated &&
+        globalEventSource === null &&
+        connectInFlight === null &&
+        globalReconnectTimeout === null &&
+        globalConsecutiveFailures < MAX_CONSECUTIVE_FAILURES)
+    ) {
       connectGlobalSse(setSseStatus, setInfrastructureDegraded);
     }
 
@@ -748,6 +792,28 @@ export function useSse(options: UseSseOptions = {}): UseSseResult {
     nextReconnectAt,
     diagnostics: getSseDiagnostics(),
     eventHistory: store.eventHistory,
+  };
+}
+
+/**
+ * Lightweight read-only SSE status selector that does not open or tear down a stream.
+ * `isManaged` is true when a live `useSse` subscriber (e.g. AppProviders) owns the connection.
+ */
+export function useSseConnectionState(): {
+  connectionStatus: ConnectionStatus;
+  isManaged: boolean;
+} {
+  const { connectionStatus } = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot
+  );
+
+  return {
+    connectionStatus,
+    isManaged: activeCallbacks.size > 0,
   };
 }
 
@@ -777,6 +843,7 @@ export function __resetSseForTests(): void {
   seenEventIds.clear();
   userStoreSubscribed = false;
   previousAuth = false;
+  globalConsecutiveFailures = 0;
   store.connectionStatus = 'disconnected';
   store.lastEvent = null;
   store.reconnectAttempt = 0;

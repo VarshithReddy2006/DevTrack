@@ -22,7 +22,7 @@ export function ATSReplayViewer() {
         <PlayCircle size={16} className="text-dt-primary" aria-hidden="true" />
         Operational Replay Workspace
       </h2>
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-[rgba(17,19,21,0.08)] dark:border-white/10 bg-white dark:bg-[#14191F] p-5 shadow-[0_2px_12px_rgba(0,0,0,0.02)]">
         {session ? (
           <ReplayContent key={session.sessionId} session={session} />
         ) : (
@@ -98,7 +98,9 @@ function ReplayContent({ session }: { session: ResumeSession }) {
         ))}
       </ol>
       {typeof confidence === 'number' && (
-        <p className="mt-4 text-sm text-slate-600">Parsing confidence: {Math.round(confidence * 100)}%</p>
+        <p className="mt-4 text-sm text-slate-600">
+          Parsing confidence: {Math.min(100, Math.max(0, Math.round(confidence <= 1 ? confidence * 100 : confidence)))}%
+        </p>
       )}
       {warnings.length > 0 && (
         <ul aria-label="Parser warnings" className="mt-4 list-disc space-y-1 pl-5 text-sm text-amber-800">

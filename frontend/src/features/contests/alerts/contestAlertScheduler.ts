@@ -93,6 +93,89 @@ export function scheduleContestAlert(contest: ContestAlertItem): number | null {
   return timerId;
 }
 
+function dispatchLocalContestNotification(
+  id: string,
+  title: string,
+  body: string,
+  contest: ContestAlertItem
+): void {
+  if (typeof window === 'undefined' || Notification.permission !== 'granted') return;
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.controller.postMessage({
+      type: 'SHOW_CONTEST_NOTIFICATION',
+      contestId: id,
+      contestName: contest.name,
+      platform: contest.platform,
+      url: contest.url,
+      message: body,
+    });
+  } else {
+    new Notification(title, {
+      body,
+      icon: '/favicon.svg',
+    });
+  }
+}
+
+/**
+ * Schedules both a morning-of-day reminder (08:00 local time on the contest day)
+ * and a pre-start reminder (default 120 minutes / 2 hours or 60 minutes / 1 hour before start).
+ */
+export function scheduleContestMorningAndLeadAlerts(
+  contest: ContestAlertItem,
+  leadMinutes: 120 | 60 = 120
+): void {
+  if (typeof window === 'undefined' || Notification.permission !== 'granted') return;
+
+  const startDate = new Date(contest.startTime);
+  const startMs = startDate.getTime();
+  if (!Number.isFinite(startMs) || startMs <= Date.now()) return;
+
+  // 1. Morning-of-day reminder (08:00 local time on contest date)
+  const morningDate = new Date(startDate);
+  morningDate.setHours(8, 0, 0, 0);
+  const morningDelay = morningDate.getTime() - Date.now();
+  const morningKey = `${contest.id}:morning`;
+  if (activeTimers.has(morningKey)) {
+    window.clearTimeout(activeTimers.get(morningKey));
+    activeTimers.delete(morningKey);
+  }
+  if (morningDelay > 0 && morningDelay < 7 * 24 * 60 * 60 * 1000) {
+    const t = window.setTimeout(() => {
+      activeTimers.delete(morningKey);
+      const timeText = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      dispatchLocalContestNotification(
+        morningKey,
+        `Contest Today: ${contest.name}`,
+        `${contest.name} on ${contest.platform.toUpperCase()} starts today at ${timeText}.`,
+        contest
+      );
+    }, morningDelay);
+    activeTimers.set(morningKey, t);
+  }
+
+  // 2. Pre-start reminder (2h or 1h before)
+  const leadDelay = startMs - leadMinutes * 60 * 1000 - Date.now();
+  const leadKey = `${contest.id}:lead:${leadMinutes}`;
+  if (activeTimers.has(leadKey)) {
+    window.clearTimeout(activeTimers.get(leadKey));
+    activeTimers.delete(leadKey);
+  }
+  if (leadDelay > 0 && leadDelay < 7 * 24 * 60 * 60 * 1000) {
+    const label = leadMinutes === 120 ? '2 hours' : '1 hour';
+    const t = window.setTimeout(() => {
+      activeTimers.delete(leadKey);
+      dispatchLocalContestNotification(
+        leadKey,
+        `Starting in ${label}: ${contest.name}`,
+        `${contest.name} on ${contest.platform.toUpperCase()} starts in ${label}!`,
+        contest
+      );
+    }, leadDelay);
+    activeTimers.set(leadKey, t);
+  }
+}
+
 /**
  * Schedules alerts for multiple upcoming contests if the user has opted in.
  */

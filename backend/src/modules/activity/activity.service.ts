@@ -3,17 +3,34 @@ import { cacheManager } from '../../shared/cache/cacheManager.js';
 import { Types, type ClientSession } from 'mongoose';
 import { ActivityEvent, DailyActivity } from '../../db/models/index.js';
 import type { ApiActivityHeatmapResponse, ApiActivityFeedResponse, ApiActivityFilters, ApiActivityEntry, ApiActivitySummary } from '../../types/api.types.js';
-import { getDateRangeForYear, formatISODate, getStartOfDay, getLast365Days, calculateStreaks } from '../../shared/date.js';
+import { getEndOfDay, formatISODate, getStartOfDay, getLast365Days, calculateStreaks } from '../../shared/date.js';
 import { parsePaginationParams, createPagination, getSkipCount } from '../../shared/pagination.js';
 import { logger } from '../../shared/logger.js';
 
-export async function getHeatmap(userId: string, year: number): Promise<ApiActivityHeatmapResponse> {
-  const { start, end } = getDateRangeForYear(year);
+function assertValidUserId(userId: string): void {
+  if (!Types.ObjectId.isValid(userId)) {
+    throw Object.assign(new Error('Invalid user id'), { statusCode: 400 });
+  }
+}
 
-  const activities = await DailyActivity.find({
-    userId: new Types.ObjectId(userId),
-    date: { $gte: start, $lte: end },
-  }).lean();
+export async function getHeatmap(userId: string, year: number): Promise<ApiActivityHeatmapResponse> {
+  assertValidUserId(userId);
+  // The heatmap is keyed by UTC calendar day (formatISODate), so the year bounds and the
+  // day stepping below must be UTC too, or the result would depend on the server's TZ.
+  const start = new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0));
+  const end = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
+  const userObjectId = new Types.ObjectId(userId);
+
+  const [activities, platformCounts] = await Promise.all([
+    DailyActivity.find({
+      userId: userObjectId,
+      date: { $gte: start, $lte: end },
+    }).lean(),
+    ActivityEvent.aggregate<{ _id: string; count: number }>([
+      { $match: { userId: userObjectId, occurredAt: { $gte: start, $lte: end } } },
+      { $group: { _id: '$platform', count: { $sum: 1 } } },
+    ]),
+  ]);
 
   const activityMap = new Map(activities.map((a) => [formatISODate(a.date), a]));
 
@@ -21,6 +38,9 @@ export async function getHeatmap(userId: string, year: number): Promise<ApiActiv
   let totalActivities = 0;
   let totalActiveDays = 0;
   const byPlatform: Record<string, number> = {};
+  for (const { _id: platform, count } of platformCounts) {
+    if (platform) byPlatform[platform] = count;
+  }
   const byType: Record<string, number> = {};
   const dayOfWeekCount: Record<string, number> = {};
 
@@ -67,18 +87,28 @@ export async function getHeatmap(userId: string, year: number): Promise<ApiActiv
       totalActiveDays++;
     }
 
-    const dayName = currentDate.toLocaleDateString('en-US', { weekday: 'long' });
+    const dayName = currentDate.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
     dayOfWeekCount[dayName] = (dayOfWeekCount[dayName] || 0) + count;
 
-    currentDate.setDate(currentDate.getDate() + 1);
+    currentDate.setUTCDate(currentDate.getUTCDate() + 1);
   }
 
   const mostActiveDay = Object.entries(dayOfWeekCount)
     .sort((a, b) => b[1] - a[1])[0]?.[0] || 'Monday';
 
-  // Calculate streaks from active days
+  // Longest streak is scoped to the requested year
   const activeDates = days.filter((d) => d.count > 0).map((d) => new Date(d.date));
-  const { currentStreak, longestStreak } = calculateStreaks(activeDates);
+  const { longestStreak } = calculateStreaks(activeDates);
+
+  // The current streak runs up to today and can start before the requested year
+  const history = await DailyActivity.find({
+    userId: new Types.ObjectId(userId),
+    date: { $lte: getEndOfDay() },
+    count: { $gt: 0 },
+  })
+    .select('date')
+    .lean();
+  const { currentStreak } = calculateStreaks(history.map((a) => new Date(formatISODate(a.date))));
 
   const summary: ApiActivitySummary = {
     totalActivities,
@@ -95,6 +125,7 @@ export async function getHeatmap(userId: string, year: number): Promise<ApiActiv
 }
 
 export async function getFeed(userId: string, filters: ApiActivityFilters): Promise<ApiActivityFeedResponse> {
+  assertValidUserId(userId);
   const { page, pageSize } = parsePaginationParams({
     page: filters.page?.toString(),
     pageSize: filters.pageSize?.toString(),

@@ -107,4 +107,20 @@ describe('trust proxy and IP-keyed rate limiting', () => {
     expect(new Set(keys).size).toBe(1);
     for (const ip of clients) expect(keys.some((k) => k.includes(ip))).toBe(false);
   });
+
+  it('includes both message and rate limit headers when rateLimit returns 429', async () => {
+    const base = await listen(1, 1);
+    const ip = '198.51.100.77';
+    const first = await fetch(base + '/ping', { headers: { 'X-Forwarded-For': ip } });
+    expect(first.status).toBe(200);
+    expect(first.headers.get('X-RateLimit-Limit')).toBe('1');
+    expect(first.headers.get('X-RateLimit-Remaining')).toBe('0');
+
+    const second = await fetch(base + '/ping', { headers: { 'X-Forwarded-For': ip } });
+    expect(second.status).toBe(429);
+    const body = (await second.json()) as { error?: string; message?: string; code?: string };
+    expect(body.code).toBe('RATE_LIMIT_EXCEEDED');
+    expect(body.message).toBeTruthy();
+    expect(body.error).toBe(body.message);
+  });
 });

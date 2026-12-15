@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AmbientSoundControl } from './AmbientSoundControl';
 
 function mockAudio() {
@@ -34,8 +34,13 @@ function mockAudio() {
   return { context, constructor, bufferSource, filter, output, oscillators };
 }
 
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -85,4 +90,42 @@ it('replaces the noise graph with oscillators and releases them when switched of
   }
   expect(audio.output.disconnect).toHaveBeenCalledOnce();
   expect(audio.context.close).toHaveBeenCalledOnce();
+});
+
+it('supports Brown Noise, Forest, continuous preview, and persists preferences', async () => {
+  const audio = mockAudio();
+  const view = render(<AmbientSoundControl running={false} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Brown Noise' }));
+  expect(audio.filter.type).toBe('lowpass');
+  expect(audio.filter.frequency.value).toBe(380);
+  await waitFor(() => expect(audio.context.suspend).toHaveBeenCalledOnce());
+
+  // Switching to Continuous preview activates audio even when timer is idle
+  fireEvent.click(screen.getByRole('button', { name: 'Continuous preview' }));
+  await waitFor(() => expect(audio.context.state).toBe('running'));
+  expect(audio.output.gain.setTargetAtTime).toHaveBeenLastCalledWith(
+    expect.closeTo(0.4 * 0.18, 4),
+    1,
+    0.02
+  );
+
+  // Forest adds bandpass filter + two LFO modulation oscillators
+  fireEvent.click(screen.getByRole('button', { name: 'Forest' }));
+  await waitFor(() => expect(audio.context.createOscillator).toHaveBeenCalledTimes(2));
+  expect(audio.filter.type).toBe('bandpass');
+  expect(audio.filter.frequency.value).toBe(620);
+
+  // Verify persistence in localStorage across remount
+  const saved = window.localStorage.getItem('devtrack:focus-ambient-prefs-v1');
+  expect(saved).toBeTruthy();
+  expect(JSON.parse(saved!)).toMatchObject({ preset: 'forest', playbackMode: 'continuous' });
+
+  view.unmount();
+  render(<AmbientSoundControl running={false} />);
+  await waitFor(() => expect(audio.context.resume).toHaveBeenCalled());
+  expect(screen.getByRole('button', { name: 'Forest' }).getAttribute('aria-pressed')).toBe('true');
+  expect(
+    screen.getByRole('button', { name: 'Continuous preview' }).getAttribute('aria-pressed')
+  ).toBe('true');
 });

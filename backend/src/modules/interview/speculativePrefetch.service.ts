@@ -28,6 +28,14 @@ export interface BranchMatchResult {
 export class SpeculativePrefetchService {
   private cache = new Map<string, PrefetchSession>();
   private readonly CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+  private readonly maxEntries: number;
+
+  constructor(maxEntries = 500) {
+    if (!Number.isInteger(maxEntries) || maxEntries <= 0) {
+      throw new RangeError('maxEntries must be a positive integer');
+    }
+    this.maxEntries = maxEntries;
+  }
 
   /**
    * Generates 2 speculative follow-up branches anticipating likely candidate answer trajectories:
@@ -167,16 +175,30 @@ export class SpeculativePrefetchService {
     turnIndex: number,
     questionPrompt: string
   ): PrefetchSession {
+    const now = Date.now();
+    for (const [key, session] of this.cache) {
+      if (session.expiresAt < now) {
+        this.cache.delete(key);
+      }
+    }
+
     const branches = this.generateSpeculativeBranches(questionPrompt, turnIndex);
     const sessionKey = `${sessionId}:turn:${turnIndex}`;
+    this.cache.delete(sessionKey);
+
+    while (this.cache.size >= this.maxEntries) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.cache.delete(oldestKey);
+    }
 
     const prefetchSession: PrefetchSession = {
       sessionId,
       turnIndex,
       questionPrompt,
       branches,
-      createdAt: Date.now(),
-      expiresAt: Date.now() + this.CACHE_TTL_MS,
+      createdAt: now,
+      expiresAt: now + this.CACHE_TTL_MS,
     };
 
     this.cache.set(sessionKey, prefetchSession);

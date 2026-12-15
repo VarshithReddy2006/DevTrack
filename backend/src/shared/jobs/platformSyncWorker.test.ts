@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { startPlatformSyncWorker, stopPlatformSyncWorker } from './platformSyncWorker.js';
+import { startPlatformSyncWorker, stopPlatformSyncWorker, STREAK_RECALC_COALESCE_MS } from './platformSyncWorker.js';
 
 const mocks = vi.hoisted(() => ({
   sync: vi.fn(), xp: vi.fn(), streak: vi.fn(), started: vi.fn(), completed: vi.fn(), failed: vi.fn(),
@@ -51,4 +51,76 @@ it('still reports and propagates exceptional worker failures for queue retry han
   mocks.sync.mockRejectedValueOnce(new Error('unexpected failure'));
   await expect(mocks.processor!(job)).rejects.toThrow('unexpected failure');
   expect(mocks.failed).toHaveBeenCalledExactlyOnceWith('owner', 'leetcode', 'unexpected failure', 'synthetic');
+});
+
+const syncJob = (id: string, platformName = 'leetcode', userId = 'owner') =>
+  ({ id, data: { userId, platformName }, attemptsMade: 0 });
+const solved = (previousSolved: number, totalSolved: number) => ({
+  success: true, platform: 'leetcode',
+  stats: { totalSolved, previousSolved, deltaSolved: Math.max(0, totalSolved - previousSolved), isFirstSync: false },
+});
+const xpJobIds = () => mocks.xp.mock.calls.map(call => (call[2] as { jobId: string }).jobId);
+
+it('coalesces streak recalculation for concurrent platform syncs of one user', async () => {
+  mocks.sync.mockResolvedValue({ success: true, platform: 'x' });
+  await Promise.all([
+    mocks.processor!(syncJob('sync-leetcode-owner-1', 'leetcode')),
+    mocks.processor!(syncJob('sync-codeforces-owner-1', 'codeforces')),
+  ]);
+
+  expect(mocks.streak).toHaveBeenCalledTimes(2);
+  const [first, second] = mocks.streak.mock.calls.map(call => call[2]);
+  // No timestamp in the job id: both enqueues carry the same per-user deduplication key.
+  expect(first.jobId).toBeUndefined();
+  expect(first.deduplication).toEqual({ id: 'streak-recalc-owner', ttl: STREAK_RECALC_COALESCE_MS });
+  expect(second).toEqual(first);
+  expect(first.delay).toBe(STREAK_RECALC_COALESCE_MS);
+});
+
+it('keeps streak deduplication keys separate per user', async () => {
+  mocks.sync.mockResolvedValue({ success: true, platform: 'x' });
+  await mocks.processor!(syncJob('a', 'leetcode', 'user-a'));
+  await mocks.processor!(syncJob('b', 'leetcode', 'user-b'));
+  const ids = mocks.streak.mock.calls.map(call => call[2].deduplication.id);
+  expect(ids).toEqual(['streak-recalc-user-a', 'streak-recalc-user-b']);
+});
+
+it('gives a fluctuating solve count 10 -> 9 -> 10 distinct XP job ids for the new solve', async () => {
+  mocks.sync
+    .mockResolvedValueOnce(solved(0, 10))
+    .mockResolvedValueOnce(solved(10, 9))
+    .mockResolvedValueOnce(solved(9, 10));
+  await mocks.processor!(syncJob('sync-leetcode-owner-100'));
+  await mocks.processor!(syncJob('sync-leetcode-owner-200'));
+  await mocks.processor!(syncJob('sync-leetcode-owner-300'));
+
+  const ids = xpJobIds();
+  expect(new Set(ids).size).toBe(3);
+  const [firstTen, drop, backToTen] = mocks.xp.mock.calls.map(call => call[1].sourceId as string);
+  expect(backToTen).not.toBe(firstTen);
+  expect(backToTen).toBe('sync_owner_leetcode_9_10_sync-leetcode-owner-300');
+  expect(drop).toBe('sync_owner_leetcode_9');
+});
+
+it('keeps the same XP job id when the same sync run is delivered twice', async () => {
+  mocks.sync.mockResolvedValue(solved(5, 8));
+  await mocks.processor!(syncJob('sync-leetcode-owner-100'));
+  await mocks.processor!(syncJob('sync-leetcode-owner-100'));
+  const [a, b] = xpJobIds();
+  expect(a).toBe(b);
+});
+
+it('keeps a stable count-based key for syncs that found no new solves', async () => {
+  mocks.sync.mockResolvedValue(solved(10, 10));
+  await mocks.processor!(syncJob('sync-leetcode-owner-100'));
+  await mocks.processor!(syncJob('sync-leetcode-owner-200'));
+  const [a, b] = xpJobIds();
+  expect(a).toBe(b);
+  expect(a).toBe('xp-sync-leetcode-owner-sync_owner_leetcode_10');
+});
+
+it('does not fail the sync when the streak enqueue throws', async () => {
+  mocks.sync.mockResolvedValueOnce({ success: true, platform: 'leetcode' });
+  mocks.streak.mockRejectedValueOnce(new Error('redis down'));
+  await expect(mocks.processor!(syncJob('s'))).resolves.toMatchObject({ success: true });
 });

@@ -36,7 +36,7 @@ export const SectionToggles: React.FC<Props> = ({ sections, onToggle, disabled }
               aria-checked={on}
               aria-describedby={`${id}-hint`}
               onClick={() => onToggle(section, !on)}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50 ${on ? 'bg-indigo-600' : 'bg-slate-300'}`}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-50 ${on ? 'bg-teal-600' : 'bg-slate-300'}`}
             >
               <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
               <span className="sr-only">{on ? 'Shown' : 'Hidden'}</span>

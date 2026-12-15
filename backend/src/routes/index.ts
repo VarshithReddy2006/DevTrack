@@ -12,6 +12,7 @@ import { projectsRoutes } from '../modules/projects/index.js';
 import { profileRoutes } from '../modules/profile/index.js';
 import dossierDownloadRoutes from '../modules/profile/dossierDownload.routes.js';
 import { publicPortfolioRoutes } from '../modules/profile/publicProfile.routes.js';
+import customDomainRoutes from '../modules/profile/customDomain.routes.js';
 import { settingsRoutes } from '../modules/settings/index.js';
 import { syncRoutes } from '../modules/platform-sync/index.js';
 import contestRoutes from '../modules/platform-sync/contest.routes.js';
@@ -32,6 +33,7 @@ import uploadRoutes from '../modules/resume/upload/upload.routes.js';
 import recommendationRoutes from '../modules/recommendations/recommendation.routes.js';
 import { evidenceRoutes } from '../modules/resume/routes/evidence.routes.js';
 import { resumeIntelligenceRoutes } from '../modules/resume/index.js';
+import jobTargetsRoutes from '../modules/job-targets/jobTargets.routes.js';
 import analyticsRoutes from '../modules/analytics/analytics.routes.js';
 import { revisionRoutes } from '../modules/revision/index.js';
 import { bulletRewriteRoutes } from '../modules/resume/bulletRewrite.routes.js';
@@ -41,7 +43,7 @@ import { aiQuotaRoutes } from '../modules/ai/quota.routes.js';
 import { searchRoutes } from '../modules/search/index.js';
 import { privacyRoutes } from '../modules/privacy/index.js';
 import { interviewRoutes } from '../modules/interview/interview.routes.js';
-import { contactRoutes } from '../modules/contact/index.js';
+import { contactRoutes } from '../modules/contact/contact.routes.js';
 import { rateLimiters } from '../middleware/rateLimitAdvanced.js';
 
 const router = Router();
@@ -68,6 +70,7 @@ router.use((req, res, next) => {
 
 // Auth routes (no auth required for login/register)
 router.use('/auth', authRoutes);
+router.use('/contact', contactRoutes);
 
 // SSE endpoint. EventSource cannot send an Authorization header, so the handshake is a
 // single-use ticket (POST /auth/sse-handshake). The limiter runs first so a client cannot
@@ -82,6 +85,8 @@ router.use('/activity', activityRoutes);
 router.use('/focus/sessions', focusRoutes);
 router.use('/projects', projectsRoutes);
 router.use('/profile', profileRoutes);
+// Before the /portfolio/:username routers so "custom-domain" is not read as a handle.
+router.use('/portfolio/custom-domain', customDomainRoutes);
 router.use('/portfolio', dossierDownloadRoutes);
 router.use('/portfolio', publicPortfolioRoutes);
 router.use('/settings', settingsRoutes);
@@ -102,6 +107,7 @@ router.use('/resume', bulletRewriteRoutes);
 router.use('/resume', bulletRevisionRoutes);
 router.use('/resume', uploadRoutes);
 router.use('/resume-intelligence', resumeIntelligenceRoutes);
+router.use('/job-targets', jobTargetsRoutes);
 router.use('/evidence', evidenceRoutes);
 router.use('/recommendations', rateLimiters.ai, recommendationRoutes);
 router.use('/analytics', analyticsRoutes);
@@ -113,6 +119,5 @@ router.use('/search', searchRoutes);
 router.use('/privacy', privacyRoutes);
 router.use('/interview', interviewRoutes);
 router.use('/interviews', interviewRoutes);
-router.use('/contact', contactRoutes);
 
 export default router;

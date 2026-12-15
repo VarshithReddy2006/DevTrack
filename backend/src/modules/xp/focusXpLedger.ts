@@ -1,5 +1,6 @@
 import type { ClientSession, Types } from 'mongoose';
 import { FocusSession, UserXp, XpTransaction } from '../../db/models/index.js';
+import { localDateString, localDayBounds, resolveTimezone } from '../../shared/date.js';
 
 export async function ensureUserXp(userId: Types.ObjectId): Promise<void> {
   try {
@@ -9,12 +10,17 @@ export async function ensureUserXp(userId: Types.ObjectId): Promise<void> {
   }
 }
 
+/** The user's calendar day (YYYY-MM-DD) that a completion falls on, and that day's UTC bounds. */
+export function focusCompletionDay(completedAt: Date, timezone?: string): { day: string; start: Date; end: Date } {
+  const zone = resolveTimezone(timezone);
+  const day = localDateString(completedAt, zone);
+  return { day, ...localDayBounds(day, zone) };
+}
+
 export async function readFocusXpForDay(
-  userId: Types.ObjectId, completedAt: Date, session: ClientSession,
+  userId: Types.ObjectId, completedAt: Date, session: ClientSession, timezone?: string,
 ): Promise<{ xpAwarded: number }[]> {
-  const day = completedAt.toISOString().slice(0, 10);
-  const start = new Date(day);
-  const end = new Date(start.getTime() + 86_400_000);
+  const { day, start, end } = focusCompletionDay(completedAt, timezone);
   const reserved = await FocusSession.find({
     userId, status: 'completed', completedAt: { $gte: start, $lt: end }, 'xp.amount': { $gt: 0 },
   }).select('xp.amount').session(session).lean();

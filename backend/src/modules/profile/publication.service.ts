@@ -1,5 +1,4 @@
 import type { ClientSession, Types } from 'mongoose';
-import { ProfileAuditLog } from '../../db/models/profileAuditLog.model.js';
 import {
   DEFAULT_PUBLIC_PROFILE_THEME,
   PUBLIC_PROFILE_SECTIONS,
@@ -7,6 +6,7 @@ import {
   type IPublicProfile,
   type PublicProfileTheme,
 } from '../../db/models/publicProfile.model.js';
+import { runInTransaction } from '../../db/transaction.js';
 import { RenderArtifact } from '../../db/models/renderArtifact.model.js';
 import { RESERVED_SLUGS, SLUG_PATTERN, UsernameReservation } from '../../db/models/usernameReservation.model.js';
 import { User } from '../../db/models/user.model.js';
@@ -17,6 +17,7 @@ import { escapeRegExp } from '../../shared/regex.js';
 import type { PublishProfileInput } from './publication.schemas.js';
 import { PublicProfileService } from './publicProfile.service.js';
 import { invalidateCacheTag, portfolioTag } from '../../shared/redis/cacheTags.js';
+import { appendChainedAuditEvent } from '../audit/auditLedger.service.js';
 
 export type PublicationErrorCode = 'INVALID_SLUG' | 'RESERVED_SLUG' | 'SLUG_TAKEN';
 
@@ -82,6 +83,32 @@ function isDuplicateKey(error: unknown): boolean {
   return (error as { code?: number } | null)?.code === 11000;
 }
 
+/** True when the deployment cannot run transactions (standalone mongod, no replica set). */
+function isTransactionUnsupported(error: unknown): boolean {
+  const err = error as { message?: string; codeName?: string } | null;
+  return err?.codeName === 'CommandNotSupportedOnStandalone'
+    || (err?.message?.includes('Transaction numbers are only allowed on a replica set member') ?? false)
+    || (err?.message?.includes('This MongoDB deployment does not support transactions') ?? false)
+    || (err?.message?.includes('Transactions are not supported') ?? false);
+}
+
+/**
+ * Runs `work` in a transaction. On a standalone MongoDB the transaction cannot start (the server
+ * rejects the first command, so nothing has been written) and `work` runs once without a session.
+ * Callers must therefore order their writes so that a failure part way leaves a consistent state.
+ */
+async function withOptionalTransaction<T>(work: (session: ClientSession | null) => Promise<T>): Promise<T> {
+  try {
+    return await runInTransaction(work);
+  } catch (error) {
+    if (!isTransactionUnsupported(error)) throw error;
+    logger.warn('[PublicationService] Transactions unavailable, running without one', { error: (error as Error).message });
+    return work(null);
+  }
+}
+
+const sessionOptions = (session: ClientSession | null) => (session ? { session } : {});
+
 /** Events go out after the commit and are best effort: the state change already happened. */
 async function dispatch(type: Extract<DomainEventType, 'profile.published' | 'profile.unpublished'>, userId: Types.ObjectId, payload: ProfilePublicationPayload) {
   try {
@@ -121,19 +148,31 @@ export class PublicationService {
     const now = new Date();
     let profile: IPublicProfile;
     try {
-      profile = await PublicProfile.db.transaction(async (session: ClientSession) => {
+      profile = await withOptionalTransaction(async (session) => {
+        // At most one reservation per user is active (partial unique index), so the old one is
+        // released before the new one is claimed.
+        const previous = session ? [] : await UsernameReservation.find({ userId, status: 'active', slug: { $ne: slug } }).select('_id').lean();
         await UsernameReservation.updateMany(
           { userId, status: 'active', slug: { $ne: slug } },
           { $set: { status: 'released' } },
-          { session },
+          sessionOptions(session),
         );
-        // Matches only this user's own reservation or a released one. If an active or
-        // system reservation exists, the upsert insert hits the unique slug index.
-        await UsernameReservation.findOneAndUpdate(
-          { slug, $or: [{ userId }, { status: 'released' }] },
-          { $set: { userId, status: 'active' } },
-          { upsert: true, session },
-        );
+        try {
+          // Matches only this user's own reservation or a released one. If an active or
+          // system reservation exists, the upsert insert hits the unique slug index.
+          await UsernameReservation.findOneAndUpdate(
+            { slug, $or: [{ userId }, { status: 'released' }] },
+            { $set: { userId, status: 'active' } },
+            { upsert: true, ...sessionOptions(session) },
+          );
+        } catch (error) {
+          // Without a transaction nothing rolls the release back, so a lost race for the new
+          // handle would leave the user with no active handle for the one they still publish.
+          if (!session && previous.length) {
+            await UsernameReservation.updateMany({ _id: { $in: previous.map(row => row._id) }, userId, status: 'released' }, { $set: { status: 'active' } });
+          }
+          throw error;
+        }
         const updated = await PublicProfile.findOneAndUpdate(
           { userId },
           {
@@ -144,13 +183,13 @@ export class PublicationService {
             },
             $inc: { publicationVersion: 1 },
           },
-          { new: true, session },
+          { new: true, ...sessionOptions(session) },
         );
         if (!updated) throw new Error('Public profile missing after rebuild');
-        await ProfileAuditLog.create([{
+        await appendChainedAuditEvent({
           userId, eventType: 'visibility_changed', triggeredBy: 'user',
           details: { published: true, slug, sections, consentVersion: input.consentVersion, publicationVersion: updated.publicationVersion },
-        }], { session });
+        }, session);
         return updated;
       });
     } catch (error) {
@@ -165,17 +204,17 @@ export class PublicationService {
 
   /** Takes effect on the next request: public reads check `published` on every call. */
   static async unpublishProfile(userId: Types.ObjectId): Promise<PublicationStatus> {
-    const profile = await PublicProfile.db.transaction(async (session: ClientSession) => {
+    const profile = await withOptionalTransaction(async (session) => {
       const updated = await PublicProfile.findOneAndUpdate(
         { userId, published: true },
         { $set: { published: false, visibility: 'private' }, $inc: { publicationVersion: 1 } },
-        { new: true, session },
+        { new: true, ...sessionOptions(session) },
       );
       if (updated) {
-        await ProfileAuditLog.create([{
+        await appendChainedAuditEvent({
           userId, eventType: 'visibility_changed', triggeredBy: 'user',
           details: { published: false, slug: updated.slug, publicationVersion: updated.publicationVersion },
-        }], { session });
+        }, session);
       }
       return updated;
     });

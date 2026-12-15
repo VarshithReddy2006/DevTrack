@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { createWorkerRuntime, parseWorkerType, WORKER_TYPES, workerDefinitions } from './worker-runtime.js';
 
 const mocks = vi.hoisted(() => {
-  const names = ['sync', 'xp', 'maintenance', 'generation', 'ats', 'export', 'credibility', 'variant', 'evidence', 'embedding', 'github', 'upload', 'profile', 'dataset', 'streak', 'notifications', 'sessionAts', 'sessionEmbedding', 'sessionSemantic', 'recommendation', 'dsa', 'projects', 'skills', 'benchmarks', 'roadmap', 'aggregation', 'leagueScore', 'leagueRollover', 'domainReadiness', 'focusCompletion', 'ogRender', 'dossierRender', 'jdFetch', 'jdParse', 'jdScore', 'evidenceVerification', 'interviewEvaluate', 'interviewScore', 'interviewGuard'];
+  const names = ['sync', 'xp', 'maintenance', 'upload', 'profile', 'dataset', 'streak', 'notifications', 'sessionAts', 'sessionEmbedding', 'sessionSemantic', 'recommendation', 'dsa', 'projects', 'skills', 'benchmarks', 'roadmap', 'aggregation', 'leagueScore', 'leagueRollover', 'domainReadiness', 'focusCompletion', 'ogRender', 'dossierRender', 'jdFetch', 'jdParse', 'jdScore', 'evidenceVerification', 'interviewEvaluate', 'interviewScore', 'interviewGuard'];
   return {
     workers: Object.fromEntries(names.map(name => [name, { start: vi.fn(), stop: vi.fn().mockResolvedValue(undefined) }])),
     schedule: vi.fn().mockResolvedValue(undefined),
@@ -15,16 +15,6 @@ const mocks = vi.hoisted(() => {
 vi.mock('../shared/jobs/platformSyncWorker.js', () => ({ startPlatformSyncWorker: mocks.workers.sync.start, stopPlatformSyncWorker: mocks.workers.sync.stop }));
 vi.mock('../shared/jobs/xpWorker.js', () => ({ startXpWorker: mocks.workers.xp.start, stopXpWorker: mocks.workers.xp.stop }));
 vi.mock('../shared/jobs/maintenanceWorker.js', () => ({ startMaintenanceWorker: mocks.workers.maintenance.start, stopMaintenanceWorker: mocks.workers.maintenance.stop, scheduleMaintenanceTasks: mocks.schedule }));
-vi.mock('../modules/resume/workers/resume-generation.worker.js', () => ({ startResumeGenerationWorker: mocks.workers.generation.start, stopResumeGenerationWorker: mocks.workers.generation.stop }));
-vi.mock('../modules/resume/workers/ats-analysis.worker.js', () => ({ startATSAnalysisWorker: mocks.workers.ats.start, stopATSAnalysisWorker: mocks.workers.ats.stop }));
-vi.mock('../modules/resume/workers/resume-export.worker.js', () => ({ startResumeExportWorker: mocks.workers.export.start, stopResumeExportWorker: mocks.workers.export.stop }));
-vi.mock('../modules/resume/workers/credibility-recalculation.worker.js', () => ({ startCredibilityWorker: mocks.workers.credibility.start, stopCredibilityWorker: mocks.workers.credibility.stop }));
-vi.mock('../modules/resume/workers/variant-generation.worker.js', () => ({ startVariantGenerationWorker: mocks.workers.variant.start, stopVariantGenerationWorker: mocks.workers.variant.stop }));
-vi.mock('../modules/resume/workers/phase4-workers.js', () => ({
-  startEvidenceGraphWorker: mocks.workers.evidence.start, stopEvidenceGraphWorker: mocks.workers.evidence.stop,
-  startEmbeddingWorker: mocks.workers.embedding.start, stopEmbeddingWorker: mocks.workers.embedding.stop,
-  startGithubAnalysisWorker: mocks.workers.github.start, stopGithubAnalysisWorker: mocks.workers.github.stop,
-}));
 vi.mock('./worker-resume-upload.js', () => ({ startResumeUploadWorker: mocks.workers.upload.start, stopResumeUploadWorker: mocks.workers.upload.stop }));
 vi.mock('../shared/jobs/profileRebuildWorker.js', () => ({ startProfileRebuildWorker: mocks.workers.profile.start, stopProfileRebuildWorker: mocks.workers.profile.stop, profileRebuildQueue: { close: mocks.closeQueue } }));
 vi.mock('./worker-dataset-ingestion.js', () => ({ startDatasetIngestionWorker: mocks.workers.dataset.start, stopDatasetIngestionWorker: mocks.workers.dataset.stop }));
@@ -68,7 +58,7 @@ function deferred() {
 beforeEach(() => { vi.clearAllMocks(); });
 
 describe('standalone worker selection and lifecycle', () => {
-  const resume = ['generation', 'ats', 'export', 'credibility', 'variant', 'evidence', 'embedding', 'github', 'upload', 'profile', 'sessionAts', 'sessionEmbedding', 'sessionSemantic', 'recommendation'];
+  const resume = ['upload', 'profile', 'sessionAts', 'sessionEmbedding', 'sessionSemantic', 'recommendation'];
   const cases: [string | undefined, string[]][] = [
     ['sync', ['sync']], ['xp', ['xp', 'streak', 'notifications', 'leagueScore', 'domainReadiness', 'focusCompletion']], ['maintenance', ['maintenance', 'leagueRollover', 'interviewGuard']],
     ['readiness', ['evidenceVerification', 'dsa', 'projects', 'skills', 'benchmarks', 'roadmap', 'aggregation']],
@@ -145,14 +135,14 @@ describe('standalone worker selection and lifecycle', () => {
   });
 
   it('awaits async starts and drains partial startup including the failed consumer', async () => {
-    mocks.workers.ats.start.mockRejectedValueOnce(new Error('start failed'));
+    mocks.workers.sessionAts.start.mockRejectedValueOnce(new Error('start failed'));
     const infra = services();
     const runtime = createWorkerRuntime('resume-intelligence', infra);
     await expect(runtime.start()).rejects.toThrow('start failed');
     await runtime.stop();
-    expect(mocks.workers.generation.stop).toHaveBeenCalledOnce();
-    expect(mocks.workers.ats.stop).toHaveBeenCalledOnce();
-    expect(mocks.workers.export.start).not.toHaveBeenCalled();
+    expect(mocks.workers.profile.stop).toHaveBeenCalledOnce();
+    expect(mocks.workers.sessionAts.stop).toHaveBeenCalledOnce();
+    expect(mocks.workers.sessionEmbedding.start).not.toHaveBeenCalled();
     expect(infra.disconnect).toHaveBeenCalledOnce();
   });
 

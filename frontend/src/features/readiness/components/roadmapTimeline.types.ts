@@ -4,6 +4,15 @@ export interface RoadmapTask {
   title: string;
   completed: boolean;
   href?: string;
+  actionLabel?: string;
+  kind?: 'learn' | 'build' | 'practice' | 'verify';
+}
+
+export interface RoadmapStageVideo {
+  title: string;
+  url: string;
+  provider: string;
+  skill?: string;
 }
 
 export interface RoadmapMilestone {
@@ -14,6 +23,10 @@ export interface RoadmapMilestone {
   weekEnd: number;
   estimatedHours: number;
   status: 'completed' | 'active' | 'locked';
+  dateRangeLabel?: string;
+  paceStatus?: 'on_track' | 'behind_pace';
+  skills?: readonly string[];
+  videoResources?: readonly RoadmapStageVideo[];
   tasks: readonly RoadmapTask[];
 }
 

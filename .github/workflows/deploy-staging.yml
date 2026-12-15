@@ -1,40 +1,72 @@
 name: Deploy to Staging
 
-# Trigger manually from the GitHub Actions tab when you want to push
-# a specific branch or commit to staging without going through main.
-
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: 'Branch or commit SHA to deploy (leave blank for current branch)'
+        description: 'Branch, tag, or commit SHA (defaults to the selected workflow commit)'
         required: false
         default: ''
 
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-staging
-  cancel-in-progress: true   # Cancel stale staging deploys immediately
+  cancel-in-progress: false
 
 jobs:
   deploy-render-staging:
-    name: Deploy Backend → Render (devtrack-backend)
+    name: Deploy backend to Render staging
     runs-on: ubuntu-latest
+    environment: staging
     steps:
-      - name: Trigger Render redeploy
+      - name: Check out selected revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Resolve commit
+        id: commit
+        shell: bash
+        run: echo "sha=$(git rev-parse --verify HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger staging deploy
+        shell: pwsh
         env:
-          RENDER_BACKEND_DEPLOY_HOOK: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK }}
+          RENDER_STAGING_DEPLOY_HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK }}
+          RENDER_STAGING_SERVICE_ID: ${{ vars.RENDER_STAGING_SERVICE_ID }}
+          DEPLOY_SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          if [ -z "$RENDER_BACKEND_DEPLOY_HOOK" ]; then
-            echo "❌ ERROR: RENDER_BACKEND_DEPLOY_HOOK secret is not set."
+          $serviceId = $env:RENDER_STAGING_SERVICE_ID
+          if ($serviceId -cnotmatch '^srv-[a-z0-9]+$') {
+            Write-Output '::error::Set RENDER_STAGING_SERVICE_ID to the separate staging service ID.'
             exit 1
-          fi
+          }
 
-          echo "🚀 Triggering staging redeploy for devtrack-backend..."
-          HTTP_STATUS=$(curl -sSo /dev/null -w "%{http_code}" -X POST "$RENDER_BACKEND_DEPLOY_HOOK")
-
-          if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
-            echo "✅ Render accepted the deploy trigger (HTTP $HTTP_STATUS)."
-          else
-            echo "❌ Render returned HTTP $HTTP_STATUS."
+          $hook = $env:RENDER_STAGING_DEPLOY_HOOK
+          $hookPattern = '^https://api\.render\.com/deploy/' + $serviceId + '\?key=[a-zA-Z0-9_-]+$'
+          if ($hook -cnotmatch $hookPattern) {
+            Write-Output '::error::Set RENDER_STAGING_DEPLOY_HOOK to the original deploy hook for that staging service.'
             exit 1
-          fi
+          }
+
+          $sha = $env:DEPLOY_SHA
+          if ($sha -cnotmatch '^[a-f0-9]{40}$') {
+            Write-Output '::error::The selected revision did not resolve to a full commit SHA.'
+            exit 1
+          }
+
+          try {
+            $response = Invoke-WebRequest -Uri "$hook&ref=$sha" -Method Post -SkipHttpErrorCheck -MaximumRedirection 0 -TimeoutSec 20 -ErrorAction Stop
+          } catch {
+            Write-Output '::error::Could not reach the Render staging deploy hook.'
+            exit 1
+          }
+
+          switch ([int]$response.StatusCode) {
+            200 { Write-Output "Render started staging deploy for $sha." }
+            202 { Write-Output "Render queued staging deploy for $sha." }
+            default { Write-Output "::error::Render rejected the staging request (HTTP $($response.StatusCode))."; exit 1 }
+          }

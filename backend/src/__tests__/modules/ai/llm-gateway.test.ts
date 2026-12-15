@@ -11,16 +11,38 @@ import { User } from '../../../db/models/user.model.js';
 import { LLMGateway, llmGateway } from '../../../modules/ai/provider/LLMGateway.js';
 import { QuotaService, quotaService, AIQuotaExceededError } from '../../../modules/ai/quota.service.js';
 import { AIProviderAdapter } from '../../../modules/ai/provider/AIProviderAdapter.js';
+import { semanticCacheService } from '../../../shared/ai/semanticCache.service.js';
 import { aiQuotaRoutes } from '../../../modules/ai/quota.routes.js';
 import { errorHandler } from '../../../middleware/error.js';
+import { quotaEval } from '../../fixtures/quotaRedis.js';
 
 // In-memory Redis simulation for stateful quota and caching tests
 const redisStore = new Map<string, string>();
+const listStore = new Map<string, string[]>();
+
 const mockRedis = {
   status: 'ready',
   get: vi.fn(async (key: string) => redisStore.get(key) ?? null),
   set: vi.fn(async (key: string, val: string) => {
     redisStore.set(key, String(val));
+    return 'OK';
+  }),
+  mget: vi.fn(async (...keys: string[]) => keys.map((k) => redisStore.get(k) ?? null)),
+  lpush: vi.fn(async (key: string, ...values: string[]) => {
+    const list = listStore.get(key) || [];
+    list.unshift(...values);
+    listStore.set(key, list);
+    return list.length;
+  }),
+  lrange: vi.fn(async (key: string, start: number, stop: number) => {
+    const list = listStore.get(key) || [];
+    if (stop === -1) return list.slice(start);
+    return list.slice(start, stop + 1);
+  }),
+  ltrim: vi.fn(async (key: string, start: number, stop: number) => {
+    const list = listStore.get(key) || [];
+    const trimmed = stop === -1 ? list.slice(start) : list.slice(start, stop + 1);
+    listStore.set(key, trimmed);
     return 'OK';
   }),
   incr: vi.fn(async (key: string) => {
@@ -30,10 +52,12 @@ const mockRedis = {
     return next;
   }),
   expire: vi.fn(async () => 1),
+  eval: vi.fn(quotaEval(redisStore)),
   del: vi.fn(async (...keys: string[]) => {
     let count = 0;
     for (const k of keys) {
       if (redisStore.delete(k)) count++;
+      if (listStore.delete(k)) count++;
     }
     return count;
   }),
@@ -41,6 +65,8 @@ const mockRedis = {
     const regex = new RegExp('^' + pattern.replace(/\*/g, '.*') + '$');
     return Array.from(redisStore.keys()).filter((k) => regex.test(k));
   }),
+  call: vi.fn(async () => []),
+  send_command: vi.fn(async () => []),
 };
 
 vi.mock('../../../shared/redis/client.js', () => ({
@@ -89,6 +115,8 @@ describe('LLMGateway & QuotaService', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     redisStore.clear();
+    listStore.clear();
+    semanticCacheService.clearMemoryCache();
     vi.stubEnv('CLERK_SECRET_KEY', 'sk_test_llm_gateway');
     fixture.verify.mockResolvedValue({ sub: 'clerk_llm_user' });
 
@@ -128,11 +156,14 @@ describe('LLMGateway & QuotaService', () => {
       expect(res3.used).toBe(3);
       expect(res3.remaining).toBe(0);
 
-      // Call 4 exceeds limit
+      // Call 4 is over the limit and must not bump the counter
       const res4 = await customQuota.checkAndConsumeQuota(userId, 'test_feature');
       expect(res4.allowed).toBe(false);
-      expect(res4.used).toBe(4);
+      expect(res4.used).toBe(3);
       expect(res4.remaining).toBe(0);
+
+      const status = await customQuota.getQuotaStatus(userId, ['test_feature']);
+      expect(status.test_feature.used).toBe(3);
     });
 
     it('returns structured quota status across features', async () => {
@@ -165,9 +196,9 @@ describe('LLMGateway & QuotaService', () => {
   describe('LLMGateway - Prompt Hashing & Caching', () => {
     it('computes deterministic SHA-256 prompt hashes', () => {
       const gateway = new LLMGateway();
-      const hash1 = gateway.computePromptHash('gemini-1.5-flash', 'You are an assistant', 'Explain QuickSort');
-      const hash2 = gateway.computePromptHash('gemini-1.5-flash', 'You are an assistant', 'Explain QuickSort');
-      const hash3 = gateway.computePromptHash('gemini-1.5-flash', 'You are an assistant', 'Explain MergeSort');
+      const hash1 = gateway.computePromptHash('meta/llama-3.3-70b-instruct', 'You are an assistant', 'Explain QuickSort');
+      const hash2 = gateway.computePromptHash('meta/llama-3.3-70b-instruct', 'You are an assistant', 'Explain QuickSort');
+      const hash3 = gateway.computePromptHash('meta/llama-3.3-70b-instruct', 'You are an assistant', 'Explain MergeSort');
 
       expect(hash1).toBe(hash2);
       expect(hash1).not.toBe(hash3);
@@ -177,8 +208,8 @@ describe('LLMGateway & QuotaService', () => {
     it('returns cached response on duplicate prompt without calling AI provider', async () => {
       const generateSpy = vi.spyOn(AIProviderAdapter, 'generateResponse').mockResolvedValue({
         content: 'QuickSort is an efficient divide-and-conquer sorting algorithm.',
-        model: 'gemini-1.5-flash',
-        provider: 'gemini',
+        model: 'meta/llama-3.3-70b-instruct',
+        provider: 'nvidia',
         tokensUsed: 42,
         latency: 120,
         cached: false,
@@ -213,8 +244,8 @@ describe('LLMGateway & QuotaService', () => {
     it('bypasses cache when bypassCache flag is set', async () => {
       const generateSpy = vi.spyOn(AIProviderAdapter, 'generateResponse').mockResolvedValue({
         content: 'Fresh response from provider',
-        model: 'gemini-1.5-flash',
-        provider: 'gemini',
+        model: 'meta/llama-3.3-70b-instruct',
+        provider: 'nvidia',
         tokensUsed: 25,
         latency: 90,
         cached: false,
@@ -237,16 +268,62 @@ describe('LLMGateway & QuotaService', () => {
       expect(second.cached).toBe(false);
       expect(generateSpy).toHaveBeenCalledTimes(2);
     });
+
+    it('returns semantic cache hit for paraphrased query with cosine similarity >= 0.95', async () => {
+      const generateSpy = vi.spyOn(AIProviderAdapter, 'generateResponse').mockResolvedValue({
+        content: 'Engineered serverless microservices with AWS Lambda, reducing latency by 45%.',
+        model: 'meta/llama-3.3-70b-instruct',
+        provider: 'nvidia',
+        tokensUsed: 30,
+        latency: 120,
+        cached: false,
+        fallbackTriggered: false,
+      });
+
+      // Mock high similarity embedding for paraphrased prompts (>= 0.95)
+      const embedding1 = [0.98, 0.05, 0.02, 0.01];
+      const embedding2 = [0.97, 0.06, 0.02, 0.01];
+      let embeddingCallCount = 0;
+      vi.spyOn(semanticCacheService, 'generateEmbedding').mockImplementation(async () => {
+        embeddingCallCount++;
+        return embeddingCallCount === 1 ? embedding1 : embedding2;
+      });
+
+      // Query 1: Initial call
+      const first = await llmGateway.generateCompletion({
+        userId,
+        prompt: 'Optimize my bullet point for AWS Lambda',
+        feature: 'resume_rewrite',
+      });
+
+      expect(first.cached).toBe(false);
+      expect(first.cacheHit).toBe(false);
+      expect(generateSpy).toHaveBeenCalledTimes(1);
+
+      // Query 2: Paraphrased query that shares high semantic similarity (cosine similarity >= 0.95)
+      const second = await llmGateway.generateCompletion({
+        userId,
+        prompt: 'Optimize this bullet point for AWS Lambda serverless',
+        feature: 'resume_rewrite',
+      });
+
+      // Semantic similarity hit, provider shouldn't be called again
+      expect(second.cached).toBe(true);
+      expect(second.cacheHit).toBe(true);
+      expect(second.cacheType).toBe('SEMANTIC');
+      expect(second.headers?.['X-Cache']).toBe('HIT-SEMANTIC');
+      expect(second.content).toContain('Engineered serverless microservices');
+      expect(generateSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('LLMGateway - Provider Fallback Chain (G7 & G8)', () => {
-    it('falls back to OpenAI when primary Gemini provider fails', async () => {
+    it('uses the result of provider failover without calling the adapter twice', async () => {
       const generateSpy = vi.spyOn(AIProviderAdapter, 'generateResponse')
-        .mockRejectedValueOnce(new Error('Gemini API 503 Service Unavailable'))
         .mockResolvedValueOnce({
-          content: 'Response generated by OpenAI GPT-4o-mini fallback',
-          model: 'gpt-4o-mini',
-          provider: 'openai',
+          content: 'Response generated by Groq fallback',
+          model: 'qwen/qwen3.8-27b',
+          provider: 'groq',
           tokensUsed: 35,
           latency: 210,
           cached: false,
@@ -257,20 +334,19 @@ describe('LLMGateway & QuotaService', () => {
         userId,
         prompt: 'Review this resume bullet',
         feature: 'resume_rewrite',
-        preferredProvider: 'gemini',
+        preferredProvider: 'nvidia',
       });
 
-      expect(generateSpy).toHaveBeenCalledTimes(2);
-      expect(res.provider).toBe('openai');
-      expect(res.model).toBe('gpt-4o-mini');
+      expect(generateSpy).toHaveBeenCalledOnce();
+      expect(res.provider).toBe('groq');
+      expect(res.model).toBe('qwen/qwen3.8-27b');
       expect(res.fallbackTriggered).toBe(true);
-      expect(res.content).toContain('OpenAI');
+      expect(res.content).toContain('Groq');
     });
 
     it('falls back gracefully to deterministic heuristics (G8) when all providers fail', async () => {
       vi.spyOn(AIProviderAdapter, 'generateResponse')
-        .mockRejectedValueOnce(new Error('Gemini connection timeout'))
-        .mockRejectedValueOnce(new Error('OpenAI rate limit exceeded'));
+        .mockRejectedValueOnce(new Error('Groq rate limit exceeded'));
 
       const res = await llmGateway.generateCompletion({
         userId,
@@ -294,8 +370,8 @@ describe('LLMGateway & QuotaService', () => {
 
       vi.spyOn(AIProviderAdapter, 'generateResponse').mockResolvedValue({
         content: 'OK',
-        model: 'gemini-1.5-flash',
-        provider: 'gemini',
+        model: 'meta/llama-3.3-70b-instruct',
+        provider: 'nvidia',
         tokensUsed: 10,
         latency: 50,
         cached: false,
@@ -309,12 +385,14 @@ describe('LLMGateway & QuotaService', () => {
         feature: 'tight_feature',
       });
 
-      // Request 2 rejected with AIQuotaExceededError
+      // Request 2 needs the provider and is rejected with AIQuotaExceededError.
+      // bypassCache keeps it a miss: cache hits are free and would still be served.
       await expect(
         llmGateway.generateCompletion({
           userId,
           prompt: 'Quota call 2',
           feature: 'tight_feature',
+          bypassCache: true,
         })
       ).rejects.toThrow(AIQuotaExceededError);
     });
@@ -324,8 +402,8 @@ describe('LLMGateway & QuotaService', () => {
     it('persists AIResponseAuditLog records with cost and promptHash', async () => {
       vi.spyOn(AIProviderAdapter, 'generateResponse').mockResolvedValue({
         content: 'Audited AI completion response',
-        model: 'gemini-1.5-flash',
-        provider: 'gemini',
+        model: 'meta/llama-3.3-70b-instruct',
+        provider: 'nvidia',
         tokensUsed: 1000,
         latency: 150,
         cached: false,
@@ -338,15 +416,15 @@ describe('LLMGateway & QuotaService', () => {
         feature: 'roadmap',
       });
 
-      expect(res.cost).toBeGreaterThan(0);
+      expect(res.cost).toBe(0);
 
       // Verify MongoDB document
       const auditLog = await AIResponseAuditLog.findOne({ userId, promptHash: res.promptHash });
       expect(auditLog).not.toBeNull();
-      expect(auditLog?.provider).toBe('gemini');
-      expect(auditLog?.model).toBe('gemini-1.5-flash');
+      expect(auditLog?.provider).toBe('nvidia');
+      expect(auditLog?.model).toBe('meta/llama-3.3-70b-instruct');
       expect(auditLog?.tokensUsed).toBe(1000);
-      expect(auditLog?.cost).toBe(0.00015);
+      expect(auditLog?.cost).toBe(0);
       expect(auditLog?.cacheHit).toBe(false);
     });
   });

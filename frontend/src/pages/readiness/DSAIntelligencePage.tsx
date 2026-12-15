@@ -1,319 +1,671 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Code2, Target, CheckCircle, Zap, Cpu, RefreshCw } from 'lucide-react';
-import { useDSAIntelligence } from '../../features/readiness/hooks/useDSAIntelligence';
-import { TrustConfidenceLayer } from '../../features/readiness/components/TrustConfidenceLayer';
-import { EmptyState } from '../../components/shared/EmptyState';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Clock, Download, RefreshCw, Shuffle } from 'lucide-react';
+import { useDSAIntelligence, useSyncDSAIntelligence } from '../../features/readiness/hooks/useDSAIntelligence';
+import { DsaCurriculumSection } from '../../features/readiness/dsa/components/DsaCurriculumSection';
+import { RevisionNoteViewerModal } from '../../features/readiness/components/RevisionNoteViewerModal';
+import { DSA_FALLBACK_REVISION_ENTRY } from '../../features/readiness/dsaPatternCatalog';
+import { formatTopicLabel } from '../../features/readiness/dsaTopicCatalog';
+import { useDsaPractice } from '../../features/readiness/useDsaPractice';
+import { triggerBlobDownload } from '../../features/readiness/utils/conceptHelpers';
+import { readinessService } from '../../services/readinessService';
+import { useUserStore } from '../../store/userStore';
+import type { DsaIntelligenceResponse, DsaTopicAnalysisItem } from '../../features/readiness/services/dsaIntelligenceService';
 
-// ─── Difficulty Distribution ───
-const DifficultyChart: React.FC<{ dist: { easy: number; medium: number; hard: number; total: number } }> = ({ dist }) => {
-  const total = dist.total || 1;
-  const isZeroState = dist.total === 0;
+const card = 'rounded-2xl border border-[rgba(17,19,21,0.09)] bg-white p-5 shadow-[0_10px_30px_-24px_rgba(17,19,21,0.18)] dark:border-white/10 dark:bg-[#14191F] sm:p-6';
+const muted = 'text-sm text-[#5A5E66] dark:text-[#A6B0BD]';
+const secondaryBtn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[rgba(17,19,21,0.12)] bg-white px-3.5 py-2 text-sm font-semibold text-[#111315] transition-colors hover:border-[#0F766E]/40 hover:bg-[#F6F5F1] disabled:opacity-50 dark:border-white/15 dark:bg-[#1B222A] dark:text-[#F3F5F7] dark:hover:bg-[#232B35]';
+const primaryBtn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0D625B] disabled:opacity-50';
+const number = new Intl.NumberFormat();
+
+type View = 'overview' | 'topics' | 'curriculum';
+
+const TOPIC_TARGET = 25;
+
+function platformLabel(name: string): string {
+  if (name === 'leetcode') return 'LeetCode';
+  if (name === 'codeforces') return 'Codeforces';
+  if (name === 'codechef') return 'CodeChef';
+  return name;
+}
+
+function difficultyBadgeClass(difficulty: string): string {
+  if (difficulty === 'Hard') return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300';
+  if (difficulty === 'Medium') return 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300';
+  return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300';
+}
+
+function ReadinessRing({ score }: { score: number }) {
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const radius = 38;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (clamped / 100) * circumference;
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-black/40 backdrop-blur-xl border border-white/10 p-4 sm:p-8 shadow-2xl group hover:border-white/20 transition-all duration-500">
-      <div className="absolute top-0 right-0 -mr-20 -mt-20 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl opacity-50 group-hover:opacity-100 transition-opacity duration-700" />
-      
-      <div className="relative z-10">
-        <h3 className="text-lg font-black text-white tracking-tight mb-6">Difficulty Distribution</h3>
-        
-        {isZeroState ? (
-           <div className="flex flex-col items-center justify-center py-6">
-             <Cpu className="w-12 h-12 text-gray-600 mb-3 animate-pulse" />
-             <p className="text-gray-400 font-medium tracking-wide">Awaiting initial telemetry...</p>
-           </div>
-        ) : (
-          <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:gap-6">
-            {[
-              { label: 'Easy', value: dist.easy, color: 'bg-emerald-400', glow: 'shadow-[0_0_15px_rgba(52,211,153,0.5)]', pct: Math.round((dist.easy / total) * 100) },
-              { label: 'Medium', value: dist.medium, color: 'bg-amber-400', glow: 'shadow-[0_0_15px_rgba(251,191,36,0.5)]', pct: Math.round((dist.medium / total) * 100) },
-              { label: 'Hard', value: dist.hard, color: 'bg-rose-400', glow: 'shadow-[0_0_15px_rgba(244,63,94,0.5)]', pct: Math.round((dist.hard / total) * 100) },
-            ].map((d) => (
-              <div key={d.label} className="min-w-0 flex-1">
-                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2">
-                  <span className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">{d.label}</span>
-                  <span className="text-2xl font-black text-white">{d.value}</span>
-                </div>
-                <div className="w-full h-2.5 bg-black/50 rounded-full overflow-hidden border border-white/5">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${d.pct}%` }}
-                    transition={{ delay: 0.4, duration: 1, type: 'spring' }}
-                    className={`h-full ${d.color} ${d.glow} rounded-full`}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        
-        {!isZeroState && (
-          <div className="mt-6 pt-4 border-t border-white/5 flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500">Total Analyzed</span>
-            <span className="text-sm font-black text-white bg-white/10 px-3 py-1 rounded-full">{dist.total}</span>
-          </div>
-        )}
+    <div className="relative flex size-24 shrink-0 items-center justify-center">
+      <svg className="size-24 -rotate-90" viewBox="0 0 96 96" aria-hidden="true">
+        <circle cx="48" cy="48" r={radius} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="8" />
+        <circle
+          cx="48"
+          cy="48"
+          r={radius}
+          fill="none"
+          stroke="#10B981"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="text-2xl font-bold tracking-tight tabular-nums text-white">{clamped}</span>
+        <span className="text-[10px] font-medium text-teal-100/80">/ 100</span>
       </div>
     </div>
   );
-};
+}
 
-// ─── Main Page ───
-const DSAIntelligencePage: React.FC = () => {
-  const { data, isLoading, isFetching, isRefetchError, error, refetch } = useDSAIntelligence();
+function TopicMasteryBar({ row }: { row: DsaTopicAnalysisItem }) {
+  const target = Math.max(TOPIC_TARGET, row.solved);
+  const diff = row.isEstimatedDifficulty ? undefined : row.difficulty;
+  const known = (diff?.easy ?? 0) + (diff?.medium ?? 0) + (diff?.hard ?? 0);
 
-  if (isLoading) {
+  if (diff && known > 0) {
+    const easyPct = (diff.easy / target) * 100;
+    const medPct = (diff.medium / target) * 100;
+    const hardPct = (diff.hard / target) * 100;
+    const restPct = Math.max(0, ((row.solved - known) / target) * 100);
     return (
-      <div className="flex flex-col gap-6 max-w-[1400px] mx-auto w-full pb-16 px-4 animate-pulse pt-8">
-        <div className="h-16 w-64 bg-indigo-900/20 rounded-2xl border border-indigo-500/20" />
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => <div key={i} className="h-32 bg-white/5 rounded-3xl border border-white/10" />)}
-        </div>
-        <div className="h-64 bg-white/5 rounded-3xl border border-white/10" />
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-[#EFECE4] dark:bg-white/10" aria-hidden="true">
+        <span className="bg-emerald-500" style={{ width: `${easyPct}%` }} />
+        <span className="bg-amber-400" style={{ width: `${medPct}%` }} />
+        <span className="bg-rose-500" style={{ width: `${hardPct}%` }} />
+        {restPct > 0 && <span className="bg-teal-500/70" style={{ width: `${restPct}%` }} />}
       </div>
     );
   }
-
-  if (!data) {
-    return (
-      <div className="flex flex-col items-center justify-center h-[60vh] bg-[#0a0a0a] text-white">
-        <EmptyState 
-          size="lg" 
-          icon="alert" 
-          title="Neural Link Severed" 
-          description={error?.message || "Could not load algorithmic analysis."} 
-          action={
-            <button 
-              onClick={() => refetch()} 
-              className="px-6 py-2 bg-indigo-500 text-white font-bold rounded-xl hover:bg-indigo-600 transition-colors shadow-[0_0_15px_rgba(99,102,241,0.4)]"
-            >
-              Re-establish Connection
-            </button>
-          }
-        />
-      </div>
-    );
-  }
-
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.1 }
-    }
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    show: { opacity: 1, y: 0, transition: { type: "spring" as const, stiffness: 300, damping: 24 } }
-  };
-
-  const isZeroState = data.readinessScore === 0 && data.consistencyScore === 0 && data.difficultyDistribution.total === 0;
 
   return (
-    <div className="min-h-screen bg-[#050505] text-white selection:bg-indigo-500/30 pb-16 px-4 md:px-8 relative overflow-hidden font-sans">
-      
-      {/* Ambient Background */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-600/10 rounded-full blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-violet-600/10 rounded-full blur-[120px]" />
-      </div>
+    <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFECE4] dark:bg-white/10" aria-hidden="true">
+      <div className="h-full rounded-full bg-[#0F766E]" style={{ width: `${Math.min(100, Math.round(row.mastery))}%` }} />
+    </div>
+  );
+}
 
-      <div className="max-w-[1400px] mx-auto w-full relative z-10 pt-8">
-        
-        {/* We use a custom header to perfectly match the dark theme, skipping the default WorkspaceHeader if it clashes, 
-            but for compatibility we'll render it and wrap it if needed. The prompt allows us to "build it to next level". */}
-        <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="mb-10 flex items-center gap-4">
-           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-[0_0_30px_rgba(99,102,241,0.4)]">
-             <Code2 className="w-6 h-6 text-white" />
-           </div>
-           <div>
-             <h1 className="text-3xl font-black tracking-tight text-white">DSA Intelligence</h1>
-             <p className="text-sm font-semibold text-indigo-300 uppercase tracking-widest mt-1">Algorithmic Maturity Engine</p>
-           </div>
-        </motion.div>
+function OverviewAndNextAction({
+  data,
+  practice,
+  onSelectTopics,
+  onSelectPatterns,
+}: {
+  data: DsaIntelligenceResponse;
+  practice: ReturnType<typeof useDsaPractice>;
+  onSelectTopics: () => void;
+  onSelectPatterns: (topic?: string) => void;
+}) {
+  const { easy, medium, hard, unknown, total } = data.difficultyDistribution;
+  const remaining = unknown ?? Math.max(0, total - easy - medium - hard);
+  const counts = [
+    { label: 'Easy', value: easy, color: 'bg-emerald-400' },
+    { label: 'Medium', value: medium, color: 'bg-amber-400' },
+    { label: 'Hard', value: hard, color: 'bg-rose-400' },
+    ...(remaining > 0 ? [{ label: 'Unclassified', value: remaining, color: 'bg-slate-400' }] : []),
+  ];
 
-        {isZeroState && (
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="mb-8 flex flex-col gap-4 rounded-3xl border border-indigo-500/20 bg-indigo-500/10 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6"
-          >
-            <div className="flex items-center gap-4">
-              <div className="shrink-0 rounded-xl bg-indigo-500/20 p-3">
-                <Cpu className="w-6 h-6 text-indigo-400" />
-              </div>
+  const question = practice.assigned;
+  const weakSet = new Set(data.weakTopics.map(t => t.topic));
+  const priorityTopics = [...data.weakTopics, ...data.strongTopics]
+    .sort((a, b) => a.mastery - b.mastery || a.solved - b.solved)
+    .slice(0, 6);
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
+        {/* Hero Score & Difficulty Breakdown */}
+        <section className="flex flex-col justify-between gap-6 rounded-2xl bg-[#0D3532] p-6 text-white shadow-[0_20px_45px_-28px_rgba(13,53,50,0.8)] sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-6">
+            <div className="flex items-center gap-5">
+              <ReadinessRing score={data.readinessScore} />
               <div>
-                <h3 className="text-white font-bold text-lg">Zero-Gravity Mode Active</h3>
-                <p className="text-indigo-200/70 text-sm">We are awaiting your first telemetry packet. Solve a problem to ignite the engine.</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-300">DSA Readiness Score</p>
+                <div className="mt-2 space-y-1 text-xs text-teal-100/90">
+                  <p>Consistency: <span className="font-semibold text-white tabular-nums">{Math.round(data.consistencyScore)}/100</span></p>
+                  <p>Hard Velocity: <span className="font-semibold text-white tabular-nums">{Math.round(data.hardProgressScore)}/100</span></p>
+                </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => void refetch({ cancelRefetch: false })}
-              disabled={isFetching}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-6 py-2 font-bold text-black transition-transform enabled:hover:scale-105 disabled:opacity-70"
-            >
-              {isFetching && <RefreshCw size={16} aria-hidden="true" className="motion-safe:animate-spin" />}
-              {isFetching ? 'Syncing…' : 'Sync Data'}
-            </button>
-          </motion.div>
-        )}
-
-        {isRefetchError && !isFetching && (
-          <p role="alert" className="mb-4 text-sm text-rose-300">
-            Could not refresh DSA data. Showing the last loaded results.
-          </p>
-        )}
-
-        <motion.div variants={containerVariants} initial="hidden" animate="show" className="flex flex-col gap-8">
-          
-          {/* ─── Key Metrics ─── */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {[
-              { label: 'Readiness Core', value: data.readinessScore, suffix: '%', icon: <Target className="w-5 h-5 text-indigo-400" />, color: 'from-indigo-500/20 to-indigo-900/10', border: 'hover:border-indigo-500/30' },
-              { label: 'Consistency', value: data.consistencyScore, suffix: '%', icon: <Zap className="w-5 h-5 text-emerald-400" />, color: 'from-emerald-500/20 to-emerald-900/10', border: 'hover:border-emerald-500/30' },
-              { label: 'Hard Progress', value: data.hardProgressScore, suffix: '%', icon: <Cpu className="w-5 h-5 text-rose-400" />, color: 'from-rose-500/20 to-rose-900/10', border: 'hover:border-rose-500/30' },
-              { label: 'Impact Factor', value: data.readinessImpact, suffix: 'pts', icon: <CheckCircle className="w-5 h-5 text-cyan-400" />, color: 'from-cyan-500/20 to-cyan-900/10', border: 'hover:border-cyan-500/30' },
-            ].map((m) => (
-              <motion.div
-                key={m.label}
-                variants={itemVariants}
-                className={`rounded-3xl bg-gradient-to-br ${m.color} border border-white/5 p-3 sm:p-4 xl:p-6 backdrop-blur-md shadow-lg ${m.border} transition-all duration-300 hover:-translate-y-1 group relative overflow-hidden`}
-              >
-                <div className="flex justify-between items-start mb-4">
-                  <div className="p-2 bg-black/20 rounded-lg border border-white/5">{m.icon}</div>
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{m.label}</p>
-                  <div className="flex flex-wrap items-baseline gap-x-1">
-                    <span className="min-w-0 break-all text-2xl font-black text-white sm:text-3xl md:text-4xl">{m.value}</span>
-                    <span className="text-sm font-bold text-gray-500">{m.suffix}</span>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
+            <div className="text-left sm:text-right">
+              <p className="text-3xl font-bold tracking-tight tabular-nums">{number.format(total)}</p>
+              <p className="text-xs text-teal-100/80">Total Solved</p>
+            </div>
           </div>
 
-          {/* ─── Difficulty Distribution ─── */}
-          <motion.div variants={itemVariants} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-12">
-              <DifficultyChart dist={data.difficultyDistribution} />
-            </div>
-          </motion.div>
-
-          {/* ─── Intelligence Cards (Empty Center Area) ─── */}
-          <motion.div variants={itemVariants} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* Strong Areas */}
-            <div className="rounded-3xl bg-black/40 backdrop-blur-xl border border-white/10 p-6 shadow-xl hover:border-emerald-500/30 transition-colors group">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="p-2 bg-emerald-500/10 rounded-lg">
-                  <CheckCircle size={18} className="text-emerald-400" />
-                </div>
-                <h3 className="text-sm font-bold text-white uppercase tracking-widest">Fortified Domains</h3>
+          <div>
+            {total > 0 && (
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+                {counts.map(({ label, value, color }) => (
+                  <span key={label} className={color} style={{ width: `${(value / total) * 100}%` }} />
+                ))}
               </div>
-              {data.strongTopics && data.strongTopics.length > 0 ? (
-                <div className="space-y-3">
-                  {data.strongTopics.map((t, i) => (
-                    <div key={i} className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white/5 border border-white/5 group-hover:bg-emerald-500/5 transition-colors">
-                      <span className="text-sm font-bold text-gray-300">{typeof t === 'string' ? t : t.topic}</span>
-                      {typeof t !== 'string' && (
-                         <div className="flex items-center gap-2">
-                           <div className="w-16 h-1.5 bg-black/50 rounded-full overflow-hidden">
-                             <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${t.mastery}%` }} />
-                           </div>
-                           <span className="text-xs font-black text-emerald-400">{t.mastery}%</span>
-                         </div>
-                      )}
-                    </div>
-                  ))}
+            )}
+            <dl className="mt-3.5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {counts.map(({ label, value, color }) => (
+                <div key={label} className="flex items-center gap-2 text-xs">
+                  <span className={`inline-block size-2 shrink-0 rounded-full ${color}`} aria-hidden="true" />
+                  <dt className="text-teal-100/80">{label}:</dt>
+                  <dd className="font-semibold text-white tabular-nums">{number.format(value)}</dd>
                 </div>
-              ) : (
-                <div className="py-8 text-center border border-dashed border-white/10 rounded-2xl">
-                  <p className="text-xs text-gray-500 font-medium">Insufficient data for domain profiling.</p>
-                </div>
-              )}
-            </div>
-
-            {/* Weak Areas */}
-            <div className="rounded-3xl bg-black/40 backdrop-blur-xl border border-white/10 p-6 shadow-xl hover:border-rose-500/30 transition-colors group">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="p-2 bg-rose-500/10 rounded-lg">
-                  <Target size={18} className="text-rose-400" />
-                </div>
-                <h3 className="text-sm font-bold text-white uppercase tracking-widest">Vulnerable Sectors</h3>
+              ))}
+            </dl>
+            {data.codeforcesRatingBands && (
+              <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-[11px]">
+                <span className="font-semibold uppercase tracking-wider text-teal-200/80">Codeforces Bands</span>
+                {(['800-1100', '1200-1400', '1500-1700', '1800+'] as const).map(band => (
+                  <span key={band} className="rounded-md bg-white/10 px-2 py-0.5 font-medium text-white tabular-nums">
+                    {band}: {number.format(data.codeforcesRatingBands![band])}
+                  </span>
+                ))}
+                {data.codeforcesRatingBands.unrated > 0 && (
+                  <span className="rounded-md bg-white/10 px-2 py-0.5 font-medium text-teal-100/80 tabular-nums">
+                    Unrated: {number.format(data.codeforcesRatingBands.unrated)}
+                  </span>
+                )}
               </div>
-              {data.weakTopics && data.weakTopics.length > 0 ? (
-                <div className="space-y-3">
-                  {data.weakTopics.map((t, i) => (
-                    <div key={i} className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white/5 border border-white/5 group-hover:bg-rose-500/5 transition-colors">
-                      <span className="text-sm font-bold text-gray-300">{typeof t === 'string' ? t : t.topic}</span>
-                      {typeof t !== 'string' && (
-                         <div className="flex items-center gap-2">
-                           <div className="w-16 h-1.5 bg-black/50 rounded-full overflow-hidden">
-                             <div className="h-full bg-rose-400 rounded-full" style={{ width: `${t.mastery}%` }} />
-                           </div>
-                           <span className="text-xs font-black text-rose-400">{t.mastery}%</span>
-                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="py-8 text-center border border-dashed border-white/10 rounded-2xl">
-                  <p className="text-xs text-gray-500 font-medium">No critical vulnerabilities detected.</p>
-                </div>
-              )}
-            </div>
+            )}
+            {typeof data.identifiedSolved === 'number' && total > 0 && data.identifiedSolved < total && (
+              <p className="mt-3 text-[11px] text-teal-100/70">
+                {number.format(data.identifiedSolved)} of {number.format(total)} solves have detailed problem records indexed.
+              </p>
+            )}
+          </div>
+        </section>
 
-            {/* Recommended Next Topics */}
-            <div className="rounded-3xl bg-gradient-to-br from-indigo-900/40 to-violet-900/40 backdrop-blur-xl border border-indigo-500/30 p-6 shadow-xl relative overflow-hidden group">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/20 rounded-full blur-2xl group-hover:bg-indigo-500/30 transition-colors" />
-              <div className="relative z-10">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="p-2 bg-indigo-500/20 rounded-lg">
-                    <Zap size={18} className="text-indigo-400" />
-                  </div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-widest">Tactical Directives</h3>
+        {/* Next Recommended Problem */}
+        <section className={`${card} flex flex-col justify-between`}>
+          {question ? (
+            <>
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">
+                    Next Recommended Problem
+                  </span>
+                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${difficultyBadgeClass(question.difficulty)}`}>
+                    {formatTopicLabel(question.topic)} · {question.difficulty}
+                  </span>
                 </div>
-                {data.nextTopics && data.nextTopics.length > 0 ? (
-                  <div className="space-y-3">
-                    {data.nextTopics.map((topic, i) => (
-                      <div key={i} className="flex items-center gap-3 bg-black/30 border border-white/5 rounded-2xl p-4 hover:border-indigo-500/50 transition-colors cursor-default">
-                        <div className="w-6 h-6 rounded-full bg-indigo-500/20 flex items-center justify-center text-[10px] font-black text-indigo-300">
-                          {i + 1}
-                        </div>
-                        <h4 className="text-sm font-bold text-gray-200">{topic}</h4>
-                      </div>
+                <h2 className="mt-3 text-2xl font-bold tracking-tight text-[#111315] dark:text-[#F3F5F7]">
+                  {question.title}
+                </h2>
+                <p className="mt-2 inline-flex items-center rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-xs font-medium text-[#0F766E] dark:bg-emerald-500/15 dark:text-emerald-300">
+                  {data.nextTopics.includes(question.topic)
+                    ? `Closes priority gap in ${formatTopicLabel(question.topic)}`
+                    : `Recommended next in ${formatTopicLabel(question.topic)}`}
+                </p>
+              </div>
+
+              <div className="mt-5 space-y-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <a className={primaryBtn} href={question.url} target="_blank" rel="noreferrer">
+                    Solve problem <ArrowUpRight size={15} />
+                  </a>
+                  <Link
+                    className={secondaryBtn}
+                    to={`/focus?mission=${encodeURIComponent(question.title)}&duration=25&mode=dsa`}
+                  >
+                    <Clock size={15} /> 25m Focus Sprint
+                  </Link>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-[#5A5E66] hover:text-[#111315] disabled:opacity-40 dark:text-[#A6B0BD] dark:hover:text-white"
+                    disabled={!practice.canSwap}
+                    onClick={() => practice.dismiss('skipped')}
+                  >
+                    <Shuffle size={14} /> Swap
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs font-medium text-[#5A5E66] dark:text-[#A6B0BD]">
+                  <button type="button" className="hover:text-[#0F766E] hover:underline" onClick={() => practice.dismiss('solved')}>
+                    Mark already solved
+                  </button>
+                  <button type="button" className="hover:text-[#0F766E] hover:underline" onClick={() => onSelectPatterns(question.topic)}>
+                    Review pattern template
+                  </button>
+                </div>
+                {practice.priority.filter(t => t !== question.topic).length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-[rgba(17,19,21,0.06)] pt-3 dark:border-white/10">
+                    <span className="text-[11px] font-medium text-[#5A5E66] dark:text-[#8C98A8]">Up next:</span>
+                    {practice.priority.filter(t => t !== question.topic).slice(0, 3).map(t => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => practice.select(t)}
+                        className="rounded-lg bg-[#FAF9F6] px-2 py-1 text-[11px] font-semibold text-[#111315] hover:bg-[#ECFDF5] hover:text-[#0F766E] dark:bg-[#1B222A] dark:text-[#D5DCE4] dark:hover:text-[#34D399]"
+                      >
+                        {formatTopicLabel(t)}
+                      </button>
                     ))}
-                  </div>
-                ) : (
-                  <div className="py-8 text-center border border-dashed border-white/10 rounded-2xl">
-                    <p className="text-xs text-gray-500 font-medium">Awaiting algorithmic processing...</p>
                   </div>
                 )}
               </div>
+            </>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#5A5E66]">Next Recommended Problem</p>
+              <h2 className="text-xl font-bold">Practice pool complete</h2>
+              <p className={muted}>All curated problems for your active queue have been solved or skipped.</p>
+              <button type="button" className={secondaryBtn} onClick={() => onSelectPatterns()}>
+                Open Pattern Flow <ArrowRight size={15} />
+              </button>
             </div>
-          </motion.div>
-
-          {/* ─── Trust ─── */}
-          <motion.div variants={itemVariants}>
-            <div className="rounded-3xl bg-black/40 backdrop-blur-xl border border-white/10 p-6">
-               {/* Re-using the TrustConfidenceLayer but wrapping it in dark styling to ensure it fits */}
-               <div className="opacity-90 grayscale-[0.2]">
-                 <TrustConfidenceLayer
-                    confidence={data.confidenceScore}
-                    verificationCoverage={data.verificationCoverage}
-                  />
-               </div>
-            </div>
-          </motion.div>
-          
-        </motion.div>
+          )}
+        </section>
       </div>
+
+      {/* Topic Mastery Matrix Preview */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">
+            Topic Mastery Matrix
+          </h2>
+          <button
+            type="button"
+            onClick={onSelectTopics}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline dark:text-[#34D399]"
+          >
+            View all topics <ArrowRight size={14} />
+          </button>
+        </div>
+
+        {priorityTopics.length > 0 ? (
+          <div className="grid gap-3.5 md:grid-cols-2">
+            {priorityTopics.map(row => {
+              const isWeak = weakSet.has(row.topic) || row.mastery < 45;
+              const isStrong = !isWeak && row.mastery >= 75;
+              return (
+                <div key={row.topic} className={`${card} flex flex-col justify-between gap-3 p-4 sm:p-5`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <h3 className="truncate text-sm font-bold text-[#111315] dark:text-[#F3F5F7]">
+                        {formatTopicLabel(row.topic)}
+                      </h3>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          isWeak
+                            ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
+                            : isStrong
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                              : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-300'
+                        }`}
+                      >
+                        {Math.round(row.mastery)}%{isWeak ? ' · Focus' : isStrong ? ' · Strong' : ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => practice.select(row.topic)}
+                      className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline dark:text-[#34D399]"
+                    >
+                      Practice <ArrowRight size={13} />
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    <TopicMasteryBar row={row} />
+                    <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD] tabular-nums">
+                      {number.format(row.solved)} / {TOPIC_TARGET} target solves
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className={card}>
+            <p className={muted}>Sync your LeetCode or Codeforces account in <Link to="/profile" className="underline">Profile</Link> to populate topic mastery.</p>
+          </div>
+        )}
+      </section>
+
+      {/* Pattern Mastery Roadmap Callout */}
+      <section className={`${card} flex flex-wrap items-center justify-between gap-4 py-4`}>
+        <div className="min-w-0 flex-1 space-y-1">
+          <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#5A5E66] dark:text-[#8C98A8]">
+            Pattern Mastery Roadmap
+          </span>
+          <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
+            Explore all 24 data structures &amp; algorithms across 4 progressive stages with Striver videos, LeetCode links, and English hints.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onSelectPatterns()}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F766E] hover:underline dark:text-[#34D399]"
+        >
+          Open Pattern Mastery Roadmap <ArrowRight size={15} />
+        </button>
+      </section>
     </div>
   );
-};
+}
 
-export default DSAIntelligencePage;
+function TopicMasteryView({
+  data,
+  onPracticeTopic,
+  onReviewPattern,
+}: {
+  data: DsaIntelligenceResponse;
+  onPracticeTopic: (topic: string) => void;
+  onReviewPattern: (topic: string) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState('priority');
+  const weakSet = new Set(data.weakTopics.map(t => t.topic));
+  const rows = [...data.weakTopics, ...data.strongTopics]
+    .filter(row => formatTopicLabel(row.topic).toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) =>
+      sort === 'count'
+        ? b.solved - a.solved
+        : sort === 'name'
+          ? formatTopicLabel(a.topic).localeCompare(formatTopicLabel(b.topic))
+          : a.mastery - b.mastery || a.solved - b.solved
+    );
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold">Topic Mastery Matrix</h2>
+          <p className={muted}>Counts reflect available problem tags. Multi-tag solves count toward each matching topic.</p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <input
+            aria-label="Search topics"
+            className="min-h-10 min-w-48 rounded-xl border border-[rgba(17,19,21,0.12)] bg-white px-3.5 text-sm text-[#111315] placeholder:text-[#5A5E66] dark:border-white/15 dark:bg-[#1B222A] dark:text-[#F3F5F7]"
+            type="search"
+            placeholder="Search topics..."
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+          />
+          <select
+            aria-label="Sort topics"
+            className={secondaryBtn}
+            value={sort}
+            onChange={event => setSort(event.target.value)}
+          >
+            <option value="priority">Least coverage first</option>
+            <option value="count">Most solved first</option>
+            <option value="name">Topic name</option>
+          </select>
+        </div>
+      </div>
+
+      {rows.length === 0 ? (
+        <div className={card}><p className={muted}>No topics match your search.</p></div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {rows.map(row => {
+            const diff = row.isEstimatedDifficulty ? undefined : row.difficulty;
+            const known = (diff?.easy ?? 0) + (diff?.medium ?? 0) + (diff?.hard ?? 0);
+            const examples = data.topicExamples?.[row.topic] ?? [];
+            const isWeak = weakSet.has(row.topic) || row.mastery < 45;
+            return (
+              <div key={row.topic} className={`${card} flex flex-col justify-between gap-4`}>
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-base font-bold text-[#111315] dark:text-[#F3F5F7]">
+                        {formatTopicLabel(row.topic)}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[#5A5E66] dark:text-[#A6B0BD] tabular-nums">
+                        {row.solved > 0 ? `${number.format(row.solved)} / ${TOPIC_TARGET} target solves` : 'Limited solve history'}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        isWeak
+                          ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
+                          : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                      }`}
+                    >
+                      {Math.round(row.mastery)}%{row.tier ? ` · ${row.tier}` : ''}
+                    </span>
+                  </div>
+
+                  <TopicMasteryBar row={row} />
+
+                  <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
+                    {diff && known > 0
+                      ? `Easy ${diff.easy} · Medium ${diff.medium} · Hard ${diff.hard}`
+                      : 'Individual difficulty breakdown unavailable for older solves.'}
+                  </p>
+
+                  {examples.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {examples.slice(0, 3).map(ex => (
+                        <a
+                          key={ex.url}
+                          href={ex.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg border border-[rgba(17,19,21,0.08)] bg-[#FAF9F6] px-2 py-1 text-[11px] font-medium text-[#111315] hover:border-[#0F766E]/40 dark:border-white/10 dark:bg-[#1B222A] dark:text-[#D5DCE4]"
+                        >
+                          {ex.title}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 border-t border-[rgba(17,19,21,0.06)] pt-3 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => onPracticeTopic(row.topic)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline dark:text-[#34D399]"
+                  >
+                    Practice topic <ArrowRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onReviewPattern(row.topic)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#5A5E66] hover:text-[#111315] hover:underline dark:text-[#A6B0BD] dark:hover:text-white"
+                  >
+                    View pattern
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function DSAIntelligencePage() {
+  const [params, setParams] = useSearchParams();
+  const topic = params.get('topic')?.trim();
+  const tab = params.get('tab');
+  const view: View = topic || tab === 'curriculum' ? 'curriculum' : tab === 'topics' ? 'topics' : 'overview';
+
+  const navigate = (next: View, selectedTopic?: string) => {
+    const nextParams = new URLSearchParams(params);
+    if (next === 'overview') nextParams.delete('tab');
+    else nextParams.set('tab', next);
+    if (selectedTopic) nextParams.set('topic', selectedTopic);
+    else nextParams.delete('topic');
+    setParams(nextParams);
+  };
+
+  const { user } = useUserStore();
+  const query = useDSAIntelligence();
+  const sync = useSyncDSAIntelligence();
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [pdfError, setPdfError] = useState(false);
+
+  const catalog = useQuery({
+    queryKey: ['revisionNotesCatalog'],
+    queryFn: ({ signal }) => readinessService.getRevisionNotesCatalog({ signal }),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const subject = catalog.data?.find(entry => entry.slug === 'dsa') ?? DSA_FALLBACK_REVISION_ENTRY;
+
+  async function downloadPdf() {
+    setDownloading(true);
+    setPdfError(false);
+    try {
+      const { blob, filename } = await readinessService.fetchRevisionNotePdf('dsa', 'attachment');
+      triggerBlobDownload(blob, filename);
+    } catch {
+      setPdfError(true);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  const data = query.data;
+  const refreshing = sync.isPending || query.isFetching;
+  const refreshError = !refreshing && (sync.isError || query.isError || Boolean(data?.failedSources));
+  const topicCount = data ? data.weakTopics.length + data.strongTopics.length : 0;
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-16 pt-7 text-[#111315] dark:text-[#F3F5F7] sm:px-7">
+      <Link to="/readiness" className={`inline-flex items-center gap-2 ${muted} hover:underline`}>
+        <ArrowLeft size={16} /> Readiness
+      </Link>
+
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">DSA Readiness</h1>
+          <p className={`mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 ${muted}`}>
+            {data?.platformBreakdown && data.platformBreakdown.length > 0 && (
+              <span>
+                Synced:{' '}
+                {data.platformBreakdown
+                  .map(item => `${platformLabel(item.platform)} (${number.format(item.solved)})`)
+                  .join(' · ')}
+              </span>
+            )}
+            {data?.lastUpdated && (
+              <span>
+                {data?.platformBreakdown?.length ? '· ' : 'Latest sync '}
+                <time dateTime={data.lastUpdated}>
+                  {new Date(data.lastUpdated).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                </time>
+              </span>
+            )}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button type="button" className={secondaryBtn} onClick={() => setPdfOpen(true)}>
+            <BookOpen size={15} /> DSA Handbook PDF
+          </button>
+          <button
+            type="button"
+            className={secondaryBtn}
+            onClick={() => void downloadPdf()}
+            disabled={downloading}
+            aria-label="Download DSA PDF"
+          >
+            <Download size={15} /> {downloading ? 'Downloading…' : 'PDF'}
+          </button>
+          <button type="button" className={primaryBtn} disabled={refreshing} onClick={() => sync.mutate()}>
+            <RefreshCw size={15} className={refreshing ? 'animate-spin' : undefined} />
+            {refreshing ? 'Syncing…' : 'Sync Now'}
+          </button>
+        </div>
+      </header>
+
+      <nav aria-label="DSA Readiness views" className="inline-flex flex-wrap gap-1 rounded-xl bg-[#EFECE4]/80 p-1 dark:bg-[#1B222A]">
+        {([
+          ['overview', 'Overview & Next Action'],
+          ['curriculum', 'Pattern Mastery Roadmap'],
+          ['topics', topicCount > 0 ? `Topic Mastery (${topicCount})` : 'Topic Mastery'],
+        ] as Array<[View, string]>).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-current={view === value ? 'page' : undefined}
+            className={`min-h-9 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-all ${
+              view === value
+                ? 'bg-white text-[#0F766E] shadow-xs dark:bg-[#14191F] dark:text-[#34D399]'
+                : `${muted} hover:text-[#111315] dark:hover:text-white`
+            }`}
+            onClick={() => navigate(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {refreshError && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          {data ? 'Some DSA data could not be refreshed. Showing the latest available records.' : 'Could not load DSA data. Use Sync Now to try again.'}
+        </p>
+      )}
+      {!refreshError && Boolean(data?.pendingSources) && (
+        <p role="status" className={muted}>Some connected accounts are awaiting their first sync.</p>
+      )}
+      {!refreshError && Boolean(data?.staleSources) && (
+        <p role="status" className={muted}>Some solve data is at least a week old. Click Sync Now to get the latest counts.</p>
+      )}
+      {pdfError && <p role="alert" className={muted}>Could not download the DSA PDF. Try again.</p>}
+
+      {view === 'curriculum' && <DsaCurriculumSection initialTopicId={topic} />}
+
+      {view !== 'curriculum' && !data && query.isLoading && (
+        <p className={card} role="status">Loading DSA readiness…</p>
+      )}
+
+      {view !== 'curriculum' && data && (
+        <ReadinessBody
+          key={user?.id}
+          userId={user?.id}
+          data={data}
+          view={view}
+          navigate={navigate}
+        />
+      )}
+
+      <RevisionNoteViewerModal subject={pdfOpen ? subject : null} initialTab="pdf" onClose={() => setPdfOpen(false)} />
+    </div>
+  );
+}
+
+function ReadinessBody({
+  userId,
+  data,
+  view,
+  navigate,
+}: {
+  userId?: string;
+  data: DsaIntelligenceResponse;
+  view: 'overview' | 'topics';
+  navigate: (view: View, topic?: string) => void;
+}) {
+  const practice = useDsaPractice(userId, data);
+
+  if (view === 'topics') {
+    return (
+      <TopicMasteryView
+        data={data}
+        onPracticeTopic={(topicSlug) => {
+          practice.select(topicSlug);
+          navigate('overview');
+        }}
+        onReviewPattern={(topicSlug) => navigate('curriculum', topicSlug)}
+      />
+    );
+  }
+
+  return (
+    <OverviewAndNextAction
+      data={data}
+      practice={practice}
+      onSelectTopics={() => navigate('topics')}
+      onSelectPatterns={(topicSlug) => navigate('curriculum', topicSlug)}
+    />
+  );
+}

@@ -9,7 +9,6 @@ import { ErrorBoundary } from '../components/shared/ErrorBoundary';
 import { LoginPage } from '../pages/LoginPage';
 import { SignupPage } from '../pages/SignupPage';
 import { LandingPage } from '../pages/LandingPage';
-import FocusPage from '../pages/FocusPage';
 import { FlagRoute } from './FlagRoute';
 import { INTERVIEW_STUDIO_FLAG, INTERVIEW_STUDIO_PATH } from '../features/interview/interview';
 import { JOB_TARGET_FLAG } from '../features/resume-tracker/jobTargets';
@@ -17,18 +16,25 @@ import { ATS_LIVE_EDITOR_FLAG } from '../services/resumeEditorService';
 import { EditorNavigationGuard } from '../features/resume-tracker/context/EditorNavigationGuard';
 
 const DashboardPage = lazy(() => import('../pages/DashboardPage'));
-const DsaPage = lazy(() => import('../pages/DsaPage'));
 const RevisionPage = lazy(() => import('../pages/RevisionPage'));
 const ContestsPage = lazy(() => import('../features/contests/ContestHubPage'));
 const LeaguesPage = lazy(() => import('../features/leagues/LeaguesPage'));
 const ProjectsPage = lazy(() => import('../pages/ProjectsPage'));
-const SettingsPage = lazy(() => import('../pages/SettingsPage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 const PortfolioSettingsPage = lazy(() => import('../pages/PortfolioSettingsPage'));
 const AdminPage = lazy(() => import('../pages/AdminPage'));
 const ReadinessPage = lazy(() => import('../pages/ReadinessPage'));
 const InterviewStudioPage = lazy(() => import('../pages/interview/InterviewStudioPage'));
 const InterviewReviewPage = lazy(() => import('../pages/interview/InterviewReviewPage'));
+
+// Public Editorial & Documentation Workspaces
+const AboutPage = lazy(() => import('../pages/public/AboutPage'));
+const BlogPage = lazy(() => import('../pages/public/BlogPage'));
+const BlogArticlePage = lazy(() => import('../pages/public/BlogArticlePage'));
+const CareersPage = lazy(() => import('../pages/public/CareersPage'));
+const DocsPage = lazy(() => import('../pages/public/DocsPage'));
+const ContactPage = lazy(() => import('../pages/public/ContactPage'));
+const LegalPage = lazy(() => import('../pages/public/LegalPage'));
 
 // Resume Tracker Workspace
 const ResumeEntryWorkspace = lazy(() => import('../features/resume-tracker/pages/ResumeEntryWorkspace').then(module => ({ default: module.ResumeEntryWorkspace })));
@@ -42,10 +48,10 @@ const DSAIntelligencePage = lazy(() => import('../pages/readiness/DSAIntelligenc
 const RoadmapIntelligencePage = lazy(() => import('../pages/readiness/RoadmapIntelligencePage'));
 const EvolutionIntelligencePage = lazy(() => import('../pages/readiness/EvolutionIntelligencePage'));
 const AIGuidancePage = lazy(() => import('../pages/readiness/AIGuidancePage'));
-const EvidenceLedgerPage = lazy(() => import('../pages/readiness/EvidenceLedgerPage'));
-const BetaDashboardPage = lazy(() => import('../pages/admin/BetaDashboardPage'));
+const ConceptsHubPage = lazy(() => import('../pages/readiness/ConceptsHubPage'));
+const ConceptFlowPage = lazy(() => import('../pages/readiness/ConceptFlowPage'));
+const RevisionNotesVaultPage = lazy(() => import('../pages/readiness/RevisionNotesVaultPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
-const ContactPage = lazy(() => import('../pages/ContactPage'));
 
 const skeletonVariants = {
   initial: { opacity: 0 },
@@ -122,16 +128,19 @@ export const AppRouter: React.FC = () => {
         }
       />
 
-      <Route
-        path="/contact"
-        element={
-          <ErrorBoundary pageName="Contact">
-            <Suspense fallback={<PageFallback />}>
-              <ContactPage />
-            </Suspense>
-          </ErrorBoundary>
-        }
-      />
+      {/* Public Editorial & Legal Pages */}
+      <Route path="/about" element={<Suspense fallback={<PageFallback />}><AboutPage /></Suspense>} />
+      <Route path="/blog" element={<Suspense fallback={<PageFallback />}><BlogPage /></Suspense>} />
+      <Route path="/blog/:slug" element={<Suspense fallback={<PageFallback />}><BlogArticlePage /></Suspense>} />
+      <Route path="/careers" element={<Suspense fallback={<PageFallback />}><CareersPage /></Suspense>} />
+      <Route path="/contact" element={<Suspense fallback={<PageFallback />}><ContactPage /></Suspense>} />
+      <Route path="/docs" element={<Suspense fallback={<PageFallback />}><DocsPage mode="docs" /></Suspense>} />
+      <Route path="/guides" element={<Suspense fallback={<PageFallback />}><DocsPage mode="guides" /></Suspense>} />
+      <Route path="/architecture" element={<Suspense fallback={<PageFallback />}><DocsPage mode="architecture" /></Suspense>} />
+      <Route path="/privacy" element={<Suspense fallback={<PageFallback />}><LegalPage policyKey="privacy" /></Suspense>} />
+      <Route path="/terms" element={<Suspense fallback={<PageFallback />}><LegalPage policyKey="terms" /></Suspense>} />
+      <Route path="/security" element={<Suspense fallback={<PageFallback />}><LegalPage policyKey="security" /></Suspense>} />
+      <Route path="/cookies" element={<Suspense fallback={<PageFallback />}><LegalPage policyKey="cookies" /></Suspense>} />
 
       {/* Public profile: reachable without signing in, so it lives outside ProtectedLayout */}
       {['/u/:username', '/portfolio/:username'].map(path => (
@@ -162,19 +171,11 @@ export const AppRouter: React.FC = () => {
           }
         />
         <Route
-          path="/focus"
+          path="/pluto"
           element={
-            <ErrorBoundary pageName="Focus">
-              <FocusPage />
-            </ErrorBoundary>
-          }
-        />
-        <Route
-          path="/dsa"
-          element={
-            <ErrorBoundary pageName="DSA Workspace">
+            <ErrorBoundary pageName="Pluto">
               <Suspense fallback={<PageFallback />}>
-                <DsaPage />
+                <AIGuidancePage />
               </Suspense>
             </ErrorBoundary>
           }
@@ -229,32 +230,13 @@ export const AppRouter: React.FC = () => {
             </ErrorBoundary>
           }
         />
-        <Route
-          path="/settings"
-          element={
-            <ErrorBoundary pageName="Settings">
-              <Suspense fallback={<PageFallback />}>
-                <SettingsPage />
-              </Suspense>
-            </ErrorBoundary>
-          }
-        />
+        <Route path="/settings" element={<Navigate to="/profile?tab=identity" replace />} />
         <Route
           path="/admin"
           element={
             <ErrorBoundary pageName="Admin">
               <Suspense fallback={<PageFallback />}>
                 <AdminPage />
-              </Suspense>
-            </ErrorBoundary>
-          }
-        />
-        <Route
-          path="/beta/dashboard"
-          element={
-            <ErrorBoundary pageName="Beta Dashboard">
-              <Suspense fallback={<PageFallback />}>
-                <BetaDashboardPage />
               </Suspense>
             </ErrorBoundary>
           }
@@ -376,14 +358,42 @@ export const AppRouter: React.FC = () => {
           }
         />
         <Route
-          path="/readiness/evidence"
+          path="/readiness/concepts"
           element={
-            <ErrorBoundary pageName="Evidence Ledger">
+            <ErrorBoundary pageName="System Design & CS Core Concepts">
               <Suspense fallback={<PageFallback />}>
-                <EvidenceLedgerPage />
+                <ConceptsHubPage />
               </Suspense>
             </ErrorBoundary>
           }
+        />
+        <Route
+          path="/readiness/concepts/revision-notes"
+          element={
+            <ErrorBoundary pageName="Revision Notes & PDFs">
+              <Suspense fallback={<PageFallback />}>
+                <RevisionNotesVaultPage />
+              </Suspense>
+            </ErrorBoundary>
+          }
+        />
+        <Route
+          path="/readiness/concepts/:subjectSlug"
+          element={
+            <ErrorBoundary pageName="Concept Flow">
+              <Suspense fallback={<PageFallback />}>
+                <ConceptFlowPage />
+              </Suspense>
+            </ErrorBoundary>
+          }
+        />
+        <Route
+          path="/readiness/system-design"
+          element={<Navigate to="/readiness/concepts/system-design" replace />}
+        />
+        <Route
+          path="/readiness/cs-distributed"
+          element={<Navigate to="/readiness/concepts" replace />}
         />
 
         <Route

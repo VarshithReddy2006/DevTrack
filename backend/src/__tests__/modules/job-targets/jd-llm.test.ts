@@ -12,13 +12,13 @@ afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); generateCompletion.moc
 
 describe('gateway adapter', () => {
   it('is configured only when a provider key is set', () => {
-    vi.stubEnv('GEMINI_API_KEY', '');
-    vi.stubEnv('OPENAI_API_KEY', '');
+    vi.stubEnv('GROQ_API_KEY', '');
+    vi.stubEnv('NVIDIA_API_KEY', '');
     expect(createGatewayJdLlm().isConfigured()).toBe(false);
-    vi.stubEnv('OPENAI_API_KEY', 'sk-test');
+    vi.stubEnv('NVIDIA_API_KEY', 'sk-test');
     expect(createGatewayJdLlm().isConfigured()).toBe(true);
-    vi.stubEnv('OPENAI_API_KEY', '');
-    vi.stubEnv('GEMINI_API_KEY', 'g-test');
+    vi.stubEnv('NVIDIA_API_KEY', '');
+    vi.stubEnv('GROQ_API_KEY', 'g-test');
     expect(createGatewayJdLlm().isConfigured()).toBe(true);
   });
 

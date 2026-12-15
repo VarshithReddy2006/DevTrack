@@ -19,22 +19,49 @@ export interface TopicBreakdown {
   binarySearch: number;
 }
 
+export type TopicTier = 'Novice' | 'Proficient' | 'Advanced' | 'Mastery';
+
+export interface TopicDifficultyBreakdown {
+  easy: number;
+  medium: number;
+  hard: number;
+}
+
+export type TopicDifficultyBreakdownMap = Partial<Record<keyof TopicBreakdown, TopicDifficultyBreakdown>>;
+
 export interface DifficultyDistribution {
   easy: number;
   medium: number;
   hard: number;
   total: number;
+  unknown?: number;
 }
 
 export interface TopicAnalysis {
   topic: string;
   solved: number;
   mastery: number; // 0-100
+  tier: TopicTier;
+  difficulty: TopicDifficultyBreakdown;
+  isEstimatedDifficulty?: boolean;
 }
 
 export interface DSAIntelligenceInput {
   userId: string;
   platform?: Platform;
+}
+
+export interface PlatformBreakdownItem {
+  platform: string;
+  solved: number;
+}
+
+export interface CodeforcesRatingBands {
+  '800-1100': number;
+  '1200-1400': number;
+  '1500-1700': number;
+  '1800+': number;
+  unrated: number;
 }
 
 export interface DSAIntelligenceOutput {
@@ -49,7 +76,15 @@ export interface DSAIntelligenceOutput {
   confidenceScore: number;
   verificationCoverage: number;
   status: TrendStatus;
-  lastUpdated: Date;
+  lastUpdated: Date | null;
+  identifiedSolved?: number;
+  solvedProblemKeys?: string[];
+  topicExamples?: Record<string, Array<{ title: string; url: string }>>;
+  pendingSources?: number;
+  staleSources?: number;
+  failedSources?: number;
+  platformBreakdown?: PlatformBreakdownItem[];
+  codeforcesRatingBands?: CodeforcesRatingBands;
 }
 
 export interface ReadinessScoreInput {
@@ -66,6 +101,12 @@ export interface ConsistencyScoreInput {
   longestStreak: number;
   lastSolvedDate: Date | null;
   totalSolved: number;
+  /** Accepted solves inside the recent observation window, when available. */
+  recentSolved?: number;
+  /** Length of the recent observation window in days. Defaults to 30. */
+  recentWindowDays?: number;
+  /** First recorded solve, used as a cadence fallback when no recent window is supplied. */
+  firstSolvedDate?: Date | null;
 }
 
 export interface HardProgressInput {
@@ -89,6 +130,13 @@ export interface TrendInput {
 }
 
 export interface RecommendationInput {
+  evidenceOnly?: boolean;
   targetRole?: string;
   topicBreakdown: TopicBreakdown;
+  difficultyDistribution?: {
+    easy: number;
+    medium: number;
+    hard: number;
+  };
+  topicDifficultyBreakdown?: TopicDifficultyBreakdownMap;
 }

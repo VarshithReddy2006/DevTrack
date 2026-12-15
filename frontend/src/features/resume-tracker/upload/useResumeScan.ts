@@ -122,10 +122,8 @@ export function useResumeScan(sessionId: string, onComplete: () => void) {
       if (!active || update.sessionId !== sessionId || phase === 'completed' || phase === 'failed') return;
       const stage = update.internalStage ?? update.currentStage ?? update.stage;
 
-      if (stage === 'FAILED' || update.status === 'failed' || stage === 'DEGRADED') {
-        fail(update.errors?.[0] || (stage === 'DEGRADED'
-          ? 'Analysis is degraded and cannot be completed. Please check the session status again.'
-          : 'Orchestration stage execution failed.'));
+      if (stage === 'FAILED' || update.status === 'failed') {
+        fail(update.errors?.[0] || 'Orchestration stage execution failed.');
         return;
       }
       if (phase !== 'processing') return;
@@ -133,9 +131,9 @@ export function useResumeScan(sessionId: string, onComplete: () => void) {
       if (stage && STAGE_MAP[stage] !== undefined) {
         setCurrentStageIdx(previous => Math.max(previous, STAGE_MAP[stage]));
       }
-      // A completed status also describes individual stages. Only the overall
-      // terminal stage can begin report preparation, for both SSE and polling.
-      if (stage === 'COMPLETED') void prepareReport();
+      // Both COMPLETED and DEGRADED (heuristic/regex fallback when AI keys are absent)
+      // finish persistence and can proceed to report preparation.
+      if (stage === 'COMPLETED' || stage === 'DEGRADED') void prepareReport();
     }
 
     async function pollStatus() {

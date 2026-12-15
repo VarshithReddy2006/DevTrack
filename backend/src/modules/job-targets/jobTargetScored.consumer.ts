@@ -117,4 +117,5 @@ export const jobTargetScoredConsumer: ConsumerDefinition<JobTargetScoredPayload>
   dedup: 'inbox', retainInbox: true,
   handle: handleJobTargetScored,
   afterCommit: afterScoreCommit,
+  afterCommitOnDuplicate: true,
 };

@@ -2,6 +2,9 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { beforeAll, afterAll, beforeEach } from 'vitest';
 import { createIntegrationDatabase } from './database.js';
+import { disableLiveAiForTests } from '../offlineAi.js';
+
+disableLiveAiForTests();
 
 // Reject inherited application URIs before provisioning or connecting. The
 // fixture owns both a fresh MongoDB process and a unique database per test file.

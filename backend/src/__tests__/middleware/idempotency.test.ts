@@ -10,55 +10,89 @@ interface RedisStoreEntry {
 const memoryStore = new Map<string, RedisStoreEntry>();
 let redisConfigured = true;
 
-vi.mock('../../shared/redis/client.js', () => ({
-  isRedisConfigured: () => redisConfigured,
-  getRedisClient: () => ({
-    async get(key: string) {
-      const entry = memoryStore.get(key);
-      if (entry?.expiresAt !== undefined && entry.expiresAt <= Date.now()) {
-        memoryStore.delete(key);
-        return null;
-      }
-      return entry?.value ?? null;
-    },
-    async set(key: string, value: string, ...args: any[]) {
-      let isNx = false;
-      let ttlMs: number | undefined;
+const mockRedisClient = {
+  async get(key: string) {
+    const entry = memoryStore.get(key);
+    if (entry?.expiresAt !== undefined && entry.expiresAt <= Date.now()) {
+      memoryStore.delete(key);
+      return null;
+    }
+    return entry?.value ?? null;
+  },
+  async set(key: string, value: string, ...args: any[]) {
+    let isNx = false;
+    let ttlMs: number | undefined;
 
-      for (let i = 0; i < args.length; i++) {
-        const arg = args[i];
-        if (typeof arg === 'string' && arg.toUpperCase() === 'NX') {
-          isNx = true;
-        } else if (typeof arg === 'string' && arg.toUpperCase() === 'EX') {
-          ttlMs = Number(args[i + 1]) * 1000;
-          i++;
-        } else if (typeof arg === 'string' && arg.toUpperCase() === 'PX') {
-          ttlMs = Number(args[i + 1]);
-          i++;
-        }
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (typeof arg === 'string' && arg.toUpperCase() === 'NX') {
+        isNx = true;
+      } else if (typeof arg === 'string' && arg.toUpperCase() === 'EX') {
+        ttlMs = Number(args[i + 1]) * 1000;
+        i++;
+      } else if (typeof arg === 'string' && arg.toUpperCase() === 'PX') {
+        ttlMs = Number(args[i + 1]);
+        i++;
       }
+    }
 
-      if (isNx) {
-        const existing = memoryStore.get(key);
-        if (existing && (existing.expiresAt === undefined || existing.expiresAt > Date.now())) {
-          return null; // Key already exists, NX condition fails
-        }
+    if (isNx) {
+      const existing = memoryStore.get(key);
+      if (existing && (existing.expiresAt === undefined || existing.expiresAt > Date.now())) {
+        return null; // Key already exists, NX condition fails
       }
+    }
 
+    memoryStore.set(key, {
+      value,
+      expiresAt: ttlMs !== undefined ? Date.now() + ttlMs : undefined,
+    });
+    return 'OK';
+  },
+  async del(...keys: string[]) {
+    let count = 0;
+    for (const k of keys) {
+      if (memoryStore.delete(k)) count++;
+    }
+    return count;
+  },
+  async eval(script: string, numKeys: number, ...args: any[]) {
+    const key = args[0] as string;
+    const lockToken = args[numKeys] as string;
+    const entry = memoryStore.get(key);
+    if (!entry || (entry.expiresAt !== undefined && entry.expiresAt <= Date.now())) {
+      memoryStore.delete(key);
+      return 0;
+    }
+    let parsed: any;
+    try {
+      parsed = JSON.parse(entry.value);
+    } catch {
+      return 0;
+    }
+    if (!parsed || parsed.lockToken !== lockToken) {
+      return 0;
+    }
+    if (script.includes("redis.call('del'")) {
+      memoryStore.delete(key);
+      return 1;
+    }
+    if (script.includes("redis.call('set'")) {
+      const payloadJson = args[numKeys + 1] as string;
+      const ttlSec = Number(args[numKeys + 2]);
       memoryStore.set(key, {
-        value,
-        expiresAt: ttlMs !== undefined ? Date.now() + ttlMs : undefined,
+        value: payloadJson,
+        expiresAt: Number.isFinite(ttlSec) ? Date.now() + ttlSec * 1000 : undefined,
       });
       return 'OK';
-    },
-    async del(...keys: string[]) {
-      let count = 0;
-      for (const k of keys) {
-        if (memoryStore.delete(k)) count++;
-      }
-      return count;
-    },
-  }),
+    }
+    return 0;
+  },
+};
+
+vi.mock('../../shared/redis/client.js', () => ({
+  isRedisConfigured: () => redisConfigured,
+  getRedisClient: () => mockRedisClient,
 }));
 
 vi.mock('../../shared/logger.js', () => ({
@@ -676,6 +710,415 @@ describe('Idempotency-Key Middleware', () => {
       } finally {
         server.close();
       }
+    });
+  });
+
+  describe('SET NX lock-bypass race and non-res.send finalization', () => {
+    it('retries SET NX when GET returns null after a failed NX lock and executes locked', async () => {
+      const app = express();
+      app.use(express.json());
+
+      let controllerRuns = 0;
+      app.post('/api/v1/race-retry', idempotency({ ttlSec: 60 }), (req, res) => {
+        controllerRuns++;
+        res.status(200).json({ ok: true, run: controllerRuns });
+      });
+
+      const originalSet = mockRedisClient.set.bind(mockRedisClient);
+      const setSpy = vi
+        .spyOn(mockRedisClient, 'set')
+        .mockImplementationOnce(async () => null) // Simulate SET NX losing to an expiring lock
+        .mockImplementation(originalSet);
+      const evalSpy = vi.spyOn(mockRedisClient, 'eval');
+
+      const server = app.listen(0);
+      const port = (server.address() as any).port;
+
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/api/v1/race-retry`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': 'race-retry-key',
+          },
+          body: JSON.stringify({ step: 1 }),
+        });
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ ok: true, run: 1 });
+        expect(controllerRuns).toBe(1);
+        // 1st attempt (mocked null) + 2nd attempt (NX lock acquired)
+        expect(setSpy).toHaveBeenCalledTimes(2);
+        // Owner-verified completion via Lua eval
+        expect(evalSpy).toHaveBeenCalledTimes(1);
+
+        const cached = await mockRedisClient.get(
+          'idempotency:anonymous:POST:/api/v1/race-retry:race-retry-key'
+        );
+        expect(cached).not.toBeNull();
+        expect(JSON.parse(cached!).status).toBe('completed');
+      } finally {
+        setSpy.mockRestore();
+        evalSpy.mockRestore();
+        server.close();
+      }
+    });
+
+    it('returns 409 IDEMPOTENCY_IN_PROGRESS instead of running unlocked if SET NX + GET null repeats across retries', async () => {
+      const app = express();
+      app.use(express.json());
+
+      let controllerRuns = 0;
+      app.post('/api/v1/race-exhausted', idempotency(), (req, res) => {
+        controllerRuns++;
+        res.status(200).json({ ok: true });
+      });
+
+      const setSpy = vi.spyOn(mockRedisClient, 'set').mockResolvedValue(null);
+      const getSpy = vi.spyOn(mockRedisClient, 'get').mockResolvedValue(null);
+
+      const server = app.listen(0);
+      const port = (server.address() as any).port;
+
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/api/v1/race-exhausted`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': 'race-exhausted-key',
+          },
+        });
+
+        expect(res.status).toBe(409);
+        const body = await res.json();
+        expect(body).toEqual(
+          expect.objectContaining({
+            success: false,
+            code: 'IDEMPOTENCY_IN_PROGRESS',
+          })
+        );
+        expect(controllerRuns).toBe(0);
+        expect(setSpy).toHaveBeenCalledTimes(3);
+        expect(getSpy).toHaveBeenCalledTimes(3);
+      } finally {
+        setSpy.mockRestore();
+        getSpy.mockRestore();
+        server.close();
+      }
+    });
+
+    it('finalizes 204 No Content res.end() responses to completed and replays them', async () => {
+      const app = express();
+      app.use(express.json());
+
+      let controllerRuns = 0;
+      app.delete('/api/v1/items/123', idempotency({ ttlSec: 60 }), (req, res) => {
+        controllerRuns++;
+        res.status(204).end();
+      });
+
+      const server = app.listen(0);
+      const port = (server.address() as any).port;
+
+      try {
+        const firstRes = await fetch(`http://127.0.0.1:${port}/api/v1/items/123`, {
+          method: 'DELETE',
+          headers: {
+            'Idempotency-Key': 'delete-204-key',
+          },
+        });
+
+        expect(firstRes.status).toBe(204);
+        expect(firstRes.headers.get('idempotent-replayed')).toBeNull();
+        expect(controllerRuns).toBe(1);
+
+        const cached = await mockRedisClient.get(
+          'idempotency:anonymous:DELETE:/api/v1/items/123:delete-204-key'
+        );
+        expect(cached).not.toBeNull();
+        const parsed = JSON.parse(cached!);
+        expect(parsed.status).toBe('completed');
+        expect(parsed.statusCode).toBe(204);
+
+        const secondRes = await fetch(`http://127.0.0.1:${port}/api/v1/items/123`, {
+          method: 'DELETE',
+          headers: {
+            'Idempotency-Key': 'delete-204-key',
+          },
+        });
+
+        expect(secondRes.status).toBe(204);
+        expect(secondRes.headers.get('idempotent-replayed')).toBe('true');
+        expect(controllerRuns).toBe(1);
+      } finally {
+        server.close();
+      }
+    });
+
+    it('finalizes res.sendStatus(204) responses to completed and replays without double-finalizing', async () => {
+      const app = express();
+
+      let controllerRuns = 0;
+      app.post('/api/v1/ping-204', idempotency({ ttlSec: 60 }), (req, res) => {
+        controllerRuns++;
+        res.sendStatus(204);
+      });
+
+      const setSpy = vi.spyOn(mockRedisClient, 'set');
+      const evalSpy = vi.spyOn(mockRedisClient, 'eval');
+      const server = app.listen(0);
+      const port = (server.address() as any).port;
+
+      try {
+        const firstRes = await fetch(`http://127.0.0.1:${port}/api/v1/ping-204`, {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': 'sendstatus-204-key',
+          },
+        });
+
+        expect(firstRes.status).toBe(204);
+        expect(controllerRuns).toBe(1);
+        // Once for NX lock, once for owner-verified finalize completed
+        expect(setSpy).toHaveBeenCalledTimes(1);
+        expect(evalSpy).toHaveBeenCalledTimes(1);
+
+        const secondRes = await fetch(`http://127.0.0.1:${port}/api/v1/ping-204`, {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': 'sendstatus-204-key',
+          },
+        });
+
+        expect(secondRes.status).toBe(204);
+        expect(secondRes.headers.get('idempotent-replayed')).toBe('true');
+        expect(controllerRuns).toBe(1);
+      } finally {
+        setSpy.mockRestore();
+        evalSpy.mockRestore();
+        server.close();
+      }
+    });
+
+    it('releases lock when a handler responds with 500 via res.end()', async () => {
+      const app = express();
+
+      let shouldFail = true;
+      let controllerRuns = 0;
+      app.post('/api/v1/end-500', idempotency(), (req, res) => {
+        controllerRuns++;
+        if (shouldFail) {
+          res.status(500).end();
+          return;
+        }
+        res.status(204).end();
+      });
+
+      const server = app.listen(0);
+      const port = (server.address() as any).port;
+
+      try {
+        const firstRes = await fetch(`http://127.0.0.1:${port}/api/v1/end-500`, {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': 'end-500-key',
+          },
+        });
+
+        expect(firstRes.status).toBe(500);
+        expect(controllerRuns).toBe(1);
+
+        const keyAfter500 = await mockRedisClient.get(
+          'idempotency:anonymous:POST:/api/v1/end-500:end-500-key'
+        );
+        expect(keyAfter500).toBeNull();
+
+        shouldFail = false;
+        const retryRes = await fetch(`http://127.0.0.1:${port}/api/v1/end-500`, {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': 'end-500-key',
+          },
+        });
+
+        expect(retryRes.status).toBe(204);
+        expect(controllerRuns).toBe(2);
+      } finally {
+        server.close();
+      }
+    });
+
+    it('serializes Uint8Array chunks and decodes res.end(chunk, encoding, cb) properly', async () => {
+      const app = express();
+
+      app.post('/api/v1/end-uint8', idempotency({ ttlSec: 60 }), (req, res) => {
+        res.status(200);
+        res.end(new Uint8Array(Buffer.from('uint8-payload', 'utf-8')));
+      });
+
+      let cbCalled = false;
+      app.post('/api/v1/end-encoded', idempotency({ ttlSec: 60 }), (req, res) => {
+        res.status(200);
+        const hexBody = Buffer.from('encoded-payload', 'utf-8').toString('hex');
+        res.end(hexBody, 'hex', () => {
+          cbCalled = true;
+        });
+      });
+
+      const server = app.listen(0);
+      const port = (server.address() as any).port;
+
+      try {
+        const uint8Res = await fetch(`http://127.0.0.1:${port}/api/v1/end-uint8`, {
+          method: 'POST',
+          headers: { 'Idempotency-Key': 'uint8-key' },
+        });
+        expect(uint8Res.status).toBe(200);
+        expect(await uint8Res.text()).toBe('uint8-payload');
+
+        const uint8Replay = await fetch(`http://127.0.0.1:${port}/api/v1/end-uint8`, {
+          method: 'POST',
+          headers: { 'Idempotency-Key': 'uint8-key' },
+        });
+        expect(uint8Replay.status).toBe(200);
+        expect(uint8Replay.headers.get('idempotent-replayed')).toBe('true');
+        expect(await uint8Replay.text()).toBe('uint8-payload');
+
+        const encRes = await fetch(`http://127.0.0.1:${port}/api/v1/end-encoded`, {
+          method: 'POST',
+          headers: { 'Idempotency-Key': 'encoded-key' },
+        });
+        expect(encRes.status).toBe(200);
+        expect(await encRes.text()).toBe('encoded-payload');
+        expect(cbCalled).toBe(true);
+
+        const encReplay = await fetch(`http://127.0.0.1:${port}/api/v1/end-encoded`, {
+          method: 'POST',
+          headers: { 'Idempotency-Key': 'encoded-key' },
+        });
+        expect(encReplay.status).toBe(200);
+        expect(encReplay.headers.get('idempotent-replayed')).toBe('true');
+        expect(await encReplay.text()).toBe('encoded-payload');
+      } finally {
+        server.close();
+      }
+    });
+
+    it('guards against duplicate res.end() and res.send() while finalize is pending', async () => {
+      const { EventEmitter } = await import('node:events');
+      const middleware = createIdempotencyMiddleware({ ttlSec: 60 });
+
+      let releaseEval!: () => void;
+      const evalGate = new Promise<void>((resolve) => {
+        releaseEval = resolve;
+      });
+
+      const originalEval = mockRedisClient.eval.bind(mockRedisClient);
+      const evalSpy = vi
+        .spyOn(mockRedisClient, 'eval')
+        .mockImplementationOnce(async (...args: Parameters<typeof mockRedisClient.eval>) => {
+          await evalGate;
+          return originalEval(...args);
+        });
+
+      const originalEndMock = vi.fn();
+      const originalSendMock = vi.fn();
+      const resEmitter = new EventEmitter();
+      const res = Object.assign(resEmitter, {
+        statusCode: 200,
+        writableEnded: false,
+        get: vi.fn().mockReturnValue(undefined),
+        set: vi.fn(),
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+        send: originalSendMock,
+        end: originalEndMock,
+      }) as unknown as Response;
+
+      const req = {
+        header: vi.fn().mockReturnValue('double-end-key'),
+        headers: { 'idempotency-key': 'double-end-key' },
+        method: 'POST',
+        path: '/api/v1/double-end',
+      } as unknown as Request;
+
+      const next = vi.fn();
+      await middleware(req, res, next);
+      expect(next).toHaveBeenCalledTimes(1);
+
+      const trailingCb = vi.fn();
+      // First res.end starts async finalize
+      res.end('first');
+      // Second res.end and a racing res.send while finalize is pending must not invoke originalEnd/originalSend early
+      res.end('second', trailingCb);
+      res.send('racing-send');
+
+      expect(originalEndMock).not.toHaveBeenCalled();
+      expect(originalSendMock).not.toHaveBeenCalled();
+
+      releaseEval();
+      await new Promise((r) => setTimeout(r, 20));
+
+      expect(originalEndMock).toHaveBeenCalledTimes(1);
+      expect(originalEndMock).toHaveBeenCalledWith('first');
+      expect(originalSendMock).not.toHaveBeenCalled();
+      expect(trailingCb).toHaveBeenCalledTimes(1);
+
+      evalSpy.mockRestore();
+    });
+
+    it('prevents an aborted or expired request from deleting or overwriting a newer lock', async () => {
+      const { EventEmitter } = await import('node:events');
+      const middleware = createIdempotencyMiddleware({ ttlSec: 60, lockTimeoutSec: 30 });
+
+      const req1 = {
+        header: vi.fn().mockReturnValue('owned-lock-key'),
+        headers: { 'idempotency-key': 'owned-lock-key' },
+        method: 'POST',
+        path: '/api/v1/owned-lock',
+      } as unknown as Request;
+
+      const res1Emitter = new EventEmitter();
+      const res1End = vi.fn();
+      const res1 = Object.assign(res1Emitter, {
+        statusCode: 200,
+        writableEnded: false,
+        get: vi.fn().mockReturnValue(undefined),
+        set: vi.fn(),
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+        send: vi.fn(),
+        end: res1End,
+      }) as unknown as Response;
+
+      await middleware(req1, res1, vi.fn());
+
+      // Simulate Request 1's lock expiring and Request 2 acquiring a fresh lock with a new lockToken
+      const redisKey = 'idempotency:anonymous:POST:/api/v1/owned-lock:owned-lock-key';
+      await mockRedisClient.set(
+        redisKey,
+        JSON.stringify({ status: 'processing', payloadHash: '', lockToken: 'newer-owner-token' }),
+        'EX',
+        30
+      );
+
+      // Request 1's client closes prematurely
+      res1Emitter.emit('close');
+      await new Promise((r) => setTimeout(r, 20));
+
+      // Newer holder's lock must still be intact
+      const afterClose = await mockRedisClient.get(redisKey);
+      expect(afterClose).not.toBeNull();
+      expect(JSON.parse(afterClose!).lockToken).toBe('newer-owner-token');
+
+      // Even if Request 1's controller later resolves and calls res1.end(), it must not overwrite Redis
+      res1.end('stale-response');
+      await new Promise((r) => setTimeout(r, 20));
+
+      const afterStaleEnd = await mockRedisClient.get(redisKey);
+      expect(afterStaleEnd).not.toBeNull();
+      expect(JSON.parse(afterStaleEnd!).lockToken).toBe('newer-owner-token');
+      expect(JSON.parse(afterStaleEnd!).status).toBe('processing');
     });
   });
 });

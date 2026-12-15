@@ -27,16 +27,34 @@ import {
   UserXp,
   XpTransaction,
   DailyActivity,
+  DailyChallengeAssignment,
   ConnectedPlatform,
   NotificationRecord,
   NotificationPreference,
   CareerIntent,
   CareerRoadmap,
+  CustomDomain,
+  VerifiedClaimProof,
+  VerifiedProject,
+  FeedbackReportModel,
 } from '../../db/models/index.js';
+import { UserConceptProgress } from '../../db/models/userConceptProgress.model.js';
+import { PushSubscriptionRecord } from '../../db/models/pushSubscription.model.js';
+import { ReadinessCore } from '../../db/models/readinessCore.model.js';
+import { ReadinessDsa } from '../../db/models/readinessDsa.model.js';
+import { ReadinessSkills } from '../../db/models/readinessSkills.model.js';
+import { ReadinessProjects } from '../../db/models/readinessProjects.model.js';
+import { ReadinessRoadmap } from '../../db/models/readinessRoadmap.model.js';
+import { ReadinessBenchmarks } from '../../db/models/readinessBenchmarks.model.js';
+import { ReadinessInput } from '../../db/models/readinessInput.model.js';
+import { ReadinessSnapshot } from '../../db/models/readinessSnapshot.model.js';
+import { ReadinessSnapshotRecord } from '../../db/models/readinessSnapshotRecord.model.js';
 import { runInTransaction } from '../../db/transaction.js';
 import { logger } from '../../shared/logger.js';
-import { getRedisClient, isRedisConfigured } from '../../shared/redis/index.js';
+import { getRedisClient } from '../../shared/redis/index.js';
 import { appendErasureTombstone, destroyAuditKey } from '../audit/auditLedger.service.js';
+import { eraseAntiGamingDecisions } from '../../db/models/antiGamingDecision.model.js';
+import { invalidateUserExportArchives, isRedisAvailable } from './dataExport.service.js';
 
 export interface AccountErasureOptions {
   deleteClerkAccount?: boolean;
@@ -120,11 +138,28 @@ export async function executeAccountErasure(
       ['UserXp', UserXp, userFilter],
       ['XpTransaction', XpTransaction, userFilter],
       ['DailyActivity', DailyActivity, userFilter],
+      ['DailyChallengeAssignment', DailyChallengeAssignment, userFilter],
       ['ConnectedPlatform', ConnectedPlatform, userFilter],
       ['NotificationRecord', NotificationRecord, { userId: String(userId) }],
       ['NotificationPreference', NotificationPreference, { userId: String(userId) }],
       ['CareerIntent', CareerIntent, userFilter],
       ['CareerRoadmap', CareerRoadmap, userFilter],
+      ['CustomDomain', CustomDomain, userFilter],
+      ['UserConceptProgress', UserConceptProgress, userFilter],
+      ['VerifiedClaimProof', VerifiedClaimProof, userFilter],
+      ['VerifiedProject', VerifiedProject, userFilter],
+      ['PushSubscription', PushSubscriptionRecord, userFilter],
+      ['FeedbackReport', FeedbackReportModel, userFilter],
+      ['ReadinessCore', ReadinessCore, userFilter],
+      ['ReadinessDsa', ReadinessDsa, userFilter],
+      ['ReadinessSkills', ReadinessSkills, userFilter],
+      ['ReadinessProjects', ReadinessProjects, userFilter],
+      ['ReadinessRoadmap', ReadinessRoadmap, userFilter],
+      ['ReadinessBenchmarks', ReadinessBenchmarks, userFilter],
+      ['ReadinessInput', ReadinessInput, userFilter],
+      ['ReadinessSnapshot', ReadinessSnapshot, userFilter],
+      // Versioned snapshots keep the owner under metadata.userId (always a string).
+      ['ReadinessSnapshotRecord', ReadinessSnapshotRecord, { 'metadata.userId': String(userId) }],
     ];
 
     if (mongoose.models.InterviewSession) {
@@ -142,6 +177,9 @@ export async function executeAccountErasure(
     });
 
     await Promise.all(delPromises);
+    if (userObjectId) {
+      deletedCounts.AntiGamingDecision = await eraseAntiGamingDecisions(userObjectId, session);
+    }
 
     // Crypto-shred the user's audit encryption key and append an immutable
     // ACCOUNT_ERASURE_TOMBSTONE record without mutating existing ProfileAuditLog rows.
@@ -179,9 +217,12 @@ export async function executeAccountErasure(
     }
   }
 
-  // 3. Clear Redis cache keys and leaderboard scores
-  let clearedRedisKeys = 0;
-  if (clearRedisCache && isRedisConfigured()) {
+  // 3. Purge active GDPR export tokens and clear Redis cache keys and leaderboard scores
+  const { redisCleared: clearedExportRedisKeys } = await invalidateUserExportArchives(userId, {
+    clearRedis: clearRedisCache,
+  });
+  let clearedRedisKeys = clearedExportRedisKeys;
+  if (clearRedisCache && isRedisAvailable()) {
     try {
       const redis = getRedisClient();
       const patterns = [

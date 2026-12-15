@@ -7,6 +7,8 @@ const state = vi.hoisted(() => ({
 vi.mock('./modules/runtime-state/unifiedRuntimeState.service.js', () => ({ unifiedRuntimeStateService: { flushPendingEvents: state.flush } }));
 vi.mock('./shared/startup-validation.js', () => ({ validateStartup: state.validate }));
 vi.mock('./db/index.js', () => ({ connectDatabase: state.connect, disconnectDatabase: state.disconnect }));
+vi.mock('./modules/job-targets/jobTarget.adapter.js', () => ({ mongoJobTargetPort: {} }));
+vi.mock('./modules/resume/export/browserPool.js', () => ({ shutdownBrowserPool: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('./shared/redis/index.js', () => ({ disconnectRedis: state.redisClose }));
 vi.mock('./shared/logger.js', () => ({ logger: {
   info: (...args: unknown[]) => console.info(...args),

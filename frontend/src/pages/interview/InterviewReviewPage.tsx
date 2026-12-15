@@ -20,7 +20,7 @@ function Review({ userId, sessionId }: { userId: string; sessionId: string }) {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5 px-4 py-8 text-slate-900 sm:px-8">
       <header className="space-y-2">
-        <Link to={INTERVIEW_STUDIO_PATH} className="inline-flex items-center gap-1.5 text-sm font-medium text-violet-700 hover:underline">
+        <Link to={INTERVIEW_STUDIO_PATH} className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 hover:underline">
           <ArrowLeft size={16} aria-hidden="true" /> Interview studio
         </Link>
         <h1 className="text-3xl font-bold tracking-tight">Interview review</h1>

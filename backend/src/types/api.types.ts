@@ -456,6 +456,11 @@ export interface ApiDsaProblemUpdatePayload {
 }
 
 // Project Types
+export interface ApiProjectTaskStats {
+  total: number;
+  done: number;
+}
+
 export interface ApiProject {
   id: string;
   name: string;
@@ -477,8 +482,22 @@ export interface ApiProject {
   lastCommitMessage: string | null;
   contributors: ApiProjectContributor[];
   milestones: ApiProjectMilestone[];
+  taskStats?: ApiProjectTaskStats;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ApiProjectMilestoneCreatePayload {
+  title: string;
+  description?: string;
+  dueDate?: string | null;
+}
+
+export interface ApiProjectMilestoneUpdatePayload {
+  title?: string;
+  description?: string;
+  status?: 'pending' | 'in_progress' | 'completed';
+  dueDate?: string | null;
 }
 
 export interface ApiProjectContributor {
@@ -563,8 +582,8 @@ export interface ApiProjectCreatePayload {
 export interface ApiProjectUpdatePayload {
   name?: string;
   description?: string;
-  repoUrl?: string;
-  liveUrl?: string;
+  repoUrl?: string | null;
+  liveUrl?: string | null;
   techStack?: string[];
   status?: ApiProject['status'];
   visibility?: ApiProject['visibility'];
@@ -648,6 +667,7 @@ export interface ApiSettingsResponse {
 export interface ApiProfileUpdatePayload {
   displayName?: string;
   bio?: string;
+  avatarUrl?: string | null;
   timezone?: string;
   roleTitle?: string | null;
   location?: string | null;

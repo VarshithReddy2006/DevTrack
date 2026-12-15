@@ -12,8 +12,17 @@ import {
   generateDataExport,
   generateAndNotifyDataExport,
   getExportArchiveByToken,
+  invalidateUserExportArchives,
+  storeExportArchive,
+  MAX_IN_MEMORY_EXPORTS,
 } from '../../../modules/privacy/dataExport.service.js';
 import { eventBus } from '../../../shared/sse/index.js';
+
+// Exercise the in-memory archive store independently of the developer's Redis settings.
+vi.mock('../../../shared/redis/index.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../shared/redis/index.js')>(),
+  isRedisConfigured: () => false,
+}));
 
 describe('GDPR Privacy: Version-2 Collections in Data Portability Export', () => {
   let testUserId: string;
@@ -274,5 +283,35 @@ describe('GDPR Privacy: Version-2 Collections in Data Portability Export', () =>
     );
 
     publishSpy.mockRestore();
+  });
+
+  it('enforces userId ownership verification on getExportArchiveByToken', async () => {
+    const { token } = await storeExportArchive(testUserId, Buffer.from('zip-bytes'));
+    expect(await getExportArchiveByToken(token, testUserId)).toEqual(Buffer.from('zip-bytes'));
+    expect(await getExportArchiveByToken(token, otherUserId)).toBeNull();
+    expect(await getExportArchiveByToken(token, '')).toBeNull();
+  });
+
+  it('bounds in-memory export cache to MAX_IN_MEMORY_EXPORTS by evicting oldest entries', async () => {
+    const first = await storeExportArchive(testUserId, Buffer.from('first'));
+    let lastToken = '';
+    for (let i = 0; i < MAX_IN_MEMORY_EXPORTS; i++) {
+      const stored = await storeExportArchive(testUserId, Buffer.from(`entry-${i}`));
+      lastToken = stored.token;
+    }
+    expect(await getExportArchiveByToken(first.token, testUserId)).toBeNull();
+    expect(await getExportArchiveByToken(lastToken, testUserId)).toEqual(
+      Buffer.from(`entry-${MAX_IN_MEMORY_EXPORTS - 1}`)
+    );
+  });
+
+  it('purges only the target user exports on invalidateUserExportArchives', async () => {
+    const userExport = await storeExportArchive(testUserId, Buffer.from('user-zip'));
+    const otherExport = await storeExportArchive(otherUserId, Buffer.from('other-zip'));
+
+    const cleared = await invalidateUserExportArchives(testUserId);
+    expect(cleared.inMemoryCleared).toBeGreaterThanOrEqual(1);
+    expect(await getExportArchiveByToken(userExport.token, testUserId)).toBeNull();
+    expect(await getExportArchiveByToken(otherExport.token, otherUserId)).toEqual(Buffer.from('other-zip'));
   });
 });

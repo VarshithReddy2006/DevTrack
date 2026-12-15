@@ -19,17 +19,24 @@ const response = z.object({ currentVersion: z.number().int().nonnegative(), revi
 type Patch = z.infer<typeof operation>;
 export type RevisionCheckpoint = Omit<z.infer<typeof revision>, 'patch' | 'baseSnapshot'> & { before: BulletEdit[]; after: BulletEdit[] };
 export interface BulletHistory { currentVersion: number; currentBullets: BulletEdit[]; checkpoints: RevisionCheckpoint[] }
-const copy = (items: readonly BulletEdit[]): BulletEdit[] => items.map(item => ({ ...item }));
+const copy = (items: readonly BulletEdit[]): BulletEdit[] => items.map(item => ({ ...item, ...(item.source ? { source: { ...item.source } } : {}) }));
 
 /** The server compare() ledger emits only add/remove/replace over bullet arrays. */
 function apply(state: BulletEdit[], change: Patch): BulletEdit[] {
   if (change.path === '' && change.op !== 'remove') return bullets.parse(change.value);
-  const match = /^\/(0|[1-9]\d*|-)(?:\/(section|bulletIndex|originalText|editedText))?$/.exec(change.path);
+  const match = /^\/(0|[1-9]\d*|-)(?:\/(section|bulletIndex|originalText|editedText|source))?(?:\/(kind|title|projectId|itemId|repository|number))?$/.exec(change.path);
   if (!match) throw new Error('Unsupported revision path.');
   const index = match[1] === '-' ? state.length : Number(match[1]);
   const field = match[2] as keyof BulletEdit | undefined;
+  const sourceField = match[3];
   if (!Number.isSafeInteger(index) || index < 0 || index > state.length || (index === state.length && (field || change.op !== 'add'))) throw new Error('Invalid revision index.');
-  if (!field) {
+  if (sourceField) {
+    if (field !== 'source' || !state[index]?.source) throw new Error('Missing revision source.');
+    const source = state[index].source as unknown as Record<string, unknown>;
+    if (change.op !== 'add' && !Object.hasOwn(source, sourceField)) throw new Error('Missing revision field.');
+    if (change.op === 'remove') delete source[sourceField];
+    else source[sourceField] = change.value;
+  } else if (!field) {
     if (change.op === 'add') {
       if (state.length >= 200) throw new Error('Revision exceeds the bullet limit.');
       state.splice(index, 0, editorBulletSchema.parse(change.value));

@@ -104,13 +104,11 @@ Analyze the gaps between their claimed experience, their ATS parsing results, an
 Profile Context:
 ${JSON.stringify(contextPayload, null, 2)}`;
 
-        // 2. Generate Recommendations via Gemini
+        // 2. Generate Recommendations via the configured inference provider
         const aiResponse = await AIProviderAdapter.generateResponse({
           prompt: userPrompt,
           tenantScope: session.userId?.toString() ?? `session:${sessionId}`,
           systemPrompt,
-          model: 'gemini-1.5-flash',
-          providerPreference: 'gemini',
           temperature: 0.2, // Low temperature for high logical consistency
           maxTokens: 4000
         });

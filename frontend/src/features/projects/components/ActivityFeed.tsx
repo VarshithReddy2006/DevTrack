@@ -110,8 +110,8 @@ export const ActivityFeed: React.FC<ActivityFeedProps> = ({ detail, className = 
     return (
       <div className="text-center py-12">
         <Icon name="clock" size={32} className="text-dt-textMuted/30 mx-auto mb-3" />
-        <p className="text-sm font-medium text-dt-textMuted">No activity yet</p>
-        <p className="text-xs text-dt-textMuted/60 mt-1">Activity will appear here as you work on the project</p>
+        <p className="text-sm font-medium text-dt-textMuted dark:text-slate-300">No activity yet</p>
+        <p className="text-xs text-dt-textMuted/60 dark:text-slate-400 mt-1">Activity will appear here as you work on the project</p>
       </div>
     );
   }
@@ -119,25 +119,25 @@ export const ActivityFeed: React.FC<ActivityFeedProps> = ({ detail, className = 
   return (
     <div className={`relative ${className}`}>
       {/* Timeline line */}
-      <div className="absolute left-4 top-0 bottom-0 w-px bg-gray-200" />
+      <div className="absolute left-4 top-0 bottom-0 w-px bg-gray-200 dark:bg-white/10" />
 
       <div className="space-y-4">
         {activities.map((item) => (
           <div key={item.id} className="relative flex gap-3 pl-1">
             {/* Icon node */}
-            <div className={`relative z-10 w-7 h-7 rounded-full bg-white border border-gray-200 flex items-center justify-center shrink-0`}>
+            <div className="relative z-10 w-7 h-7 rounded-full bg-white dark:bg-[#16161D] border border-gray-200 dark:border-white/10 flex items-center justify-center shrink-0">
               <Icon name={item.icon} size={13} className={item.color} />
             </div>
 
             {/* Content */}
             <div className="flex-1 pt-0.5 min-w-0">
-              <p className="text-[13px] font-medium text-dt-text leading-snug truncate">
+              <p className="text-[13px] font-medium text-dt-text dark:text-slate-100 leading-snug truncate">
                 {item.title}
               </p>
               {item.description && (
-                <p className="text-[11px] text-dt-textMuted mt-0.5 truncate">{item.description}</p>
+                <p className="text-[11px] text-dt-textMuted dark:text-slate-400 mt-0.5 truncate">{item.description}</p>
               )}
-              <span className="text-[10px] text-dt-textMuted/60 font-medium mt-1 block">
+              <span className="text-[10px] text-dt-textMuted/60 dark:text-slate-500 font-medium mt-1 block">
                 {item.timestamp}
               </span>
             </div>

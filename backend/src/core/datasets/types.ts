@@ -34,6 +34,7 @@ export interface DatasetManifest {
 }
 
 export interface LoaderOptions {
+  signal?: AbortSignal; // closes source/parser when an active read is aborted
   stream?: boolean;
   chunkSize?: number; // for streaming large files
   limit?: number; // for paginating large files

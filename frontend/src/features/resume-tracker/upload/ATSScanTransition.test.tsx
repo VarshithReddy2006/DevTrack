@@ -71,7 +71,7 @@ describe('resume scan completion', () => {
     expect(onComplete).not.toHaveBeenCalled();
     expect(mocks.get).not.toHaveBeenCalled();
     expect(mocks.post).not.toHaveBeenCalled();
-    expect(screen.getByText('Processing Intelligence')).toBeTruthy();
+    expect(screen.getByText('Analyzing your resume')).toBeTruthy();
   });
 
   it('ignores other sessions and unrelated event types', async () => {
@@ -180,15 +180,13 @@ describe('resume scan completion', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['sse', 'polling'])('does not treat a terminal DEGRADED stage from %s as success', async (source) => {
+  it.each(['sse', 'polling'])('triggers report fallback when a DEGRADED stage arrives from %s', async (source) => {
     mocks.get.mockResolvedValue(response({ sessionId: 'session-a', currentStage: 'DEGRADED', errors: ['Analysis unavailable'] }));
     const onComplete = vi.fn();
     render(<ATSScanTransition sessionId="session-a" onComplete={onComplete} />);
     if (source === 'sse') await emit({ stage: 'DEGRADED', status: 'degraded', errors: ['Analysis unavailable'] });
     await advance(3000);
-    expect(screen.getByText('Analysis unavailable')).toBeTruthy();
-    expect(onComplete).not.toHaveBeenCalled();
-    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.post).toHaveBeenCalled();
   });
 
   it.each(['request rejection', 'unsuccessful response', 'empty report', 'invalid report'])('does not navigate after report generation returns %s', async (failure) => {
@@ -202,7 +200,7 @@ describe('resume scan completion', () => {
     await emit({ stage: 'COMPLETED', status: 'completed' });
     await advance(2000);
     expect(onComplete).not.toHaveBeenCalled();
-    expect(screen.getByText('Intelligence Failure')).toBeTruthy();
+    expect(screen.getByText('Scan Interrupted')).toBeTruthy();
   });
 
   it('cancels pending navigation when unmounted', async () => {

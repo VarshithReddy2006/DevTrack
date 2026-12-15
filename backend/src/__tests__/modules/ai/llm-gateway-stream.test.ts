@@ -6,6 +6,8 @@ import { llmGateway, type LLMStreamEvent } from '../../../modules/ai/provider/LL
 import { AIProviderAdapter, type AIStreamEvent } from '../../../modules/ai/provider/AIProviderAdapter.js';
 import { AIStreamInterruptedError } from '../../../modules/ai/provider/AIStreamInterruptedError.js';
 import { AIQuotaExceededError, QuotaService, quotaService } from '../../../modules/ai/quota.service.js';
+import { semanticCacheService } from '../../../shared/ai/semanticCache.service.js';
+import { quotaEval } from '../../fixtures/quotaRedis.js';
 
 const redisStore = new Map<string, string>();
 const mockRedis = {
@@ -18,6 +20,7 @@ const mockRedis = {
     return next;
   }),
   expire: vi.fn(async () => 1),
+  eval: vi.fn(quotaEval(redisStore)),
 };
 
 vi.mock('../../../shared/redis/client.js', () => ({
@@ -41,7 +44,7 @@ function providerStream(deltas: string[], overrides: Partial<Extract<AIStreamEve
     yield {
       type: 'done',
       response: {
-        content: deltas.join(''), model: 'gemini-1.5-flash', provider: 'gemini', tokensUsed: 1000,
+        content: deltas.join(''), model: 'meta/llama-3.3-70b-instruct', provider: 'nvidia', tokensUsed: 1000,
         latency: 5, cached: false, fallbackTriggered: false, ...overrides,
       },
     } as const;
@@ -65,6 +68,7 @@ describe('LLMGateway.streamCompletion', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     redisStore.clear();
+    semanticCacheService.clearMemoryCache();
     await AIResponseAuditLog.deleteMany({});
   });
 
@@ -76,8 +80,8 @@ describe('LLMGateway.streamCompletion', () => {
     expect(deltas).toEqual(['Good ', 'start. ', 'Mention retries.']);
     expect(events.map(e => e.type)).toEqual(['delta', 'delta', 'delta', 'done']);
     expect(done).toMatchObject({
-      content: 'Good start. Mention retries.', provider: 'gemini', model: 'gemini-1.5-flash',
-      cached: false, cacheHit: false, fallbackTriggered: false, cost: 0.00015,
+      content: 'Good start. Mention retries.', provider: 'nvidia', model: 'meta/llama-3.3-70b-instruct',
+      cached: false, cacheHit: false, fallbackTriggered: false, cost: 0,
     });
     expect(done?.promptHash).toHaveLength(64);
   });
@@ -87,14 +91,14 @@ describe('LLMGateway.streamCompletion', () => {
     const controller = new AbortController();
 
     await drain(llmGateway.streamCompletion(
-      { userId, prompt: 'p', systemPrompt: 's', temperature: 0.2, maxTokens: 300, model: 'gpt-4o', preferredProvider: 'openai' },
+      { userId, prompt: 'p', systemPrompt: 's', temperature: 0.2, maxTokens: 300, model: 'qwen/qwen3.8-27b', preferredProvider: 'groq' },
       { signal: controller.signal },
     ));
 
     expect(stream).toHaveBeenCalledWith(
       expect.objectContaining({
-        prompt: 'p', systemPrompt: 's', temperature: 0.2, maxTokens: 300, model: 'gpt-4o',
-        providerPreference: 'openai', tenantScope: userId, cache: false,
+        prompt: 'p', systemPrompt: 's', temperature: 0.2, maxTokens: 300, model: 'qwen/qwen3.8-27b',
+        providerPreference: 'groq', tenantScope: userId, cache: false,
       }),
       { signal: controller.signal },
     );
@@ -142,7 +146,7 @@ describe('LLMGateway.streamCompletion', () => {
   });
 
   it('rethrows the interruption instead of faking a heuristic answer once text was delivered', async () => {
-    providerStream(['Half an ans'], {}, new AIStreamInterruptedError('gemini', 'Half an ans', new Error('reset')));
+    providerStream(['Half an ans'], {}, new AIStreamInterruptedError('nvidia', 'Half an ans', new Error('reset')));
     const received: string[] = [];
 
     await expect((async () => {
@@ -153,7 +157,7 @@ describe('LLMGateway.streamCompletion', () => {
 
     expect(received).toEqual(['Half an ans']);
     const audit = await AIResponseAuditLog.findOne({ userId });
-    expect(audit).toMatchObject({ success: false, provider: 'gemini' });
+    expect(audit).toMatchObject({ success: false, provider: 'nvidia' });
   });
 
   it('throws AIQuotaExceededError before opening a provider stream when the daily quota is spent', async () => {
@@ -174,7 +178,7 @@ describe('LLMGateway.streamCompletion', () => {
     await drain(call());
 
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith(userId, 'interview');
+    expect(spy).toHaveBeenCalledWith(userId, 'interview', expect.any(Date));
   });
 
   it('writes an audit log with the cost and prompt hash', async () => {
@@ -183,6 +187,6 @@ describe('LLMGateway.streamCompletion', () => {
     const { done } = await drain(call());
 
     const audit = await AIResponseAuditLog.findOne({ userId, promptHash: done?.promptHash });
-    expect(audit).toMatchObject({ provider: 'gemini', requestType: 'interview', tokensUsed: 1000, cost: 0.00015, success: true, cacheHit: false });
+    expect(audit).toMatchObject({ provider: 'nvidia', requestType: 'interview', tokensUsed: 1000, cost: 0, success: true, cacheHit: false });
   });
 });

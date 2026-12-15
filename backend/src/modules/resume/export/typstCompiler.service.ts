@@ -3,7 +3,10 @@
 // Guarantees strict 1-page / 2-page pagination with dynamic line-spacing and margin scaling.
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 import { PDFParse } from 'pdf-parse';
 import { logger } from '../../../shared/logger.js';
 import {
@@ -49,7 +52,11 @@ interface TypstWorkerMessage {
 
 const TYPST_WORKER_SCRIPT = `'use strict';
 const { NodeCompiler } = require(process.argv[1]);
-const compiler = NodeCompiler.create();
+const workspace = process.argv[2];
+if (!workspace) {
+  throw new Error('Typst compiler worker requires an isolated workspace path');
+}
+const compiler = NodeCompiler.create({ workspace, inputs: {} });
 
 process.on('message', (msg) => {
   if (!msg || typeof msg.id !== 'number' || typeof msg.typstSource !== 'string') {
@@ -138,6 +145,25 @@ export class TypstCompilerService {
   private static idleReapTimer: ReturnType<typeof setTimeout> | null = null;
   private static nextRequestId = 1;
   private static typstModulePath: string | null = null;
+  private static activeSandboxDirs = new Set<string>();
+  private static exitCleanupRegistered = false;
+
+  private static registerExitCleanup(): void {
+    if (this.exitCleanupRegistered) return;
+    this.exitCleanupRegistered = true;
+    process.once('exit', () => {
+      if (this.warmWorker) {
+        killChildProcessSafely(this.warmWorker);
+        this.warmWorker = null;
+      }
+      for (const dir of this.activeSandboxDirs) {
+        try {
+          fs.rmSync(dir, { recursive: true, force: true });
+        } catch {}
+      }
+      this.activeSandboxDirs.clear();
+    });
+  }
 
   private static getTypstModulePath(): string {
     if (!this.typstModulePath) {
@@ -154,15 +180,37 @@ export class TypstCompilerService {
   }
 
   private static spawnWorker(): ChildProcess {
-    const child = spawn(
-      process.execPath,
-      ['-e', TYPST_WORKER_SCRIPT, this.getTypstModulePath()],
-      {
-        stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-        windowsHide: true,
-      }
-    );
-    child.on('exit', () => {
+    this.registerExitCleanup();
+    // Isolate NodeCompiler to an empty workspace directory so #read/#image cannot access host files.
+    const sandboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'devtrack-typst-sandbox-'));
+    let child: ChildProcess;
+    try {
+      child = spawn(
+        process.execPath,
+        ['-e', TYPST_WORKER_SCRIPT, this.getTypstModulePath(), sandboxDir],
+        {
+          cwd: sandboxDir,
+          stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+          windowsHide: true,
+        }
+      );
+    } catch (err) {
+      try {
+        fs.rmSync(sandboxDir, { recursive: true, force: true });
+      } catch {}
+      throw err;
+    }
+
+    this.activeSandboxDirs.add(sandboxDir);
+    const cleanupSandbox = () => {
+      if (!this.activeSandboxDirs.has(sandboxDir)) return;
+      this.activeSandboxDirs.delete(sandboxDir);
+      fs.rm(sandboxDir, { recursive: true, force: true }, () => {});
+    };
+
+    child.once('error', cleanupSandbox);
+    child.once('exit', () => {
+      cleanupSandbox();
       if (this.warmWorker === child) {
         this.warmWorker = null;
         this.clearIdleTimer();
@@ -214,7 +262,19 @@ export class TypstCompilerService {
     const worker = this.warmWorker;
     this.warmWorker = null;
     if (worker) {
+      const exitPromise =
+        worker.exitCode === null && worker.signalCode === null
+          ? new Promise<void>((resolve) => {
+              const fallback = setTimeout(resolve, 500);
+              fallback.unref();
+              worker.once('exit', () => {
+                clearTimeout(fallback);
+                resolve();
+              });
+            })
+          : Promise.resolve();
       killChildProcessSafely(worker);
+      await exitPromise;
     }
   }
 

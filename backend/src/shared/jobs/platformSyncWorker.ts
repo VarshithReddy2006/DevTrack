@@ -11,6 +11,34 @@ import { getXpProcessingQueue, getStreakRecalcQueue } from './queueFactory.js';
 import { injectTraceIntoJob, runJobInTrace } from '../tracing/tracing.js';
 import { startContestRatingSyncWorker, scheduleContestRatingSync, stopContestRatingSyncWorker } from './contestRatingSyncWorker.js';
 
+/**
+ * Post-sync streak recalculations for one user are coalesced inside this window: the job is
+ * delayed by it and enqueues for the same user are dropped until it starts, so platforms that
+ * finish together share one recalculation that reads all of their data.
+ */
+export const STREAK_RECALC_COALESCE_MS = 5_000;
+
+/**
+ * XP idempotency key for a sync. A sync that found new solves is scoped to its own run (the
+ * platform sync job id, unique per scheduler window) so that a count that falls and rises again
+ * (10 -> 9 -> 10) is not mistaken for an earlier award. Syncs without new solves keep the
+ * count-based key, so repeated no-op syncs still collapse into one.
+ */
+export function buildSyncSourceId(params: {
+  userId: string;
+  platformName: string;
+  totalSolved: number;
+  previousSolved: number;
+  deltaSolved: number;
+  runId: string;
+}): string {
+  const { userId, platformName, totalSolved, previousSolved, deltaSolved, runId } = params;
+  if (deltaSolved > 0) {
+    return `sync_${userId}_${platformName}_${previousSolved}_${totalSolved}_${runId}`;
+  }
+  return `sync_${userId}_${platformName}_${totalSolved}`;
+}
+
 let _worker: Worker<PlatformSyncJobData> | null = null;
 let ratingSchedule: Promise<void> | null = null;
 
@@ -70,7 +98,9 @@ export function startPlatformSyncWorker(): Worker<PlatformSyncJobData> {
               const deltaSolved = (statsRecord?.deltaSolved as number) ?? 0;
               const isFirstSync = Boolean(statsRecord?.isFirstSync);
 
-              const syncSourceId = `sync_${userId}_${platformName}_${totalSolved}`;
+              const syncSourceId = buildSyncSourceId({
+                userId, platformName, totalSolved, previousSolved, deltaSolved, runId: String(jobId),
+              });
               const xpJobData = injectTraceIntoJob({
                 userId,
                 sourceType: 'sync_completed',
@@ -116,7 +146,10 @@ export function startPlatformSyncWorker(): Worker<PlatformSyncJobData> {
                   streakType: 'unified' as const,
                   requestId: requestId ?? jobId,
                 },
-                { jobId: `streak-${userId}-${Date.now()}` }
+                {
+                  delay: STREAK_RECALC_COALESCE_MS,
+                  deduplication: { id: `streak-recalc-${userId}`, ttl: STREAK_RECALC_COALESCE_MS },
+                }
               );
               logger.debug('[worker] Streak recalc enqueued', {
                 event: 'streak_recalc_enqueued',

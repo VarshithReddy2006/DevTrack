@@ -1,0 +1,53 @@
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /blog
+Allow: /docs
+Allow: /careers
+Allow: /contact
+Allow: /privacy
+Allow: /terms
+Allow: /security
+Allow: /cookies
+Allow: /u/
+Allow: /llms.txt
+Allow: /llms-full.txt
+
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /pluto
+Disallow: /readiness
+Disallow: /projects
+Disallow: /resume
+Disallow: /profile
+Disallow: /settings
+Disallow: /admin
+Disallow: /login
+Disallow: /signup
+
+# Search & AI Answer Engine Crawlers
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://dev-track.app/sitemap.xml

@@ -10,8 +10,12 @@ LeetCode contests whose stored `endTime` is at least two hours ago and no more
 than seven days ago. The discovery query has a `{ kind, platform, endTime }`
 index. Each contest is enqueued with a deterministic contest/hour job ID retained
 for eight days. All linked users are reconciled inside that contest job, once per
-hour at most, so delayed ratings, corrections, and newly linked handles can be
-picked up during the seven-day window. This is not an older-history backfill.
+hour at most, so delayed ratings can be picked up during the seven-day window.
+Once a job finishes cleanly (not paused, no failed users) and every stored
+participation has a published rating, `DsaContest.ratingSyncedAt` is set and the
+sweep skips that contest from then on. Paused or failed contests, and contests
+that still have unrated participations, remain eligible. Handles linked after a
+contest was marked synced are not back-filled. This is not an older-history backfill.
 No provider calls are made for contests without linked users. Only the configured
 Codeforces `handle` or LeetCode `username` is used; the link is rechecked before
 writing. Unsupported platforms and users who did not participate are skipped.

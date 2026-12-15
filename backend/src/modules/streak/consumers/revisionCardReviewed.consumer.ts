@@ -3,7 +3,7 @@ import type { ConsumerDefinition } from '../../../shared/events/consumerRegistry
 import type { DomainEventEnvelope, RevisionReviewedPayload } from '../../../shared/events/eventContract.js';
 import { QueueNames } from '../../../shared/jobs/types.js';
 import { logger } from '../../../shared/logger.js';
-import { recordStreakDomainEvent, resolveEventDate } from './streakConsumerUtils.js';
+import { flushStreakEffects, recordStreakDomainEvent, resolveEventDate } from './streakConsumerUtils.js';
 
 /**
  * Handles `revision.card_reviewed` and `revision.reviewed` domain events and
@@ -52,5 +52,6 @@ export const revisionCardReviewedStreakConsumer: ConsumerDefinition<RevisionRevi
   pool: 'xp',
   queue: QueueNames.DOMAIN_READINESS,
   dedup: 'inbox',
+  afterCommit: flushStreakEffects,
   handle: (event, session) => handleRevisionCardReviewedStreak(event, session),
 };

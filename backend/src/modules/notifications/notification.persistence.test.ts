@@ -150,4 +150,36 @@ describe('durable notifications with Redis offline', () => {
     expect(clearedAll).toBe(1);
     expect((await service.getNotifications(userId)).total).toBe(0);
   });
+
+  it('returns existing/default preferences without empty $set error when updatePreferences has no valid fields', async () => {
+    const prefs = await service.updatePreferences('empty-pref-user', {} as any);
+    expect(prefs.enableInApp).toBe(true);
+    expect(prefs.digestFrequency).toBe('realtime');
+
+    const unknownOnly = await service.updatePreferences('empty-pref-user', {
+      types: { unknown_type: false } as any,
+    });
+    expect(unknownOnly.enableInApp).toBe(true);
+  });
+
+  it('invalidates cached notification keys on markAllAsRead using non-blocking scan', async () => {
+    const redisModule = await import('../../shared/redis/client.js');
+    const delSpy = vi.fn().mockResolvedValue(2);
+    const scanSpy = vi.fn().mockResolvedValueOnce(['0', ['notification:u-bulk:1', 'notification:u-bulk:2']]);
+    const clientSpy = vi.spyOn(redisModule, 'getRedisClient').mockReturnValue({
+      set: vi.fn().mockResolvedValue('OK'),
+      scan: scanSpy,
+      del: delSpy,
+    } as any);
+
+    try {
+      await service.create('u-bulk', 'system', 'Title', 'Msg');
+      await service.markAllAsRead('u-bulk');
+      expect(scanSpy).toHaveBeenCalledWith('0', 'MATCH', 'notification:u-bulk:*', 'COUNT', 100);
+      expect(delSpy).toHaveBeenCalledWith('notification:u-bulk:1', 'notification:u-bulk:2');
+      expect(await service.getUnreadCount('u-bulk')).toBe(0);
+    } finally {
+      clientSpy.mockRestore();
+    }
+  });
 });

@@ -44,14 +44,60 @@ export interface ExportMetadata {
   archiveBytes: number;
 }
 
-// In-memory token store for export downloads (backed by Redis when available)
+// In-memory token store for export downloads (fallback only when Redis is unavailable, bounded to prevent heap exhaustion)
+export const MAX_IN_MEMORY_EXPORTS = 50;
+export const MAX_IN_MEMORY_EXPORT_BYTES = 50 * 1024 * 1024; // 50 MB
+const EXPORT_TTL_SECONDS = 24 * 60 * 60; // 24 hours
 const inMemoryExportStore = new Map<string, { buffer: Buffer; expiresAt: number; userId: string }>();
+
+const exportArchiveKey = (token: string): string => `privacy:export:${token}`;
+const exportOwnerKey = (token: string): string => `privacy:export:user:${token}`;
+const exportUserTokensKey = (userId: string): string => `privacy:export:tokens:${userId}`;
+
+const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
+
+/**
+ * Returns true only when Redis is configured and its client is not in a
+ * disconnected/transitional state where commands with `maxRetriesPerRequest: null` would hang.
+ */
+export function isRedisAvailable(): boolean {
+  if (!isRedisConfigured()) {
+    return false;
+  }
+  try {
+    const status = getRedisClient()?.status;
+    return !status || !UNAVAILABLE_REDIS_STATUSES.has(status);
+  } catch {
+    return false;
+  }
+}
+
+function pruneInMemoryExports(now: number, incomingBytes = 0): void {
+  let totalBytes = 0;
+  for (const [token, data] of inMemoryExportStore.entries()) {
+    if (data.expiresAt <= now) {
+      inMemoryExportStore.delete(token);
+    } else {
+      totalBytes += data.buffer.length;
+    }
+  }
+  while (
+    inMemoryExportStore.size >= MAX_IN_MEMORY_EXPORTS ||
+    (inMemoryExportStore.size > 0 && totalBytes + incomingBytes > MAX_IN_MEMORY_EXPORT_BYTES)
+  ) {
+    const oldestKey = inMemoryExportStore.keys().next().value;
+    if (!oldestKey) break;
+    const evicted = inMemoryExportStore.get(oldestKey);
+    if (evicted) totalBytes -= evicted.buffer.length;
+    inMemoryExportStore.delete(oldestKey);
+  }
+}
 
 // Clean up expired in-memory exports periodically
 setInterval(() => {
   const now = Date.now();
   for (const [token, data] of inMemoryExportStore.entries()) {
-    if (data.expiresAt < now) {
+    if (data.expiresAt <= now) {
       inMemoryExportStore.delete(token);
     }
   }
@@ -332,28 +378,68 @@ export async function generateDataExport(userId: string): Promise<{ archiveBuffe
 
 /**
  * Stores the generated archive buffer under an expiring token (24h).
+ * Persists to Redis when available, falling back to the bounded in-memory store only when Redis cannot be used.
  */
 export async function storeExportArchive(userId: string, archiveBuffer: Buffer): Promise<{ token: string; expiresAt: Date }> {
   const token = randomUUID();
-  const ttlSeconds = 24 * 60 * 60; // 24 hours
-  const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+  const ttlSeconds = EXPORT_TTL_SECONDS;
+  const now = Date.now();
+  const expiresAt = new Date(now + ttlSeconds * 1000);
+  let storedInRedis = false;
 
-  // Store in memory
-  inMemoryExportStore.set(token, {
-    buffer: archiveBuffer,
-    expiresAt: expiresAt.getTime(),
-    userId,
-  });
-
-  // Also cache in Redis if available
-  if (isRedisConfigured()) {
+  if (isRedisAvailable()) {
     try {
       const redis = getRedisClient();
-      await redis.set(`privacy:export:${token}`, archiveBuffer.toString('base64'), 'EX', ttlSeconds);
-      await redis.set(`privacy:export:user:${token}`, userId, 'EX', ttlSeconds);
+      const encodedArchive = archiveBuffer.toString('base64');
+
+      if (typeof (redis as any).multi === 'function') {
+        const results = await (redis as any)
+          .multi()
+          .set(exportArchiveKey(token), encodedArchive, 'EX', ttlSeconds)
+          .set(exportOwnerKey(token), userId, 'EX', ttlSeconds)
+          .exec();
+        if (!Array.isArray(results) || results.length < 2) {
+          throw new Error('Redis transaction aborted while storing export archive');
+        }
+        for (const [cmdErr] of results) {
+          if (cmdErr) {
+            throw cmdErr;
+          }
+        }
+      } else {
+        await redis.set(exportArchiveKey(token), encodedArchive, 'EX', ttlSeconds);
+        try {
+          await redis.set(exportOwnerKey(token), userId, 'EX', ttlSeconds);
+        } catch (ownerErr) {
+          await redis.del(exportArchiveKey(token)).catch(() => undefined);
+          throw ownerErr;
+        }
+      }
+      storedInRedis = true;
+
+      if (typeof (redis as any).sadd === 'function') {
+        try {
+          await (redis as any).sadd(exportUserTokensKey(userId), token);
+          if (typeof (redis as any).expire === 'function') {
+            await (redis as any).expire(exportUserTokensKey(userId), ttlSeconds);
+          }
+        } catch (indexErr) {
+          logger.warn('[privacy-export] Failed to index export token in Redis user set', { userId, error: indexErr });
+        }
+      }
     } catch (err) {
       logger.warn('[privacy-export] Failed to persist export in Redis, relying on in-memory store', { error: err });
     }
+  }
+
+  if (!storedInRedis) {
+    // Bounded fallback store when Redis is unavailable or write failed
+    pruneInMemoryExports(now, archiveBuffer.length);
+    inMemoryExportStore.set(token, {
+      buffer: archiveBuffer,
+      expiresAt: expiresAt.getTime(),
+      userId,
+    });
   }
 
   return { token, expiresAt };
@@ -361,17 +447,31 @@ export async function storeExportArchive(userId: string, archiveBuffer: Buffer):
 
 /**
  * Retrieves the archive buffer associated with a download token.
+ * When expectedUserId is provided, enforces strict ownership verification.
  */
-export async function getExportArchiveByToken(token: string): Promise<Buffer | null> {
+export async function getExportArchiveByToken(token: string, expectedUserId?: string): Promise<Buffer | null> {
   const mem = inMemoryExportStore.get(token);
-  if (mem && mem.expiresAt > Date.now()) {
-    return mem.buffer;
+  if (mem) {
+    if (mem.expiresAt <= Date.now()) {
+      inMemoryExportStore.delete(token);
+    } else {
+      if (expectedUserId !== undefined && mem.userId !== expectedUserId) {
+        return null;
+      }
+      return mem.buffer;
+    }
   }
 
-  if (isRedisConfigured()) {
+  if (isRedisAvailable()) {
     try {
       const redis = getRedisClient();
-      const b64 = await redis.get(`privacy:export:${token}`);
+      if (expectedUserId !== undefined) {
+        const owner = await redis.get(exportOwnerKey(token));
+        if (!owner || owner !== expectedUserId) {
+          return null;
+        }
+      }
+      const b64 = await redis.get(exportArchiveKey(token));
       if (b64) {
         return Buffer.from(b64, 'base64');
       }
@@ -381,6 +481,98 @@ export async function getExportArchiveByToken(token: string): Promise<Buffer | n
   }
 
   return null;
+}
+
+/**
+ * Invalidates all active GDPR export tokens and archives for a user across
+ * the fallback in-memory store and Redis (`privacy:export:*`).
+ */
+export async function invalidateUserExportArchives(
+  userId: string,
+  options: { clearRedis?: boolean } = {}
+): Promise<{ inMemoryCleared: number; redisCleared: number }> {
+  const targetUserId = String(userId);
+  let inMemoryCleared = 0;
+
+  for (const [token, data] of inMemoryExportStore.entries()) {
+    if (data.userId === targetUserId) {
+      inMemoryExportStore.delete(token);
+      inMemoryCleared++;
+    }
+  }
+
+  let redisCleared = 0;
+  if (options.clearRedis !== false && isRedisAvailable()) {
+    try {
+      const redis = getRedisClient();
+      const tokensToDelete = new Set<string>();
+      const userTokensKey = exportUserTokensKey(targetUserId);
+      let hadUserTokensKey = false;
+
+      if (typeof (redis as any).smembers === 'function') {
+        const members = await (redis as any).smembers(userTokensKey);
+        if (Array.isArray(members) && members.length > 0) {
+          hadUserTokensKey = true;
+          for (const token of members) {
+            if (typeof token === 'string' && token.length > 0) {
+              tokensToDelete.add(token);
+            }
+          }
+        }
+      }
+
+      if (typeof (redis as any).scan === 'function') {
+        let cursor = '0';
+        do {
+          const [nextCursor, keys] = await (redis as any).scan(
+            cursor,
+            'MATCH',
+            'privacy:export:user:*',
+            'COUNT',
+            100
+          );
+          cursor = nextCursor;
+          if (Array.isArray(keys) && keys.length > 0) {
+            const ownerKeys = keys.filter(
+              (k: unknown): k is string => typeof k === 'string' && k.startsWith('privacy:export:user:')
+            );
+            if (ownerKeys.length > 0) {
+              const owners =
+                typeof (redis as any).mget === 'function'
+                  ? await (redis as any).mget(...ownerKeys)
+                  : await Promise.all(ownerKeys.map((k) => redis.get(k)));
+              for (let i = 0; i < ownerKeys.length; i++) {
+                if (owners?.[i] === targetUserId) {
+                  const token = ownerKeys[i].slice('privacy:export:user:'.length);
+                  if (token) tokensToDelete.add(token);
+                }
+              }
+            }
+          }
+        } while (cursor !== '0');
+      }
+
+      const keysToDelete: string[] = [];
+      for (const token of tokensToDelete) {
+        keysToDelete.push(exportArchiveKey(token), exportOwnerKey(token));
+      }
+      if (hadUserTokensKey) {
+        keysToDelete.push(userTokensKey);
+      }
+
+      if (keysToDelete.length > 0) {
+        await redis.del(...keysToDelete);
+        redisCleared += keysToDelete.length;
+      }
+    } catch (err) {
+      logger.warn('[privacy-export] Failed to purge export tokens from Redis during erasure', {
+        userId: targetUserId,
+        error: err,
+      });
+    }
+  }
+
+  return { inMemoryCleared, redisCleared };
 }
 
 /**

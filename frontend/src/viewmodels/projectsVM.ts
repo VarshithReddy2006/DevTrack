@@ -93,6 +93,29 @@ export function transformProjectStats(stats: ApiProjectStats): ProjectsStatsVM {
 // PROJECT CARD
 // ---------------------------------------------------------------------------
 
+function toIsoDateInput(iso: string | null): string | null {
+  if (!iso) return null;
+  const isoMatch = /^(\d{4}-\d{2}-\d{2})/.exec(iso);
+  if (isoMatch) return isoMatch[1];
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) return null;
+  return new Date(parsed).toISOString().slice(0, 10);
+}
+
+function buildTasksProgress(
+  stats: ApiProject['taskStats'] | undefined
+): ProjectCardVM['tasksProgress'] {
+  if (!stats || stats.total <= 0) return null;
+  const total = stats.total;
+  const completed = Math.min(total, Math.max(0, stats.done));
+  return {
+    completed,
+    total,
+    open: Math.max(0, total - completed),
+    percent: calcPercent(completed, total),
+  };
+}
+
 export function transformProjectCard(
   project: ApiProject,
   now: number
@@ -101,6 +124,7 @@ export function transformProjectCard(
   const completedMilestones = project.milestones.filter(
     (m) => m.status === 'completed'
   ).length;
+  const updatedMs = Date.parse(project.updatedAt);
 
   return {
     id: project.id,
@@ -118,6 +142,7 @@ export function transformProjectCard(
     liveUrl: project.liveUrl,
     thumbnailUrl: project.thumbnailUrl,
     stars: formatNumber(project.stars),
+    starsCount: project.stars || 0,
     forks: formatNumber(project.forks),
     openIssues: formatNumber(project.openIssues),
     lastCommit: project.lastCommitAt
@@ -127,6 +152,8 @@ export function transformProjectCard(
       ? truncate(project.lastCommitMessage, 60)
       : null,
     updatedAgo: formatTimeAgo(project.updatedAt, now),
+    updatedAtMs: Number.isFinite(updatedMs) ? updatedMs : 0,
+    tasksProgress: buildTasksProgress(project.taskStats),
     milestonesProgress: hasMilestones
       ? {
           completed: completedMilestones,
@@ -146,6 +173,12 @@ export function transformProjectDetail(
   tasks: ApiProjectTask[],
   now: number = Date.now()
 ): ProjectDetailVM {
+  const doneCount = tasks.filter((t) => t.status === 'done').length;
+  const derivedStats =
+    tasks.length > 0
+      ? { total: tasks.length, done: doneCount }
+      : project.taskStats;
+
   return {
     id: project.id,
     name: project.name,
@@ -172,6 +205,7 @@ export function transformProjectDetail(
     contributors: project.contributors.map(transformContributor),
     milestones: project.milestones.map((m) => transformMilestone(m, now)),
     tasks: tasks.map((t) => transformTask(t, now)),
+    tasksProgress: buildTasksProgress(derivedStats),
     createdFormatted: formatDate(project.createdAt),
     updatedFormatted: formatDate(project.updatedAt),
   };
@@ -194,6 +228,8 @@ export function transformMilestone(
 ): ProjectMilestoneVM {
   const progress = milestone.taskCount > 0
     ? calcPercent(milestone.completedTaskCount, milestone.taskCount)
+    : milestone.status === 'completed'
+    ? 100
     : 0;
 
   const isOverdue =
@@ -205,9 +241,11 @@ export function transformMilestone(
     id: milestone.id,
     title: milestone.title,
     description: milestone.description,
-    statusLabel: capitalize(milestone.status),
+    status: milestone.status,
+    statusLabel: slugToLabel(milestone.status),
     statusColor: PROJECT_STATUS_COLORS[milestone.status] || '#6B7280',
     dueDate: milestone.dueDate ? formatDate(milestone.dueDate) : null,
+    dueDateIso: toIsoDateInput(milestone.dueDate),
     progress,
     progressLabel: `${milestone.completedTaskCount}/${milestone.taskCount} tasks`,
     isOverdue,
@@ -243,6 +281,7 @@ export function transformTask(
     labels: task.labels,
     assignee: task.assigneeId,
     dueDate: task.dueDate ? formatDate(task.dueDate) : null,
+    dueDateIso: toIsoDateInput(task.dueDate),
     isOverdue,
   };
 }

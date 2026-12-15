@@ -158,26 +158,26 @@ export const opsController = {
     const xpWorkerStatus = getXpWorkerStatus();
 
     // Calculate AI Provider Latencies
-    let geminiLatency = 0;
-    let openaiLatency = 0;
+    let nvidiaLatency = 0;
+    let groqLatency = 0;
     try {
       const { AIResponseAuditLog } = await import('../../db/models/aiResponseAuditLog.model.js');
-      const geminiLogs = await AIResponseAuditLog.find({ provider: 'gemini', success: { $ne: false }, cached: { $ne: true } })
+      const nvidiaLogs = await AIResponseAuditLog.find({ provider: 'nvidia', success: { $ne: false }, cached: { $ne: true } })
         .select('latencyMs').sort({ createdAt: -1 }).limit(10).lean();
-      const openaiLogs = await AIResponseAuditLog.find({ provider: 'openai', success: { $ne: false }, cached: { $ne: true } })
+      const groqLogs = await AIResponseAuditLog.find({ provider: 'groq', success: { $ne: false }, cached: { $ne: true } })
         .select('latencyMs').sort({ createdAt: -1 }).limit(10).lean();
 
-      if (geminiLogs.length > 0) {
-        geminiLatency = Math.round(geminiLogs.reduce((acc, curr) => acc + curr.latencyMs, 0) / geminiLogs.length);
+      if (nvidiaLogs.length > 0) {
+        nvidiaLatency = Math.round(nvidiaLogs.reduce((acc, curr) => acc + curr.latencyMs, 0) / nvidiaLogs.length);
       }
-      if (openaiLogs.length > 0) {
-        openaiLatency = Math.round(openaiLogs.reduce((acc, curr) => acc + curr.latencyMs, 0) / openaiLogs.length);
+      if (groqLogs.length > 0) {
+        groqLatency = Math.round(groqLogs.reduce((acc, curr) => acc + curr.latencyMs, 0) / groqLogs.length);
       }
     } catch (e) {
       // ignore
     }
 
-    const metrics: SystemMetrics & { aiLatency?: { gemini: number; openai: number } } = {
+    const metrics: SystemMetrics & { aiLatency?: { nvidia: number; groq: number } } = {
       queues: queueMetrics,
       redis: {
         status: redis.status,
@@ -194,8 +194,8 @@ export const opsController = {
         xp: xpWorkerStatus,
       },
       aiLatency: {
-        gemini: geminiLatency,
-        openai: openaiLatency,
+        nvidia: nvidiaLatency,
+        groq: groqLatency,
       },
     };
 

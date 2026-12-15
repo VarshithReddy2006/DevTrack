@@ -33,9 +33,9 @@ function sanitizeMutate(obj: any): void {
 }
 
 export function sanitizeRequest(req: Request, res: Response, next: NextFunction): void {
-  if (req.body) sanitizeMutate(req.body);
-  if (req.query) sanitizeMutate(req.query);
-  if (req.params) sanitizeMutate(req.params);
+  if (req.body && typeof req.body === 'object') sanitizeMutate(req.body);
+  if (req.query && Object.keys(req.query).length > 0) sanitizeMutate(req.query);
+  if (req.params && Object.keys(req.params).length > 0) sanitizeMutate(req.params);
   next();
 }
 

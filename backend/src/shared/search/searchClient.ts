@@ -2,8 +2,11 @@
 // Central search client factory and singleton provider resolver.
 
 import { logger } from '../logger.js';
+import { isRedisConfigured } from '../redis/client.js';
+import { isSentinelConfigured } from '../redis/sentinelClient.js';
 import type { ISearchProvider } from './searchClient.types.js';
 import { InMemorySearchProvider } from './providers/inMemorySearchProvider.js';
+import { RedisSearchProvider } from './providers/redisSearchProvider.js';
 
 let _activeProvider: ISearchProvider | null = null;
 
@@ -12,9 +15,17 @@ export function getSearchClient(): ISearchProvider {
     return _activeProvider;
   }
 
-  const providerType = (process.env.SEARCH_PROVIDER || 'in-memory').toLowerCase().trim();
+  const rawProvider = process.env.SEARCH_PROVIDER?.toLowerCase().trim();
+  const providerType = rawProvider || (isRedisConfigured() || isSentinelConfigured() ? 'redis' : 'in-memory');
 
   switch (providerType) {
+    case 'redis':
+      _activeProvider = new RedisSearchProvider();
+      logger.info('[search] Initialized Redis search provider', {
+        event: 'search_provider_initialized',
+        provider: 'redis',
+      });
+      break;
     case 'in-memory':
     default:
       _activeProvider = new InMemorySearchProvider();

@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { ClientSession, Model } from 'mongoose';
 import { z } from 'zod';
+import { logger } from '../../shared/logger.js';
 import { eventBus } from '../../shared/sse/eventBus.js';
 import {
   INTERVIEW_INACTIVE_MS, INTERVIEW_TIMEOUT_MS, INTERVIEW_WARNING_MS, MAX_INTERVIEW_TURNS,
   type GuardedInterviewSession,
 } from './interviewGuard.schema.js';
+
+const DEFAULT_DELIVERY_LEASE_MS = 60_000;
 
 export class InterviewGuardError extends Error {
   constructor(public code: string, public statusCode: number) { super(code); }
@@ -19,16 +22,22 @@ export interface InterviewGuardDeps {
   evaluateCompleted: (session: GuardedInterviewSession) => Promise<void>;
   warning?: (userId: string, payload: { sessionId: string; minutesRemaining: 5 }) => Promise<void>;
   now?: () => Date;
+  /** Lease TTL (ms) for warning/evaluation delivery; renewed periodically while evaluateCompleted runs. */
+  deliveryLeaseMs?: number;
 }
 
 export class InterviewGuardService {
   private readonly now: () => Date;
   private readonly warning: NonNullable<InterviewGuardDeps['warning']>;
+  private readonly deliveryLeaseMs: number;
   constructor(private readonly sessions: Model<GuardedInterviewSession>, private readonly deps: InterviewGuardDeps) {
     if (typeof deps.evaluateCompleted !== 'function') throw new Error('Interview guard requires a durable evaluation adapter');
     for (const field of ['userId', 'status', 'state', 'stateVersion', 'startedAt', 'lastActivityAt', 'turnsCount', 'maxTurns', 'guard']) {
       if (!sessions.schema.path(field)) throw new Error(`Interview guard requires session field ${field}`);
     }
+    const leaseMs = deps.deliveryLeaseMs ?? DEFAULT_DELIVERY_LEASE_MS;
+    if (!Number.isFinite(leaseMs) || leaseMs <= 0) throw new Error('Interview guard deliveryLeaseMs must be a positive number');
+    this.deliveryLeaseMs = leaseMs;
     this.now = deps.now ?? (() => new Date());
     this.warning = deps.warning ?? ((userId, payload) => eventBus.publishEnvelope(userId, 'interview.time_warning', payload));
   }
@@ -92,6 +101,40 @@ export class InterviewGuardService {
     }
   }
 
+  /** Periodically extends the delivery lease while a slow evaluation callback is still running. */
+  private async runWithLeaseRenewal(sessionId: string, token: string, work: () => Promise<void>): Promise<void> {
+    let stopped = false;
+    let renewalInFlight: Promise<unknown> | null = null;
+    const renewIntervalMs = Math.max(1, Math.floor(this.deliveryLeaseMs / 2));
+    const timer = setInterval(() => {
+      if (stopped || renewalInFlight) return;
+      const renewedUntil = new Date(this.now().getTime() + this.deliveryLeaseMs);
+      renewalInFlight = this.sessions.updateOne(
+        { _id: sessionId, 'guard.deliveryToken': token, 'guard.evaluationPending': true },
+        { $set: { 'guard.deliveryLeaseUntil': renewedUntil } },
+      ).then(result => {
+        if (result.matchedCount === 0 && !stopped) {
+          logger.warn('[interview-guard] Lost delivery lease during renewal', { sessionId });
+        }
+      }).catch(err => {
+        if (!stopped) {
+          logger.warn('[interview-guard] Failed to renew delivery lease', { sessionId, err });
+        }
+      }).finally(() => {
+        renewalInFlight = null;
+      });
+    }, renewIntervalMs);
+    timer.unref?.();
+    try {
+      await work();
+    } finally {
+      stopped = true;
+      clearInterval(timer);
+      const pending = renewalInFlight as Promise<unknown> | null;
+      if (pending) await pending;
+    }
+  }
+
   /** A database lease suppresses ordinary concurrent publications; stable session identity enables consumer dedup. */
   async deliver(sessionId: string): Promise<void> {
     const now = this.now();
@@ -99,7 +142,7 @@ export class InterviewGuardService {
     const session = await this.sessions.findOneAndUpdate({
       _id: sessionId, 'guard.deliveryLeaseUntil': { $lte: now },
       $or: [{ 'guard.warningPending': true }, { 'guard.evaluationPending': true }],
-    }, { $set: { 'guard.deliveryToken': token, 'guard.deliveryLeaseUntil': new Date(now.getTime() + 60_000) } }, { new: true }).lean();
+    }, { $set: { 'guard.deliveryToken': token, 'guard.deliveryLeaseUntil': new Date(now.getTime() + this.deliveryLeaseMs) } }, { new: true }).lean();
     if (!session) return;
     const claim = { _id: sessionId, 'guard.deliveryToken': token };
     try {
@@ -112,8 +155,14 @@ export class InterviewGuardService {
         await this.sessions.updateOne(claim, { $set: { 'guard.warningPending': false } });
       }
       if (session.guard.evaluationPending && session.status === 'completed' && session.guard.reason === 'timeout') {
-        await this.deps.evaluateCompleted(session);
-        await this.sessions.updateOne(claim, { $set: { 'guard.evaluationPending': false } });
+        await this.runWithLeaseRenewal(sessionId, token, () => this.deps.evaluateCompleted(session));
+        const completed = await this.sessions.updateOne(
+          { ...claim, 'guard.evaluationPending': true },
+          { $set: { 'guard.evaluationPending': false } },
+        );
+        if (completed.matchedCount === 0) {
+          logger.warn('[interview-guard] Lost delivery lease before completing evaluation', { sessionId });
+        }
       }
     } finally {
       await this.sessions.updateOne(claim, { $set: { 'guard.deliveryToken': null, 'guard.deliveryLeaseUntil': new Date(0) } });

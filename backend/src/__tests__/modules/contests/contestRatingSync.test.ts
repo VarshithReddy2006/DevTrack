@@ -174,6 +174,45 @@ describe('sync pool scheduling and retry handling', () => {
     expect(state.add).toHaveBeenCalledWith('contest-rating-sync', { task: 'sync', contestId: eligible.id }, expect.objectContaining({ attempts: 5, backoff: { type: 'exponential', delay: 5000 }, jobId: `contest-rating-${eligible.id}-${Math.floor(Date.now() / 3600_000)}` }));
   });
 
+  it('does not re-enqueue a contest once its ratings synced cleanly', async () => {
+    const entry = await contest(); await user();
+    expect(await enqueueContestRatingSyncs()).toBe(1);
+    await syncContestRatings(entry.id);
+    expect((await DsaContest.findById(entry._id).lean())?.ratingSyncedAt).toBeInstanceOf(Date);
+    state.add.mockClear();
+    // The next hours' sweeps (hourly job ids would differ) find nothing to do.
+    for (const hours of [1, 2, 24]) {
+      expect(await enqueueContestRatingSyncs(undefined, new Date(Date.now() + hours * 3600_000))).toBe(0);
+    }
+    expect(state.add).not.toHaveBeenCalled();
+  });
+
+  it('keeps contests eligible when a user failed, the sync paused, or ratings are still pending', async () => {
+    const failing = await contest('leetcode'); await user('Alpha', 'leetcode');
+    vi.mocked(sources.fetchLeetcodeResult).mockRejectedValueOnce(new Error('upstream offline'));
+    await expect(syncContestRatings(failing.id)).rejects.toThrow('failed for 1 users');
+    const paused = await contest('leetcode');
+    vi.mocked(sources.fetchLeetcodeResult).mockRejectedValue(new sources.ContestProviderRateLimit(60_000, true));
+    expect((await syncContestRatings(paused.id, { rescheduleOnPause: false })).paused).toBe(true);
+    const pending = await contest(); await user();
+    vi.mocked(sources.fetchCodeforcesResults).mockResolvedValue(new Map([['alpha', { ...result(), ratingBefore: null, ratingAfter: null, ratingChange: null }]]));
+    await syncContestRatings(pending.id);
+
+    for (const entry of [failing, paused, pending]) {
+      expect((await DsaContest.findById(entry._id).lean())?.ratingSyncedAt ?? null).toBeNull();
+    }
+    expect(await enqueueContestRatingSyncs()).toBe(3);
+  });
+
+  it('marks the contest synced once pending ratings are later published', async () => {
+    const entry = await contest(); await user();
+    vi.mocked(sources.fetchCodeforcesResults).mockResolvedValueOnce(new Map([['alpha', { ...result(), ratingBefore: null, ratingAfter: null, ratingChange: null }]]));
+    await syncContestRatings(entry.id);
+    expect(await enqueueContestRatingSyncs()).toBe(1);
+    await syncContestRatings(entry.id);
+    expect(await enqueueContestRatingSyncs()).toBe(0);
+  });
+
   it('registers a 15-minute repeatable sweep and a bounded startup catch-up', async () => {
     await scheduleContestRatingSync();
     expect(state.add).toHaveBeenCalledWith('contest-rating-sweep', { task: 'sweep' }, expect.objectContaining({ repeat: { every: 900_000 } }));

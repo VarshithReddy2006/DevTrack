@@ -1,16 +1,19 @@
 import { getPlacementRadar } from './placementRadar.service.js';
+import { isObjectIdOrHexString } from 'mongoose';
 import { z } from 'zod';
 import { CareerIntentService } from './services/CareerIntentService.js';
 import { ReadinessOrchestratorService } from './engine/ReadinessOrchestratorService.js';
 import { DomainIntelligenceService } from './engine/ReadinessOrchestratorService.js';
 import { UserSkillProgress } from '../../db/models/userSkillProgress.model.js';
 import { normalizeSkill } from './role/roleSkills.js';
+import { generateRoadmap, roleSlug } from './roadmapGenerator.service.js';
 import { ApiResponse } from '../../shared/response.js';
 import { withAuth } from '../../shared/controllerUtils.js';
 import { logger } from '../../shared/logger.js';
 import { isFlagEnabled } from '../flags/flags.service.js';
 import { ReadinessSnapshotService } from './snapshot/ReadinessSnapshotService.js';
 import { getReadinessScore } from './readinessScore.service.js';
+import { cacheManager, CACHE_KEYS } from '../../shared/cache/cacheManager.js';
 
 export const READINESS_V2_FLAG = 'readiness-v2';
 
@@ -38,8 +41,15 @@ export const ReadinessController = {
     ApiResponse.success(res, await getReadinessScore(userId));
   }),
   getSnapshot: withAuth('[readiness]', 'get snapshot', async (userId, _req, res) => {
-    const dynamicSnapshot = await ReadinessOrchestratorService.computeDynamicSnapshot(userId);
-    const inputs = await readinessInputsFor(userId);
+    const [dynamicSnapshot, inputs] = await Promise.all([
+      cacheManager.getOrSet(
+        CACHE_KEYS.readinessSnapshot(userId),
+        () => ReadinessOrchestratorService.computeDynamicSnapshot(userId),
+        60,
+        { memoryFallback: true },
+      ),
+      readinessInputsFor(userId),
+    ]);
     res.json({ success: true, data: inputs ? { ...dynamicSnapshot, inputs } : dynamicSnapshot });
   }),
 
@@ -57,9 +67,19 @@ export const ReadinessController = {
       const roadmapIntelligence = (intelligence as any)?.intelligence ?? (intelligence as any);
       const normalizedRoadmap = {
         domain: 'roadmap',
+        noRoleSelected: Boolean(roadmapIntelligence?.noRoleSelected),
+        targetRole: roadmapIntelligence?.targetRole ?? '',
+        preferredDomain: roadmapIntelligence?.preferredDomain ?? '',
+        goal: roadmapIntelligence?.goal ?? '',
+        experienceLevel: roadmapIntelligence?.experienceLevel ?? '',
+        weeklyHours: roadmapIntelligence?.weeklyHours ?? 10,
+        targetDeadlineWeeks: roadmapIntelligence?.targetDeadlineWeeks ?? 0,
         currentStage: roadmapIntelligence?.currentStage ?? 'Unknown',
         roadmapProgress: roadmapIntelligence?.roadmapProgress ?? 0,
+        rolePhases: roadmapIntelligence?.rolePhases ?? [],
+        roleSkillOrder: roadmapIntelligence?.roleSkillOrder ?? [],
         verifiedSkills: roadmapIntelligence?.verifiedSkills ?? [],
+        verifiedSkillSources: roadmapIntelligence?.verifiedSkillSources ?? [],
         completedRoadmapSkills: roadmapIntelligence?.completedRoadmapSkills ?? [],
         missingSkills: roadmapIntelligence?.missingSkills ?? [],
         prioritySkills: roadmapIntelligence?.prioritySkills ?? [],
@@ -67,8 +87,13 @@ export const ReadinessController = {
         nextThreeSkills: roadmapIntelligence?.nextThreeSkills ?? [],
         highestImpactSkill: roadmapIntelligence?.highestImpactSkill ?? '',
         readinessGain: roadmapIntelligence?.readinessGain ?? 0,
+        skillGains: roadmapIntelligence?.skillGains ?? {},
         estimatedWeeksToNextMilestone: roadmapIntelligence?.estimatedWeeksToNextMilestone ?? 0,
         nextSkillResource: roadmapIntelligence?.nextSkillResource ?? null,
+        skillResources: roadmapIntelligence?.skillResources ?? {},
+        confidence: roadmapIntelligence?.confidence ?? (intelligence as any)?.shared?.confidence ?? 0,
+        lastSyncedAt: roadmapIntelligence?.lastSyncedAt ?? null,
+        verificationCoverage: roadmapIntelligence?.verificationCoverage ?? 0,
       };
       res.json({ success: true, data: normalizedRoadmap });
       return;
@@ -87,6 +112,7 @@ export const ReadinessController = {
     const SetCareerIntentSchema = z.object({
       dreamRole: z.string().optional(),
       targetRole: z.string().optional(),
+      preferredDomain: z.string().optional(),
       goal: z.string().optional(),
       experienceLevel: z.string().optional(),
       weeklyHours: z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).optional(),
@@ -95,6 +121,9 @@ export const ReadinessController = {
       timelineGoals: z.string().optional(),
       currentStrongestSkills: z.array(z.string()).optional(),
       desiredSkills: z.array(z.string()).optional(),
+      knownSkills: z.array(z.string()).optional(),
+      jobTargetId: z.string().optional(),
+      targetDeadlineWeeks: z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).optional(),
     });
 
     const validationResult = SetCareerIntentSchema.safeParse(req.body);
@@ -103,26 +132,63 @@ export const ReadinessController = {
       return;
     }
 
-    const { dreamRole, targetRole, goal, experienceLevel, weeklyHours, targetPackage, targetCompanyTier, timelineGoals,
-      currentStrongestSkills, desiredSkills } = validationResult.data;
+    const { dreamRole, targetRole, preferredDomain, goal, experienceLevel, weeklyHours, targetPackage, targetCompanyTier, timelineGoals,
+      currentStrongestSkills, desiredSkills, knownSkills, jobTargetId, targetDeadlineWeeks } = validationResult.data;
     const resolvedRole = dreamRole?.trim() || targetRole?.trim();
     if (!resolvedRole) {
       ApiResponse.badRequest(res, 'A career role is required');
       return;
     }
 
+    const exp = (experienceLevel || '').toLowerCase();
+    const hours = Number(weeklyHours || 10);
+    const derivedDeadlineWeeks = targetDeadlineWeeks
+      ?? (exp.includes('advanced') ? 8 : exp.includes('intermediate') ? 12 : hours >= 20 ? 12 : 16);
+
     const intent = await CareerIntentService.upsertCareerIntent({
       userId,
       dreamRole: resolvedRole,
+      preferredDomain: preferredDomain || '',
       targetPackage: targetPackage || '',
       targetCompanyTier: targetCompanyTier || '',
       timelineGoals: timelineGoals || '',
       goal: goal || '',
       experienceLevel: experienceLevel || '',
       weeklyHours: weeklyHours ?? 0,
-      currentStrongestSkills,
+      currentStrongestSkills: currentStrongestSkills ?? knownSkills,
       desiredSkills,
+      jobTargetId,
+      targetDeadlineWeeks: derivedDeadlineWeeks,
     });
+
+    if (knownSkills && knownSkills.length > 0) {
+      await Promise.all(
+        knownSkills
+          .map(skill => normalizeSkill(skill))
+          .filter(Boolean)
+          .map(skill =>
+            UserSkillProgress.findOneAndUpdate(
+              { userId, skill },
+              { userId, skill, completed: true, completedAt: new Date(), source: 'manual' },
+              { upsert: true, new: true }
+            )
+          )
+      );
+    }
+
+    if (isObjectIdOrHexString(userId)) {
+      try {
+        await generateRoadmap(userId, {
+          targetRoleId: jobTargetId?.trim() || roleSlug(resolvedRole),
+          targetDeadlineWeeks: Math.min(52, Math.max(2, derivedDeadlineWeeks)),
+        });
+      } catch (err) {
+        logger.warn('[readiness] Non-fatal: milestone generation skipped after intent update', {
+          userId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
 
     res.json({ success: true, data: intent });
   }),
@@ -153,10 +219,11 @@ export const ReadinessController = {
 
   chatGuidance: withAuth('[readiness]', 'copilot chat guidance', async (userId, req, res) => {
     const ChatGuidanceSchema = z.object({
-      prompt: z.string().min(1),
+      prompt: z.string().trim().min(1).max(2400),
       threadId: z.string().optional(),
       targetRole: z.string().optional(),
       contextType: z.enum(['copilot', 'roadmap', 'mentor', 'general']).optional(),
+      mode: z.enum(['auto', 'dsa', 'career', 'notes']).optional(),
     });
 
     const parsed = ChatGuidanceSchema.safeParse(req.body);
@@ -165,16 +232,23 @@ export const ReadinessController = {
       return;
     }
 
-    const { prompt, threadId = 'career-copilot', targetRole, contextType = 'copilot' } = parsed.data;
+    const { prompt, threadId = 'career-copilot', targetRole, contextType = 'copilot', mode = 'auto' } = parsed.data;
 
-    const { AIConversationService } = await import('../ai/conversation/AIConversationService.js');
-    const result = await AIConversationService.processQuestion({
+    const { answerCopilot } = await import('./copilotGuidance.js');
+    const { AIProvidersUnavailableError } = await import('../ai/provider/AIProviderAdapter.js');
+    const result = await answerCopilot({
       userId,
       question: prompt,
       threadId,
       targetRole,
       contextType,
+      mode,
+    }).catch(error => {
+      if (!(error instanceof AIProvidersUnavailableError)) throw error;
+      res.status(503).json({ success: false, message: 'AI Guidance is temporarily unavailable.' });
+      return null;
     });
+    if (!result) return;
 
     res.json({
       success: true,
@@ -183,8 +257,65 @@ export const ReadinessController = {
         threadId: result.threadId,
         confidence: result.confidence,
         model: result.model,
+        sources: result.sources,
       },
     });
+  }),
+
+  chatGuidanceStream: withAuth('[readiness]', 'stream copilot chat guidance', async (userId, req, res) => {
+    const ChatGuidanceSchema = z.object({
+      prompt: z.string().trim().min(1).max(2400),
+      threadId: z.string().optional(),
+      targetRole: z.string().optional(),
+      contextType: z.enum(['copilot', 'roadmap', 'mentor', 'general']).optional(),
+      mode: z.enum(['auto', 'dsa', 'career', 'notes']).optional(),
+    });
+
+    const parsed = ChatGuidanceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      ApiResponse.badRequest(res, 'Invalid chat payload');
+      return;
+    }
+
+    const { prompt, threadId = 'career-copilot', targetRole, contextType = 'copilot', mode = 'auto' } = parsed.data;
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    try {
+      const { answerCopilot } = await import('./copilotGuidance.js');
+      const result = await answerCopilot({
+        userId,
+        question: prompt,
+        threadId,
+        targetRole,
+        contextType,
+        mode,
+      });
+
+      const chunks = result.answer.match(/.{1,48}(\s+|$)/gs) ?? [result.answer];
+      for (const delta of chunks) {
+        res.write(`data: ${JSON.stringify({ type: 'delta', delta })}\n\n`);
+      }
+      res.write(
+        `data: ${JSON.stringify({
+          type: 'done',
+          answer: result.answer,
+          threadId: result.threadId,
+          sources: result.sources,
+        })}\n\n`
+      );
+    } catch (error) {
+      res.write(
+        `data: ${JSON.stringify({
+          type: 'error',
+          message: error instanceof Error ? error.message : 'Streaming failed',
+        })}\n\n`
+      );
+    } finally {
+      res.end();
+    }
   }),
 
   getGuidanceHistory: withAuth('[readiness]', 'get copilot guidance history', async (userId, req, res) => {
@@ -201,6 +332,7 @@ export const ReadinessController = {
           role: m.role,
           content: m.content,
           timestamp: m.timestamp,
+          sources: m.sources,
         })),
       },
     });

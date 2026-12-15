@@ -2,7 +2,7 @@
 // Efficient stream-safe loaders supporting pagination, async iterators, and lazy parsing.
 
 import fs from 'fs';
-import path from 'path';
+import { pipeline } from 'node:stream/promises';
 import csvParser from 'csv-parser';
 import { logger } from '../../shared/logger.js';
 import { LoaderOptions } from './types.js';
@@ -29,213 +29,67 @@ export class DatasetLoader {
     }
   }
 
-  /**
-   * Load CSV dataset into memory completely (recommended ONLY for smaller datasets, <10MB).
-   */
+  /** Load a bounded page using the same lifecycle as streaming consumers. */
   public static async loadCSV<T = any>(filePathOrId: string, options: LoaderOptions = {}): Promise<T[]> {
-    const resolvedPath = DatasetResolver.resolveDatasetPath(filePathOrId);
-    logger.info(`[DatasetLoader] Loading CSV dataset fully in-memory: ${resolvedPath}`);
-
-    if (!fs.existsSync(resolvedPath)) {
-      throw new Error(`[DatasetLoader] CSV File not found: ${resolvedPath}`);
-    }
-
-    const results: T[] = [];
-    let rowCount = 0;
-    const limit = options.limit || Infinity;
-    const skip = options.skip || 0;
-
-    return new Promise<T[]>((resolve, reject) => {
-      const stream = fs.createReadStream(resolvedPath)
-        .pipe(csvParser())
-        .on('data', (row) => {
-          rowCount++;
-          if (rowCount <= skip) {
-            return;
-          }
-          if (results.length < limit) {
-            results.push(row);
-          } else {
-            // Reached limit, close stream early
-            stream.destroy();
-            resolve(results);
-          }
-        })
-        .on('end', () => {
-          resolve(results);
-        })
-        .on('error', (err) => {
-          logger.error(`[DatasetLoader] Error reading CSV: ${resolvedPath}`, err);
-          reject(err);
-        });
-    });
+    const rows: T[] = [];
+    for await (const row of this.asyncIterator<T>(filePathOrId, options)) rows.push(row);
+    return rows;
   }
 
-  /**
-   * Stream a CSV dataset using a callback.
-   * Employs backpressure (pausing stream while processing) to avoid RAM inflation.
-   */
+  /** Callback processing is sequential; a rejected callback closes the file/parser. */
   public static async streamCSV(
     filePathOrId: string,
     onRow: (row: any, index: number) => Promise<void> | void,
-    options: LoaderOptions = {}
+    options: LoaderOptions = {},
   ): Promise<number> {
-    const resolvedPath = DatasetResolver.resolveDatasetPath(filePathOrId);
-    logger.info(`[DatasetLoader] Streaming CSV dataset: ${resolvedPath}`);
-
-    if (!fs.existsSync(resolvedPath)) {
-      throw new Error(`[DatasetLoader] CSV File not found: ${resolvedPath}`);
+    let count = 0;
+    for await (const row of this.asyncIterator(filePathOrId, options)) {
+      await onRow(row, (options.skip ?? 0) + count + 1);
+      options.signal?.throwIfAborted();
+      count++;
     }
-
-    let index = 0;
-    let processedCount = 0;
-    const limit = options.limit || Infinity;
-    const skip = options.skip || 0;
-
-    return new Promise<number>((resolve, reject) => {
-      const parserStream = fs.createReadStream(resolvedPath).pipe(csvParser());
-      
-      parserStream.on('data', async (row) => {
-        index++;
-        if (index <= skip) {
-          return;
-        }
-
-        if (processedCount >= limit) {
-          parserStream.destroy();
-          resolve(processedCount);
-          return;
-        }
-
-        // Apply backpressure: pause the stream during processing if it is async
-        parserStream.pause();
-        try {
-          await onRow(row, index);
-          processedCount++;
-          parserStream.resume();
-        } catch (error) {
-          parserStream.destroy(error as Error);
-        }
-      });
-
-      parserStream.on('end', () => {
-        resolve(processedCount);
-      });
-
-      parserStream.on('error', (err) => {
-        logger.error(`[DatasetLoader] Error streaming CSV: ${resolvedPath}`, err);
-        reject(err);
-      });
-    });
+    return count;
   }
 
   /**
-   * Returns an Async Generator (Iterator) yielding row by row,
-   * allowing modern and sleek `for await (const row of DatasetLoader.asyncIterator(id))` loops.
+   * Native stream iteration supplies backpressure and rejects pending next() calls
+   * on source/parser failure. Construct streams lazily so unused/zero-limit iterators
+   * do not hold file descriptors. Early return always tears down both stages.
    */
   public static asyncIterator<T = any>(
     filePathOrId: string,
-    options: LoaderOptions = {}
+    options: LoaderOptions = {},
   ): AsyncGenerator<T, void, unknown> {
-    const resolvedPath = DatasetResolver.resolveDatasetPath(filePathOrId);
-    
-    if (!fs.existsSync(resolvedPath)) {
-      throw new Error(`[DatasetLoader] CSV File not found for iterator: ${resolvedPath}`);
+    const skip = options.skip ?? 0;
+    const limit = options.limit ?? Infinity;
+    if (!Number.isSafeInteger(skip) || skip < 0 ||
+        (options.limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0))) {
+      throw new RangeError('CSV skip and limit must be nonnegative safe integers.');
     }
-
-    const skip = options.skip || 0;
-    const limit = options.limit || Infinity;
-
-    // We build a queue mechanism to bridge stream events to async generator yields
-    let streamEnded = false;
-    let streamError: Error | null = null;
-    const buffer: T[] = [];
-    let resolveNext: ((value: IteratorResult<T>) => void) | null = null;
-    let index = 0;
-    let yieldedCount = 0;
-
-    const stream = fs.createReadStream(resolvedPath).pipe(csvParser());
-
-    stream.on('data', (row) => {
-      index++;
-      if (index <= skip) return;
-      if (yieldedCount >= limit) {
-        stream.destroy();
-        return;
-      }
-
-      buffer.push(row);
-      if (resolveNext) {
-        const nextRow = buffer.shift()!;
-        yieldedCount++;
-        const resolve = resolveNext;
-        resolveNext = null;
-        resolve({ value: nextRow, done: false });
-      }
-
-      if (buffer.length > 50) {
-        stream.pause();
-      }
-    });
-
-    stream.on('end', () => {
-      streamEnded = true;
-      if (resolveNext) {
-        const resolve = resolveNext;
-        resolveNext = null;
-        resolve({ value: undefined as any, done: true });
-      }
-    });
-
-    stream.on('error', (err) => {
-      streamError = err;
-      if (resolveNext) {
-        const reject = resolveNext;
-        resolveNext = null;
-        // In generator, error will be thrown
-        logger.error(`[DatasetLoader] Async iterator stream error`, err);
-      }
-    });
-
-    const generator = (async function* () {
-      while (true) {
-        if (streamError) {
-          throw streamError;
+    const resolvedPath = DatasetResolver.resolveDatasetPath(filePathOrId);
+    const signal = options.signal;
+    return (async function* () {
+      signal?.throwIfAborted();
+      if (limit === 0) return;
+      const source = fs.createReadStream(resolvedPath);
+      const parser = csvParser();
+      // Observe pipeline rejection immediately (no unhandled rejection), including
+      // destruction caused by break/return on the public generator.
+      const completion = pipeline(source, parser, { signal }).then(() => undefined, () => undefined);
+      let index = 0;
+      let yielded = 0;
+      try {
+        for await (const row of parser) {
+          signal?.throwIfAborted();
+          if (index++ < skip) continue;
+          yield row as T;
+          if (++yielded >= limit) return;
         }
-
-        if (buffer.length > 0) {
-          if (buffer.length < 20 && !streamEnded) {
-            stream.resume();
-          }
-          yieldedCount++;
-          yield buffer.shift()!;
-          continue;
-        }
-
-        if (streamEnded) {
-          break;
-        }
-
-        if (yieldedCount >= limit) {
-          stream.destroy();
-          break;
-        }
-
-        // Wait for next item to arrive
-        stream.resume();
-        const nextPromise = new Promise<IteratorResult<T>>((resolve) => {
-          resolveNext = resolve;
-        });
-
-        const result = await nextPromise;
-        if (result.done) {
-          break;
-        }
-
-        yield result.value;
+      } finally {
+        source.destroy();
+        parser.destroy();
+        await completion;
       }
     })();
-
-    return generator;
   }
 }

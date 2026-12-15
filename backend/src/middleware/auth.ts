@@ -1,5 +1,6 @@
 // src/middleware/auth.ts
 import type { Request, Response, NextFunction } from 'express';
+import { createHash } from 'node:crypto';
 import { verifyToken } from '@clerk/backend';
 import { commonErrors } from '../shared/response.js';
 import { User } from '../db/models/index.js';
@@ -16,6 +17,64 @@ export interface AuthUser {
 
 export interface AuthenticatedRequest extends Request {
   user?: AuthUser;
+}
+
+const AUTH_USER_CACHE_TTL_MS = 60_000;
+const AUTH_USER_CACHE_MAX = 2_000;
+const authUserCache = new Map<string, { user: AuthUser; expiresAt: number }>();
+
+const VERIFIED_TOKEN_CACHE_TTL_MS = 30_000;
+const VERIFIED_TOKEN_CACHE_MAX = 5_000;
+const verifiedTokenCache = new Map<string, { userId: string; expiresAt: number }>();
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function getCachedTokenUserId(token: string): string | null {
+  const key = hashToken(token);
+  const entry = verifiedTokenCache.get(key);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAt) {
+    verifiedTokenCache.delete(key);
+    return null;
+  }
+  return entry.userId;
+}
+
+function setCachedTokenUserId(token: string, userId: string, expSeconds?: number): void {
+  const now = Date.now();
+  const expMs = typeof expSeconds === 'number' ? expSeconds * 1000 : now + VERIFIED_TOKEN_CACHE_TTL_MS;
+  const expiresAt = Math.min(now + VERIFIED_TOKEN_CACHE_TTL_MS, expMs);
+  if (expiresAt <= now) return;
+  if (verifiedTokenCache.size >= VERIFIED_TOKEN_CACHE_MAX) {
+    const oldestKey = verifiedTokenCache.keys().next().value;
+    if (oldestKey) verifiedTokenCache.delete(oldestKey);
+  }
+  verifiedTokenCache.set(hashToken(token), { userId, expiresAt });
+}
+
+function getCachedAuthUser(clerkId: string): AuthUser | null {
+  const entry = authUserCache.get(clerkId);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    authUserCache.delete(clerkId);
+    return null;
+  }
+  return entry.user;
+}
+
+function setCachedAuthUser(clerkId: string, user: AuthUser): void {
+  if (authUserCache.size >= AUTH_USER_CACHE_MAX) {
+    const oldestKey = authUserCache.keys().next().value;
+    if (oldestKey) authUserCache.delete(oldestKey);
+  }
+  authUserCache.set(clerkId, { user, expiresAt: Date.now() + AUTH_USER_CACHE_TTL_MS });
+}
+
+export function clearAuthUserCache(): void {
+  authUserCache.clear();
+  verifiedTokenCache.clear();
 }
 
 // Intercept the clerk requireAuth to also inject our Mongo user
@@ -37,35 +96,55 @@ export const authMiddleware = [
         return commonErrors.unauthorized(res);
       }
 
-      const payload = await verifyToken(token, {
-        secretKey: process.env.CLERK_SECRET_KEY,
-      });
-      
-      const userId = payload.sub;
+      let userId = getCachedTokenUserId(token);
       if (!userId) {
-        return commonErrors.unauthorized(res);
+        const payload = await verifyToken(token, {
+          secretKey: process.env.CLERK_SECRET_KEY,
+        });
+        userId = payload.sub ?? null;
+        if (!userId) {
+          return commonErrors.unauthorized(res);
+        }
+        setCachedTokenUserId(token, userId, typeof payload.exp === 'number' ? payload.exp : undefined);
+      }
+
+      const cached = getCachedAuthUser(userId);
+      if (cached) {
+        (req as AuthenticatedRequest).user = cached;
+        next();
+        return;
       }
       
-      let user = await User.findOne({ clerkId: userId });
+      const userQuery = User.findOne({ clerkId: userId }) as unknown as {
+        select?: (fields: string) => { lean: () => Promise<any> };
+      };
+      const user =
+        userQuery && typeof userQuery.select === 'function'
+          ? await userQuery.select('_id clerkId email username role').lean()
+          : await userQuery;
       
       // If user doesn't exist locally, sync them from Clerk
       if (!user) {
         const syncRes = await syncClerkUser(userId);
-        (req as AuthenticatedRequest).user = {
+        const authUser: AuthUser = {
           id: syncRes.id,
           clerkId: userId,
           email: syncRes.email,
           username: syncRes.username,
           role: syncRes.role,
         };
+        setCachedAuthUser(userId, authUser);
+        (req as AuthenticatedRequest).user = authUser;
       } else {
-        (req as AuthenticatedRequest).user = {
+        const authUser: AuthUser = {
           id: user._id.toString(),
           clerkId: user.clerkId,
           email: user.email,
           username: user.username,
           role: user.role,
         };
+        setCachedAuthUser(userId, authUser);
+        (req as AuthenticatedRequest).user = authUser;
       }
       next();
     } catch (err) {

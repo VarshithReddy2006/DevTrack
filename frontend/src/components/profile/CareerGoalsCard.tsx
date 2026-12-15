@@ -1,5 +1,5 @@
 // ============================================================================
-// CareerGoalsCard.tsx — Strategic Alignment Panel
+// CareerGoalsCard.tsx — Target Role & Tech Stack
 // ============================================================================
 
 import React from 'react';
@@ -35,44 +35,50 @@ export const CareerGoalsCard: React.FC<CareerGoalsCardProps> = React.memo(
     return (
       <motion.div
         className="profile-card"
-        initial={{ opacity: 0, x: 20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ delay: 0.2 }}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25 }}
       >
         <h3 className="profile-card__title">
           <div className="profile-card__title-icon">
             <Icon name="rocket" size={18} />
           </div>
-          Strategic Objectives
+          Career Goals
         </h3>
 
         <div className="space-y-4">
           <div className="profile-form-group">
-            <label className="profile-form-label" htmlFor="profile-target-role">Target Role</label>
+            <label className="profile-form-label" htmlFor="profile-target-role">
+              Target Role
+            </label>
             <input
               id="profile-target-role"
               className="profile-form-input"
               type="text"
-              placeholder="e.g. Senior Software Engineer"
+              placeholder="e.g. Software Development Engineer"
               value={profile.targetRole}
               onChange={(e) => onUpdate('targetRole', e.target.value)}
             />
           </div>
 
           <div className="profile-form-group">
-            <label className="profile-form-label" htmlFor="profile-target-companies">Target Ecosystems</label>
+            <label className="profile-form-label" htmlFor="profile-target-companies">
+              Target Companies
+            </label>
             <input
               id="profile-target-companies"
               className="profile-form-input"
               type="text"
-              placeholder="e.g. Stripe, OpenAI, Vercel"
+              placeholder="e.g. Google, Stripe, Vercel"
               value={profile.targetCompanies}
               onChange={(e) => onUpdate('targetCompanies', e.target.value)}
             />
           </div>
 
           <div className="profile-form-group">
-            <label className="profile-form-label">Core Tech Matrix</label>
+            <label className="profile-form-label" htmlFor="profile-tech-stack-input">
+              Tech Stack
+            </label>
             <div className="tech-stack-tags">
               <AnimatePresence>
                 {profile.techStack.map((tag) => (
@@ -86,6 +92,7 @@ export const CareerGoalsCard: React.FC<CareerGoalsCardProps> = React.memo(
                     {tag}
                     <button
                       type="button"
+                      aria-label={`Remove ${tag}`}
                       className="tech-stack-tag__remove"
                       onClick={() => onRemoveTech(tag)}
                     >
@@ -97,6 +104,7 @@ export const CareerGoalsCard: React.FC<CareerGoalsCardProps> = React.memo(
             </div>
             <div className="tech-stack-input-row">
               <input
+                id="profile-tech-stack-input"
                 className="profile-form-input"
                 type="text"
                 placeholder="Add technology..."
@@ -111,7 +119,7 @@ export const CareerGoalsCard: React.FC<CareerGoalsCardProps> = React.memo(
                 onClick={handleAddTag}
                 disabled={!newTag.trim()}
               >
-                Add Node
+                Add
               </button>
             </div>
           </div>

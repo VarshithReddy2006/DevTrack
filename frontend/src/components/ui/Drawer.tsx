@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/design-system/tokens.css';
@@ -18,7 +19,7 @@ export function Drawer({ open, onClose, title, side = 'right', children, classNa
   const dialogRef = useDialogFocus<HTMLElement>(onClose);
   const titleId = useId();
 
-  return (
+  const content = (
     <AnimatePresence>
       {open && (
         <>
@@ -47,9 +48,9 @@ export function Drawer({ open, onClose, title, side = 'right', children, classNa
             tabIndex={-1}
           >
             {title && (
-              <div className="h-14 px-4 flex items-center justify-between border-b border-zinc-800 shrink-0">
+              <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200/80 dark:border-zinc-800 shrink-0">
                 <h2 id={titleId} className="font-semibold text-sm">{title}</h2>
-                <button type="button" onClick={onClose} className="p-2 text-zinc-500 hover:text-zinc-300" aria-label="Close">
+                <button type="button" onClick={onClose} className="p-2 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300" aria-label="Close">
                   <X size={18} />
                 </button>
               </div>
@@ -60,4 +61,6 @@ export function Drawer({ open, onClose, title, side = 'right', children, classNa
       )}
     </AnimatePresence>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }

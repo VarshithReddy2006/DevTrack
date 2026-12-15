@@ -9,6 +9,7 @@ import {
   type RevisionReviewedPayload,
 } from '../../../shared/events/eventContract.js';
 import { runConsumer } from '../../../shared/events/runConsumer.js';
+import { eventBus } from '../../../shared/sse/index.js';
 import { processDomainReadinessJob } from '../../../modules/readiness/workers/domainReadiness.worker.js';
 import { getUnifiedStreak } from '../../../modules/streak/streak.service.js';
 import {
@@ -99,6 +100,21 @@ describe('Streak Event Consumers (dsa.problem.solved & revision.card_reviewed)',
     expect(inbox).not.toBeNull();
   });
 
+  it('emits the streak milestone only after the consumer transaction commits', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const base = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+    await UserStreakLog.insertMany([2, 1].map(ago => ({
+      userId, date: new Date(base.getTime() - ago * day), streakType: 'dsa',
+      activityCount: 1, sources: [`seed-${ago}`], timezone: 'UTC',
+    })));
+    const event = createDomainEvent<'dsa.problem.solved', DsaProblemSolvedPayload>(
+      'dsa.problem.solved',
+      { platform: 'leetcode', problemId: 'three-sum', title: 'Three Sum', difficulty: 'medium', solvedAt: new Date().toISOString() },
+      { userId }
+    );
+    await runConsumer(dsaProblemSolvedStreakConsumer, event);
+    expect(eventBus.emitStreakMilestone).toHaveBeenCalledExactlyOnceWith(userId, 3, 'dsa');
+  });
   it('records revision streak activity on revision.card_reviewed and contributes to unified streak', async () => {
     const cardId = new Types.ObjectId().toHexString();
     const reviewedAt = new Date().toISOString();
@@ -231,5 +247,36 @@ describe('Streak Event Consumers (dsa.problem.solved & revision.card_reviewed)',
     expect(dsaResults[0]).toMatchObject({ consumerName: 'streak.dsaProblemSolved', reason: 'executed' });
     expect(revResults).toHaveLength(1);
     expect(revResults[0]).toMatchObject({ consumerName: 'streak.revisionCardReviewed', reason: 'executed' });
+  });
+
+  it('computes anti-cheat daysDiff in user local calendar days across UTC midnight boundaries', async () => {
+    const { recordActivity } = await import('../../../modules/streak/streak.service.js');
+    vi.useFakeTimers();
+    try {
+      // 2026-11-26T12:00:00Z is already 2026-11-27 01:00 in Pacific/Auckland (+13)
+      vi.setSystemTime(new Date('2026-11-26T12:00:00.000Z'));
+
+      // 2026-11-24 local in Pacific/Auckland is 3 local calendar days old -> must be rejected
+      await recordActivity({
+        userId,
+        streakType: 'dsa',
+        source: 'auckland-too-old',
+        timezone: 'Pacific/Auckland',
+        activityDate: new Date('2026-11-24T00:00:00.000Z'),
+      });
+      expect(await UserStreakLog.countDocuments({ userId: new Types.ObjectId(userId) })).toBe(0);
+
+      // 2026-11-25 local in Pacific/Auckland is 2 local calendar days old -> must be accepted
+      await recordActivity({
+        userId,
+        streakType: 'dsa',
+        source: 'auckland-valid-2d',
+        timezone: 'Pacific/Auckland',
+        activityDate: new Date('2026-11-25T00:00:00.000Z'),
+      });
+      expect(await UserStreakLog.countDocuments({ userId: new Types.ObjectId(userId), dateKey: '2026-11-25' })).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -48,7 +48,7 @@ export interface StreakDayItem {
 
 export async function recordActivity(
   payload: RecordActivityPayload,
-  options?: { trustedCompletion?: boolean; session?: ClientSession }
+  options?: Pick<StreakRecalcOptions, 'session' | 'deferEffects'> & { trustedCompletion?: boolean }
 ): Promise<void> {
   const { userId, streakType, source, activityDate = new Date(), metadata = {} } = payload;
   const session = options?.session;
@@ -63,7 +63,8 @@ export async function recordActivity(
 
   // ── Step 2: Anti-cheat validation ─────────────────────────────────────────
   const now = new Date();
-  const daysDiff = Math.floor((now.getTime() - normalizedDate.getTime()) / (1000 * 60 * 60 * 24));
+  const todayNormalized = normalizeToUserDate(now, timezone);
+  const daysDiff = Math.round((todayNormalized.getTime() - normalizedDate.getTime()) / (1000 * 60 * 60 * 24));
   if (!options?.trustedCompletion && daysDiff > MAX_VALID_AGE_DAYS) {
     logger.warn('[streak] Activity rejected: too old', {
       event: 'streak_rejected_old',
@@ -120,7 +121,7 @@ export async function recordActivity(
       });
       break;
     } catch (err: any) {
-      if (err?.code === 11000 && attempts < 2) {
+      if (!session && err?.code === 11000 && attempts < 2) {
         attempts++;
         continue;
       }
@@ -129,24 +130,20 @@ export async function recordActivity(
   }
 
   // ── Step 4: Recalculate streak ────────────────────────────────────────────
-  await recalculateStreak(userId, streakType, { session });
+  await recalculateStreak(userId, streakType, { session, deferEffects: options?.deferEffects });
 }
 
-// ─── Recalculation ─────────────────────────────────────────────────────────
+// ─── Activity logs ─────────────────────────────────────────────────────────
 
-export async function recalculateStreak(
-  userId: string,
+async function loadStreakLogs(
+  userObjId: Types.ObjectId,
   streakType: StreakType,
-  options?: { skipCacheInvalidation?: boolean; session?: ClientSession }
-): Promise<StreakStatus> {
-  const userObjId = new Types.ObjectId(userId);
-  const session = options?.session;
-  const timezone = await getUserTimezone(userId, session);
-
+  session?: ClientSession
+): Promise<(IUserStreakLog | StreakDayItem)[]> {
   // Get all logs for this user and streak type, sorted by date descending.
   // Nothing writes 'unified' logs, so 'unified' is the union of every type's days.
   const isUnified = streakType === 'unified';
-  let logs: (IUserStreakLog | StreakDayItem)[] = await UserStreakLog.find({
+  const logs = await UserStreakLog.find({
     userId: userObjId,
     streakType: isUnified ? { $in: ALL_STREAK_TYPES } : streakType,
   })
@@ -154,22 +151,58 @@ export async function recalculateStreak(
     .limit(365 * (isUnified ? ALL_STREAK_TYPES.length : 1))
     .session(session ?? null); // Cap at 1 year of days for performance
 
-  if (logs.length === 0) {
-    const dailyActivities = await DailyActivity.find({
-      userId: userObjId,
-      count: { $gt: 0 },
-    })
-      .sort({ date: -1 })
-      .limit(365)
-      .session(session ?? null);
+  if (logs.length > 0) return logs;
 
-    if (dailyActivities.length > 0) {
-      logs = dailyActivities.map((da) => ({
-        date: da.date,
-        activityCount: da.count,
-      }));
-    }
-  }
+  const dailyActivities = await DailyActivity.find({
+    userId: userObjId,
+    count: { $gt: 0 },
+  })
+    .sort({ date: -1 })
+    .limit(365)
+    .session(session ?? null);
+
+  return dailyActivities.map((da) => ({
+    date: da.date,
+    activityCount: da.count,
+  }));
+}
+
+/**
+ * Current unified streak computed from the activity logs. Unlike recalculateStreak
+ * this only reads: nothing is written to UserAnalytics and no events are emitted.
+ */
+export async function readCurrentStreak(userId: string, timezone: string): Promise<number> {
+  const userObjId = new Types.ObjectId(userId);
+  const [logs, analytics] = await Promise.all([
+    loadStreakLogs(userObjId, 'unified'),
+    UserAnalytics.findOne({ userId: userObjId }).select('streakFreezeUntil').lean(),
+  ]);
+  return calculateCurrentStreak(logs, timezone, analytics?.streakFreezeUntil ?? null).currentStreak;
+}
+
+// ─── Recalculation ─────────────────────────────────────────────────────────
+
+/**
+ * deferEffects receives the milestone side effects (SSE event, XP jobs). Callers that run inside
+ * a transaction pass it and invoke the collected effects only after the transaction commits.
+ */
+export interface StreakRecalcOptions {
+  skipCacheInvalidation?: boolean;
+  session?: ClientSession;
+  deferEffects?: (effect: () => Promise<void>) => void;
+}
+
+export async function recalculateStreak(
+  userId: string,
+  streakType: StreakType,
+  options?: StreakRecalcOptions
+): Promise<StreakStatus> {
+  const userObjId = new Types.ObjectId(userId);
+  const session = options?.session;
+  const timezone = await getUserTimezone(userId, session);
+
+  const isUnified = streakType === 'unified';
+  const logs = await loadStreakLogs(userObjId, streakType, session);
 
   if (logs.length === 0) {
     // currentStreak is one field per user. Only reset it when the user has no
@@ -267,32 +300,41 @@ export async function recalculateStreak(
   // ── Step 6: Emit streak milestone events and trigger XP ───────────────
   const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 365];
   const previousStreak = analytics?.currentStreak ?? 0;
-  const hitMilestone = STREAK_MILESTONES.find(
+  const crossedMilestones = STREAK_MILESTONES.filter(
     (m) => currentStreak >= m && previousStreak < m
   );
 
-  if (hitMilestone && !options?.skipCacheInvalidation) {
-    eventBus.emitStreakMilestone(userId, currentStreak, streakType);
-
-    // Trigger streak bonus XP via queue. The ledger key is the milestone plus the
-    // day this streak started, so recalculating the same streak again (or from a
-    // different type) hits the XpTransaction unique index instead of paying twice.
-    try {
-      const queue = getXpProcessingQueue();
-      const streakStart = streakDays[streakDays.length - 1].toISOString().split('T')[0];
-      await queue.add('streak-milestone', {
-        userId,
-        sourceType: 'daily_streak',
-        sourceId: `streak_${hitMilestone}_${streakStart}`,
-        metadata: { streakDays: currentStreak, streakType },
-      });
-      logger.info('[streak] XP bonus queued for milestone', {
-        event: 'streak_xp_queued',
-        userId,
-        streakDays: currentStreak,
-      });
-    } catch (err) {
-      logger.warn('[streak] Failed to queue XP bonus', { error: err });
+  if (crossedMilestones.length > 0 && !options?.skipCacheInvalidation) {
+    const streakStart = streakDays[streakDays.length - 1].toISOString().split('T')[0];
+    const emitMilestoneEffects = async (): Promise<void> => {
+      eventBus.emitStreakMilestone(userId, currentStreak, streakType);
+      // Trigger streak bonus XP via queue, one job per crossed milestone. The ledger key is the
+      // milestone plus the day this streak started, so recalculating the same streak again (or
+      // from a different type) hits the XpTransaction unique index instead of paying twice.
+      try {
+        const queue = getXpProcessingQueue();
+        for (const milestone of crossedMilestones) {
+          await queue.add('streak-milestone', {
+            userId,
+            sourceType: 'daily_streak',
+            sourceId: `streak_${milestone}_${streakStart}`,
+            metadata: { streakDays: currentStreak, streakType },
+          });
+        }
+        logger.info('[streak] XP bonus queued for milestone', {
+          event: 'streak_xp_queued',
+          userId,
+          streakDays: currentStreak,
+          milestones: crossedMilestones,
+        });
+      } catch (err) {
+        logger.warn('[streak] Failed to queue XP bonus', { error: err });
+      }
+    };
+    if (session?.inTransaction() && options?.deferEffects) {
+      options.deferEffects(emitMilestoneEffects);
+    } else {
+      await emitMilestoneEffects();
     }
   }
 
@@ -326,7 +368,7 @@ export async function recalculateStreak(
   return status;
 }
 
-function calculateCurrentStreak(
+export function calculateCurrentStreak(
   logs: (IUserStreakLog | StreakDayItem)[],
   timezone: string,
   streakFreezeUntil: Date | null
@@ -500,7 +542,7 @@ export async function getCanonicalStreakData(userId: string): Promise<CanonicalS
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
-function normalizeToUserDate(date: Date, timezone: string): Date {
+export function normalizeToUserDate(date: Date, timezone: string): Date {
   // Get the calendar date string in the user's timezone using Intl API
   try {
     const formatter = new Intl.DateTimeFormat('en-CA', {

@@ -3,7 +3,7 @@
 import { Schema, model, type Document, type Types } from 'mongoose';
 import { cascadeEmbeddingDeletes } from './embeddingCascade.js';
 
-export type JobTargetStatus = 'submitted' | 'fetching' | 'ready' | 'failed' | 'completed';
+export type JobTargetStatus = 'submitted' | 'fetching' | 'parsing' | 'scoring' | 'ready' | 'failed' | 'completed';
 
 export interface IJobTarget extends Document {
   userId: Types.ObjectId;
@@ -12,10 +12,15 @@ export interface IJobTarget extends Document {
   /** Public job posting URL, or null when the user pasted text. */
   url: string | null;
   title: string | null;
+  company?: string | null;
+  role?: string | null;
   status: JobTargetStatus;
   failureReason: string | null;
   matchScore?: number;
   missingSkills: string[];
+  parse?: Record<string, unknown> | null;
+  scoreResult?: Record<string, unknown> | null;
+  acceptedRewriteIds?: string[];
   scoredAt?: Date;
   /** Source identity fences replays and out-of-order scores, independent of inbox retention. */
   scoreEventId?: string;
@@ -30,10 +35,15 @@ const jobTargetSchema = new Schema<IJobTarget>(
     text: { type: String, default: null },
     url: { type: String, default: null },
     title: { type: String, default: null },
-    status: { type: String, enum: ['submitted', 'fetching', 'ready', 'failed', 'completed'], default: 'submitted', required: true },
+    company: { type: String, default: null },
+    role: { type: String, default: null },
+    status: { type: String, enum: ['submitted', 'fetching', 'parsing', 'scoring', 'ready', 'failed', 'completed'], default: 'submitted', required: true },
     failureReason: { type: String, default: null },
     matchScore: { type: Number, min: 0, max: 100 },
     missingSkills: { type: [String], default: [] },
+    parse: { type: Schema.Types.Mixed, default: null },
+    scoreResult: { type: Schema.Types.Mixed, default: null },
+    acceptedRewriteIds: { type: [String], default: [] },
     scoredAt: { type: Date },
     scoreEventId: { type: String },
     scoreNotification: {

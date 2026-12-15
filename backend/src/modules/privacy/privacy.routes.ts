@@ -7,6 +7,7 @@ import { logger } from '../../shared/logger.js';
 import {
   generateAndNotifyDataExport,
   getExportArchiveByToken,
+  isRedisAvailable,
 } from './dataExport.service.js';
 import { executeAccountErasure } from './accountErasure.worker.js';
 import { getSystemMaintenanceQueue } from '../../shared/jobs/queueFactory.js';
@@ -23,7 +24,8 @@ const DeleteAccountSchema = z.object({
 
 /**
  * POST /api/v2/privacy/export
- * Enqueues a data export job to worker-maintenance and generates a portable ZIP archive.
+ * Enqueues a data export job to worker-maintenance (falling back to synchronous generation
+ * only when queue dispatch fails or is unavailable).
  * Notifies the client via SSE (privacy.export_ready) with an expiring 24h download link.
  */
 privacyRoutes.post('/export', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
@@ -33,28 +35,42 @@ privacyRoutes.post('/export', authMiddleware, async (req: AuthenticatedRequest, 
   }
 
   try {
-    // Attempt queue dispatch to worker-maintenance if queues are operational
-    try {
-      const queue = getSystemMaintenanceQueue();
-      if (queue) {
-        await queue.add(
-          'data_export',
-          { task: 'data_export', userId },
-          { removeOnComplete: true, attempts: 2 }
-        );
+    // Dispatch asynchronously to worker-maintenance when Redis is available;
+    // otherwise fall back to synchronous generation.
+    if (isRedisAvailable()) {
+      try {
+        const queue = getSystemMaintenanceQueue();
+        if (queue) {
+          await queue.add(
+            'data_export',
+            { task: 'data_export', userId },
+            {
+              removeOnComplete: true,
+              attempts: 2,
+              deduplication: { id: `data-export:${userId}` },
+            }
+          );
+
+          return res.status(202).json({
+            success: true,
+            queued: true,
+            message: 'Data export initiated. You will be notified when your download link is ready.',
+          });
+        }
+      } catch (queueErr) {
+        logger.warn('[privacy-routes] Queue enqueue failed, falling back to direct export generation', {
+          userId,
+          error: queueErr,
+        });
       }
-    } catch (queueErr) {
-      logger.warn('[privacy-routes] Queue enqueue failed, falling back to direct export generation', {
-        userId,
-        error: queueErr,
-      });
     }
 
-    // Generate export and register download token
+    // Fallback: generate export synchronously only when queue dispatch failed or is unavailable
     const result = await generateAndNotifyDataExport(userId);
 
     return res.status(202).json({
       success: true,
+      queued: false,
       message: 'Data export initiated. Download link active for 24 hours.',
       downloadUrl: result.downloadUrl,
       expiresAt: result.expiresAt,
@@ -69,14 +85,19 @@ privacyRoutes.post('/export', authMiddleware, async (req: AuthenticatedRequest, 
  * GET /api/v2/privacy/export/download/:token
  * Downloads the compiled GDPR ZIP data export archive.
  */
-privacyRoutes.get('/export/download/:token', async (req, res) => {
-  const { token } = req.params;
+privacyRoutes.get('/export/download/:token', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user?.id;
+  if (!userId) {
+    return commonErrors.unauthorized(res);
+  }
+  const rawToken = req.params.token;
+  const token = Array.isArray(rawToken) ? rawToken[0] : rawToken;
   if (!token) {
     return commonErrors.badRequest(res, 'Missing export download token');
   }
 
   try {
-    const archiveBuffer = await getExportArchiveByToken(token);
+    const archiveBuffer = await getExportArchiveByToken(token, userId);
     if (!archiveBuffer) {
       return res.status(404).json({
         success: false,

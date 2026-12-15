@@ -1,7 +1,9 @@
 import { once } from 'node:events';
-import { rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { Types } from 'mongoose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,12 +26,19 @@ import {
   verifyDossierToken,
 } from '../../../modules/profile/dossierToken.service.js';
 import { getObjectStorage } from '../../../shared/storage/objectStorage.js';
+import { auditRowsFor, decryptChainedAuditEvent } from '../../../modules/audit/auditLedger.service.js';
 
-const env = vi.hoisted(() => {
-  process.env.UPLOAD_DIR = `${process.env.TMPDIR ?? '/tmp'}/devtrack-dossier-token-test-${process.pid}`;
+vi.hoisted(() => {
   process.env.DOSSIER_SIGNING_SECRET = 'dossier-token-test-secret-0123456789';
   process.env.OBJECT_STORAGE_SIGNING_SECRET = 'dossier-token-test-secret-0123456789';
-  return { uploadDir: process.env.UPLOAD_DIR };
+});
+
+let uploadDir: string | undefined;
+const previousUploadDir = process.env.UPLOAD_DIR;
+
+beforeAll(async () => {
+  uploadDir = await mkdtemp(join(tmpdir(), 'devtrack-dossier-token-test-'));
+  process.env.UPLOAD_DIR = uploadDir;
 });
 
 const actor = vi.hoisted(() => ({ id: '', username: '' }));
@@ -61,7 +70,9 @@ vi.mock('../../../middleware/index.js', async original => {
 });
 
 afterAll(async () => {
-  await rm(env.uploadDir, { recursive: true, force: true });
+  if (previousUploadDir === undefined) delete process.env.UPLOAD_DIR;
+  else process.env.UPLOAD_DIR = previousUploadDir;
+  if (uploadDir) await rm(uploadDir, { recursive: true, force: true });
 });
 
 describe('dossierToken.service unit tests', () => {
@@ -339,11 +350,12 @@ describe('dossierDownload.routes HTTP endpoints', () => {
 
       // Verify audit log
       const audit = await ProfileAuditLog.findOne({
-        userId: candidate._id,
+        ...await auditRowsFor(candidate._id),
         eventType: 'dossier_downloaded',
       });
       expect(audit).not.toBeNull();
-      expect(audit?.details).toMatchObject({ username: candidate.username });
+      expect(audit?.userId).toBeNull();
+      expect(await decryptChainedAuditEvent(audit!, candidate._id)).toMatchObject({ username: candidate.username });
     });
 
     it('rejects expired tokens with 403 Forbidden', async () => {

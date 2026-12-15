@@ -20,8 +20,8 @@ describe('Production Startup Simulation without AI credentials', () => {
     const action = aiCredentialAction({
       isProd: true,
       corsOrigin: 'https://devtrack-x5f5.onrender.com',
-      hasOpenAi: false,
-      hasGemini: false,
+      hasNvidia: false,
+      hasGroq: false,
       requireAi: false,
     });
 
@@ -32,8 +32,8 @@ describe('Production Startup Simulation without AI credentials', () => {
     const action = aiCredentialAction({
       isProd: true,
       corsOrigin: 'https://devtrack-x5f5.onrender.com',
-      hasOpenAi: false,
-      hasGemini: false,
+      hasNvidia: false,
+      hasGroq: false,
       requireAi: true,
     });
 
@@ -43,8 +43,8 @@ describe('Production Startup Simulation without AI credentials', () => {
   it('successfully creates app, binds to configured port, and serves HTTP requests without AI keys', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('CORS_ORIGIN', 'https://devtrack-x5f5.onrender.com');
-    delete process.env.OPENAI_API_KEY;
-    delete process.env.GEMINI_API_KEY;
+    delete process.env.NVIDIA_API_KEY;
+    delete process.env.GROQ_API_KEY;
     delete process.env.REQUIRE_AI_KEYS;
 
     const app = await createApp();

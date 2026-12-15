@@ -11,6 +11,19 @@ export function resolveEventDate(candidate: unknown, fallbackTimestamp?: string)
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
+type DeferredEffect = () => Promise<void>;
+const pendingEffects = new WeakMap<object, DeferredEffect[]>();
+
+/**
+ * Runs the milestone side effects collected while the consumer's transaction was open.
+ * Call from the consumer's `afterCommit`, which only runs once the handler succeeded.
+ */
+export async function flushStreakEffects(event: DomainEventEnvelope<string, unknown>): Promise<void> {
+  const effects = pendingEffects.get(event);
+  pendingEffects.delete(event);
+  for (const effect of effects ?? []) await effect();
+}
+
 export async function recordStreakDomainEvent(params: {
   consumerName: string;
   event: DomainEventEnvelope<string, unknown>;
@@ -31,6 +44,9 @@ export async function recordStreakDomainEvent(params: {
     return false;
   }
 
+  // A transaction may be retried, so only the latest attempt's effects are kept.
+  const effects: DeferredEffect[] = [];
+  pendingEffects.set(event, effects);
   await recordActivity(
     {
       userId: event.userId,
@@ -44,7 +60,7 @@ export async function recordStreakDomainEvent(params: {
         ...metadata,
       },
     },
-    { trustedCompletion: true, session }
+    { trustedCompletion: true, session, deferEffects: (effect) => { effects.push(effect); } }
   );
 
   return true;

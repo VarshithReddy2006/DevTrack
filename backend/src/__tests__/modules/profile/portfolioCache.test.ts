@@ -319,12 +319,15 @@ describe('Redis failures, SWR and generation fences', () => {
     expect(JSON.parse(values.get(key())!.value).refreshedAt).toBe(Date.now());
   });
 
-  it('rebuilds an older published snapshot once before caching the current format', async () => {
+  it('rebuilds an older published snapshot before serving the portfolio', async () => {
     await seed('cache-owner', { snapshot: { version: 1 } });
     const compute = vi.spyOn(PublicProfileService, 'computeProfile');
-    expect(await getCachedPortfolio('cache-owner')).not.toBeNull();
+    const response = await read();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ success: true, data: { username: 'cache-owner' } });
     expect(compute).toHaveBeenCalledTimes(1);
     expect((await PublicProfile.findOne())?.snapshot.version).toBe(2);
+    expect(values.has(key())).toBe(true);
   });
 
   it('does not fall back to cached data on an authoritative database error', async () => {
