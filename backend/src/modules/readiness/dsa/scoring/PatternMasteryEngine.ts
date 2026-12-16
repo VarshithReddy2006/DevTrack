@@ -12,6 +12,24 @@ import type { CanonicalProblem, DsaPattern } from '../curriculum/types.js';
 
 const REVISION_DECAY_DAYS = 21;
 
+const STATUS_RANK: Record<string, number> = {
+  unsolved: 0,
+  attempted: 1,
+  revisit: 2,
+  solved: 3,
+};
+
+function toValidDate(value: unknown): Date | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  return null;
+}
+
 export interface ComputedPatternMastery {
   patternId: string;
   topicId: string;
@@ -50,7 +68,26 @@ export function computePatternMasteryForUser(
   assessmentSessions: readonly Pick<IDsaAssessmentSession, 'status' | 'questions' | 'completedAt'>[],
   now = new Date()
 ): ComputedPatternMastery[] {
-  const progressMap = new Map(progressList.map((p) => [p.canonicalProblemId, p]));
+  const safeNow = toValidDate(now) ?? new Date();
+  const progressMap = new Map<string, typeof progressList[number]>();
+  for (const item of progressList) {
+    const existing = progressMap.get(item.canonicalProblemId);
+    if (!existing) {
+      progressMap.set(item.canonicalProblemId, item);
+      continue;
+    }
+    const existingRank = STATUS_RANK[existing.status] ?? 0;
+    const itemRank = STATUS_RANK[item.status] ?? 0;
+    if (itemRank > existingRank) {
+      progressMap.set(item.canonicalProblemId, item);
+    } else if (itemRank === existingRank) {
+      const existingDate = toValidDate(existing.lastPracticedAt)?.getTime() ?? 0;
+      const itemDate = toValidDate(item.lastPracticedAt)?.getTime() ?? 0;
+      if (itemDate > existingDate) {
+        progressMap.set(item.canonicalProblemId, item);
+      }
+    }
+  }
 
   // Aggregate per-pattern assessment accuracy from completed sessions
   const assessmentByPattern = new Map<string, { passed: number; total: number }>();
@@ -80,8 +117,9 @@ export function computePatternMasteryForUser(
     for (const prob of problems) {
       const prog = progressMap.get(prob.id);
       if (!prog) continue;
-      if (prog.lastPracticedAt && (!lastPracticedAt || prog.lastPracticedAt > lastPracticedAt)) {
-        lastPracticedAt = prog.lastPracticedAt;
+      const practicedDate = toValidDate(prog.lastPracticedAt);
+      if (practicedDate && (!lastPracticedAt || practicedDate.getTime() > lastPracticedAt.getTime())) {
+        lastPracticedAt = practicedDate;
       }
       if (prog.status === 'solved') {
         solvedCount += 1;
@@ -117,7 +155,7 @@ export function computePatternMasteryForUser(
 
     const daysSinceLast =
       lastPracticedAt !== null
-        ? Math.max(0, (now.getTime() - lastPracticedAt.getTime()) / (1000 * 60 * 60 * 24))
+        ? Math.max(0, (safeNow.getTime() - lastPracticedAt.getTime()) / (1000 * 60 * 60 * 24))
         : null;
     const retentionScore =
       daysSinceLast === null
