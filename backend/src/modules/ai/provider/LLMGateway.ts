@@ -47,8 +47,97 @@ export type LLMStreamEvent =
   | { type: 'delta'; delta: string }
   | { type: 'done'; response: LLMCompletionResponse };
 
+const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
+export const DEFAULT_PROMPT_CACHE_TIMEOUT_MS = 1_500;
+const MAX_LLM_TOKENS = 16_384;
+
+function isRedisReady(): boolean {
+  if (!isRedisConfigured()) {
+    return false;
+  }
+  try {
+    const status = getRedisClient()?.status;
+    return !status || !UNAVAILABLE_REDIS_STATUSES.has(status);
+  } catch {
+    return false;
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  });
+}
+
 export class LLMGateway {
   private readonly defaultTtlSeconds = 24 * 60 * 60; // 24 hours
+  private readonly cacheTimeoutMs: number;
+
+  constructor(options: { cacheTimeoutMs?: number } = {}) {
+    this.cacheTimeoutMs = Math.max(1, options.cacheTimeoutMs ?? DEFAULT_PROMPT_CACHE_TIMEOUT_MS);
+  }
+
+  private normalizeParams(request: LLMCompletionRequest): { prompt: string; temperature: number; maxTokens: number } {
+    if (typeof request.prompt !== 'string' || request.prompt.trim().length === 0) {
+      throw Object.assign(new Error('Prompt must be a non-empty string'), { statusCode: 400 });
+    }
+    const rawTemp = request.temperature ?? 0.7;
+    const temperature = Number.isFinite(rawTemp) ? Math.min(2, Math.max(0, rawTemp)) : 0.7;
+    const rawMaxTokens = request.maxTokens ?? 1000;
+    const maxTokens = Number.isFinite(rawMaxTokens)
+      ? Math.min(MAX_LLM_TOKENS, Math.max(1, Math.floor(rawMaxTokens)))
+      : 1000;
+    return { prompt: request.prompt, temperature, maxTokens };
+  }
+
+  private async readPromptCache(
+    cacheKey: string,
+  ): Promise<{ content: string; model?: string; provider?: string; tokensUsed?: number } | null> {
+    if (!isRedisReady()) return null;
+    try {
+      const cachedPayload = await withTimeout(
+        getRedisClient().get(cacheKey),
+        this.cacheTimeoutMs,
+        'LLMGateway prompt cache read timed out',
+      );
+      if (!cachedPayload) return null;
+      const parsed = JSON.parse(cachedPayload) as Record<string, unknown> | null;
+      if (!parsed || typeof parsed !== 'object' || typeof parsed.content !== 'string' || parsed.content.length === 0) {
+        return null;
+      }
+      return {
+        content: parsed.content,
+        model: typeof parsed.model === 'string' ? parsed.model : undefined,
+        provider: typeof parsed.provider === 'string' ? parsed.provider : undefined,
+        tokensUsed: typeof parsed.tokensUsed === 'number' && Number.isFinite(parsed.tokensUsed) ? parsed.tokensUsed : 0,
+      };
+    } catch (err) {
+      logger.warn('[LLMGateway] Prompt cache lookup error', { error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  }
+
+  private async writePromptCache(
+    cacheKey: string,
+    payload: { content: string; model: string; provider: string; tokensUsed: number },
+  ): Promise<void> {
+    if (!isRedisReady() || !payload.content) return;
+    try {
+      await withTimeout(
+        getRedisClient().set(cacheKey, JSON.stringify(payload), 'EX', this.defaultTtlSeconds),
+        this.cacheTimeoutMs,
+        'LLMGateway prompt cache write timed out',
+      );
+    } catch (err) {
+      logger.warn('[LLMGateway] Failed to save response to prompt cache', { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
 
   /**
    * Generates a deterministic SHA-256 hash for prompt deduplication caching.
@@ -77,14 +166,12 @@ export class LLMGateway {
     const startTime = Date.now();
     const {
       userId,
-      prompt,
       systemPrompt,
       feature = 'general',
-      temperature = 0.7,
-      maxTokens = 1000,
       bypassCache = false,
       heuristicFallback,
     } = request;
+    const { prompt, temperature, maxTokens } = this.normalizeParams(request);
 
     const preferredProvider = request.preferredProvider ?? defaultInferenceProvider();
     const targetModel = request.model ?? inferenceModel(preferredProvider);
@@ -92,47 +179,41 @@ export class LLMGateway {
     const cacheKey = `devtrack:ai:prompt_cache:${promptHash}`;
 
     // 1. Redis Prompt-Hash Cache Check
-    if (request.cache !== false && !bypassCache && isRedisConfigured()) {
-      try {
-        const redis = getRedisClient();
-        const cachedPayload = await redis.get(cacheKey);
-        if (cachedPayload) {
-          const parsed = JSON.parse(cachedPayload);
-          const latencyMs = Math.max(1, Date.now() - startTime);
+    if (request.cache !== false && !bypassCache) {
+      const parsed = await this.readPromptCache(cacheKey);
+      if (parsed) {
+        const latencyMs = Math.max(1, Date.now() - startTime);
 
-          // Audit cached response
-          await this.auditLog({
-            userId,
-            promptHash,
-            requestType: feature,
-            model: parsed.model || targetModel,
-            provider: parsed.provider || preferredProvider,
-            latencyMs,
-            tokensUsed: parsed.tokensUsed || 0,
-            cost: 0,
-            cached: true,
-            cacheHit: true,
-            fallbackTriggered: false,
-            success: true,
-          });
+        // Audit cached response
+        await this.auditLog({
+          userId,
+          promptHash,
+          requestType: feature,
+          model: parsed.model || targetModel,
+          provider: parsed.provider || preferredProvider,
+          latencyMs,
+          tokensUsed: parsed.tokensUsed || 0,
+          cost: 0,
+          cached: true,
+          cacheHit: true,
+          fallbackTriggered: false,
+          success: true,
+        });
 
-          return {
-            content: parsed.content,
-            model: parsed.model || targetModel,
-            provider: parsed.provider || preferredProvider,
-            tokensUsed: parsed.tokensUsed || 0,
-            latencyMs,
-            cached: true,
-            cacheHit: true,
-            cost: 0,
-            fallbackTriggered: false,
-            promptHash,
-            cacheType: 'EXACT',
-            headers: { 'X-Cache': 'HIT-EXACT' },
-          };
-        }
-      } catch (err) {
-        logger.warn('[LLMGateway] Prompt cache lookup error', { error: err instanceof Error ? err.message : String(err) });
+        return {
+          content: parsed.content,
+          model: parsed.model || targetModel,
+          provider: parsed.provider || preferredProvider,
+          tokensUsed: parsed.tokensUsed || 0,
+          latencyMs,
+          cached: true,
+          cacheHit: true,
+          cost: 0,
+          fallbackTriggered: false,
+          promptHash,
+          cacheType: 'EXACT',
+          headers: { 'X-Cache': 'HIT-EXACT' },
+        };
       }
     }
 
@@ -227,23 +308,13 @@ export class LLMGateway {
     const cost = this.estimateCost(selectedProvider, tokensUsed);
 
     // 5. Cache Response in Redis (Exact Hash Cache and Semantic Vector Cache)
-    if (request.cache !== false && isRedisConfigured() && content) {
-      try {
-        const redis = getRedisClient();
-        await redis.set(
-          cacheKey,
-          JSON.stringify({
-            content,
-            model: selectedModel,
-            provider: selectedProvider,
-            tokensUsed,
-          }),
-          'EX',
-          this.defaultTtlSeconds
-        );
-      } catch (err) {
-        logger.warn('[LLMGateway] Failed to save response to prompt cache', { error: err instanceof Error ? err.message : String(err) });
-      }
+    if (request.cache !== false && content) {
+      await this.writePromptCache(cacheKey, {
+        content,
+        model: selectedModel,
+        provider: selectedProvider,
+        tokensUsed,
+      });
     }
 
     if (request.cache !== false && env.SEMANTIC_CACHE_ENABLED && content && selectedProvider !== 'heuristic') {
@@ -315,46 +386,39 @@ export class LLMGateway {
     const startTime = Date.now();
     const {
       userId,
-      prompt,
       systemPrompt,
       feature = 'general',
-      temperature = 0.7,
-      maxTokens = 1000,
       bypassCache = false,
       heuristicFallback,
     } = request;
+    const { prompt, temperature, maxTokens } = this.normalizeParams(request);
 
     const preferredProvider = request.preferredProvider ?? defaultInferenceProvider();
     const targetModel = request.model ?? inferenceModel(preferredProvider);
     const promptHash = this.computePromptHash(targetModel, systemPrompt, prompt);
     const cacheKey = `devtrack:ai:prompt_cache:${promptHash}`;
 
-    if (request.cache !== false && !bypassCache && isRedisConfigured()) {
-      try {
-        const cachedPayload = await getRedisClient().get(cacheKey);
-        if (cachedPayload) {
-          const parsed = JSON.parse(cachedPayload);
-          const latencyMs = Math.max(1, Date.now() - startTime);
-          const model = parsed.model || targetModel;
-          const provider = parsed.provider || preferredProvider;
-          await this.auditLog({
-            userId, promptHash, requestType: feature, model, provider, latencyMs,
-            tokensUsed: parsed.tokensUsed || 0, cost: 0, cached: true, cacheHit: true,
-            fallbackTriggered: false, success: true,
-          });
-          if (parsed.content) yield { type: 'delta', delta: parsed.content };
-          yield {
-            type: 'done',
-            response: {
-              content: parsed.content, model, provider, tokensUsed: parsed.tokensUsed || 0, latencyMs,
-              cached: true, cacheHit: true, cost: 0, fallbackTriggered: false, promptHash,
-              cacheType: 'EXACT', headers: { 'X-Cache': 'HIT-EXACT' },
-            },
-          };
-          return;
-        }
-      } catch (err) {
-        logger.warn('[LLMGateway] Prompt cache lookup error', { error: err instanceof Error ? err.message : String(err) });
+    if (request.cache !== false && !bypassCache) {
+      const parsed = await this.readPromptCache(cacheKey);
+      if (parsed) {
+        const latencyMs = Math.max(1, Date.now() - startTime);
+        const model = parsed.model || targetModel;
+        const provider = parsed.provider || preferredProvider;
+        await this.auditLog({
+          userId, promptHash, requestType: feature, model, provider, latencyMs,
+          tokensUsed: parsed.tokensUsed || 0, cost: 0, cached: true, cacheHit: true,
+          fallbackTriggered: false, success: true,
+        });
+        yield { type: 'delta', delta: parsed.content };
+        yield {
+          type: 'done',
+          response: {
+            content: parsed.content, model, provider, tokensUsed: parsed.tokensUsed || 0, latencyMs,
+            cached: true, cacheHit: true, cost: 0, fallbackTriggered: false, promptHash,
+            cacheType: 'EXACT', headers: { 'X-Cache': 'HIT-EXACT' },
+          },
+        };
+        return;
       }
     }
 
@@ -445,17 +509,13 @@ export class LLMGateway {
     const latencyMs = Math.max(1, Date.now() - startTime);
     const cost = this.estimateCost(selectedProvider, tokensUsed);
 
-    if (request.cache !== false && isRedisConfigured() && content && selectedProvider !== 'heuristic') {
-      try {
-        await getRedisClient().set(
-          cacheKey,
-          JSON.stringify({ content, model: selectedModel, provider: selectedProvider, tokensUsed }),
-          'EX',
-          this.defaultTtlSeconds,
-        );
-      } catch (err) {
-        logger.warn('[LLMGateway] Failed to save response to prompt cache', { error: err instanceof Error ? err.message : String(err) });
-      }
+    if (request.cache !== false && content && selectedProvider !== 'heuristic') {
+      await this.writePromptCache(cacheKey, {
+        content,
+        model: selectedModel,
+        provider: selectedProvider,
+        tokensUsed,
+      });
     }
 
     if (request.cache !== false && env.SEMANTIC_CACHE_ENABLED && content && selectedProvider !== 'heuristic') {
