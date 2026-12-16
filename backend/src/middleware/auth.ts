@@ -26,6 +26,13 @@ const authUserCache = new Map<string, { user: AuthUser; expiresAt: number }>();
 const VERIFIED_TOKEN_CACHE_TTL_MS = 30_000;
 const VERIFIED_TOKEN_CACHE_MAX = 5_000;
 const verifiedTokenCache = new Map<string, { userId: string; expiresAt: number }>();
+const inFlightUserSyncs = new Map<string, Promise<AuthUser | null>>();
+
+export function extractBearerToken(authHeader: unknown): string | null {
+  if (typeof authHeader !== 'string') return null;
+  const match = /^\s*Bearer\s+(\S+)\s*$/i.exec(authHeader);
+  return match ? match[1] : null;
+}
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -75,18 +82,63 @@ function setCachedAuthUser(clerkId: string, user: AuthUser): void {
 export function clearAuthUserCache(): void {
   authUserCache.clear();
   verifiedTokenCache.clear();
+  inFlightUserSyncs.clear();
+}
+
+async function resolveAuthUser(clerkId: string): Promise<AuthUser | null> {
+  const cached = getCachedAuthUser(clerkId);
+  if (cached) return cached;
+
+  const existing = inFlightUserSyncs.get(clerkId);
+  if (existing) return existing;
+
+  const task = (async (): Promise<AuthUser | null> => {
+    const userQuery = User.findOne({ clerkId }) as unknown as {
+      select?: (fields: string) => { lean: () => Promise<any> };
+    };
+    const user =
+      userQuery && typeof userQuery.select === 'function'
+        ? await userQuery.select('_id clerkId email username role').lean()
+        : await userQuery;
+
+    if (!user) {
+      const syncRes = await syncClerkUser(clerkId);
+      if (!syncRes || !syncRes.id) {
+        return null;
+      }
+      const authUser: AuthUser = {
+        id: String(syncRes.id),
+        clerkId,
+        email: syncRes.email,
+        username: syncRes.username,
+        role: syncRes.role,
+      };
+      setCachedAuthUser(clerkId, authUser);
+      return authUser;
+    }
+
+    const authUser: AuthUser = {
+      id: user._id.toString(),
+      clerkId: user.clerkId,
+      email: user.email,
+      username: user.username,
+      role: user.role,
+    };
+    setCachedAuthUser(clerkId, authUser);
+    return authUser;
+  })().finally(() => {
+    inFlightUserSyncs.delete(clerkId);
+  });
+
+  inFlightUserSyncs.set(clerkId, task);
+  return task;
 }
 
 // Intercept the clerk requireAuth to also inject our Mongo user
 export const authMiddleware = [
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const authHeader = req.headers.authorization;
-      if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return commonErrors.unauthorized(res);
-      }
-      
-      const token = authHeader.split(' ')[1];
+      const token = extractBearerToken(req.headers.authorization);
       if (!token) {
         return commonErrors.unauthorized(res);
       }
@@ -108,44 +160,11 @@ export const authMiddleware = [
         setCachedTokenUserId(token, userId, typeof payload.exp === 'number' ? payload.exp : undefined);
       }
 
-      const cached = getCachedAuthUser(userId);
-      if (cached) {
-        (req as AuthenticatedRequest).user = cached;
-        next();
-        return;
+      const authUser = await resolveAuthUser(userId);
+      if (!authUser) {
+        return commonErrors.unauthorized(res);
       }
-      
-      const userQuery = User.findOne({ clerkId: userId }) as unknown as {
-        select?: (fields: string) => { lean: () => Promise<any> };
-      };
-      const user =
-        userQuery && typeof userQuery.select === 'function'
-          ? await userQuery.select('_id clerkId email username role').lean()
-          : await userQuery;
-      
-      // If user doesn't exist locally, sync them from Clerk
-      if (!user) {
-        const syncRes = await syncClerkUser(userId);
-        const authUser: AuthUser = {
-          id: syncRes.id,
-          clerkId: userId,
-          email: syncRes.email,
-          username: syncRes.username,
-          role: syncRes.role,
-        };
-        setCachedAuthUser(userId, authUser);
-        (req as AuthenticatedRequest).user = authUser;
-      } else {
-        const authUser: AuthUser = {
-          id: user._id.toString(),
-          clerkId: user.clerkId,
-          email: user.email,
-          username: user.username,
-          role: user.role,
-        };
-        setCachedAuthUser(userId, authUser);
-        (req as AuthenticatedRequest).user = authUser;
-      }
+      (req as AuthenticatedRequest).user = authUser;
       next();
     } catch (err) {
       logger.warn('auth_verification_failed', { error: err instanceof Error ? err.message : String(err) });
@@ -157,13 +176,8 @@ export const authMiddleware = [
 export const optionalAuthMiddleware = [
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const authHeader = req.headers.authorization;
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        const token = authHeader.split(' ')[1];
-        if (!token || !process.env.CLERK_SECRET_KEY) {
-          next();
-          return;
-        }
+      const token = extractBearerToken(req.headers.authorization);
+      if (token && process.env.CLERK_SECRET_KEY) {
         try {
           const payload = await verifyToken(token, {
             secretKey: process.env.CLERK_SECRET_KEY,
