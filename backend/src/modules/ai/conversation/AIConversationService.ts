@@ -43,14 +43,45 @@ function toUserQueryId(userId: string): any {
   return Types.ObjectId.isValid(userId) ? new Types.ObjectId(userId) : userId;
 }
 
+export const MAX_CACHED_THREADS = 500;
+
 class AIConversationServiceClass {
   private conversationHistory: Map<string, ConversationMessage[]> = new Map();
   private maxHistoryLength: number = 10;
+  private maxCachedThreads: number = MAX_CACHED_THREADS;
+
+  private setConversationCacheEntry(cacheKey: string, messages: ConversationMessage[]): void {
+    const trimmed = messages.slice(-this.maxHistoryLength * 2);
+    if (this.conversationHistory.has(cacheKey)) {
+      this.conversationHistory.delete(cacheKey);
+    } else {
+      while (this.conversationHistory.size >= this.maxCachedThreads) {
+        const oldestKey = this.conversationHistory.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.conversationHistory.delete(oldestKey);
+      }
+    }
+    this.conversationHistory.set(cacheKey, trimmed);
+  }
+
+  getCachedThreadCount(): number {
+    return this.conversationHistory.size;
+  }
+
+  setMaxCachedThreadsForTesting(limit: number): void {
+    this.maxCachedThreads = Math.max(1, Math.floor(limit));
+  }
 
   /**
    * Process conversational engineering guidance question
    */
   async processQuestion(input: ConversationInput): Promise<ConversationResponse> {
+    if (typeof input.userId !== 'string' || input.userId.trim().length === 0) {
+      throw Object.assign(new Error('userId must be a non-empty string'), { statusCode: 400 });
+    }
+    if (typeof input.question !== 'string' || input.question.trim().length === 0) {
+      throw Object.assign(new Error('question must be a non-empty string'), { statusCode: 400 });
+    }
     const { userId, targetRole, question, conversationHistory, contextType = 'copilot' } = input;
     const threadId = input.threadId || 'career-copilot';
     
@@ -69,7 +100,7 @@ class AIConversationServiceClass {
           targetRole,
           contextType: contextType === 'roadmap' ? 'roadmap' : 'general',
         }),
-        DsaPatternMastery.find({ userId })
+        DsaPatternMastery.find({ userId: toUserQueryId(userId) })
           .select('patternId topicId masteryState masteryScore problemsSolved problemsTotal')
           .lean()
           .catch(() => []),
@@ -199,16 +230,10 @@ class AIConversationServiceClass {
       ...metadata,
     };
 
-    // Update in-memory cache
+    // Update in-memory cache with LRU eviction
     const cacheKey = `${userId}:${threadId}`;
-    if (!this.conversationHistory.has(cacheKey)) {
-      this.conversationHistory.set(cacheKey, []);
-    }
-    const memHistory = this.conversationHistory.get(cacheKey)!;
-    memHistory.push(userMsg, assistantMsg);
-    if (memHistory.length > this.maxHistoryLength * 2) {
-      this.conversationHistory.set(cacheKey, memHistory.slice(-this.maxHistoryLength * 2));
-    }
+    const existingHistory = this.conversationHistory.get(cacheKey) ?? [];
+    this.setConversationCacheEntry(cacheKey, [...existingHistory, userMsg, assistantMsg]);
 
     // Persist to MongoDB
     try {
@@ -257,7 +282,7 @@ class AIConversationServiceClass {
           intent: m.intent,
           sources: m.sources,
         }));
-        this.conversationHistory.set(cacheKey, msgs);
+        this.setConversationCacheEntry(cacheKey, msgs);
         return msgs;
       }
     } catch (err) {
