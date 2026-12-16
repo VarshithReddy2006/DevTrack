@@ -234,4 +234,39 @@ describe('grounded Education Copilot', () => {
     expect(result.sources[0]?.href).toBe('https://usaco.guide/gold/stacks');
     expect(result.message).toContain('O(n)');
   });
+
+  it('degrades cleanly on unexpected LLM errors and avoids empty messages when sanitized hints are blank (#978)', async () => {
+    vi.stubEnv('GROQ_API_KEY', 'fixture-groq-key');
+    vi.spyOn(llmGateway, 'generateCompletion').mockRejectedValueOnce(new Error('unexpected 502'));
+
+    const input = educationQuestionSchema.parse({
+      mode: 'learn',
+      question: 'Explain consistent hashing virtual nodes for distributed caches',
+    });
+    const degraded = await answerEducationQuestion('education-fixture', input);
+    expect(degraded.status).toBe('evidence');
+    expect(degraded.message.length).toBeGreaterThan(0);
+
+    vi.spyOn(llmGateway, 'generateCompletion').mockResolvedValueOnce({
+      content: '```python\ndef solve():\n  return 1\n```',
+      model: 'm',
+      provider: 'groq',
+      tokensUsed: 1,
+      latencyMs: 5,
+      cached: false,
+      cacheHit: false,
+      cost: 0,
+      fallbackTriggered: false,
+      promptHash: 'h',
+    });
+    const sanitizedFallback = await answerEducationQuestion(
+      'education-fixture',
+      educationQuestionSchema.parse({
+        mode: 'solve',
+        detail: 'hint',
+        question: 'Give me a hint for designing a consistent hashing ring',
+      }),
+    );
+    expect(sanitizedFallback.message.length).toBeGreaterThan(0);
+  });
 });
