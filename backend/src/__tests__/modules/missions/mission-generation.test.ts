@@ -169,4 +169,33 @@ describe('scheduled mission sweep', () => {
       spy.mockRestore();
     }
   });
+
+  it('rejects invalid now Date and falls back when anchor.generationCalibration is missing (#975)', async () => {
+    await expect(generator.generateDailyMissions(new Date('invalid'))).rejects.toThrow('Invalid date');
+
+    const now = new Date();
+    const user = await User.create({
+      clerkId: 'm_legacy_cal',
+      username: 'mlegacy',
+      displayName: 'MLegacy',
+      email: 'mlegacy@example.test',
+      lastActiveAt: now,
+    });
+
+    const origFindOneAndUpdate = Mission.findOneAndUpdate.bind(Mission);
+    const spy = vi.spyOn(Mission, 'findOneAndUpdate').mockImplementationOnce(((filter: any, update: any, opts: any) => {
+      const q = origFindOneAndUpdate(filter, update, opts);
+      const origLean = q.lean.bind(q);
+      q.lean = (() =>
+        origLean().then((doc: any) => (doc ? { ...doc, generationCalibration: undefined } : doc))) as any;
+      return q;
+    }) as any);
+
+    try {
+      await generator.generateDailyMissions(now);
+      expect(await Mission.countDocuments({ userId: user._id })).toBe(3);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
