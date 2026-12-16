@@ -57,6 +57,24 @@ describe('DSA Rolling Logic', () => {
       expect(parseLeetCodeCalendar({ submissionCalendar: "invalid" } as any)).toEqual({});
       expect(parseLeetCodeCalendar({ submissionCalendar: [] } as any)).toEqual({});
     });
+
+    it('guards non-finite counts and floors fractional values (#974)', () => {
+      const result = parseLeetCodeCalendar({
+        submissionCalendar: {
+          '2024-05-10': Number.POSITIVE_INFINITY,
+          '2024-05-11': Number.NaN,
+          '2024-05-12': 0.5,
+          '2024-05-13': 2.7,
+        },
+      });
+      expect(result).toEqual({ '2024-05-13': 2 });
+    });
+  });
+
+  it('rejects malformed userId in generateRollingHeatmap with 400 (#974)', async () => {
+    await expect(generateRollingHeatmap('not-an-object-id')).rejects.toMatchObject({
+      statusCode: 400,
+    });
   });
 
   describe('calculateStreaksFromHeatmap', () => {
