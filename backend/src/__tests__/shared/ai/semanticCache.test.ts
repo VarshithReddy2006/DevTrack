@@ -222,5 +222,39 @@ describe('SemanticCacheService', () => {
       const res = await cacheService.findSimilar('ttl_scope', 'Expiring prompt');
       expect(res.hit).toBe(false);
     });
+
+    it('sanitizes NaN ttlSeconds and falls back to memoryCache when Redis is reconnecting or stalled (#971)', async () => {
+      const redisClientMod = await import('../../../shared/redis/client.js');
+      vi.spyOn(redisClientMod, 'isRedisConfigured').mockReturnValue(true);
+      const getClientSpy = vi.spyOn(redisClientMod, 'getRedisClient');
+
+      // 1. Reconnecting Redis skips Redis ops and falls back to memoryCache
+      const stalledCall = vi.fn(() => new Promise(() => undefined));
+      getClientSpy.mockReturnValue({ status: 'reconnecting', call: stalledCall, set: stalledCall } as any);
+
+      const svc = new SemanticCacheService({ similarityThreshold: 0.95, redisTimeoutMs: 20 });
+      await svc.set({
+        topicScope: 'resilience',
+        prompt: 'Explain binary search invariants',
+        completion: 'Loop invariant...',
+        model: 'test',
+        provider: 'test',
+        ttlSeconds: Number.NaN,
+      });
+      const hit1 = await svc.findSimilar('resilience', 'Explain binary search invariants');
+      expect(hit1.hit).toBe(true);
+      expect(stalledCall).not.toHaveBeenCalled();
+
+      // 2. Stalled Redis times out cleanly and falls back to memoryCache
+      getClientSpy.mockReturnValue({
+        status: 'ready',
+        call: stalledCall,
+        lrange: stalledCall,
+        set: stalledCall,
+      } as any);
+      const hit2 = await svc.findSimilar('resilience', 'Explain binary search invariants');
+      expect(hit2.hit).toBe(true);
+      expect(hit2.entry?.completion).toBe('Loop invariant...');
+    });
   });
 });

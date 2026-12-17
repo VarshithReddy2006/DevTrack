@@ -31,11 +31,26 @@ export interface SemanticCacheOptions {
   similarityThreshold?: number;
   defaultTtlSeconds?: number;
   maxMemoryEntries?: number;
+  redisTimeoutMs?: number;
 }
 
 const VECTOR_INDEX_NAME = 'idx:semantic_cache_local_v1';
 const VECTOR_INDEX_PREFIX = 'devtrack:ai:sem_cache_idx_local_v1:';
 const VECTOR_DIMENSIONS = 768;
+const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
+export const DEFAULT_SEMANTIC_CACHE_REDIS_TIMEOUT_MS = 1_500;
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  });
+}
 
 /**
  * Calculates cosine similarity: dot(A, B) / (norm(A) * norm(B))
@@ -74,6 +89,7 @@ export class SemanticCacheService {
   private readonly similarityThreshold: number;
   private readonly defaultTtlSeconds: number;
   private readonly maxMemoryEntries: number;
+  private readonly redisTimeoutMs: number;
 
   // In-memory LRU vector cache fallback Map: key -> SemanticCacheEntry
   private memoryCache: Map<string, SemanticCacheEntry> = new Map();
@@ -84,6 +100,19 @@ export class SemanticCacheService {
     this.similarityThreshold = options.similarityThreshold ?? env.SEMANTIC_CACHE_SIMILARITY_THRESHOLD ?? 0.95;
     this.defaultTtlSeconds = options.defaultTtlSeconds ?? env.SEMANTIC_CACHE_TTL_SECONDS ?? 7 * 24 * 60 * 60;
     this.maxMemoryEntries = options.maxMemoryEntries ?? 1000;
+    this.redisTimeoutMs = Math.max(1, options.redisTimeoutMs ?? DEFAULT_SEMANTIC_CACHE_REDIS_TIMEOUT_MS);
+  }
+
+  private isRedisReady(): boolean {
+    if (!isRedisConfigured()) {
+      return false;
+    }
+    try {
+      const status = getRedisClient()?.status;
+      return !status || !UNAVAILABLE_REDIS_STATUSES.has(status);
+    } catch {
+      return false;
+    }
   }
 
   async generateEmbedding(text: string): Promise<number[]> {
@@ -168,14 +197,24 @@ export class SemanticCacheService {
       // 1. Generate query embedding
       const queryVector = await this.generateEmbedding(prompt);
 
-      // 2. Query Redis Vector Index if available
-      if (isRedisConfigured()) {
-        const redisResult = await this.searchRedisVector(topicScope, queryVector, prompt);
-        if (redisResult && redisResult.hit) {
-          return {
-            ...redisResult,
-            latencyMs: Math.max(1, Date.now() - startTime),
-          };
+      // 2. Query Redis Vector Index if available (fall back to memoryCache on timeout/error)
+      if (this.isRedisReady()) {
+        try {
+          const redisResult = await withTimeout(
+            this.searchRedisVector(topicScope, queryVector, prompt),
+            this.redisTimeoutMs,
+            'SemanticCache Redis lookup timed out',
+          );
+          if (redisResult && redisResult.hit) {
+            return {
+              ...redisResult,
+              latencyMs: Math.max(1, Date.now() - startTime),
+            };
+          }
+        } catch (redisErr) {
+          logger.warn('[SemanticCache] Redis lookup failed, falling back to memory cache', {
+            error: redisErr instanceof Error ? redisErr.message : String(redisErr),
+          });
         }
       }
 
@@ -211,7 +250,10 @@ export class SemanticCacheService {
     embedding?: number[];
   }): Promise<void> {
     try {
-      const ttlSeconds = entry.ttlSeconds ?? this.defaultTtlSeconds;
+      const ttlSeconds =
+        typeof entry.ttlSeconds === 'number' && Number.isFinite(entry.ttlSeconds)
+          ? Math.floor(entry.ttlSeconds)
+          : this.defaultTtlSeconds;
       const embedding = entry.embedding ?? (await this.generateEmbedding(entry.prompt));
       const id = crypto.randomUUID();
       const now = Date.now();
@@ -233,8 +275,12 @@ export class SemanticCacheService {
       this.addToMemory(record);
 
       // Store in Redis
-      if (isRedisConfigured()) {
-        await this.storeInRedis(record);
+      if (this.isRedisReady() && ttlSeconds > 0) {
+        await withTimeout(
+          this.storeInRedis(record),
+          this.redisTimeoutMs,
+          'SemanticCache Redis store timed out',
+        );
       }
     } catch (err) {
       logger.warn('[SemanticCache] Failed to store semantic cache entry', {
