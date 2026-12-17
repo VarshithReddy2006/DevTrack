@@ -428,4 +428,72 @@ describe('LLMGateway & QuotaService', () => {
       expect(auditLog?.cacheHit).toBe(false);
     });
   });
+
+  describe('Resilience & Parameter Validation (#972)', () => {
+    it('skips reconnecting Redis, times out stalled cache reads, and ignores corrupt cached payloads', async () => {
+      const adapterSpy = vi.spyOn(AIProviderAdapter, 'generateResponse').mockResolvedValue({
+        content: 'Live provider answer',
+        model: 'meta/llama-3.3-70b-instruct',
+        provider: 'nvidia',
+        tokensUsed: 42,
+        latency: 20,
+        cached: false,
+        fallbackTriggered: false,
+      });
+
+      const gw = new LLMGateway({ cacheTimeoutMs: 20 });
+
+      // 1. Reconnecting Redis skips prompt cache without hanging
+      mockRedis.status = 'reconnecting';
+      mockRedis.get.mockClear();
+      const res1 = await gw.generateCompletion({ userId, prompt: 'Explain dynamic programming state transitions', feature: 'f1' });
+      expect(res1.content).toBe('Live provider answer');
+      expect(res1.cacheHit).toBe(false);
+      expect(mockRedis.get).not.toHaveBeenCalled();
+
+      // 2. Stalled Redis read times out cleanly and falls through to live provider
+      mockRedis.status = 'ready';
+      mockRedis.get.mockImplementationOnce(() => new Promise(() => undefined));
+      const res2 = await gw.generateCompletion({ userId, prompt: 'Explain B-tree page splitting in PostgreSQL', feature: 'f2' });
+      expect(res2.content).toBe('Live provider answer');
+      expect(res2.cacheHit).toBe(false);
+
+      // 3. Corrupt cache payload (missing content string) is ignored
+      mockRedis.get.mockResolvedValueOnce(JSON.stringify({ model: 'm' }));
+      const res3 = await gw.generateCompletion({
+        userId,
+        prompt: 'Describe Kubernetes pod horizontal autoscaling metrics',
+        feature: 'corrupt_cache_test',
+      });
+      expect(res3.cacheHit).toBe(false);
+      expect(adapterSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('rejects empty prompt and clamps out-of-range temperature and maxTokens', async () => {
+      await expect(llmGateway.generateCompletion({ userId, prompt: '   ' })).rejects.toMatchObject({
+        statusCode: 400,
+      });
+
+      const adapterSpy = vi.spyOn(AIProviderAdapter, 'generateResponse').mockResolvedValue({
+        content: 'Clamped',
+        model: 'm',
+        provider: 'nvidia',
+        tokensUsed: 10,
+        latency: 10,
+        cached: false,
+        fallbackTriggered: false,
+      });
+
+      await llmGateway.generateCompletion({
+        userId,
+        prompt: 'Clamp params test',
+        temperature: 99,
+        maxTokens: 999_999,
+      });
+
+      expect(adapterSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ temperature: 2, maxTokens: 16_384 }),
+      );
+    });
+  });
 });
