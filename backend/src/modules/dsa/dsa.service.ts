@@ -42,6 +42,11 @@ const ALLOWED_SORT_FIELDS = ['title', 'difficulty', 'lastSubmittedAt', 'solvedAt
  * Parse a LeetCode submission calendar from PlatformStats.rawData.
  * Returns Record<YYYY-MM-DD, number>.
  */
+function toPositiveIntCount(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0;
+  return Math.floor(value);
+}
+
 export function parseLeetCodeCalendar(
   rawData: Record<string, unknown>,
   timeZone = 'UTC',
@@ -52,11 +57,12 @@ export function parseLeetCodeCalendar(
     const normalized = rawData?.submissionCalendar;
     if (normalized && typeof normalized === 'object' && !Array.isArray(normalized)) {
       for (const [key, value] of Object.entries(normalized as Record<string, unknown>)) {
-        if (typeof value !== 'number' || value <= 0) continue;
+        const count = toPositiveIntCount(value);
+        if (count <= 0) continue;
 
         // Preferred normalized format: YYYY-MM-DD
         if (/^\d{4}-\d{2}-\d{2}$/.test(key)) {
-          calendar[key] = (calendar[key] ?? 0) + value;
+          calendar[key] = (calendar[key] ?? 0) + count;
           continue;
         }
 
@@ -65,7 +71,7 @@ export function parseLeetCodeCalendar(
           const d = new Date(parseInt(key, 10) * 1000);
           if (Number.isNaN(d.getTime())) continue;
           const dateStr = localDateString(d, tz);
-          calendar[dateStr] = (calendar[dateStr] ?? 0) + value;
+          calendar[dateStr] = (calendar[dateStr] ?? 0) + count;
         }
       }
       return calendar;
@@ -81,8 +87,9 @@ export function parseLeetCodeCalendar(
 
     if (rawCalendarJson) {
       const parsed = JSON.parse(rawCalendarJson) as Record<string, unknown>;
-      for (const [ts, count] of Object.entries(parsed)) {
-        if (typeof count !== 'number' || count <= 0) continue;
+      for (const [ts, rawCount] of Object.entries(parsed)) {
+        const count = toPositiveIntCount(rawCount);
+        if (count <= 0) continue;
         const d = new Date(parseInt(ts, 10) * 1000);
         if (Number.isNaN(d.getTime())) continue;
         const dateStr = localDateString(d, tz);
@@ -107,6 +114,9 @@ export async function generateRollingHeatmap(
   userId: string,
   timeZone?: string
 ): Promise<Array<{ date: string; count: number }>> {
+  if (!Types.ObjectId.isValid(userId)) {
+    throw Object.assign(new Error('Invalid userId for DSA heatmap'), { statusCode: 400 });
+  }
   const userObjId = new Types.ObjectId(userId);
   const tz = await resolveHeatmapTimezone(userId, timeZone);
   const todayDateStr = localDateString(new Date(), tz);
