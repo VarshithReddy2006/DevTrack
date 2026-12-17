@@ -319,7 +319,9 @@ export async function answerEducationQuestion(userId: string, input: Question, {
       sources: [],
     };
   }
-  const official = searchOfficial ? await findOfficialEducationSources(topic, hint) : [];
+  const official = searchOfficial
+    ? await findOfficialEducationSources(topic, hint).catch(() => [])
+    : [];
   const hasSpecificDsaMatch =
     input.mode !== 'notes' &&
     dsaEvidence.some(e => e.id.startsWith('dsa-problem-') && e.id !== 'dsa-problem-binary-search');
@@ -349,17 +351,16 @@ export async function answerEducationQuestion(userId: string, input: Question, {
           const message = hint
             ? sanitizeHintResponse(completion.content.trim())
             : completion.content.trim();
-          return {
-            status: 'evidence' as const,
-            message,
-            sources: [],
-          };
+          if (message) {
+            return {
+              status: 'evidence' as const,
+              message,
+              sources: [],
+            };
+          }
         }
-      } catch (error) {
-        const errName = error instanceof Error ? error.name : '';
-        if (!(error instanceof AIQuotaExceededError) && errName !== 'AIProvidersUnavailableError') {
-          throw error;
-        }
+      } catch {
+        // Provider or network failures degrade to the structured insufficient_evidence response.
       }
     }
     return {
@@ -419,16 +420,8 @@ export async function answerEducationQuestion(userId: string, input: Question, {
           }
         }
       }
-    } catch (error) {
-      const errName = error instanceof Error ? error.name : '';
-      if (
-        !(error instanceof SyntaxError) &&
-        !(error instanceof AIQuotaExceededError) &&
-        errName !== 'AIProvidersUnavailableError'
-      ) {
-        throw error;
-      }
-      // Invalid model output or an exhausted/unavailable quota leaves deterministic retrieval available.
+    } catch {
+      // Invalid model output or provider failures leave deterministic retrieval available.
     }
   }
   const sources = answer || !hint ? selected : candidates.filter(source =>
@@ -446,7 +439,7 @@ export async function answerEducationQuestion(userId: string, input: Question, {
     : undefined;
   return {
     status: finalAnswer || sources.length ? 'evidence' as const : 'insufficient_evidence' as const,
-    message: finalAnswer ?? (sources.length
+    message: finalAnswer || (sources.length
       ? formatDeterministicPassages(sources, hint)
       : 'I found references, but could not generate a grounded hint. Try a narrower question.'),
     sources,
