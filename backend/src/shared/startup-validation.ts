@@ -4,7 +4,22 @@ import { isInferenceConfigured } from '../config/inferenceProviders.js';
 import { Queue } from 'bullmq';
 import { QueueNames } from './jobs/types.js';
 
-export async function validateStartup() {
+export const DEFAULT_STARTUP_REDIS_TIMEOUT_MS = 3_000;
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  });
+}
+
+export async function validateStartup(options: { redisTimeoutMs?: number } = {}) {
+  const redisTimeoutMs = Math.max(1, options.redisTimeoutMs ?? DEFAULT_STARTUP_REDIS_TIMEOUT_MS);
   logger.info('[StartupValidation] Starting environment and service checks...');
 
   // 1. Environment Variables
@@ -39,16 +54,21 @@ export async function validateStartup() {
 
   // 2. Redis / Queue Bindings (optional in development)
   if (process.env.REDIS_URL || process.env.REDIS_HOST) {
+    let testQueue: Queue | undefined;
     try {
       const redis = getRedisClient();
-      await redis.ping();
+      await withTimeout(redis.ping(), redisTimeoutMs, 'Redis ping timed out');
       logger.info('[StartupValidation] Redis connectivity verified.');
 
       // Just check if we can instantiate a queue for a critical worker
-      const testQueue = new Queue(QueueNames.RESUME_SEMANTIC, { connection: redis });
-      await testQueue.close();
+      testQueue = new Queue(QueueNames.RESUME_SEMANTIC, { connection: redis });
+      await withTimeout(testQueue.close(), redisTimeoutMs, 'Queue close timed out');
+      testQueue = undefined;
       logger.info('[StartupValidation] Queue bindings verified.');
     } catch (err) {
+      if (testQueue) {
+        await withTimeout(testQueue.close(), redisTimeoutMs, 'Queue close timed out').catch(() => {});
+      }
       logger.warn('[StartupValidation] Redis/Queue validation failed - running without Redis', err as Record<string, unknown>);
     }
   } else {
