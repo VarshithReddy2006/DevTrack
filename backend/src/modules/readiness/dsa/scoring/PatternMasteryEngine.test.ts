@@ -127,4 +127,36 @@ describe('PatternMasteryEngine (Phase 1)', () => {
     expect(matchExternalProblemToCanonicalId('Magnetic Force Between Two Balls')).toBe('aggressive-cows');
     expect(matchExternalProblemToCanonicalId('Nonexistent Random Problem')).toBeNull();
   });
+
+  it('handles string/invalid dates without NaN and preserves solved status across duplicate problem rows (#976)', () => {
+    const now = new Date('2026-12-15T00:00:00Z');
+    const masteries = computePatternMasteryForUser(
+      [
+        {
+          canonicalProblemId: 'two-sum',
+          status: 'solved',
+          source: 'manual',
+          hintUsedCount: 0,
+          solvedIndependently: true,
+          lastPracticedAt: '2026-12-14T00:00:00Z' as unknown as Date,
+        },
+        {
+          canonicalProblemId: 'two-sum',
+          status: 'attempted',
+          source: 'manual',
+          hintUsedCount: 1,
+          solvedIndependently: false,
+          lastPracticedAt: new Date('invalid'),
+        },
+      ],
+      [],
+      now,
+    );
+
+    const arraysHashing = masteries.find((m) => m.patternId === 'arrays-hashing');
+    expect(arraysHashing?.problemsSolved).toBe(1);
+    expect(Number.isFinite(arraysHashing?.retentionScore)).toBe(true);
+    expect(Number.isFinite(arraysHashing?.masteryScore)).toBe(true);
+    expect(arraysHashing?.lastPracticedAt?.toISOString()).toBe('2026-12-14T00:00:00.000Z');
+  });
 });
