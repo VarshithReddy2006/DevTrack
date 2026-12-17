@@ -59,7 +59,7 @@ async function processUserMissions(
   const [primary] = templatesFor(calibration.averageProblemsPerDay, calibration.level);
   // The primary mission freezes the calibration for the entire batch, including after partial failure.
   const anchor = await upsertMission(userId, period, primary, calibration);
-  const saved = anchor.generationCalibration!;
+  const saved = anchor.generationCalibration ?? calibration;
   const [, ...remaining] = templatesFor(saved.averageProblemsPerDay, saved.level);
   for (const template of remaining) {
     await upsertMission(userId, period, template);
@@ -67,20 +67,21 @@ async function processUserMissions(
 }
 
 async function generateMissions(type: MissionPeriodType, now: Date): Promise<void> {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new Error('Invalid date provided to generateMissions');
+  }
   // The partial unique index must be ready before replicas can upsert missions.
   await Mission.init();
   const period = getMissionPeriod(type, now);
   const activeWindowDays = type === 'daily' ? 7 : 14;
-  const activeUsers = await User.find({
-    lastActiveAt: { $gte: new Date(now.getTime() - activeWindowDays * DAY_MS) },
-  }).select('_id').lean();
   const templatesFor = type === 'daily' ? generateDailyMissionTemplates : generateWeeklyMissionTemplates;
 
+  let activeUsers = 0;
   let succeeded = 0;
   let failed = 0;
   let firstError: unknown;
-  for (let i = 0; i < activeUsers.length; i += USER_BATCH_SIZE) {
-    const chunk = activeUsers.slice(i, i + USER_BATCH_SIZE);
+
+  const flushBatch = async (chunk: Array<{ _id: Types.ObjectId }>) => {
     const settled = await Promise.allSettled(
       chunk.map(user => processUserMissions(user._id, type, period, now, templatesFor)),
     );
@@ -99,12 +100,33 @@ async function generateMissions(type: MissionPeriodType, now: Date): Promise<voi
         });
       }
     }
+  };
+
+  const cursor = User.find({
+    lastActiveAt: { $gte: new Date(now.getTime() - activeWindowDays * DAY_MS) },
+  }).select('_id').lean().cursor({ batchSize: USER_BATCH_SIZE });
+
+  try {
+    let chunk: Array<{ _id: Types.ObjectId }> = [];
+    for await (const user of cursor) {
+      activeUsers++;
+      chunk.push(user as { _id: Types.ObjectId });
+      if (chunk.length >= USER_BATCH_SIZE) {
+        await flushBatch(chunk);
+        chunk = [];
+      }
+    }
+    if (chunk.length > 0) {
+      await flushBatch(chunk);
+    }
+  } finally {
+    await cursor.close().catch(() => {});
   }
 
   logger.info('[missions] Mission generation complete', {
     type,
     period: period.key,
-    activeUsers: activeUsers.length,
+    activeUsers,
     succeeded,
     failed,
   });
