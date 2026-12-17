@@ -139,4 +139,23 @@ describe('Issue #141: AI Conversation Persistence & Multi-Turn Guidance', () => 
     });
     expect(doc).toBeNull();
   });
+
+  it('rejects empty userId or question with 400 and bounds in-memory conversationHistory with LRU eviction (#973)', async () => {
+    await expect(AIConversationService.processQuestion({ userId: '  ', question: 'Hi' })).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    await expect(AIConversationService.processQuestion({ userId: userIdA, question: '   ' })).rejects.toMatchObject({
+      statusCode: 400,
+    });
+
+    AIConversationService.setMaxCachedThreadsForTesting(3);
+    try {
+      for (let i = 1; i <= 5; i++) {
+        await AIConversationService.persistConversationTurn(userIdA, `thread-${i}`, `Q${i}`, `A${i}`);
+      }
+      expect(AIConversationService.getCachedThreadCount()).toBe(3);
+    } finally {
+      AIConversationService.setMaxCachedThreadsForTesting(500);
+    }
+  });
 });
