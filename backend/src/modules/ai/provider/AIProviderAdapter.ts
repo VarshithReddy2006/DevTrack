@@ -140,6 +140,9 @@ class AIProviderAdapterClass {
    * Generate AI response with provider abstraction
    */
   async generateResponse(request: AIRequest): Promise<AIResponse> {
+    if (!request || typeof request.prompt !== 'string' || !request.prompt.trim()) {
+      throw new Error('AI request prompt must be a non-empty string');
+    }
     const primary = request.providerPreference ?? this.getCurrentProvider();
     const chain = inferenceChain(primary);
     const startTime = Date.now();
@@ -219,6 +222,9 @@ class AIProviderAdapterClass {
    * - There is no response cache here (the LLMGateway owns prompt-hash caching).
    */
   async *streamResponse(request: AIRequest, options: AIStreamOptions = {}): AsyncGenerator<AIStreamEvent> {
+    if (!request || typeof request.prompt !== 'string' || !request.prompt.trim()) {
+      throw new Error('AI request prompt must be a non-empty string');
+    }
     const primary = request.providerPreference ?? this.getCurrentProvider();
     const chain = inferenceChain(primary);
     const startTime = Date.now();
@@ -602,6 +608,20 @@ class AIProviderAdapterClass {
   /**
    * Cache operations
    */
+  private async withRedisTimeout<T>(promise: Promise<T>, label: string, timeoutMs: number = 1500): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`Redis ${label} timed out after ${timeoutMs}ms`)), timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   private async getFromCache(key: string): Promise<AIResponse | null> {
     try {
       const redis = getRedisClient();
@@ -609,9 +629,14 @@ class AIProviderAdapterClass {
         logger.warn('[AIProviderAdapter] Redis not ready, skipping cache get');
         return null;
       }
-      const cached = await redis.get(`ai:cache:v2:${key}`);
+      const cached = await this.withRedisTimeout(redis.get(`ai:cache:v2:${key}`), 'get');
       if (!cached) return null;
-      return JSON.parse(cached) as AIResponse;
+      const parsed = JSON.parse(cached) as Partial<AIResponse> | null;
+      if (!parsed || typeof parsed !== 'object' || typeof parsed.content !== 'string') {
+        logger.warn('[AIProviderAdapter] Ignoring malformed cached AIResponse', { key });
+        return null;
+      }
+      return parsed as AIResponse;
     } catch (err) {
       logger.warn('[AIProviderAdapter] Redis cache get failed', { err });
       return null;
@@ -624,7 +649,10 @@ class AIProviderAdapterClass {
       if (redis.status !== 'ready') {
         return;
       }
-      await redis.set(`ai:cache:v2:${key}`, JSON.stringify(response), 'EX', Math.floor(this.cacheTTL / 1000));
+      await this.withRedisTimeout(
+        redis.set(`ai:cache:v2:${key}`, JSON.stringify(response), 'EX', Math.floor(this.cacheTTL / 1000)),
+        'set'
+      );
     } catch (err) {
       logger.warn('[AIProviderAdapter] Redis cache set failed', { err });
     }
