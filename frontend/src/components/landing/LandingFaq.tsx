@@ -6,7 +6,7 @@ import { CINEMATIC_EASE, VIEWPORT_ONCE } from './landingMotion';
 const FAQ_ITEMS = [
   {
     q: 'Can I import my existing LeetCode, Codeforces, or CodeChef history?',
-    a: 'Yes. Connect your handles in Profile to pull in your solved problems and contest history automatically. DevTrack maps existing submissions to the curriculum while preserving any progress you mark manually.',
+    a: 'Yes. Connect your handles in Profile to pull in your solved problems and contest history automatically. Codeforces syncs every 24 hours with full-history backfill and instant row-level checks across the CP-31 Practice Sheet (800–1900), marking accepted solves as Solved and remaining problems as To do while preserving manual curriculum progress.',
   },
   {
     q: 'Does DevTrack cover System Design and Core CS alongside DSA?',

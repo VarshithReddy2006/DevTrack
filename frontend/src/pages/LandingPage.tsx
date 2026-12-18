@@ -18,7 +18,7 @@ export const LandingPage: React.FC = () => {
   usePageSeo({
     title: 'DevTrack — All-in-One Developer Progress, DSA & Career Tracker',
     description:
-      'Track DSA across LeetCode, Codeforces, and CodeChef, master System Design & Core CS, ship milestone projects, get no-spoiler Pluto AI hints, and audit your ATS resume in one studio.',
+      'Track DSA across the 24-topic Striver roadmap and rating-based CP-31 Practice Sheet (800–1900) with 24h Codeforces sync, master System Design & Core CS, ship milestone projects, get no-spoiler Pluto AI hints, and audit your ATS resume in one studio.',
     path: '/',
   });
   const featuredArticles = JOURNAL_ARTICLES.slice(0, 3);

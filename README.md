@@ -25,7 +25,7 @@
 
 Developers spend hundreds of hours across disconnected tools: solving problems on LeetCode and Codeforces, reading scattered System Design blogs, pushing code to GitHub, and editing resumes in isolation. Raw solve counts rarely show how ready you actually are for a target engineering role.
 
-**DevTrack closes this loop.** It maps platform solves onto a structured **24-topic DSA V2 curriculum**, pairs it with linear **System Design & Core CS flows**, grounds **Pluto AI** in your real progress (with a **No-Spoiler Hint Mode**), tracks **milestone project proof**, and audits **ATS resume alignment** in one Studio Daylight workspace.
+**DevTrack closes this loop.** It maps platform solves onto a structured **24-topic Striver-based DSA V2 curriculum** alongside the rating-based **CP-31 Practice Sheet (800–1900)**, pairs them with linear **System Design & Core CS flows**, grounds **Pluto AI** in your real progress (with a **No-Spoiler Hint Mode**), tracks **milestone project proof**, and audits **ATS resume alignment** in one Studio Daylight workspace.
 
 ---
 
@@ -33,7 +33,7 @@ Developers spend hundreds of hours across disconnected tools: solving problems o
 
 | Domain | Capabilities |
 |---|---|
-| **DSA V2 & Contests** | 24-topic progressive curriculum across 4 stages, automated sync with LeetCode, Codeforces, CodeChef, and GitHub, rolling 365-day heatmap, and contest hub. |
+| **DSA V2, CP-31 & Contests** | 24-topic Striver-based curriculum across 4 stages, rating-based **CP-31 Practice Sheet (800–1900)** crediting Priyansh Agarwal & TLE Eliminators with spoiler-free default views, 24-hour Codeforces auto-sync + full-history backfill (`Solved` vs. `To do`) and row-level Codeforces checks, LeetCode/CodeChef/GitHub sync, rolling 365-day heatmap, and contest hub. |
 | **Pluto AI Copilot** | Grounded engineering AI assistant with No-Spoiler Hint Mode, DSA/Core CS context retrieval, progress-aware recommendations, and streaming responses. |
 | **Readiness & Core CS** | 5-axis placement radar, target-role roadmaps (Backend, Full Stack, Frontend, DevOps), System Design / OS / DBMS / CN / OOPs concept flows, PDF revision handbooks, and SM-2 spaced repetition. |
 | **Resume Intelligence & ATS** | PDF/DOCX parsing, deterministic ATS scoring (`@devtrack/ats-core`), bullet revision history, job-target JD matching, and evidence verification. |

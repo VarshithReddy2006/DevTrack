@@ -3,6 +3,8 @@ import { motion, useReducedMotion } from 'framer-motion';
 
 const CAPABILITY_ITEMS = [
   '24 DSA Topics · 4 Progressive Stages',
+  'CP-31 Sheet (800–1900) · Codeforces',
+  '24h Codeforces Auto-Sync',
   'Pluto Engineering AI',
   'No-Spoiler Thinking Hints',
   'System Design & Core CS',

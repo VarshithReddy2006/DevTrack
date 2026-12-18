@@ -287,7 +287,7 @@ const STORY_FRAMES: StoryFrame[] = [
   {
     step: '01',
     title: 'Learn cleanly.',
-    description: 'Follow 24-topic DSA V2 & System Design paths with Striver videos, diagrams, and LeetCode links—no scattered tabs.',
+    description: 'Follow 24-topic Striver DSA V2, rating-based CP-31 Practice Sheet (800–1900), and System Design paths with Codeforces & LeetCode sync—no scattered tabs.',
     textOnLeft: true,
     visual: <FrameVisualLearn />,
   },

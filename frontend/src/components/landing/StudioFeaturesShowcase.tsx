@@ -18,15 +18,15 @@ interface FeatureTab {
 const FEATURE_TABS: FeatureTab[] = [
   {
     id: 'dsa',
-    label: 'DSA V2',
-    title: '24-topic pattern curriculum mapped to your real solves',
+    label: 'DSA & CP-31',
+    title: '24-topic Striver curriculum + rating-based CP-31 Practice Sheet',
     description:
-      'Sync LeetCode, Codeforces, and CodeChef automatically. See exactly which patterns you have mastered and what to practice next.',
-    ctaLabel: 'Explore DSA Track',
+      'Sync LeetCode, Codeforces (every 24h with full history backfill + row-level checks), and CodeChef automatically. Track mastered patterns alongside 800–1900 CP-31 tiers with Solved vs. To do clarity.',
+    ctaLabel: 'Explore DSA & CP-31',
     ctaTo: '/signup',
-    typedQuery: 'Trees · Lowest Common Ancestor & Views',
+    typedQuery: 'CP-31 (800–1900) & Trees · Lowest Common Ancestor',
     examples: [
-      'Binary Tree Zigzag Level Order Traversal',
+      'CP-31 Sheet · 12 Codeforces Rating Tiers (800–1900)',
       'Koko Eating Bananas — Binary Search on Answer',
       'Course Schedule II — Topological Sort',
     ],
