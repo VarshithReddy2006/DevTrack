@@ -194,6 +194,15 @@ export class DSAController {
       next(error);
     }
   }
+
+  async syncCp31Problem(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await cp31Service.syncProblem(req.user!.id, String(req.params.problemKey));
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 export const dsaController = new DSAController();

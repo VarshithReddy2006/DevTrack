@@ -36,6 +36,10 @@ export async function persistSubmissions(userId: string, submissions: PlatformSu
     const outcome = await admissionTransaction(async session => {
       const existingSubmission = await DsaSubmission.findOne(key).session(session).lean();
       if (existingSubmission) {
+        // An earlier Codeforces sync may have indexed a submission before its final verdict.
+        if (sub.platform === 'codeforces' && sub.status === 'accepted' && existingSubmission.status !== 'accepted') {
+          await DsaSubmission.updateOne(key, { $set: { status: 'accepted' } }, { session });
+        }
         await projectSubmission(
           userObjId, new Types.ObjectId(existingSubmission.problemId.toString()),
           existingSubmission.submittedAt, session,

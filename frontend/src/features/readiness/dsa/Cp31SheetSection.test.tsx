@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Cp31SheetSection } from './components/Cp31SheetSection';
@@ -11,6 +11,7 @@ import type { Cp31Rating, Cp31SheetResponse } from './cp31Types';
 vi.mock('./cp31Api', () => ({
   cp31Api: {
     getSheet: vi.fn(),
+    syncProblem: vi.fn(),
   },
 }));
 
@@ -87,6 +88,46 @@ afterEach(() => {
 });
 
 describe('Cp31SheetSection', () => {
+  it('syncs one problem and distinguishes a submission from an accepted solve', async () => {
+    const submitted = buildMockSheet();
+    submitted.groups[0].problems[1].submitted = true;
+    const solved = structuredClone(submitted);
+    solved.groups[0].problems[1].solved = true;
+    solved.groups[0].solvedCount = 13;
+    solved.totalSolved = 13;
+    vi.mocked(cp31Api.getSheet)
+      .mockResolvedValueOnce(buildMockSheet())
+      .mockResolvedValueOnce(submitted)
+      .mockResolvedValueOnce(solved);
+    vi.mocked(cp31Api.syncProblem).mockResolvedValue({ submitted: true });
+
+    renderSheet({ initialRating: 800 });
+    const button = await screen.findByRole('button', { name: 'Sync Problem 800-2' });
+    const row = within(button.closest('li')!);
+    fireEvent.click(button);
+    expect(await row.findByText('Submitted')).toBeVisible();
+    expect(cp31Api.syncProblem).toHaveBeenCalledWith('codeforces:1902-a');
+    expect(screen.getByText('12 / 31 solved')).toBeVisible();
+
+    fireEvent.click(button);
+    expect(await row.findByText('Solved')).toBeVisible();
+    expect(screen.getByText('13 / 31 solved')).toBeVisible();
+  });
+
+  it('reports a missing submission separately from a failed check', async () => {
+    vi.mocked(cp31Api.getSheet).mockResolvedValue(buildMockSheet());
+    vi.mocked(cp31Api.syncProblem)
+      .mockResolvedValueOnce({ submitted: false })
+      .mockRejectedValueOnce(new Error('Provider unavailable'));
+    renderSheet({ initialRating: 800 });
+
+    const button = await screen.findByRole('button', { name: 'Sync Problem 800-2' });
+    fireEvent.click(button);
+    expect(await screen.findByText('No submission found on Codeforces.')).toBeVisible();
+    fireEvent.click(button);
+    expect(await screen.findByText('Could not check Codeforces. Try again.')).toBeVisible();
+  });
+
   it('renders all 12 rating groups, attribution, sample badge, and progress counts', async () => {
     vi.mocked(cp31Api.getSheet).mockResolvedValueOnce(
       buildMockSheet({

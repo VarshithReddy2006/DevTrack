@@ -1,10 +1,11 @@
 import { Types } from 'mongoose';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ConnectedPlatform } from '../../../db/models/connectedPlatform.model.js';
 import { DsaProblem } from '../../../db/models/dsaProblem.model.js';
 import { DsaSubmission } from '../../../db/models/dsaSubmission.model.js';
 import { PlatformStats } from '../../../db/models/platformStats.model.js';
 import { dsaProblemIdentity } from '../../../modules/dsa/dsa-problem-identity.js';
+import { codeforcesAdapter } from '../../../modules/platform-sync/adapters/codeforces.adapter.js';
 import {
   CP31_GROUP_SIZE,
   CP31_RATINGS,
@@ -16,7 +17,43 @@ import {
 } from '../../../modules/readiness/dsa/cp31/cp31Catalog.js';
 import { cp31Service } from '../../../modules/readiness/dsa/cp31/cp31.service.js';
 
+vi.mock('../../../modules/revision/cardGenerator.service.js', () => ({
+  enqueueSubmissionEvaluation: vi.fn().mockResolvedValue(undefined),
+}));
+
 describe('CP-31 catalog & readiness service', () => {
+  it('persists a checked attempt and promotes a later accepted verdict without duplicating it', async () => {
+    const owner = new Types.ObjectId();
+    const userId = owner.toHexString();
+    const problem = getCp31Catalog().groups[0].problems[0];
+    await expect(cp31Service.syncProblem(userId, problem.problemKey)).rejects.toMatchObject({ statusCode: 409 });
+    await ConnectedPlatform.create({
+      userId: owner, platformName: 'codeforces', username: 'coder123',
+      profileUrl: 'https://codeforces.com/profile/coder123', isConnected: true,
+    });
+    const submission = {
+      externalId: '12345', platform: 'codeforces', problemExternalId: `${problem.contestId}-${problem.index}`,
+      problemUrl: problem.url, title: problem.title, difficulty: 'easy', submittedAt: new Date('2024-11-20T12:00:00Z'),
+    } as const;
+    const check = vi.spyOn(codeforcesAdapter, 'fetchProblemSubmissions')
+      .mockResolvedValueOnce({ submitted: true, submissions: [{ ...submission, status: 'wrong_answer' }] })
+      .mockResolvedValueOnce({ submitted: true, submissions: [{ ...submission, status: 'accepted' }] });
+    try {
+      await expect(cp31Service.syncProblem(userId, problem.problemKey)).resolves.toEqual({ submitted: true });
+      const attempted = await cp31Service.getSheetForUser(userId);
+      expect(attempted.groups[0].problems[0]).toMatchObject({ submitted: true, solved: false });
+      expect(check).toHaveBeenCalledWith('coder123', problem.contestId, problem.index);
+
+      await cp31Service.syncProblem(userId, problem.problemKey);
+      const solved = await cp31Service.getSheetForUser(userId);
+      expect(solved.groups[0].problems[0]).toMatchObject({ submitted: true, solved: true });
+      expect(solved.totalSolved).toBe(1);
+      expect(await DsaSubmission.countDocuments({ userId: owner })).toBe(1);
+    } finally {
+      check.mockRestore();
+    }
+  });
+
   it('validates 12 rating groups (800-1900) with 31 ordered problems each and stable keys', () => {
     const catalog = getCp31Catalog();
     expect(catalog.catalogMode).toBe('sample');

@@ -46,5 +46,6 @@ router.post('/assessments/:sessionId/submit', dsaController.submitAssessment.bin
  * CP-31 Practice Sheet Route
  */
 router.get('/cp31', dsaController.getCp31Sheet.bind(dsaController));
+router.post('/cp31/problems/:problemKey/sync', dsaController.syncCp31Problem.bind(dsaController));
 
 export default router;
