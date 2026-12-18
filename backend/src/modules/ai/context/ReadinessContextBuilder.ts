@@ -119,11 +119,11 @@ class ReadinessContextBuilderClass {
       
       // Fetch readiness data
       const [dsaData, skillsData, projectsData, roadmapData, benchmarksData] = await Promise.all([
-        ReadinessDsa.findOne({ userId }),
-        ReadinessSkills.findOne({ userId }),
-        ReadinessProjects.findOne({ userId }),
-        ReadinessRoadmap.findOne({ userId }),
-        ReadinessBenchmarks.findOne({ userId }),
+        ReadinessDsa.findOne({ userId }).lean(),
+        ReadinessSkills.findOne({ userId }).lean(),
+        ReadinessProjects.findOne({ userId }).lean(),
+        ReadinessRoadmap.findOne({ userId }).lean(),
+        ReadinessBenchmarks.findOne({ userId }).lean(),
       ]);
       
       // Build readiness summary
@@ -135,17 +135,15 @@ class ReadinessContextBuilderClass {
       // Build roadmap gaps
       const roadmapGaps = this.buildRoadmapGaps(roadmapData);
       
-      // Build progression state
-      const progressionState = await this.buildProgressionState(userId, targetRole);
-      
-      // Build recommendations summary
-      const recommendations = await this.buildRecommendationsSummary(userId, targetRole);
+      // Build async context sections in parallel
+      const [progressionState, recommendations, momentumSignals] = await Promise.all([
+        this.buildProgressionState(userId, targetRole),
+        this.buildRecommendationsSummary(userId, targetRole),
+        this.buildMomentumSignals(userId),
+      ]);
       
       // Build benchmark insights
       const benchmarkInsights = this.buildBenchmarkInsights(benchmarksData);
-      
-      // Build momentum signals
-      const momentumSignals = await this.buildMomentumSignals(userId);
       
       // Build trust confidence
       const trustConfidence = this.buildTrustConfidence(dsaData, skillsData, projectsData, roadmapData);
@@ -195,9 +193,10 @@ class ReadinessContextBuilderClass {
     const skillsScore = skillsData?.overallEngineeringDepth || 0;
     const projectsScore = projectsData?.engineeringMaturity || 0;
     const infrastructureScore = projectsData?.infrastructureSophistication || 0;
-    const roadmapProgress = roadmapData 
-      ? (roadmapData.verifiedNodes.length / (roadmapData.verifiedNodes.length + roadmapData.missingDependencies.length)) * 100 
-      : 0;
+    const verifiedCount = Array.isArray(roadmapData?.verifiedNodes) ? roadmapData.verifiedNodes.length : 0;
+    const missingCount = Array.isArray(roadmapData?.missingDependencies) ? roadmapData.missingDependencies.length : 0;
+    const totalRoadmapNodes = verifiedCount + missingCount;
+    const roadmapProgress = totalRoadmapNodes > 0 ? (verifiedCount / totalRoadmapNodes) * 100 : 0;
     
     const overallScore = (dsaScore + skillsScore + projectsScore + infrastructureScore) / 4;
     const confidenceScore = Math.min(
