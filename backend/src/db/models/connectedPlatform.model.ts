@@ -11,6 +11,7 @@ export interface IConnectedPlatform extends Document {
   lastSyncedAt: Date | null;
   syncStatus: 'idle' | 'syncing' | 'error' | 'success';
   syncError: string | null;
+  historyBackfillStatus?: 'idle' | 'complete' | 'partial';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -58,6 +59,11 @@ const connectedPlatformSchema = new Schema<IConnectedPlatform>(
     syncError: {
       type: String,
       default: null,
+    },
+    historyBackfillStatus: {
+      type: String,
+      enum: ['idle', 'complete', 'partial'],
+      default: 'idle',
     },
   },
   {

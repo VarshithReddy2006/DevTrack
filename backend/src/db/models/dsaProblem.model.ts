@@ -8,6 +8,7 @@ export interface IDsaProblem extends Document {
   userId: Schema.Types.ObjectId;
   externalId: string;
   problemKey?: string;
+  platformHandle?: string | null;
   title: string;
   platform: DsaPlatform;
   difficulty: 'easy' | 'medium' | 'hard';
@@ -39,6 +40,10 @@ const dsaProblemSchema = new Schema<IDsaProblem>(
       default: '',
     },
     problemKey: String,
+    platformHandle: {
+      type: String,
+      default: null,
+    },
     difficultyKnown: Boolean,
     title: {
       type: String,

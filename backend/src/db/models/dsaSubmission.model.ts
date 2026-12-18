@@ -7,6 +7,7 @@ export interface IDsaSubmission extends Document {
   userId: Schema.Types.ObjectId;
   problemId: Schema.Types.ObjectId;
   platform: DsaPlatform;
+  platformHandle?: string | null;
   externalId: string;
   status: 'accepted' | 'wrong' | 'time_limit_exceeded' | 'runtime_error' | 'compilation_error';
   language: string;
@@ -39,6 +40,10 @@ const dsaSubmissionSchema = new Schema<IDsaSubmission>(
       enum: ['leetcode', 'codeforces'],
       required: true,
       index: true,
+    },
+    platformHandle: {
+      type: String,
+      default: null,
     },
     externalId: {
       type: String,

@@ -195,6 +195,7 @@ export function handleSseEvent(
       const p = event.payload || {};
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.dsa.dashboard });
+      queryClient.invalidateQueries({ queryKey: ['cp31Sheet'] });
       queryClient.invalidateQueries({ queryKey: ['xp', 'state'] });
       
       const ingested = p.stats?.ingested ?? event.stats?.ingested ?? 0;
@@ -235,6 +236,7 @@ export function handleSseEvent(
 
     // ─── Sync failed ───
     case 'sync_failed': {
+      queryClient.invalidateQueries({ queryKey: ['cp31Sheet'] });
       const errorMsg = event.stats?.error ?? 'Sync encountered an error';
       const platformName = event.platform 
         ? event.platform.charAt(0).toUpperCase() + event.platform.slice(1) 

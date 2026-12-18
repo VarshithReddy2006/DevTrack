@@ -1,11 +1,11 @@
-import mongoose, { Types, type ClientSession } from 'mongoose';
+import mongoose, { Types, type ClientSession, type Schema } from 'mongoose';
 import { DsaProblem, DsaSubmission, DsaContest, DsaTopicProgress } from '../../db/models/index.js';
 import { logger } from '../../shared/logger.js';
 import { createActivity } from '../activity/activity.service.js';
 import { cacheManager } from '../../shared/cache/cacheManager.js';
 import { projectSubmission } from './submission-projections.js';
 import { dsaProblemIdentity } from '../dsa/dsa-problem-identity.js';
-import type { PlatformSubmission, PlatformContest, FetchedPlatformStats } from './adapters/types.js';
+import type { PlatformSubmission, PlatformContest, FetchedPlatformStats, HistoricalSolvedProblem } from './adapters/types.js';
 import { enqueueSubmissionEvaluation } from '../revision/cardGenerator.service.js';
 import { PLATFORM_TOPIC_NAMES } from '../dsa/dsa.constants.js';
 
@@ -21,8 +21,13 @@ async function admissionTransaction<T>(work: (session: ClientSession) => Promise
   }
 }
 
-export async function persistSubmissions(userId: string, submissions: PlatformSubmission[]): Promise<number> {
+export async function persistSubmissions(
+  userId: string,
+  submissions: PlatformSubmission[],
+  platformHandle?: string
+): Promise<number> {
   const userObjId = new Types.ObjectId(userId);
+  const normalizedHandle = platformHandle?.trim().toLowerCase() || null;
   let ingested = 0;
   const evaluations = new Set<string>();
   for (const sub of submissions) {
@@ -52,22 +57,32 @@ export async function persistSubmissions(userId: string, submissions: PlatformSu
         problemKey: sub.platform === 'github' ? undefined : dsaProblemIdentity({
           platform: sub.platform, externalId: sub.problemExternalId, url: sub.problemUrl,
         }).key,
+        platformHandle: normalizedHandle,
         difficultyKnown: sub.difficulty !== 'unknown',
         url: sub.problemUrl ?? '', tags: sub.tags ?? [], category: sub.category ?? 'General',
         status: sub.status === 'accepted' ? 'solved' : 'attempted', isFavorite: false, submissionCount: 0,
       } }, { upsert: true, new: true, session });
       if (!problem) throw new Error('Failed to persist synced problem');
       const [savedSubmission] = await DsaSubmission.create([{ ...key, problemId: problem._id,
+        platformHandle: normalizedHandle,
         status: sub.status === 'accepted' ? 'accepted' : sub.status === 'time_limit' ? 'time_limit_exceeded'
           : sub.status === 'runtime_error' ? 'runtime_error' : sub.status === 'compilation_error' ? 'compilation_error' : 'wrong',
         language: sub.language ?? 'unknown', codeSnippet: null, submittedAt: sub.submittedAt,
         executionTime: sub.runtimeMs ?? null, memoryUsed: sub.memoryKb ?? null, runtimePercentile: sub.runtimePercentile ?? null,
         topicTags: sub.tags ?? [] }], { session });
       await projectSubmission(userObjId, new Types.ObjectId(problem._id.toString()), sub.submittedAt, session);
-      if (sub.difficulty !== 'unknown' || sub.tags?.length) {
+      if (sub.difficulty !== 'unknown' || sub.tags?.length || normalizedHandle) {
         const updateDoc: Record<string, unknown> = {};
+        const setFields: Record<string, unknown> = {};
         if (sub.difficulty !== 'unknown') {
-          updateDoc.$set = { difficulty: sub.difficulty, difficultyKnown: true };
+          setFields.difficulty = sub.difficulty;
+          setFields.difficultyKnown = true;
+        }
+        if (normalizedHandle) {
+          setFields.platformHandle = normalizedHandle;
+        }
+        if (Object.keys(setFields).length > 0) {
+          updateDoc.$set = setFields;
         }
         if (sub.tags?.length) {
           updateDoc.$addToSet = { tags: { $each: sub.tags } };
@@ -89,6 +104,64 @@ export async function persistSubmissions(userId: string, submissions: PlatformSu
   for (const submissionId of evaluations) await enqueueSubmissionEvaluation(userId, submissionId);
   if (submissions.length) await cacheManager.invalidateDashboard(userId);
   return ingested;
+}
+
+const BACKFILL_CHUNK_SIZE = 500;
+
+/**
+ * Bulk-upserts historical accepted Codeforces problems (including solves older
+ * than the 364-day initial submission sync window) without flooding SM-2 revision
+ * evaluation queues.
+ */
+export async function persistHistoricalSolvedProblems(
+  userId: string,
+  platform: 'codeforces',
+  handle: string,
+  solvedProblems: HistoricalSolvedProblem[]
+): Promise<number> {
+  if (!solvedProblems.length) return 0;
+  const userObjId = new Types.ObjectId(userId);
+  const normalizedHandle = handle.trim().toLowerCase();
+  let upsertedOrMatched = 0;
+
+  const ownerRef = userObjId as unknown as Schema.Types.ObjectId;
+  for (let i = 0; i < solvedProblems.length; i += BACKFILL_CHUNK_SIZE) {
+    const slice = solvedProblems.slice(i, i + BACKFILL_CHUNK_SIZE);
+    const ops = slice.map((item) => ({
+      updateOne: {
+        filter: { userId: userObjId, platform, externalId: item.externalId },
+        update: {
+          $setOnInsert: {
+            userId: ownerRef,
+            platform,
+            externalId: item.externalId,
+            title: item.title,
+            difficulty: item.difficulty,
+            difficultyKnown: item.difficultyKnown,
+            url: item.url,
+            category: 'Competitive',
+            isFavorite: false,
+            submissionCount: 1,
+            lastSubmittedAt: item.solvedAt,
+            solvedAt: item.solvedAt,
+          },
+          $set: {
+            problemKey: item.problemKey,
+            platformHandle: normalizedHandle,
+            status: 'solved' as const,
+          },
+          ...(item.tags.length > 0 ? { $addToSet: { tags: { $each: item.tags } } } : {}),
+        },
+        upsert: true,
+      },
+    }));
+
+    const res = await DsaProblem.bulkWrite(ops, { ordered: false });
+    upsertedOrMatched += (res.upsertedCount ?? 0) + (res.modifiedCount ?? 0);
+  }
+
+  await cacheManager.invalidateDashboard(userId);
+  return upsertedOrMatched;
 }
 
 export async function persistContests(userId: string, platform: string, contests: PlatformContest[]): Promise<number> {

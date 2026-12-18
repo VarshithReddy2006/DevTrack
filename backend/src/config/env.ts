@@ -155,6 +155,7 @@ export const env = {
   // Platform Sync Scheduler
   SYNC_ENABLED: getEnvVar('SYNC_ENABLED', 'true') === 'true',
   SYNC_INTERVAL_MINUTES: getEnvVarNumber('SYNC_INTERVAL_MINUTES', NODE_ENV === 'development' ? 5 : 15),
+  CODEFORCES_SYNC_INTERVAL_HOURS: getEnvVarNumber('CODEFORCES_SYNC_INTERVAL_HOURS', 24),
   SYNC_MAX_RETRIES: getEnvVarNumber('SYNC_MAX_RETRIES', 3),
   SYNC_COOLDOWN_MS: getEnvVarNumber('SYNC_COOLDOWN_MS', NODE_ENV === 'development' ? 15_000 : 5 * 60 * 1000),
 

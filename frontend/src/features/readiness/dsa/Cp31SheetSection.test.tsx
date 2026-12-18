@@ -99,13 +99,15 @@ describe('Cp31SheetSection', () => {
       .mockResolvedValueOnce(buildMockSheet())
       .mockResolvedValueOnce(submitted)
       .mockResolvedValueOnce(solved);
-    vi.mocked(cp31Api.syncProblem).mockResolvedValue({ submitted: true });
+    vi.mocked(cp31Api.syncProblem)
+      .mockResolvedValueOnce({ submitted: true, solved: false, verdictStatus: 'attempted' })
+      .mockResolvedValueOnce({ submitted: true, solved: true, verdictStatus: 'accepted' });
 
     renderSheet({ initialRating: 800 });
     const button = await screen.findByRole('button', { name: 'Sync Problem 800-2' });
     const row = within(button.closest('li')!);
     fireEvent.click(button);
-    expect(await row.findByText('Submitted')).toBeVisible();
+    expect(await row.findByText('To do · Attempted')).toBeVisible();
     expect(cp31Api.syncProblem).toHaveBeenCalledWith('codeforces:1902-a');
     expect(screen.getByText('12 / 31 solved')).toBeVisible();
 
@@ -114,18 +116,40 @@ describe('Cp31SheetSection', () => {
     expect(screen.getByText('13 / 31 solved')).toBeVisible();
   });
 
-  it('reports a missing submission separately from a failed check', async () => {
+  it('reports pending verdicts, missing submissions, and errors per row without wiping sibling feedback', async () => {
     vi.mocked(cp31Api.getSheet).mockResolvedValue(buildMockSheet());
     vi.mocked(cp31Api.syncProblem)
-      .mockResolvedValueOnce({ submitted: false })
+      .mockResolvedValueOnce({ submitted: false, solved: false, verdictStatus: 'none' })
+      .mockResolvedValueOnce({ submitted: true, solved: false, verdictStatus: 'pending' })
       .mockRejectedValueOnce(new Error('Provider unavailable'));
     renderSheet({ initialRating: 800 });
 
-    const button = await screen.findByRole('button', { name: 'Sync Problem 800-2' });
-    fireEvent.click(button);
+    const btn2 = await screen.findByRole('button', { name: 'Sync Problem 800-2' });
+    const btn4 = await screen.findByRole('button', { name: 'Sync Problem 800-4' });
+    fireEvent.click(btn2);
     expect(await screen.findByText('No submission found on Codeforces.')).toBeVisible();
-    fireEvent.click(button);
+
+    fireEvent.click(btn4);
+    expect(await screen.findByText(/still testing on Codeforces/i)).toBeVisible();
+    expect(screen.getByText('No submission found on Codeforces.')).toBeVisible();
+
+    fireEvent.click(btn2);
     expect(await screen.findByText('Could not check Codeforces. Try again.')).toBeVisible();
+  });
+
+  it('uses accurate preview wording in sample mode, scrolls into view, and supports Resume practice', async () => {
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+    vi.mocked(cp31Api.getSheet).mockResolvedValue(buildMockSheet());
+
+    renderSheet();
+    expect(await screen.findByText(/Preview Progress \(Sample Catalog\)/i)).toBeVisible();
+    expect(screen.queryByText(/Overall CP-31 Progress/i)).toBeNull();
+    expect(screen.getByText(/Auto-syncs every 24h/i)).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: /Resume practice \(800\)/i }));
+    expect(await screen.findByText('Sample preview order · Tags hidden by default')).toBeVisible();
+    expect(scrollSpy).toHaveBeenCalled();
   });
 
   it('renders all 12 rating groups, attribution, sample badge, and progress counts', async () => {
@@ -266,6 +290,7 @@ describe('Cp31SheetSection', () => {
 
     renderSheet({ onSyncNow });
     expect(await screen.findByText(/Partial submission history indexed/i)).toBeVisible();
-    expect(screen.getByText(/364 days/i)).toBeVisible();
+    expect(screen.getByText(/12 accepted problem records/i)).toBeVisible();
+    expect(screen.getByRole('button', { name: /Sync Full History/i })).toBeVisible();
   });
 });

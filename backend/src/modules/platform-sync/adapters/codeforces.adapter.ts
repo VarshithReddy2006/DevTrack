@@ -1,7 +1,9 @@
+import { logger } from '../../../shared/logger.js';
+import { circuitBreakers } from '../../../shared/circuit-breaker/circuitBreaker.js';
 import { BasePlatformAdapter } from './BasePlatformAdapter.js';
-import { fetchStatsData } from './codeforces.data.js';
+import { fetchStatsData, fetchStatsDataWithHistory } from './codeforces.data.js';
 import { fetchWithRetry } from './http.js';
-import type { PlatformSubmission, PlatformContest, PlatformStats } from './types.js';
+import type { AdapterSyncResult, PlatformSubmission, PlatformContest, PlatformStats } from './types.js';
 
 interface CodeforcesSubmission {
   id?: number;
@@ -42,6 +44,42 @@ export class CodeforcesAdapter extends BasePlatformAdapter {
   async fetchStats(username: string) {
     return { ...await fetchStatsData(username), platform: this.platform, fetchedAt: new Date() };
   }
+
+  override async sync(username: string, since?: Date): Promise<AdapterSyncResult> {
+    const start = Date.now();
+    try {
+      return await circuitBreakers[this.platform].execute(async () => {
+        const { stats: rawStats, solvedProblems } = await fetchStatsDataWithHistory(username);
+        const stats: PlatformStats = { ...rawStats, platform: this.platform, fetchedAt: new Date() };
+        const [submissions, contests, profile] = await Promise.all([
+          this.fetchSubmissions(username, since),
+          this.fetchContests(username, stats),
+          this.fetchProfile(username),
+        ]);
+        return {
+          success: true,
+          stats,
+          submissions,
+          historicalSolvedProblems: solvedProblems,
+          contests,
+          profile,
+          newCount: submissions.length,
+          durationMs: Date.now() - start,
+        };
+      });
+    } catch (error) {
+      logger.warn(`[${this.platform}-adapter] Sync failed`, { error });
+      return {
+        success: false,
+        submissions: [],
+        contests: [],
+        stats: this.emptyStats(),
+        newCount: 0,
+        error: error instanceof Error ? error.message : String(error),
+        durationMs: Date.now() - start,
+      };
+    }
+  }
   async fetchSubmissions(username: string, since?: Date): Promise<PlatformSubmission[]> {
     const cutoff = since ? new Date(since) : new Date();
     if (!since) { cutoff.setDate(cutoff.getDate() - 364); cutoff.setHours(0, 0, 0, 0); }
@@ -64,6 +102,7 @@ export class CodeforcesAdapter extends BasePlatformAdapter {
     const count = 1000;
     const submissions: PlatformSubmission[] = [];
     let submitted = false;
+    let pendingVerdict = false;
     for (let from = 1; ; from += count) {
       const rows = await fetchSubmissionPage('contest.status', new URLSearchParams({
         handle, contestId: String(contestId), from: String(from), count: String(count),
@@ -71,16 +110,20 @@ export class CodeforcesAdapter extends BasePlatformAdapter {
       for (const row of rows) {
         if (row.problem?.contestId !== contestId || row.problem.index?.toUpperCase() !== index.toUpperCase() || row.id == null) continue;
         submitted = true;
+        if (row.verdict === 'TESTING') {
+          pendingVerdict = true;
+          continue;
+        }
         const submission = normalizeSubmission(row, new Date(Number(row.creationTimeSeconds) * 1000));
         if (!submission) continue;
         if (submission.status === 'accepted') {
           submissions.push(submission);
-          return { submitted, submissions };
+          return { submitted, pendingVerdict: false, submissions };
         }
         // Keep the latest judged attempt while looking for any earlier accepted one.
         if (submissions.length === 0) submissions.push(submission);
       }
-      if (rows.length < count) return { submitted, submissions };
+      if (rows.length < count) return { submitted, pendingVerdict, submissions };
     }
   }
 

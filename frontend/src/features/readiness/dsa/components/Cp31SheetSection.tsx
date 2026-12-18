@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useInRouterContext } from 'react-router-dom';
 import {
@@ -8,15 +8,29 @@ import {
   Award,
   CheckCircle2,
   Circle,
+  Clock,
   ExternalLink,
   Info,
   Link2Off,
+  Play,
   RefreshCw,
 } from 'lucide-react';
 import { cp31Api } from '../cp31Api';
-import type { Cp31Group, Cp31Rating, Cp31SyncState } from '../cp31Types';
+import type {
+  Cp31CatalogMode,
+  Cp31Group,
+  Cp31Rating,
+  Cp31SyncState,
+  Cp31VerdictStatus,
+} from '../cp31Types';
 
 type FilterMode = 'all' | 'solved' | 'todo';
+
+interface RowSyncFeedback {
+  verdictStatus: Cp31VerdictStatus;
+  message: string | null;
+  isError?: boolean;
+}
 
 export interface Cp31SheetSectionProps {
   initialRating?: number | null;
@@ -48,21 +62,22 @@ function SyncStateBanner({
             <p className="font-semibold">Progress unavailable — Codeforces handle not linked</p>
             <p className="mt-0.5 text-xs text-amber-800/90 dark:text-amber-200/80">
               Connect your Codeforces handle in your profile to automatically mark solved CP-31
-              problems. You can still browse all 12 rating tiers and open problems directly.
+              problems and enable 24-hour sync. You can still browse all 12 rating tiers and open
+              problems directly.
             </p>
           </div>
         </div>
         {inRouter ? (
           <Link
             to="/profile"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950"
           >
             Link Codeforces handle <ArrowUpRight size={13} />
           </Link>
         ) : (
           <a
             href="/profile"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950"
           >
             Link Codeforces handle <ArrowUpRight size={13} />
           </a>
@@ -85,7 +100,8 @@ function SyncStateBanner({
               <span className="font-mono">{syncState.handle}</span>
             </p>
             <p className="mt-0.5 text-xs text-sky-800/90 dark:text-sky-200/80">
-              Run your first Codeforces sync to populate completion badges across the CP-31 sheet.
+              Run your first Codeforces sync to mark previously solved problems as Solved and
+              remaining problems as To do.
             </p>
           </div>
         </div>
@@ -94,7 +110,7 @@ function SyncStateBanner({
             type="button"
             disabled={isSyncing}
             onClick={onSyncNow}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F766E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0D625B] disabled:opacity-50 cursor-pointer"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#0F766E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0D625B] disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw size={13} className={isSyncing ? 'animate-spin' : undefined} />
             {isSyncing ? 'Syncing…' : 'Sync Codeforces Now'}
@@ -128,7 +144,7 @@ function SyncStateBanner({
             type="button"
             disabled={isSyncing}
             onClick={onSyncNow}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50 cursor-pointer dark:border-rose-500/40 dark:bg-[#1B222A] dark:text-rose-200"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50 cursor-pointer dark:border-rose-500/40 dark:bg-[#1B222A] dark:text-rose-200"
           >
             <RefreshCw size={13} className={isSyncing ? 'animate-spin' : undefined} />
             Retry Sync
@@ -151,12 +167,23 @@ function SyncStateBanner({
             <p className="mt-0.5 text-xs text-amber-800/90 dark:text-amber-200/80">
               Codeforces reports {syncState.reportedSolvedCount} solved problems for{' '}
               <span className="font-mono">{syncState.handle}</span>, while{' '}
-              {syncState.indexedSolvedCount} accepted problem records are currently indexed
-              (DevTrack’s initial sync imports the last 364 days of submissions). Older solves may
-              appear as To do.
+              {syncState.indexedSolvedCount} accepted problem records are currently indexed. Older
+              solves may appear as To do until your next full sync completes, or you can use Sync
+              on any row.
             </p>
           </div>
         </div>
+        {onSyncNow && (
+          <button
+            type="button"
+            disabled={isSyncing}
+            onClick={onSyncNow}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer dark:border-amber-500/40 dark:bg-[#1B222A] dark:text-amber-100"
+          >
+            <RefreshCw size={13} className={isSyncing ? 'animate-spin' : undefined} />
+            {isSyncing ? 'Syncing…' : 'Sync Full History'}
+          </button>
+        )}
       </div>
     );
   }
@@ -166,20 +193,62 @@ function SyncStateBanner({
 
 function GroupDetailView({
   group,
+  catalogMode,
   progressAvailable,
   canSyncProblem,
+  focusFirstTodo,
   onBack,
 }: {
   group: Cp31Group;
+  catalogMode: Cp31CatalogMode;
   progressAvailable: boolean;
   canSyncProblem: boolean;
+  focusFirstTodo?: boolean;
   onBack: () => void;
 }) {
   const [filter, setFilter] = useState<FilterMode>('all');
+  const [rowFeedback, setRowFeedback] = useState<Record<string, RowSyncFeedback>>({});
+  const detailContainerRef = useRef<HTMLDivElement | null>(null);
+  const firstTodoRef = useRef<HTMLLIElement | null>(null);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const target = focusFirstTodo && firstTodoRef.current ? firstTodoRef.current : detailContainerRef.current;
+    if (target && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    detailContainerRef.current?.focus({ preventScroll: true });
+  }, [group.rating, focusFirstTodo]);
+
   const problemSync = useMutation({
     mutationFn: (problemKey: string) => cp31Api.syncProblem(problemKey),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cp31Sheet'] }),
+    onSuccess: (res, problemKey) => {
+      const verdictStatus: Cp31VerdictStatus =
+        res.verdictStatus ?? (res.solved ? 'accepted' : res.submitted ? 'attempted' : 'none');
+      let message: string | null = null;
+      if (verdictStatus === 'none') {
+        message = 'No submission found on Codeforces.';
+      } else if (verdictStatus === 'pending') {
+        message = 'Submission verdict is still testing on Codeforces. Check again shortly.';
+      } else if (verdictStatus === 'attempted') {
+        message = 'Attempt recorded on Codeforces — not yet accepted (remains To do).';
+      }
+      setRowFeedback((prev) => ({
+        ...prev,
+        [problemKey]: { verdictStatus, message, isError: false },
+      }));
+      void queryClient.invalidateQueries({ queryKey: ['cp31Sheet'] });
+    },
+    onError: (_err, problemKey) => {
+      setRowFeedback((prev) => ({
+        ...prev,
+        [problemKey]: {
+          verdictStatus: 'none',
+          message: 'Could not check Codeforces. Try again.',
+          isError: true,
+        },
+      }));
+    },
   });
 
   const filteredProblems = useMemo(() => {
@@ -188,73 +257,82 @@ function GroupDetailView({
     return group.problems.filter((p) => !p.solved);
   }, [group.problems, filter, progressAvailable]);
 
+  const firstTodoKey = useMemo(
+    () => (progressAvailable ? group.problems.find((p) => !p.solved)?.problemKey ?? null : null),
+    [group.problems, progressAvailable]
+  );
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E3DC] bg-white px-3.5 py-2 text-xs font-semibold text-[#111315] hover:border-[#0F766E]/40 cursor-pointer dark:border-white/15 dark:bg-[#1B222A] dark:text-white"
-        >
-          <ArrowLeft size={14} /> All 12 Rating Groups
-        </button>
+    <div ref={detailContainerRef} tabIndex={-1} className="space-y-4 outline-none">
+      {/* Compact Header & Filter Bar */}
+      <div className="space-y-3 rounded-2xl border border-[#E5E3DC] bg-white p-3.5 shadow-xs dark:border-white/10 dark:bg-[#14191F] sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#111315] hover:border-[#0F766E]/40 cursor-pointer dark:border-white/15 dark:bg-[#1B222A] dark:text-white"
+          >
+            <ArrowLeft size={14} /> All 12 Rating Groups
+          </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold text-[#111315] tabular-nums dark:border-white/10 dark:bg-white/5 dark:text-white">
-            Rating {group.rating}
-          </span>
-          <span className="rounded-xl border border-[#0F766E]/25 bg-[#ECFDF5] px-3 py-1.5 text-xs font-semibold text-[#0F766E] tabular-nums dark:border-teal-500/30 dark:bg-teal-950/40 dark:text-emerald-300">
-            {progressAvailable && group.solvedCount !== null
-              ? `${group.solvedCount} / ${group.totalCount} solved`
-              : `Progress unavailable (${group.totalCount} problems)`}
-          </span>
-        </div>
-      </div>
-
-      {/* Filter Bar — preserves official 1..31 ordering */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E3DC] bg-white p-3.5 dark:border-white/10 dark:bg-[#14191F]">
-        <div
-          role="group"
-          aria-label="Filter problems by completion status"
-          className="inline-flex rounded-xl bg-[#EFECE4]/80 p-1 dark:bg-[#1B222A]"
-        >
-          {(
-            [
-              ['all', `All (${group.totalCount})`],
-              [
-                'solved',
-                progressAvailable && group.solvedCount !== null
-                  ? `Solved (${group.solvedCount})`
-                  : 'Solved',
-              ],
-              [
-                'todo',
-                progressAvailable && group.solvedCount !== null
-                  ? `To do (${group.totalCount - group.solvedCount})`
-                  : 'To do',
-              ],
-            ] as Array<[FilterMode, string]>
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              disabled={!progressAvailable && key !== 'all'}
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                filter === key
-                  ? 'bg-white text-[#0F766E] shadow-xs dark:bg-[#14191F] dark:text-[#34D399]'
-                  : 'text-[#5A5E66] hover:text-[#111315] dark:text-[#A6B0BD] dark:hover:text-white'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-2.5 py-1 text-xs font-bold text-[#111315] tabular-nums dark:border-white/10 dark:bg-white/5 dark:text-white">
+              Rating {group.rating}
+            </span>
+            <span className="rounded-xl border border-[#0F766E]/25 bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#0F766E] tabular-nums dark:border-teal-500/30 dark:bg-teal-950/40 dark:text-emerald-300">
+              {progressAvailable && group.solvedCount !== null
+                ? `${group.solvedCount} / ${group.totalCount} solved`
+                : `Progress unavailable (${group.totalCount} problems)`}
+            </span>
+          </div>
         </div>
 
-        <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
-          Official CP-31 order · Tags hidden to prevent solution spoilers
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#EFECE4] pt-3 dark:border-white/10">
+          <div
+            role="group"
+            aria-label="Filter problems by completion status"
+            className="inline-flex rounded-xl bg-[#EFECE4]/80 p-1 dark:bg-[#1B222A]"
+          >
+            {(
+              [
+                ['all', `All (${group.totalCount})`],
+                [
+                  'solved',
+                  progressAvailable && group.solvedCount !== null
+                    ? `Solved (${group.solvedCount})`
+                    : 'Solved',
+                ],
+                [
+                  'todo',
+                  progressAvailable && group.solvedCount !== null
+                    ? `To do (${group.totalCount - group.solvedCount})`
+                    : 'To do',
+                ],
+              ] as Array<[FilterMode, string]>
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                disabled={!progressAvailable && key !== 'all'}
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  filter === key
+                    ? 'bg-white text-[#0F766E] shadow-xs dark:bg-[#14191F] dark:text-[#34D399]'
+                    : 'text-[#5A5E66] hover:text-[#111315] dark:text-[#A6B0BD] dark:hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
+            {catalogMode === 'approved'
+              ? 'Official CP-31 order · Tags hidden to prevent solution spoilers'
+              : 'Sample preview order · Tags hidden by default'}
+          </p>
+        </div>
       </div>
 
       {/* Problem Rows */}
@@ -268,95 +346,128 @@ function GroupDetailView({
         ) : (
           <ul className="divide-y divide-[#EFECE4] dark:divide-white/10">
             {filteredProblems.map((problem) => {
-              const isCheckedRow = problemSync.variables === problem.problemKey;
-              const isChecking = isCheckedRow && problemSync.isPending;
-              const submitted = problem.submitted || (isCheckedRow && problemSync.data?.submitted);
-              const status = problem.solved
+              const isChecking =
+                problemSync.isPending && problemSync.variables === problem.problemKey;
+              const feedback = rowFeedback[problem.problemKey];
+              const isPending = !problem.solved && feedback?.verdictStatus === 'pending';
+              const isAttempted =
+                !problem.solved &&
+                !isPending &&
+                (Boolean(problem.submitted) || feedback?.verdictStatus === 'attempted');
+
+              const statusLabel = problem.solved
                 ? 'Solved'
-                : submitted ? 'Submitted' : progressAvailable ? 'To do' : 'Unavailable';
+                : isPending
+                  ? 'To do · Pending verdict'
+                  : isAttempted
+                    ? 'To do · Attempted'
+                    : progressAvailable
+                      ? 'To do'
+                      : 'Unavailable';
+
+              const badgeClass = problem.solved
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                : isPending || isAttempted
+                  ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                  : 'border-[#E5E3DC] bg-white text-[#5A5E66] dark:border-white/15 dark:bg-[#1B222A] dark:text-[#A6B0BD]';
+
               return (
                 <li
                   key={problem.problemKey}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-[#FAF9F6] dark:hover:bg-white/[0.03] sm:px-5"
+                  ref={problem.problemKey === firstTodoKey ? firstTodoRef : undefined}
+                  className="flex flex-col gap-2.5 px-4 py-3.5 transition-colors hover:bg-[#FAF9F6] dark:hover:bg-white/[0.03] sm:px-5"
                 >
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] text-xs font-bold text-[#5A5E66] tabular-nums dark:border-white/10 dark:bg-white/5 dark:text-[#A6B0BD]">
-                      {String(problem.order).padStart(2, '0')}
-                    </span>
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+                      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] text-xs font-bold text-[#5A5E66] tabular-nums dark:border-white/10 dark:bg-white/5 dark:text-[#A6B0BD]">
+                        {String(problem.order).padStart(2, '0')}
+                      </span>
 
-                    {progressAvailable ? (
-                      problem.solved ? (
-                        <CheckCircle2
-                          size={18}
-                          aria-label="Solved"
-                          className="shrink-0 text-[#0F766E] dark:text-emerald-400"
-                        />
+                      {progressAvailable ? (
+                        problem.solved ? (
+                          <CheckCircle2
+                            size={18}
+                            aria-label="Solved"
+                            className="mt-0.5 shrink-0 text-[#0F766E] sm:mt-0 dark:text-emerald-400"
+                          />
+                        ) : (
+                          <Circle
+                            size={18}
+                            aria-label="To do"
+                            className="mt-0.5 shrink-0 text-[#B8BCC4] sm:mt-0 dark:text-[#5A6573]"
+                          />
+                        )
                       ) : (
                         <Circle
                           size={18}
-                          aria-label="To do"
-                          className="shrink-0 text-[#B8BCC4] dark:text-[#5A6573]"
+                          aria-label="Progress unavailable"
+                          className="mt-0.5 shrink-0 text-[#D5D3CA] sm:mt-0 dark:text-white/20"
                         />
-                      )
-                    ) : (
-                      <Circle
-                        size={18}
-                        aria-label="Progress unavailable"
-                        className="shrink-0 text-[#D5D3CA] dark:text-white/20"
-                      />
-                    )}
+                      )}
 
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-[#111315] dark:text-[#F3F5F7]">
-                          {problem.title}
-                        </span>
-                        <span className="rounded-md border border-[#E5E3DC] bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#5A5E66] dark:border-white/10 dark:bg-white/5 dark:text-[#A6B0BD]">
-                          {problem.contestId}
-                          {problem.index}
-                        </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-[#111315] line-clamp-2 dark:text-[#F3F5F7]">
+                            {problem.title}
+                          </span>
+                          <span className="shrink-0 rounded-md border border-[#E5E3DC] bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#5A5E66] dark:border-white/10 dark:bg-white/5 dark:text-[#A6B0BD]">
+                            {problem.contestId}
+                            {problem.index}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end sm:gap-2.5">
+                      <span
+                        aria-live="polite"
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}
+                      >
+                        {problem.solved && <CheckCircle2 size={12} aria-hidden="true" />}
+                        {isPending && <Clock size={12} aria-hidden="true" />}
+                        {statusLabel}
+                      </span>
+
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={problem.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[#E5E3DC] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] transition-colors hover:border-[#0F766E]/40 hover:bg-[#ECFDF5] dark:border-white/15 dark:bg-[#1B222A] dark:text-emerald-400 dark:hover:bg-teal-950/40"
+                        >
+                          Codeforces <ExternalLink size={12} />
+                        </a>
+                        {canSyncProblem && (
+                          <button
+                            type="button"
+                            aria-label={`Sync ${problem.title}`}
+                            aria-busy={isChecking}
+                            disabled={problemSync.isPending}
+                            onClick={() => problemSync.mutate(problem.problemKey)}
+                            className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[#E5E3DC] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#ECFDF5] disabled:opacity-50 cursor-pointer dark:border-white/15 dark:bg-[#1B222A] dark:text-emerald-400 dark:hover:bg-teal-950/40"
+                          >
+                            <RefreshCw
+                              size={12}
+                              aria-hidden="true"
+                              className={isChecking ? 'animate-spin' : undefined}
+                            />
+                            {isChecking ? 'Checking…' : 'Sync'}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-                    <span
-                      aria-live="polite"
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                        problem.solved || submitted
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                          : 'border-[#E5E3DC] bg-white text-[#5A5E66] dark:border-white/15 dark:bg-[#1B222A] dark:text-[#A6B0BD]'
+                  {feedback?.message && !problem.solved && (
+                    <p
+                      role="status"
+                      className={`text-right text-xs ${
+                        feedback.isError
+                          ? 'text-rose-700 dark:text-rose-300'
+                          : 'text-[#5A5E66] dark:text-[#A6B0BD]'
                       }`}
                     >
-                      {(problem.solved || submitted) && <CheckCircle2 size={12} aria-hidden="true" />}
-                      {status}
-                    </span>
-
-                    <a
-                      href={problem.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#E5E3DC] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] transition-colors hover:border-[#0F766E]/40 hover:bg-[#ECFDF5] dark:border-white/15 dark:bg-[#1B222A] dark:text-emerald-400 dark:hover:bg-teal-950/40"
-                    >
-                      Codeforces <ExternalLink size={12} />
-                    </a>
-                    {canSyncProblem && (
-                      <button
-                        type="button"
-                        aria-label={`Sync ${problem.title}`}
-                        aria-busy={isChecking}
-                        disabled={problemSync.isPending}
-                        onClick={() => problemSync.mutate(problem.problemKey)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#E5E3DC] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#ECFDF5] disabled:opacity-50 dark:border-white/15 dark:bg-[#1B222A] dark:text-emerald-400 dark:hover:bg-teal-950/40"
-                      >
-                        <RefreshCw size={12} aria-hidden="true" className={isChecking ? 'animate-spin' : undefined} />
-                        {isChecking ? 'Checking…' : 'Sync'}
-                      </button>
-                    )}
-                  </div>
-                  {isCheckedRow && (problemSync.isError || problemSync.data?.submitted === false) && (
-                    <p role="status" className="w-full text-right text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
-                      {problemSync.isError ? 'Could not check Codeforces. Try again.' : 'No submission found on Codeforces.'}
+                      {feedback.message}
                     </p>
                   )}
                 </li>
@@ -380,6 +491,7 @@ export function Cp31SheetSection({
       ? (initialRating as Cp31Rating)
       : null
   );
+  const [focusFirstTodo, setFocusFirstTodo] = useState(false);
 
   useEffect(() => {
     if (initialRating && initialRating >= 800 && initialRating <= 1900) {
@@ -395,7 +507,8 @@ export function Cp31SheetSection({
     staleTime: 30_000,
   });
 
-  const selectGroup = (rating: Cp31Rating | null) => {
+  const selectGroup = (rating: Cp31Rating | null, jumpToTodo = false) => {
+    setFocusFirstTodo(jumpToTodo);
     setSelectedRating(rating);
     onRatingChange?.(rating);
   };
@@ -406,7 +519,7 @@ export function Cp31SheetSection({
         <div className="h-28 rounded-2xl bg-slate-200/70 dark:bg-white/10" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="h-36 rounded-2xl bg-slate-200/70 dark:bg-white/10" />
+            <div key={idx} className="h-32 rounded-2xl bg-slate-200/70 dark:bg-white/10" />
           ))}
         </div>
       </div>
@@ -429,9 +542,16 @@ export function Cp31SheetSection({
     ? sheet.groups.find((g) => g.rating === selectedRating) ?? null
     : null;
 
+  const resumeGroup =
+    sheet.syncState.progressAvailable &&
+    sheet.totalSolved !== null &&
+    sheet.totalSolved < sheet.totalProblems
+      ? sheet.groups.find((g) => (g.solvedCount ?? 0) < g.totalCount) ?? null
+      : null;
+
   return (
-    <div className="space-y-6">
-      {/* Attribution & Official CP-31 Header */}
+    <div className="space-y-6 pb-24 md:pb-20">
+      {/* Attribution & Header */}
       <section className="rounded-2xl border border-[#E5E3DC] bg-white p-5 shadow-[0_10px_30px_-24px_rgba(17,19,21,0.18)] dark:border-white/10 dark:bg-[#14191F] sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
@@ -458,17 +578,32 @@ export function Cp31SheetSection({
               <strong className="font-semibold text-[#111315] dark:text-white">
                 {sheet.attribution.organization}
               </strong>
-              . 12 rating tiers × 31 handpicked problems in official order, kept spoiler-free by
-              default.
+              .{' '}
+              {sheet.catalogMode === 'approved'
+                ? '12 rating tiers × 31 handpicked problems in official order, kept spoiler-free by default.'
+                : '12 rating tiers × 31 sample Codeforces problems in preview order, kept spoiler-free by default.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {resumeGroup && !activeGroup && (
+              <button
+                type="button"
+                onClick={() => selectGroup(resumeGroup.rating, true)}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0D625B] cursor-pointer"
+              >
+                <Play size={12} /> Resume practice ({resumeGroup.rating})
+              </button>
+            )}
             <a
               href={sheet.attribution.officialSheetUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0D625B]"
+              className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+                resumeGroup && !activeGroup
+                  ? 'border border-[#E5E3DC] bg-white text-[#111315] hover:border-[#0F766E]/40 hover:bg-[#FAF9F6] dark:border-white/15 dark:bg-[#1B222A] dark:text-white'
+                  : 'bg-[#0F766E] text-white hover:bg-[#0D625B]'
+              }`}
             >
               Official CP-31 Sheet <ExternalLink size={13} />
             </a>
@@ -476,7 +611,7 @@ export function Cp31SheetSection({
               href={sheet.attribution.announcementUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E3DC] bg-white px-3.5 py-2 text-xs font-semibold text-[#111315] transition-colors hover:border-[#0F766E]/40 hover:bg-[#FAF9F6] dark:border-white/15 dark:bg-[#1B222A] dark:text-white"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#E5E3DC] bg-white px-3.5 py-2 text-xs font-semibold text-[#111315] transition-colors hover:border-[#0F766E]/40 hover:bg-[#FAF9F6] dark:border-white/15 dark:bg-[#1B222A] dark:text-white"
             >
               Priyansh’s Announcement <ExternalLink size={13} />
             </a>
@@ -484,9 +619,11 @@ export function Cp31SheetSection({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE4] pt-4 text-xs dark:border-white/10">
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="font-semibold text-[#111315] tabular-nums dark:text-white">
-              Overall CP-31 Progress:{' '}
+              {sheet.catalogMode === 'approved'
+                ? 'Overall CP-31 Progress: '
+                : 'Preview Progress (Sample Catalog): '}
               <span className="text-[#0F766E] dark:text-emerald-400">
                 {sheet.syncState.progressAvailable && sheet.totalSolved !== null
                   ? `${sheet.totalSolved} / ${sheet.totalProblems} solved`
@@ -496,6 +633,11 @@ export function Cp31SheetSection({
             {sheet.syncState.handle && (
               <span className="text-[#5A5E66] dark:text-[#A6B0BD]">
                 Handle: <span className="font-mono font-semibold">{sheet.syncState.handle}</span>
+              </span>
+            )}
+            {sheet.syncState.handle && (
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">
+                Auto-syncs every {sheet.syncState.syncIntervalHours ?? 24}h
               </span>
             )}
           </div>
@@ -527,8 +669,10 @@ export function Cp31SheetSection({
       {activeGroup ? (
         <GroupDetailView
           group={activeGroup}
+          catalogMode={sheet.catalogMode}
           progressAvailable={sheet.syncState.progressAvailable}
           canSyncProblem={Boolean(sheet.syncState.handle)}
+          focusFirstTodo={focusFirstTodo}
           onBack={() => selectGroup(null)}
         />
       ) : (
@@ -544,10 +688,10 @@ export function Cp31SheetSection({
                 key={group.rating}
                 type="button"
                 onClick={() => selectGroup(group.rating)}
-                className="group flex flex-col justify-between rounded-2xl border border-[#E5E3DC] bg-white p-5 text-left shadow-xs transition-all hover:border-[#0F766E]/45 hover:shadow-md cursor-pointer dark:border-white/10 dark:bg-[#14191F]"
+                className="group flex flex-col justify-between rounded-2xl border border-[#E5E3DC] bg-white p-4 text-left shadow-xs transition-all hover:border-[#0F766E]/45 hover:shadow-md cursor-pointer dark:border-white/10 dark:bg-[#14191F]"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="inline-flex items-center rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1 text-base font-bold text-[#111315] tabular-nums dark:border-white/10 dark:bg-white/5 dark:text-white">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-2.5 py-1 text-base font-bold text-[#111315] tabular-nums dark:border-white/10 dark:bg-white/5 dark:text-white">
                     {group.rating}
                   </span>
                   <span className="text-xs font-semibold text-[#0F766E] tabular-nums dark:text-emerald-400">
@@ -557,22 +701,15 @@ export function Cp31SheetSection({
                   </span>
                 </div>
 
-                <div className="mt-5 space-y-2">
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFECE4] dark:bg-white/10">
+                <div className="mt-4 space-y-2">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EFECE4] dark:bg-white/10">
                     <div
                       className="h-full rounded-full bg-[#0F766E] transition-all"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
-                    <span>
-                      {sheet.syncState.progressAvailable
-                        ? `${pct}% complete`
-                        : 'Progress unavailable'}
-                    </span>
-                    <span className="font-semibold text-[#0F766E] group-hover:underline dark:text-emerald-400">
-                      Open 31 problems →
-                    </span>
+                  <div className="flex items-center justify-end text-xs font-semibold text-[#0F766E] group-hover:underline dark:text-emerald-400">
+                    Open →
                   </div>
                 </div>
               </button>

@@ -62,11 +62,16 @@ export type Cp31SyncStatus =
   | 'incomplete_history'
   | 'ready';
 
+export type Cp31HistoryBackfillStatus = 'idle' | 'complete' | 'partial';
+
 export interface Cp31SyncState {
   status: Cp31SyncStatus;
   progressAvailable: boolean;
   handle: string | null;
   lastSyncedAt: string | null;
+  nextSyncAt: string | null;
+  syncIntervalHours: number;
+  historyBackfillStatus: Cp31HistoryBackfillStatus;
   syncError: string | null;
   indexedSolvedCount: number;
   reportedSolvedCount: number | null;
@@ -83,8 +88,12 @@ export interface Cp31LearnerProblemRow {
   solved: boolean;
 }
 
+export type Cp31VerdictStatus = 'accepted' | 'pending' | 'attempted' | 'none';
+
 export interface Cp31ProblemSyncResponse {
   submitted: boolean;
+  solved: boolean;
+  verdictStatus: Cp31VerdictStatus;
 }
 
 export interface Cp31LearnerGroup {

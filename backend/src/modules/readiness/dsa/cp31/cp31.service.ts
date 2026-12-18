@@ -52,14 +52,22 @@ export class Cp31Service {
     const handle = connection?.username?.trim();
     if (!connection || !handle) throw Object.assign(new Error('Link your Codeforces handle first'), { statusCode: 409 });
 
-    const { submitted, submissions } = await codeforcesAdapter.fetchProblemSubmissions(
+    const { submitted, pendingVerdict, submissions } = await codeforcesAdapter.fetchProblemSubmissions(
       handle, problem.contestId, problem.index,
     );
     if (!await ConnectedPlatform.exists({ ...account, _id: connection._id, username: connection.username })) {
       throw Object.assign(new Error('Your linked Codeforces account changed. Try syncing again.'), { statusCode: 409 });
     }
-    if (submissions.length) await persistSubmissions(userId, submissions);
-    return { submitted };
+    if (submissions.length) await persistSubmissions(userId, submissions, handle);
+    const hasAccepted = submissions.some((entry) => entry.status === 'accepted');
+    const verdictStatus = hasAccepted
+      ? 'accepted'
+      : pendingVerdict
+        ? 'pending'
+        : submitted
+          ? 'attempted'
+          : 'none';
+    return { submitted, solved: hasAccepted, verdictStatus };
   }
 
   async getSheetForUser(
@@ -79,7 +87,7 @@ export class Cp31Service {
         problemKey: problem.problemKey,
         title: problem.title,
         url: problem.url,
-        submitted: submittedKeys.has(problem.problemKey),
+        submitted: syncState.status !== 'unlinked' && submittedKeys.has(problem.problemKey),
         solved: syncState.progressAvailable ? solvedKeys.has(problem.problemKey) : false,
       }));
 
@@ -115,6 +123,7 @@ export class Cp31Service {
     submittedKeys: Set<string>;
     syncState: Cp31SyncState;
   }> {
+    const syncIntervalHours = env.CODEFORCES_SYNC_INTERVAL_HOURS;
     if (!isObjectIdOrHexString(userId)) {
       return {
         solvedKeys: new Set(),
@@ -124,6 +133,9 @@ export class Cp31Service {
           progressAvailable: false,
           handle: null,
           lastSyncedAt: null,
+          nextSyncAt: null,
+          syncIntervalHours,
+          historyBackfillStatus: 'idle',
           syncError: null,
           indexedSolvedCount: 0,
           reportedSolvedCount: null,
@@ -132,20 +144,9 @@ export class Cp31Service {
     }
 
     const owner = new Types.ObjectId(userId);
-    const [connection, stats, acceptedSubmissions, cfProblems] = await Promise.all([
-      ConnectedPlatform.findOne({ userId: owner, platformName: 'codeforces' })
-        .select('isConnected username lastSyncedAt syncStatus syncError')
-        .lean(),
-      PlatformStats.findOne({ userId: owner, platformName: 'codeforces' })
-        .select('username totalSolved fetchedAt')
-        .lean(),
-      DsaSubmission.find({ userId: owner, platform: 'codeforces', status: 'accepted' })
-        .select('problemId')
-        .lean(),
-      DsaProblem.find({ userId: owner, platform: 'codeforces' })
-        .select('platform externalId url problemKey status submissionCount')
-        .lean(),
-    ]);
+    const connection = await ConnectedPlatform.findOne({ userId: owner, platformName: 'codeforces' })
+      .select('isConnected username lastSyncedAt syncStatus syncError historyBackfillStatus')
+      .lean();
 
     const handle = connection?.username?.trim() || null;
     const isLinked = Boolean(connection?.isConnected && handle);
@@ -159,12 +160,36 @@ export class Cp31Service {
           progressAvailable: false,
           handle: null,
           lastSyncedAt: null,
+          nextSyncAt: null,
+          syncIntervalHours,
+          historyBackfillStatus: 'idle',
           syncError: null,
           indexedSolvedCount: 0,
           reportedSolvedCount: null,
         },
       };
     }
+
+    const normalizedHandle = handle!.toLowerCase();
+    const handleScope = {
+      $or: [
+        { platformHandle: normalizedHandle },
+        { platformHandle: null },
+        { platformHandle: { $exists: false } },
+      ],
+    };
+
+    const [stats, acceptedSubmissions, cfProblems] = await Promise.all([
+      PlatformStats.findOne({ userId: owner, platformName: 'codeforces' })
+        .select('username totalSolved fetchedAt')
+        .lean(),
+      DsaSubmission.find({ userId: owner, platform: 'codeforces', status: 'accepted', ...handleScope })
+        .select('problemId')
+        .lean(),
+      DsaProblem.find({ userId: owner, platform: 'codeforces', ...handleScope })
+        .select('platform externalId url problemKey status submissionCount')
+        .lean(),
+    ]);
 
     const acceptedProblemIds = new Set(acceptedSubmissions.map((s) => s.problemId.toString()));
     const solvedKeys = new Set<string>();
@@ -192,6 +217,10 @@ export class Cp31Service {
     const lastSyncedAt = connection?.lastSyncedAt
       ? connection.lastSyncedAt.toISOString()
       : null;
+    const nextSyncAt = connection?.lastSyncedAt
+      ? new Date(connection.lastSyncedAt.getTime() + syncIntervalHours * 3_600_000).toISOString()
+      : null;
+    const historyBackfillStatus = connection?.historyBackfillStatus ?? 'idle';
 
     if (connection?.syncStatus === 'error') {
       const hasAnyHistory = Boolean(lastSyncedAt || indexedSolvedCount > 0);
@@ -203,6 +232,9 @@ export class Cp31Service {
           progressAvailable: hasAnyHistory,
           handle,
           lastSyncedAt,
+          nextSyncAt,
+          syncIntervalHours,
+          historyBackfillStatus,
           syncError: connection.syncError ?? 'Codeforces sync failed.',
           indexedSolvedCount,
           reportedSolvedCount,
@@ -219,6 +251,9 @@ export class Cp31Service {
           progressAvailable: false,
           handle,
           lastSyncedAt: null,
+          nextSyncAt: null,
+          syncIntervalHours,
+          historyBackfillStatus,
           syncError: null,
           indexedSolvedCount: 0,
           reportedSolvedCount,
@@ -226,9 +261,11 @@ export class Cp31Service {
       };
     }
 
-    // Codeforces initial submission sync only fetches the last 364 days, while
-    // PlatformStats.totalSolved counts full account solves. Surface incomplete history.
-    if (reportedSolvedCount !== null && reportedSolvedCount > indexedSolvedCount) {
+    // Surface partial progress when reported solves exceed indexed solves or backfill is incomplete.
+    if (
+      (reportedSolvedCount !== null && reportedSolvedCount > indexedSolvedCount) ||
+      historyBackfillStatus === 'partial'
+    ) {
       return {
         solvedKeys,
         submittedKeys,
@@ -237,6 +274,9 @@ export class Cp31Service {
           progressAvailable: true,
           handle,
           lastSyncedAt,
+          nextSyncAt,
+          syncIntervalHours,
+          historyBackfillStatus,
           syncError: null,
           indexedSolvedCount,
           reportedSolvedCount,
@@ -252,6 +292,9 @@ export class Cp31Service {
         progressAvailable: true,
         handle,
         lastSyncedAt,
+        nextSyncAt,
+        syncIntervalHours,
+        historyBackfillStatus,
         syncError: null,
         indexedSolvedCount,
         reportedSolvedCount,

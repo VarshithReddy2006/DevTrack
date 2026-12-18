@@ -69,9 +69,13 @@ export function startPlatformSyncWorker(): Worker<PlatformSyncJobData> {
         syncState.beginSync();
 
         try {
-          const result = await syncPlatform(userId, platformName);
+          const result = await syncPlatform(userId, platformName, { scheduled: true });
 
           const durationMs = Date.now() - startTime;
+          if (result.skipped) {
+            syncState.completeSync('success', durationMs);
+            return result;
+          }
           logger.info('[worker] Platform sync job completed', {
             event: 'job_completed',
             queue: QueueNames.PLATFORM_SYNC,

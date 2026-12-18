@@ -119,10 +119,19 @@ it('checks a Codeforces contest for only the selected problem, including old acc
   const result = await adapter.fetchProblemSubmissions('alice', 4, 'A');
   expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/contest.status?handle=alice&contestId=4&'), expect.anything());
   expect(result.submitted).toBe(true);
+  expect(result.pendingVerdict).toBe(false);
   expect(result.submissions.map(({ status }) => status)).toEqual(['wrong_answer', 'accepted']);
-  await expect(adapter.fetchProblemSubmissions('alice', 4, 'C')).resolves.toEqual({ submitted: false, submissions: [] });
+  await expect(adapter.fetchProblemSubmissions('alice', 4, 'C')).resolves.toEqual({
+    submitted: false,
+    pendingVerdict: false,
+    submissions: [],
+  });
   fetcher.mockImplementation(async () => Response.json({ status: 'OK', result: [{ ...cfRow, verdict: 'TESTING' }] }));
-  await expect(adapter.fetchProblemSubmissions('alice', 4, 'A')).resolves.toEqual({ submitted: true, submissions: [] });
+  await expect(adapter.fetchProblemSubmissions('alice', 4, 'A')).resolves.toEqual({
+    submitted: true,
+    pendingVerdict: true,
+    submissions: [],
+  });
 });
 it('handles Codeforces provider errors and malformed responses', async () => {
   provider({ status: 404 });

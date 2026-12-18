@@ -1,6 +1,7 @@
 import { logger } from '../../../shared/logger.js';
+import { dsaProblemIdentity } from '../../dsa/dsa-problem-identity.js';
 import { fetchWithRetry } from './http.js';
-import type { FetchedPlatformStats } from './types.js';
+import type { FetchedPlatformStats, HistoricalSolvedProblem } from './types.js';
 
 interface CodeforcesUserInfo {
   handle: string;
@@ -31,6 +32,7 @@ interface CodeforcesProblem {
   name?: string;
   type?: string;
   rating?: number;
+  tags?: unknown[];
 }
 
 export interface CodeforcesRatingBands {
@@ -51,6 +53,14 @@ interface CodeforcesSubmissionBackend {
 }
 
 export async function fetchStatsData(username: string): Promise<FetchedPlatformStats> {
+  const { stats } = await fetchStatsDataWithHistory(username);
+  return stats;
+}
+
+export async function fetchStatsDataWithHistory(username: string): Promise<{
+  stats: FetchedPlatformStats;
+  solvedProblems: HistoricalSolvedProblem[];
+}> {
   const res = await fetchWithRetry(
     `https://codeforces.com/api/user.info?handles=${encodeURIComponent(username)}`
   );
@@ -80,8 +90,8 @@ export async function fetchStatsData(username: string): Promise<FetchedPlatformS
     logger.debug('[sync] Optional codeforces rating fetch failed', { username, error: err instanceof Error ? err.message : String(err) });
   }
 
-  // Count unique solved problems and native rating bands
-  const { totalSolved: uniqueSolved, ratingBands } = await fetchUniqueSolvedProblems(username);
+  // Count unique solved problems, native rating bands, and full historical solved problem keys
+  const { totalSolved: uniqueSolved, ratingBands, solvedProblems } = await fetchUniqueSolvedProblems(username);
 
   const rawData: Record<string, unknown> = {
     handle: user.handle,
@@ -97,21 +107,29 @@ export async function fetchStatsData(username: string): Promise<FetchedPlatformS
   };
 
   return {
-    username,
-    totalSolved: uniqueSolved,
-    easySolved: 0,
-    mediumSolved: 0,
-    hardSolved: 0,
-    rating: (user.rating as number) ?? null,
-    rank: (user.rank as string) ?? null,
-    totalContests,
-    rawData,
+    stats: {
+      username,
+      totalSolved: uniqueSolved,
+      easySolved: 0,
+      mediumSolved: 0,
+      hardSolved: 0,
+      rating: (user.rating as number) ?? null,
+      rank: (user.rank as string) ?? null,
+      totalContests,
+      rawData,
+    },
+    solvedProblems,
   };
 }
 
 // A partial count must never be returned: it would be stored as the user's solved total.
-async function fetchUniqueSolvedProblems(handle: string): Promise<{ totalSolved: number; ratingBands: CodeforcesRatingBands }> {
-  const solvedProblems = new Set<string>();
+async function fetchUniqueSolvedProblems(handle: string): Promise<{
+  totalSolved: number;
+  ratingBands: CodeforcesRatingBands;
+  solvedProblems: HistoricalSolvedProblem[];
+}> {
+  const solvedProblemKeys = new Set<string>();
+  const solvedRecords: HistoricalSolvedProblem[] = [];
   const ratingBands: CodeforcesRatingBands = {
     '800-1100': 0,
     '1200-1400': 0,
@@ -136,14 +154,50 @@ async function fetchUniqueSolvedProblems(handle: string): Promise<{ totalSolved:
     for (const submission of data.result) {
       if (submission.verdict === 'OK' && submission.problem) {
         const key = `${submission.problem.contestId ?? 'na'}-${submission.problem.index ?? submission.problem.name ?? 'na'}`;
-        if (!solvedProblems.has(key)) {
-          solvedProblems.add(key);
+        if (!solvedProblemKeys.has(key)) {
+          solvedProblemKeys.add(key);
           const rating = submission.problem.rating;
           if (typeof rating !== 'number' || rating <= 0) ratingBands.unrated++;
           else if (rating <= 1100) ratingBands['800-1100']++;
           else if (rating <= 1400) ratingBands['1200-1400']++;
           else if (rating <= 1700) ratingBands['1500-1700']++;
           else ratingBands['1800+']++;
+
+          if (submission.problem.contestId && submission.problem.index) {
+            const externalId = `${submission.problem.contestId}-${submission.problem.index}`;
+            const url = `https://codeforces.com/problemset/problem/${submission.problem.contestId}/${submission.problem.index}`;
+            const problemKey = dsaProblemIdentity({
+              platform: 'codeforces',
+              externalId,
+              url,
+            }).key;
+            if (problemKey) {
+              const difficultyKnown = typeof rating === 'number' && rating > 0;
+              const difficulty: 'easy' | 'medium' | 'hard' = !difficultyKnown
+                ? 'medium'
+                : rating <= 1200
+                  ? 'easy'
+                  : rating <= 1800
+                    ? 'medium'
+                    : 'hard';
+              const solvedAtMs =
+                typeof submission.creationTimeSeconds === 'number' && Number.isFinite(submission.creationTimeSeconds)
+                  ? submission.creationTimeSeconds * 1000
+                  : Date.now();
+              solvedRecords.push({
+                externalId,
+                problemKey,
+                title: submission.problem.name ?? 'Unknown',
+                url,
+                difficulty,
+                difficultyKnown,
+                tags: Array.isArray(submission.problem.tags)
+                  ? submission.problem.tags.filter((t): t is string => typeof t === 'string')
+                  : [],
+                solvedAt: new Date(solvedAtMs),
+              });
+            }
+          }
         }
       }
     }
@@ -155,5 +209,5 @@ async function fetchUniqueSolvedProblems(handle: string): Promise<{ totalSolved:
     from += count;
   }
 
-  return { totalSolved: solvedProblems.size, ratingBands };
+  return { totalSolved: solvedProblemKeys.size, ratingBands, solvedProblems: solvedRecords };
 }

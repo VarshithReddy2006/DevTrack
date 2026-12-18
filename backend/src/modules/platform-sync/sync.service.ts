@@ -7,14 +7,22 @@ import { logger } from '../../shared/logger.js';
 import { createActivity, incrementDailyActivity } from '../activity/activity.service.js';
 import { eventBus } from '../../shared/sse/index.js';
 import { acquireSyncLockWithRetry, releaseSyncLock } from '../../shared/redis/syncLock.service.js';
+import { env } from '../../config/env.js';
 import { getReadinessDsaQueue } from '../../shared/jobs/queueFactory.js';
 import { getAdapter } from './adapters/index.js';
 import type { FetchedPlatformStats } from './adapters/types.js';
-import { persistSubmissions, persistContests, updatePlatformTopicAnalytics, generateSyncActivityEvents } from './sync.persistence.js';
+import {
+  persistSubmissions,
+  persistHistoricalSolvedProblems,
+  persistContests,
+  updatePlatformTopicAnalytics,
+  generateSyncActivityEvents,
+} from './sync.persistence.js';
 
 export interface SyncResult {
   platform: string;
   success: boolean;
+  skipped?: boolean;
   stats?: {
     totalSolved: number;
     easySolved: number;
@@ -80,7 +88,11 @@ export async function syncAllPlatforms(userId: string, options?: { force?: boole
   return results;
 }
 
-export async function syncPlatform(userId: string, platformName: string, options?: { force?: boolean }): Promise<SyncResult> {
+export async function syncPlatform(
+  userId: string,
+  platformName: string,
+  options?: { force?: boolean; scheduled?: boolean }
+): Promise<SyncResult> {
   if (!Types.ObjectId.isValid(userId)) {
     return { platform: platformName, success: false, error: 'Invalid user id' };
   }
@@ -147,7 +159,11 @@ export async function syncPlatform(userId: string, platformName: string, options
  * Internal sync implementation — MUST be called with lock held
  * Do not call directly; use syncPlatform() which handles locking
  */
-async function syncPlatformWithLock(userId: string, platformName: string, options?: { force?: boolean }): Promise<SyncResult> {
+async function syncPlatformWithLock(
+  userId: string,
+  platformName: string,
+  options?: { force?: boolean; scheduled?: boolean }
+): Promise<SyncResult> {
   const syncStartedAt = Date.now();
   const platform = await ConnectedPlatform.findOne({ userId: new Types.ObjectId(userId), platformName, isConnected: true });
 
@@ -166,7 +182,23 @@ async function syncPlatformWithLock(userId: string, platformName: string, option
     !(existingStats?.rawData as Record<string, unknown> | undefined)?.tagProblemCounts;
 
   const COOLDOWN_MS = 5 * 60 * 1000;
+  const CODEFORCES_SCHEDULE_MS = env.CODEFORCES_SYNC_INTERVAL_HOURS * 60 * 60 * 1000;
   const timeSinceLastSync = platform.lastSyncedAt ? Date.now() - new Date(platform.lastSyncedAt).getTime() : Infinity;
+
+  if (
+    options?.scheduled &&
+    !options?.force &&
+    platformName === 'codeforces' &&
+    platform.syncStatus === 'success' &&
+    platform.historyBackfillStatus === 'complete' &&
+    timeSinceLastSync < CODEFORCES_SCHEDULE_MS
+  ) {
+    logger.debug('[sync] Skipping scheduled Codeforces sync within 24h window', {
+      userId,
+      hoursRemaining: Number(((CODEFORCES_SCHEDULE_MS - timeSinceLastSync) / 3_600_000).toFixed(2)),
+    });
+    return { platform: platformName, success: true, skipped: true };
+  }
 
   if (!options?.force && !missingLeetCodeTagCounts && timeSinceLastSync < COOLDOWN_MS && platform.syncStatus === 'success') {
     const remainingSec = Math.ceil((COOLDOWN_MS - timeSinceLastSync) / 1000);
@@ -228,13 +260,30 @@ async function syncPlatformWithLock(userId: string, platformName: string, option
     } catch (actErr) {
     }
 
+    let historyBackfillStatus: 'idle' | 'complete' | 'partial' | undefined;
     if (platformName !== 'github') {
       try {
-        await persistSubmissions(userId, result.submissions);
+        await persistSubmissions(userId, result.submissions, platform.username);
+        if (platformName === 'codeforces') {
+          if (result.historicalSolvedProblems?.length) {
+            await persistHistoricalSolvedProblems(
+              userId,
+              'codeforces',
+              platform.username,
+              result.historicalSolvedProblems
+            );
+            historyBackfillStatus = 'complete';
+          } else if (fetched.totalSolved === 0) {
+            historyBackfillStatus = 'complete';
+          } else {
+            historyBackfillStatus = 'partial';
+          }
+        }
         await persistContests(userId, platformName, result.contests ?? []);
         await updatePlatformTopicAnalytics(userId, platformName, fetched);
         await generateSyncActivityEvents(userId, platformName, fetched);
       } catch (ingestionErr) {
+        if (platformName === 'codeforces') historyBackfillStatus = 'partial';
         logger.warn(`DSA ingestion failed for ${platformName} (non-fatal)`, {
           error: ingestionErr instanceof Error ? ingestionErr.message : String(ingestionErr),
         });
@@ -266,7 +315,12 @@ async function syncPlatformWithLock(userId: string, platformName: string, option
 
     await ConnectedPlatform.findOneAndUpdate(
       { userId: new Types.ObjectId(userId), platformName },
-      { syncStatus: 'success', lastSyncedAt: new Date(), syncError: null }
+      {
+        syncStatus: 'success',
+        lastSyncedAt: new Date(),
+        syncError: null,
+        ...(historyBackfillStatus ? { historyBackfillStatus } : {}),
+      }
     );
 
     await SyncJob.findByIdAndUpdate(job._id, {

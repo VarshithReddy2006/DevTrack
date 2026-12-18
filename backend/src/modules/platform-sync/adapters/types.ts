@@ -76,9 +76,21 @@ export interface PlatformStats {
 // Adapter sync result
 // ---------------------------------------------------------------------------
 
+export interface HistoricalSolvedProblem {
+  externalId: string;
+  problemKey: string;
+  title: string;
+  url: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  difficultyKnown: boolean;
+  tags: string[];
+  solvedAt: Date;
+}
+
 export interface AdapterSyncResult {
   success: boolean;
   submissions: PlatformSubmission[];
+  historicalSolvedProblems?: HistoricalSolvedProblem[];
   stats: PlatformStats;
   profile?: PlatformProfile;
   contests?: PlatformContest[];

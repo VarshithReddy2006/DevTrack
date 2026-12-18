@@ -4,7 +4,7 @@
 
 import { Types } from 'mongoose';
 import {
-  ConnectedPlatform, PlatformStats, DsaTopicProgress, UserProfile, UserSettings, type IConnectedPlatform,
+  ConnectedPlatform, PlatformStats, DsaProblem, DsaSubmission, DsaTopicProgress, UserProfile, UserSettings, type IConnectedPlatform,
 } from '../../db/models/index.js';
 import { PLATFORMS } from '../../config/constants.js';
 import { cacheManager } from '../../shared/cache/cacheManager.js';
@@ -57,6 +57,12 @@ async function clearSyncedStats(userId: Types.ObjectId, platformName: SyncPlatfo
   if (platformName !== 'github') {
     await DsaTopicProgress.deleteOne({ userId, topicName: PLATFORM_TOPIC_NAMES[platformName] });
   }
+  if (platformName === 'codeforces') {
+    await Promise.all([
+      DsaSubmission.deleteMany({ userId, platform: 'codeforces' }),
+      DsaProblem.deleteMany({ userId, platform: 'codeforces', externalId: { $not: /^manual:/ } }),
+    ]);
+  }
 }
 
 export async function connectPlatformAccount(
@@ -81,7 +87,7 @@ export async function connectPlatformAccount(
         isConnected: true,
         syncStatus: 'idle',
         syncError: null,
-        ...(otherAccount ? { lastSyncedAt: null } : {}),
+        ...(otherAccount ? { lastSyncedAt: null, historyBackfillStatus: 'idle' } : {}),
       },
     },
     { upsert: true, new: true, runValidators: true },
@@ -96,7 +102,7 @@ export async function disconnectPlatformAccount(userId: string, platformName: Sy
   const owner = new Types.ObjectId(userId);
   await ConnectedPlatform.updateOne(
     { userId: owner, platformName },
-    { $set: { isConnected: false, syncStatus: 'idle', syncError: null, lastSyncedAt: null } },
+    { $set: { isConnected: false, syncStatus: 'idle', syncError: null, lastSyncedAt: null, historyBackfillStatus: 'idle' } },
   );
   await clearSyncedStats(owner, platformName);
   await refreshViews(userId);

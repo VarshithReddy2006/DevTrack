@@ -6,6 +6,9 @@ import { DsaSubmission } from '../../../db/models/dsaSubmission.model.js';
 import { PlatformStats } from '../../../db/models/platformStats.model.js';
 import { dsaProblemIdentity } from '../../../modules/dsa/dsa-problem-identity.js';
 import { codeforcesAdapter } from '../../../modules/platform-sync/adapters/codeforces.adapter.js';
+import { connectPlatformAccount } from '../../../modules/platform-sync/platform-connection.service.js';
+import { persistHistoricalSolvedProblems } from '../../../modules/platform-sync/sync.persistence.js';
+import { syncPlatform } from '../../../modules/platform-sync/sync.service.js';
 import {
   CP31_GROUP_SIZE,
   CP31_RATINGS,
@@ -14,6 +17,7 @@ import {
   buildCp31ProblemKey,
   getCp31Catalog,
   importCp31Catalog,
+  validateCp31CatalogAgainstCodeforces,
 } from '../../../modules/readiness/dsa/cp31/cp31Catalog.js';
 import { cp31Service } from '../../../modules/readiness/dsa/cp31/cp31.service.js';
 
@@ -36,15 +40,29 @@ describe('CP-31 catalog & readiness service', () => {
       problemUrl: problem.url, title: problem.title, difficulty: 'easy', submittedAt: new Date('2024-11-20T12:00:00Z'),
     } as const;
     const check = vi.spyOn(codeforcesAdapter, 'fetchProblemSubmissions')
-      .mockResolvedValueOnce({ submitted: true, submissions: [{ ...submission, status: 'wrong_answer' }] })
-      .mockResolvedValueOnce({ submitted: true, submissions: [{ ...submission, status: 'accepted' }] });
+      .mockResolvedValueOnce({ submitted: true, pendingVerdict: true, submissions: [] })
+      .mockResolvedValueOnce({ submitted: true, pendingVerdict: false, submissions: [{ ...submission, status: 'wrong_answer' }] })
+      .mockResolvedValueOnce({ submitted: true, pendingVerdict: false, submissions: [{ ...submission, status: 'accepted' }] });
     try {
-      await expect(cp31Service.syncProblem(userId, problem.problemKey)).resolves.toEqual({ submitted: true });
+      await expect(cp31Service.syncProblem(userId, problem.problemKey)).resolves.toEqual({
+        submitted: true,
+        solved: false,
+        verdictStatus: 'pending',
+      });
+      await expect(cp31Service.syncProblem(userId, problem.problemKey)).resolves.toEqual({
+        submitted: true,
+        solved: false,
+        verdictStatus: 'attempted',
+      });
       const attempted = await cp31Service.getSheetForUser(userId);
       expect(attempted.groups[0].problems[0]).toMatchObject({ submitted: true, solved: false });
       expect(check).toHaveBeenCalledWith('coder123', problem.contestId, problem.index);
 
-      await cp31Service.syncProblem(userId, problem.problemKey);
+      await expect(cp31Service.syncProblem(userId, problem.problemKey)).resolves.toEqual({
+        submitted: true,
+        solved: true,
+        verdictStatus: 'accepted',
+      });
       const solved = await cp31Service.getSheetForUser(userId);
       expect(solved.groups[0].problems[0]).toMatchObject({ submitted: true, solved: true });
       expect(solved.totalSolved).toBe(1);
@@ -78,8 +96,25 @@ describe('CP-31 catalog & readiness service', () => {
     expect(seenKeys.size).toBe(372);
   });
 
-  it('preserves rating groups and problem order across imports and rejects duplicates', () => {
+  it('preserves rating groups and problem order across imports, rejects duplicates, and enforces verifiedOfficialCp31 for approved mode', () => {
     const catalog = getCp31Catalog();
+    expect(() =>
+      importCp31Catalog({
+        catalogMode: 'approved',
+        version: 'tle-official-v2',
+        groups: catalog.groups.map((g) => ({
+          rating: g.rating,
+          problems: g.problems.map((p) => ({
+            order: p.order,
+            contestId: p.contestId,
+            index: p.index,
+            title: p.title,
+            verifiedOfficialCp31: false,
+          })),
+        })),
+      })
+    ).toThrow(/verifiedOfficialCp31=true/);
+
     const reimported = importCp31Catalog({
       catalogMode: 'approved',
       version: 'tle-official-v2',
@@ -90,6 +125,7 @@ describe('CP-31 catalog & readiness service', () => {
           contestId: p.contestId,
           index: p.index,
           title: p.title,
+          verifiedOfficialCp31: true,
         })),
       })),
     });
@@ -98,6 +134,24 @@ describe('CP-31 catalog & readiness service', () => {
     expect(reimported.groups[0].problems.map((p) => p.problemKey)).toEqual(
       catalog.groups[0].problems.map((p) => p.problemKey)
     );
+
+    const validation = validateCp31CatalogAgainstCodeforces(reimported, [
+      {
+        contestId: reimported.groups[0].problems[0].contestId,
+        index: reimported.groups[0].problems[0].index,
+        name: reimported.groups[0].problems[0].title,
+        rating: 900,
+      },
+    ]);
+    expect(validation.totalChecked).toBe(372);
+    expect(validation.ratingDrift).toEqual([
+      {
+        problemKey: reimported.groups[0].problems[0].problemKey,
+        cp31Rating: 800,
+        cfRating: 900,
+      },
+    ]);
+    expect(validation.missingKeys).toHaveLength(371);
 
     const duplicatePayload = structuredClone(catalog) as any;
     duplicatePayload.groups[1].problems[0].contestId =
@@ -223,5 +277,53 @@ describe('CP-31 catalog & readiness service', () => {
     expect(res.tlePrimeAffiliate?.disclosure).toMatch(/commission/i);
     expect(res.attribution.officialSheetUrl).toBe('https://www.tle-eliminators.com/cp-sheet');
     expect(res.groups[0].problems[0].url).toBe(first800.url);
+  });
+
+  it('persists full historical Codeforces solves, isolates handle changes, and enforces 24h scheduled sync', async () => {
+    const owner = new Types.ObjectId();
+    const userId = owner.toHexString();
+    const oldProblem = getCp31Catalog().groups[2].problems[4];
+
+    await connectPlatformAccount(userId, 'codeforces', 'handle_a');
+    await ConnectedPlatform.updateOne(
+      { userId: owner, platformName: 'codeforces' },
+      {
+        $set: {
+          syncStatus: 'success',
+          historyBackfillStatus: 'complete',
+          lastSyncedAt: new Date(Date.now() - 2 * 3_600_000),
+        },
+      }
+    );
+
+    await persistHistoricalSolvedProblems(userId, 'codeforces', 'handle_a', [
+      {
+        externalId: `${oldProblem.contestId}-${oldProblem.index}`,
+        problemKey: oldProblem.problemKey,
+        title: oldProblem.title,
+        url: oldProblem.url,
+        difficulty: 'medium',
+        difficultyKnown: true,
+        tags: ['greedy'],
+        solvedAt: new Date('2022-05-01T00:00:00Z'),
+      },
+    ]);
+
+    const ready = await cp31Service.getSheetForUser(userId);
+    expect(ready.syncState.status).toBe('ready');
+    expect(ready.syncState.syncIntervalHours).toBe(24);
+    expect(ready.syncState.nextSyncAt).not.toBeNull();
+    expect(ready.groups[2].problems[4]).toMatchObject({ solved: true, submitted: true });
+
+    // Scheduled run within 24h skips without hitting Codeforces
+    const skipped = await syncPlatform(userId, 'codeforces', { scheduled: true });
+    expect(skipped).toMatchObject({ platform: 'codeforces', success: true, skipped: true });
+
+    // Switching handle clears previous handle's CP-31 solves
+    await connectPlatformAccount(userId, 'codeforces', 'handle_b');
+    const afterSwitch = await cp31Service.getSheetForUser(userId);
+    expect(afterSwitch.syncState.status).toBe('first_sync_pending');
+    expect(afterSwitch.syncState.handle).toBe('handle_b');
+    expect(afterSwitch.groups[2].problems[4]).toMatchObject({ solved: false, submitted: false });
   });
 });
