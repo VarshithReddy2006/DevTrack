@@ -94,4 +94,48 @@ describe('DSA V2 Curriculum & Assessment Integration (Phase 2)', () => {
     expect(overviewB.summary.insufficientAssessmentData).toBe(true);
     expect(overviewB.summary.canonicalProblemsSolved).toBe(0);
   });
+
+  it('rejects malformed sessionId, blocks double-submission, and ignores foreign solvedOnPlatform answers (#990)', async () => {
+    const user = new mongoose.Types.ObjectId().toString();
+    expect(
+      await curriculumApiService.submitAssessment(user, 'not-an-object-id', {
+        answers: [{ canonicalProblemId: 'two-sum', selectedPatternId: 'arrays-hashing', solvedOnPlatform: false, usedHint: false }],
+      }),
+    ).toBeNull();
+
+    const session = await curriculumApiService.startAssessment(user, { mode: 'pattern', targetId: 'trees-traversals' });
+    expect(session).not.toBeNull();
+    const sessionIds = new Set(session!.questions.map((q) => q.canonicalProblemId));
+    const foreignProblem = ALL_PROBLEMS.find((p) => !sessionIds.has(p.id))!;
+
+    await curriculumApiService.submitAssessment(user, session!.sessionId, {
+      answers: [
+        ...session!.questions.map((q) => ({
+          canonicalProblemId: q.canonicalProblemId,
+          selectedPatternId: 'trees-traversals',
+          solvedOnPlatform: true,
+          usedHint: false,
+        })),
+        {
+          canonicalProblemId: foreignProblem.id,
+          selectedPatternId: 'arrays-hashing',
+          solvedOnPlatform: true,
+          usedHint: false,
+        },
+      ],
+    });
+
+    expect(await DsaCurriculumProgress.exists({ userId: user, canonicalProblemId: foreignProblem.id })).toBeNull();
+
+    await expect(
+      curriculumApiService.submitAssessment(user, session!.sessionId, {
+        answers: session!.questions.map((q) => ({
+          canonicalProblemId: q.canonicalProblemId,
+          selectedPatternId: 'trees-traversals',
+          solvedOnPlatform: true,
+          usedHint: false,
+        })),
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  });
 });
