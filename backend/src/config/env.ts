@@ -182,6 +182,9 @@ export const env = {
   SEMANTIC_CACHE_ENABLED: getEnvVar('SEMANTIC_CACHE_ENABLED', 'true') === 'true',
   SEMANTIC_CACHE_SIMILARITY_THRESHOLD: Number(process.env.SEMANTIC_CACHE_SIMILARITY_THRESHOLD ?? 0.95),
   SEMANTIC_CACHE_TTL_SECONDS: getEnvVarNumber('SEMANTIC_CACHE_TTL_SECONDS', 7 * 24 * 60 * 60), // 7 days default
+
+  // Optional approved TLE Prime affiliate URL for CP-31 sheet attribution card
+  TLE_PRIME_AFFILIATE_URL: getEnvVar('TLE_PRIME_AFFILIATE_URL', ''),
 };
 
 export default env;

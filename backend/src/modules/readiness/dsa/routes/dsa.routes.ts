@@ -42,4 +42,9 @@ router.get('/recommendations', dsaController.getRecommendations.bind(dsaControll
 router.post('/assessments', dsaController.startAssessment.bind(dsaController));
 router.post('/assessments/:sessionId/submit', dsaController.submitAssessment.bind(dsaController));
 
+/**
+ * CP-31 Practice Sheet Route
+ */
+router.get('/cp31', dsaController.getCp31Sheet.bind(dsaController));
+
 export default router;

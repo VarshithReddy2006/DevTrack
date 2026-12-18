@@ -1,0 +1,190 @@
+import { Types } from 'mongoose';
+import { describe, expect, it } from 'vitest';
+import { ConnectedPlatform } from '../../../db/models/connectedPlatform.model.js';
+import { DsaProblem } from '../../../db/models/dsaProblem.model.js';
+import { DsaSubmission } from '../../../db/models/dsaSubmission.model.js';
+import { PlatformStats } from '../../../db/models/platformStats.model.js';
+import { dsaProblemIdentity } from '../../../modules/dsa/dsa-problem-identity.js';
+import {
+  CP31_GROUP_SIZE,
+  CP31_RATINGS,
+} from '../../../modules/readiness/dsa/cp31/cp31.types.js';
+import {
+  buildCp31ProblemKey,
+  getCp31Catalog,
+  importCp31Catalog,
+} from '../../../modules/readiness/dsa/cp31/cp31Catalog.js';
+import { cp31Service } from '../../../modules/readiness/dsa/cp31/cp31.service.js';
+
+describe('CP-31 catalog & readiness service', () => {
+  it('validates 12 rating groups (800-1900) with 31 ordered problems each and stable keys', () => {
+    const catalog = getCp31Catalog();
+    expect(catalog.catalogMode).toBe('sample');
+    expect(catalog.groups.map((g) => g.rating)).toEqual([...CP31_RATINGS]);
+    expect(catalog.groups).toHaveLength(12);
+
+    const seenKeys = new Set<string>();
+    for (const group of catalog.groups) {
+      expect(group.problems).toHaveLength(CP31_GROUP_SIZE);
+      group.problems.forEach((problem, index) => {
+        expect(problem.order).toBe(index + 1);
+        expect(problem.problemKey).toBe(
+          buildCp31ProblemKey(problem.contestId, problem.index)
+        );
+        expect(problem.problemKey).toBe(
+          dsaProblemIdentity({ platform: 'codeforces', url: problem.url }).key
+        );
+        expect(seenKeys.has(problem.problemKey)).toBe(false);
+        seenKeys.add(problem.problemKey);
+      });
+    }
+    expect(seenKeys.size).toBe(372);
+  });
+
+  it('preserves rating groups and problem order across imports and rejects duplicates', () => {
+    const catalog = getCp31Catalog();
+    const reimported = importCp31Catalog({
+      catalogMode: 'approved',
+      version: 'tle-official-v2',
+      groups: catalog.groups.map((g) => ({
+        rating: g.rating,
+        problems: g.problems.map((p) => ({
+          order: p.order,
+          contestId: p.contestId,
+          index: p.index,
+          title: p.title,
+        })),
+      })),
+    });
+
+    expect(reimported.catalogMode).toBe('approved');
+    expect(reimported.groups[0].problems.map((p) => p.problemKey)).toEqual(
+      catalog.groups[0].problems.map((p) => p.problemKey)
+    );
+
+    const duplicatePayload = structuredClone(catalog) as any;
+    duplicatePayload.groups[1].problems[0].contestId =
+      duplicatePayload.groups[0].problems[0].contestId;
+    duplicatePayload.groups[1].problems[0].index =
+      duplicatePayload.groups[0].problems[0].index;
+    duplicatePayload.groups[1].problems[0].problemKey = undefined;
+
+    expect(() => importCp31Catalog(duplicatePayload)).toThrow(/Duplicate CP-31 problem/);
+  });
+
+  it('returns progressAvailable=false for an unlinked Codeforces handle', async () => {
+    const userId = new Types.ObjectId().toHexString();
+    const res = await cp31Service.getSheetForUser(userId);
+
+    expect(res.syncState.status).toBe('unlinked');
+    expect(res.syncState.progressAvailable).toBe(false);
+    expect(res.totalSolved).toBeNull();
+    expect(res.groups.every((g) => g.solvedCount === null)).toBe(true);
+    expect(res.groups[0].problems[0]).not.toHaveProperty('tags');
+    expect(res.groups[0].problems[0]).not.toHaveProperty('techniqueSummary');
+  });
+
+  it('handles first_sync_pending and sync_error states cleanly', async () => {
+    const owner = new Types.ObjectId();
+    await ConnectedPlatform.create({
+      userId: owner,
+      platformName: 'codeforces',
+      username: 'tourist',
+      profileUrl: 'https://codeforces.com/profile/tourist',
+      isConnected: true,
+      syncStatus: 'idle',
+      lastSyncedAt: null,
+    });
+
+    const pendingRes = await cp31Service.getSheetForUser(owner.toHexString());
+    expect(pendingRes.syncState.status).toBe('first_sync_pending');
+    expect(pendingRes.syncState.progressAvailable).toBe(false);
+    expect(pendingRes.totalSolved).toBeNull();
+
+    await ConnectedPlatform.updateOne(
+      { userId: owner, platformName: 'codeforces' },
+      { $set: { syncStatus: 'error', syncError: 'Codeforces rate limit' } }
+    );
+    const errorRes = await cp31Service.getSheetForUser(owner.toHexString());
+    expect(errorRes.syncState.status).toBe('sync_error');
+    expect(errorRes.syncState.progressAvailable).toBe(false);
+    expect(errorRes.syncState.syncError).toBe('Codeforces rate limit');
+  });
+
+  it('maps accepted Codeforces submissions to CP-31 problems and detects incomplete history', async () => {
+    const owner = new Types.ObjectId();
+    const catalog = getCp31Catalog();
+    const first800 = catalog.groups[0].problems[0];
+    const second800 = catalog.groups[0].problems[1];
+
+    await ConnectedPlatform.create({
+      userId: owner,
+      platformName: 'codeforces',
+      username: 'coder123',
+      profileUrl: 'https://codeforces.com/profile/coder123',
+      isConnected: true,
+      syncStatus: 'success',
+      lastSyncedAt: new Date('2026-12-10T10:00:00Z'),
+    });
+
+    await PlatformStats.create({
+      userId: owner,
+      platformName: 'codeforces',
+      username: 'coder123',
+      totalSolved: 50,
+      fetchedAt: new Date('2026-12-10T10:00:00Z'),
+    });
+
+    const p1 = await DsaProblem.create({
+      userId: owner,
+      platform: 'codeforces',
+      externalId: `${first800.contestId}-${first800.index}`,
+      problemKey: first800.problemKey,
+      title: first800.title,
+      difficulty: 'easy',
+      url: first800.url,
+      category: 'Competitive',
+      status: 'attempted',
+    });
+
+    await DsaProblem.create({
+      userId: owner,
+      platform: 'codeforces',
+      externalId: `${second800.contestId}-${second800.index}`,
+      title: second800.title,
+      difficulty: 'easy',
+      url: second800.url,
+      category: 'Competitive',
+      status: 'attempted',
+    });
+
+    await DsaSubmission.create({
+      userId: owner,
+      problemId: p1._id,
+      platform: 'codeforces',
+      externalId: 'cf-sub-1',
+      status: 'accepted',
+      language: 'C++20',
+      submittedAt: new Date('2026-12-09T12:00:00Z'),
+    });
+
+    const res = await cp31Service.getSheetForUser(owner.toHexString(), {
+      affiliateUrl: 'https://www.tle-eliminators.com/prime?ref=devtrack',
+    });
+
+    expect(res.syncState.status).toBe('incomplete_history');
+    expect(res.syncState.progressAvailable).toBe(true);
+    expect(res.syncState.indexedSolvedCount).toBe(1);
+    expect(res.syncState.reportedSolvedCount).toBe(50);
+    expect(res.totalSolved).toBe(1);
+    expect(res.groups[0].solvedCount).toBe(1);
+    expect(res.groups[0].problems[0].solved).toBe(true);
+    expect(res.groups[0].problems[1].solved).toBe(false);
+    expect(res.tlePrimeAffiliate?.url).toBe(
+      'https://www.tle-eliminators.com/prime?ref=devtrack'
+    );
+    expect(res.tlePrimeAffiliate?.disclosure).toMatch(/commission/i);
+    expect(res.attribution.officialSheetUrl).toBe('https://www.tle-eliminators.com/cp-sheet');
+    expect(res.groups[0].problems[0].url).toBe(first800.url);
+  });
+});

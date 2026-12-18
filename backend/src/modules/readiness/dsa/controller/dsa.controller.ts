@@ -8,6 +8,7 @@ import {
   SubmitAssessmentSchema,
   UpdateProblemProgressSchema,
 } from '../curriculum/curriculumApi.service.js';
+import { cp31Service } from '../cp31/cp31.service.js';
 
 export class DSAController {
   /**
@@ -180,6 +181,14 @@ export class DSAController {
         res.status(404).json({ success: false, message: 'Assessment session not found' });
         return;
       }
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+  async getCp31Sheet(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await cp31Service.getSheetForUser(req.user!.id);
       res.json({ success: true, data });
     } catch (error) {
       next(error);

@@ -29,5 +29,8 @@ export const useSyncDSAIntelligence = () => {
       void queryClient.invalidateQueries({ queryKey: ['readinessData'] });
       void queryClient.invalidateQueries({ queryKey: ['placementRadar'] });
     },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['cp31Sheet'] });
+    },
   });
 };

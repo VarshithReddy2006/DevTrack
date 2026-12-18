@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Clock, Download, RefreshCw, Shuffle } from 'lucide-react';
 import { useDSAIntelligence, useSyncDSAIntelligence } from '../../features/readiness/hooks/useDSAIntelligence';
 import { DsaCurriculumSection } from '../../features/readiness/dsa/components/DsaCurriculumSection';
+import { Cp31SheetSection } from '../../features/readiness/dsa/components/Cp31SheetSection';
 import { RevisionNoteViewerModal } from '../../features/readiness/components/RevisionNoteViewerModal';
 import { DSA_FALLBACK_REVISION_ENTRY } from '../../features/readiness/dsaPatternCatalog';
 import { formatTopicLabel } from '../../features/readiness/dsaTopicCatalog';
@@ -19,7 +20,7 @@ const secondaryBtn = 'inline-flex min-h-10 items-center justify-center gap-2 rou
 const primaryBtn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0D625B] disabled:opacity-50';
 const number = new Intl.NumberFormat();
 
-type View = 'overview' | 'topics' | 'curriculum';
+type View = 'overview' | 'curriculum' | 'cp31' | 'topics';
 
 const TOPIC_TARGET = 25;
 
@@ -485,7 +486,15 @@ export default function DSAIntelligencePage() {
   const [params, setParams] = useSearchParams();
   const topic = params.get('topic')?.trim();
   const tab = params.get('tab');
-  const view: View = topic || tab === 'curriculum' ? 'curriculum' : tab === 'topics' ? 'topics' : 'overview';
+  const rawRating = Number(params.get('rating'));
+  const initialRating = Number.isInteger(rawRating) && rawRating >= 800 && rawRating <= 1900 ? rawRating : null;
+  const view: View = topic || tab === 'curriculum'
+    ? 'curriculum'
+    : tab === 'cp31'
+      ? 'cp31'
+      : tab === 'topics'
+        ? 'topics'
+        : 'overview';
 
   const navigate = (next: View, selectedTopic?: string) => {
     const nextParams = new URLSearchParams(params);
@@ -493,6 +502,15 @@ export default function DSAIntelligencePage() {
     else nextParams.set('tab', next);
     if (selectedTopic) nextParams.set('topic', selectedTopic);
     else nextParams.delete('topic');
+    if (next !== 'cp31') nextParams.delete('rating');
+    setParams(nextParams);
+  };
+
+  const setCp31RatingParam = (rating: number | null) => {
+    const nextParams = new URLSearchParams(params);
+    nextParams.set('tab', 'cp31');
+    if (rating) nextParams.set('rating', String(rating));
+    else nextParams.delete('rating');
     setParams(nextParams);
   };
 
@@ -582,6 +600,7 @@ export default function DSAIntelligencePage() {
         {([
           ['overview', 'Overview & Next Action'],
           ['curriculum', 'Pattern Mastery Roadmap'],
+          ['cp31', 'CP-31 Practice Sheet'],
           ['topics', topicCount > 0 ? `Topic Mastery (${topicCount})` : 'Topic Mastery'],
         ] as Array<[View, string]>).map(([value, label]) => (
           <button
@@ -615,11 +634,20 @@ export default function DSAIntelligencePage() {
 
       {view === 'curriculum' && <DsaCurriculumSection initialTopicId={topic} />}
 
-      {view !== 'curriculum' && !data && query.isLoading && (
+      {view === 'cp31' && (
+        <Cp31SheetSection
+          initialRating={initialRating}
+          onRatingChange={setCp31RatingParam}
+          onSyncNow={() => sync.mutate()}
+          isSyncing={refreshing}
+        />
+      )}
+
+      {view !== 'curriculum' && view !== 'cp31' && !data && query.isLoading && (
         <p className={card} role="status">Loading DSA readiness…</p>
       )}
 
-      {view !== 'curriculum' && data && (
+      {view !== 'curriculum' && view !== 'cp31' && data && (
         <ReadinessBody
           key={user?.id}
           userId={user?.id}

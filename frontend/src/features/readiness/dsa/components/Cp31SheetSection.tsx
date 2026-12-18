@@ -1,0 +1,551 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useInRouterContext } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowUpRight,
+  Award,
+  CheckCircle2,
+  Circle,
+  ExternalLink,
+  Info,
+  Link2Off,
+  RefreshCw,
+} from 'lucide-react';
+import { cp31Api } from '../cp31Api';
+import type { Cp31Group, Cp31Rating, Cp31SyncState } from '../cp31Types';
+
+type FilterMode = 'all' | 'solved' | 'todo';
+
+export interface Cp31SheetSectionProps {
+  initialRating?: number | null;
+  onRatingChange?: (rating: Cp31Rating | null) => void;
+  onSyncNow?: () => void;
+  isSyncing?: boolean;
+}
+
+function SyncStateBanner({
+  syncState,
+  onSyncNow,
+  isSyncing,
+}: {
+  syncState: Cp31SyncState;
+  onSyncNow?: () => void;
+  isSyncing?: boolean;
+}) {
+  const inRouter = useInRouterContext();
+
+  if (syncState.status === 'unlinked') {
+    return (
+      <div
+        role="status"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-100"
+      >
+        <div className="flex items-start gap-3">
+          <Link2Off size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <div>
+            <p className="font-semibold">Progress unavailable — Codeforces handle not linked</p>
+            <p className="mt-0.5 text-xs text-amber-800/90 dark:text-amber-200/80">
+              Connect your Codeforces handle in your profile to automatically mark solved CP-31
+              problems. You can still browse all 12 rating tiers and open problems directly.
+            </p>
+          </div>
+        </div>
+        {inRouter ? (
+          <Link
+            to="/profile"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950"
+          >
+            Link Codeforces handle <ArrowUpRight size={13} />
+          </Link>
+        ) : (
+          <a
+            href="/profile"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950"
+          >
+            Link Codeforces handle <ArrowUpRight size={13} />
+          </a>
+        )}
+      </div>
+    );
+  }
+
+  if (syncState.status === 'first_sync_pending') {
+    return (
+      <div
+        role="status"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/90 p-4 text-sm text-sky-950 dark:border-sky-500/30 dark:bg-sky-950/30 dark:text-sky-100"
+      >
+        <div className="flex items-start gap-3">
+          <Info size={18} className="mt-0.5 shrink-0 text-sky-600 dark:text-sky-400" />
+          <div>
+            <p className="font-semibold">
+              Progress unavailable — awaiting first sync for{' '}
+              <span className="font-mono">{syncState.handle}</span>
+            </p>
+            <p className="mt-0.5 text-xs text-sky-800/90 dark:text-sky-200/80">
+              Run your first Codeforces sync to populate completion badges across the CP-31 sheet.
+            </p>
+          </div>
+        </div>
+        {onSyncNow && (
+          <button
+            type="button"
+            disabled={isSyncing}
+            onClick={onSyncNow}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F766E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0D625B] disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw size={13} className={isSyncing ? 'animate-spin' : undefined} />
+            {isSyncing ? 'Syncing…' : 'Sync Codeforces Now'}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (syncState.status === 'sync_error') {
+    return (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 p-4 text-sm text-rose-950 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-100"
+      >
+        <div className="flex items-start gap-3">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
+          <div>
+            <p className="font-semibold">
+              {syncState.progressAvailable
+                ? 'Codeforces sync failed — showing last synced progress'
+                : 'Progress unavailable — Codeforces sync failed'}
+            </p>
+            <p className="mt-0.5 text-xs text-rose-800/90 dark:text-rose-200/80">
+              {syncState.syncError ?? 'Unable to reach Codeforces right now. Try syncing again.'}
+            </p>
+          </div>
+        </div>
+        {onSyncNow && (
+          <button
+            type="button"
+            disabled={isSyncing}
+            onClick={onSyncNow}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50 cursor-pointer dark:border-rose-500/40 dark:bg-[#1B222A] dark:text-rose-200"
+          >
+            <RefreshCw size={13} className={isSyncing ? 'animate-spin' : undefined} />
+            Retry Sync
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (syncState.status === 'incomplete_history') {
+    return (
+      <div
+        role="status"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/25 dark:text-amber-100"
+      >
+        <div className="flex items-start gap-3">
+          <Info size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <div>
+            <p className="font-semibold">Partial submission history indexed</p>
+            <p className="mt-0.5 text-xs text-amber-800/90 dark:text-amber-200/80">
+              Codeforces reports {syncState.reportedSolvedCount} solved problems for{' '}
+              <span className="font-mono">{syncState.handle}</span>, while{' '}
+              {syncState.indexedSolvedCount} accepted problem records are currently indexed
+              (DevTrack’s initial sync imports the last 364 days of submissions). Older solves may
+              appear as To do.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+function GroupDetailView({
+  group,
+  progressAvailable,
+  onBack,
+}: {
+  group: Cp31Group;
+  progressAvailable: boolean;
+  onBack: () => void;
+}) {
+  const [filter, setFilter] = useState<FilterMode>('all');
+
+  const filteredProblems = useMemo(() => {
+    if (!progressAvailable || filter === 'all') return group.problems;
+    if (filter === 'solved') return group.problems.filter((p) => p.solved);
+    return group.problems.filter((p) => !p.solved);
+  }, [group.problems, filter, progressAvailable]);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E3DC] bg-white px-3.5 py-2 text-xs font-semibold text-[#111315] hover:border-[#0F766E]/40 cursor-pointer dark:border-white/15 dark:bg-[#1B222A] dark:text-white"
+        >
+          <ArrowLeft size={14} /> All 12 Rating Groups
+        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold text-[#111315] tabular-nums dark:border-white/10 dark:bg-white/5 dark:text-white">
+            Rating {group.rating}
+          </span>
+          <span className="rounded-xl border border-[#0F766E]/25 bg-[#ECFDF5] px-3 py-1.5 text-xs font-semibold text-[#0F766E] tabular-nums dark:border-teal-500/30 dark:bg-teal-950/40 dark:text-emerald-300">
+            {progressAvailable && group.solvedCount !== null
+              ? `${group.solvedCount} / ${group.totalCount} solved`
+              : `Progress unavailable (${group.totalCount} problems)`}
+          </span>
+        </div>
+      </div>
+
+      {/* Filter Bar — preserves official 1..31 ordering */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E3DC] bg-white p-3.5 dark:border-white/10 dark:bg-[#14191F]">
+        <div
+          role="group"
+          aria-label="Filter problems by completion status"
+          className="inline-flex rounded-xl bg-[#EFECE4]/80 p-1 dark:bg-[#1B222A]"
+        >
+          {(
+            [
+              ['all', `All (${group.totalCount})`],
+              [
+                'solved',
+                progressAvailable && group.solvedCount !== null
+                  ? `Solved (${group.solvedCount})`
+                  : 'Solved',
+              ],
+              [
+                'todo',
+                progressAvailable && group.solvedCount !== null
+                  ? `To do (${group.totalCount - group.solvedCount})`
+                  : 'To do',
+              ],
+            ] as Array<[FilterMode, string]>
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              disabled={!progressAvailable && key !== 'all'}
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                filter === key
+                  ? 'bg-white text-[#0F766E] shadow-xs dark:bg-[#14191F] dark:text-[#34D399]'
+                  : 'text-[#5A5E66] hover:text-[#111315] dark:text-[#A6B0BD] dark:hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <p className="text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
+          Official CP-31 order · Tags hidden to prevent solution spoilers
+        </p>
+      </div>
+
+      {/* Problem Rows */}
+      <div className="overflow-hidden rounded-2xl border border-[#E5E3DC] bg-white dark:border-white/10 dark:bg-[#14191F]">
+        {filteredProblems.length === 0 ? (
+          <div className="p-8 text-center text-sm text-[#5A5E66] dark:text-[#A6B0BD]">
+            {filter === 'solved'
+              ? `No solved problems recorded yet in Rating ${group.rating}.`
+              : `All ${group.totalCount} problems in Rating ${group.rating} are solved!`}
+          </div>
+        ) : (
+          <ul className="divide-y divide-[#EFECE4] dark:divide-white/10">
+            {filteredProblems.map((problem) => (
+              <li
+                key={problem.problemKey}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-[#FAF9F6] dark:hover:bg-white/[0.03] sm:px-5"
+              >
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] text-xs font-bold text-[#5A5E66] tabular-nums dark:border-white/10 dark:bg-white/5 dark:text-[#A6B0BD]">
+                    {String(problem.order).padStart(2, '0')}
+                  </span>
+
+                  {progressAvailable ? (
+                    problem.solved ? (
+                      <CheckCircle2
+                        size={18}
+                        aria-label="Solved"
+                        className="shrink-0 text-[#0F766E] dark:text-emerald-400"
+                      />
+                    ) : (
+                      <Circle
+                        size={18}
+                        aria-label="To do"
+                        className="shrink-0 text-[#B8BCC4] dark:text-[#5A6573]"
+                      />
+                    )
+                  ) : (
+                    <Circle
+                      size={18}
+                      aria-label="Progress unavailable"
+                      className="shrink-0 text-[#D5D3CA] dark:text-white/20"
+                    />
+                  )}
+
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-[#111315] dark:text-[#F3F5F7]">
+                        {problem.title}
+                      </span>
+                      <span className="rounded-md border border-[#E5E3DC] bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#5A5E66] dark:border-white/10 dark:bg-white/5 dark:text-[#A6B0BD]">
+                        {problem.contestId}
+                        {problem.index}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                      !progressAvailable
+                        ? 'border-[#E5E3DC] bg-[#FAF9F6] text-[#5A5E66] dark:border-white/10 dark:bg-white/5 dark:text-[#A6B0BD]'
+                        : problem.solved
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                          : 'border-[#E5E3DC] bg-white text-[#5A5E66] dark:border-white/15 dark:bg-[#1B222A] dark:text-[#A6B0BD]'
+                    }`}
+                  >
+                    {!progressAvailable ? 'Unavailable' : problem.solved ? 'Solved' : 'To do'}
+                  </span>
+
+                  <a
+                    href={problem.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#E5E3DC] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] transition-colors hover:border-[#0F766E]/40 hover:bg-[#ECFDF5] dark:border-white/15 dark:bg-[#1B222A] dark:text-emerald-400 dark:hover:bg-teal-950/40"
+                  >
+                    Codeforces <ExternalLink size={12} />
+                  </a>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Cp31SheetSection({
+  initialRating,
+  onRatingChange,
+  onSyncNow,
+  isSyncing,
+}: Cp31SheetSectionProps) {
+  const [selectedRating, setSelectedRating] = useState<Cp31Rating | null>(() =>
+    initialRating && initialRating >= 800 && initialRating <= 1900
+      ? (initialRating as Cp31Rating)
+      : null
+  );
+
+  useEffect(() => {
+    if (initialRating && initialRating >= 800 && initialRating <= 1900) {
+      setSelectedRating(initialRating as Cp31Rating);
+    } else if (initialRating === null) {
+      setSelectedRating(null);
+    }
+  }, [initialRating]);
+
+  const query = useQuery({
+    queryKey: ['cp31Sheet'],
+    queryFn: () => cp31Api.getSheet(),
+    staleTime: 30_000,
+  });
+
+  const selectGroup = (rating: Cp31Rating | null) => {
+    setSelectedRating(rating);
+    onRatingChange?.(rating);
+  };
+
+  if (query.isLoading) {
+    return (
+      <div className="space-y-4 animate-pulse" aria-busy="true">
+        <div className="h-28 rounded-2xl bg-slate-200/70 dark:bg-white/10" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="h-36 rounded-2xl bg-slate-200/70 dark:bg-white/10" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (query.isError || !query.data) {
+    return (
+      <div
+        role="alert"
+        className="rounded-2xl border border-[#E5E3DC] bg-white p-6 text-sm text-[#5A5E66] dark:border-white/10 dark:bg-[#14191F] dark:text-[#A6B0BD]"
+      >
+        Could not load the CP-31 Practice Sheet right now. Try refreshing or clicking Sync Now.
+      </div>
+    );
+  }
+
+  const sheet = query.data;
+  const activeGroup = selectedRating
+    ? sheet.groups.find((g) => g.rating === selectedRating) ?? null
+    : null;
+
+  return (
+    <div className="space-y-6">
+      {/* Attribution & Official CP-31 Header */}
+      <section className="rounded-2xl border border-[#E5E3DC] bg-white p-5 shadow-[0_10px_30px_-24px_rgba(17,19,21,0.18)] dark:border-white/10 dark:bg-[#14191F] sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-lg border border-[#0F766E]/25 bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#0F766E] dark:border-teal-500/30 dark:bg-teal-950/40 dark:text-emerald-300">
+                <Award size={12} /> CP-31 Practice Sheet
+              </span>
+              {sheet.catalogMode === 'sample' && (
+                <span className="inline-flex items-center rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
+                  Preview · Sample Data (Pending Official Export)
+                </span>
+              )}
+            </div>
+
+            <h2 className="text-xl font-bold tracking-tight text-[#111315] dark:text-white">
+              Rating-Based Codeforces Practice (800 – 1900)
+            </h2>
+            <p className="text-xs leading-relaxed text-[#5A5E66] dark:text-[#A6B0BD]">
+              Curated by{' '}
+              <strong className="font-semibold text-[#111315] dark:text-white">
+                {sheet.attribution.creator}
+              </strong>{' '}
+              and{' '}
+              <strong className="font-semibold text-[#111315] dark:text-white">
+                {sheet.attribution.organization}
+              </strong>
+              . 12 rating tiers × 31 handpicked problems in official order, kept spoiler-free by
+              default.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <a
+              href={sheet.attribution.officialSheetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0D625B]"
+            >
+              Official CP-31 Sheet <ExternalLink size={13} />
+            </a>
+            <a
+              href={sheet.attribution.announcementUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E3DC] bg-white px-3.5 py-2 text-xs font-semibold text-[#111315] transition-colors hover:border-[#0F766E]/40 hover:bg-[#FAF9F6] dark:border-white/15 dark:bg-[#1B222A] dark:text-white"
+            >
+              Priyansh’s Announcement <ExternalLink size={13} />
+            </a>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE4] pt-4 text-xs dark:border-white/10">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="font-semibold text-[#111315] tabular-nums dark:text-white">
+              Overall CP-31 Progress:{' '}
+              <span className="text-[#0F766E] dark:text-emerald-400">
+                {sheet.syncState.progressAvailable && sheet.totalSolved !== null
+                  ? `${sheet.totalSolved} / ${sheet.totalProblems} solved`
+                  : `Unavailable (${sheet.totalProblems} problems)`}
+              </span>
+            </span>
+            {sheet.syncState.handle && (
+              <span className="text-[#5A5E66] dark:text-[#A6B0BD]">
+                Handle: <span className="font-mono font-semibold">{sheet.syncState.handle}</span>
+              </span>
+            )}
+          </div>
+
+          {sheet.tlePrimeAffiliate && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1.5 dark:border-white/10 dark:bg-white/5">
+              <a
+                href={sheet.tlePrimeAffiliate.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[#0F766E] hover:underline dark:text-emerald-400"
+              >
+                Explore TLE Prime <ExternalLink size={12} />
+              </a>
+              <span className="text-[11px] text-[#5A5E66] dark:text-[#A6B0BD]">
+                ({sheet.tlePrimeAffiliate.disclosure})
+              </span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <SyncStateBanner
+        syncState={sheet.syncState}
+        onSyncNow={onSyncNow}
+        isSyncing={isSyncing}
+      />
+
+      {activeGroup ? (
+        <GroupDetailView
+          group={activeGroup}
+          progressAvailable={sheet.syncState.progressAvailable}
+          onBack={() => selectGroup(null)}
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {sheet.groups.map((group) => {
+            const pct =
+              sheet.syncState.progressAvailable && group.solvedCount !== null
+                ? Math.round((group.solvedCount / group.totalCount) * 100)
+                : 0;
+
+            return (
+              <button
+                key={group.rating}
+                type="button"
+                onClick={() => selectGroup(group.rating)}
+                className="group flex flex-col justify-between rounded-2xl border border-[#E5E3DC] bg-white p-5 text-left shadow-xs transition-all hover:border-[#0F766E]/45 hover:shadow-md cursor-pointer dark:border-white/10 dark:bg-[#14191F]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="inline-flex items-center rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1 text-base font-bold text-[#111315] tabular-nums dark:border-white/10 dark:bg-white/5 dark:text-white">
+                    {group.rating}
+                  </span>
+                  <span className="text-xs font-semibold text-[#0F766E] tabular-nums dark:text-emerald-400">
+                    {sheet.syncState.progressAvailable && group.solvedCount !== null
+                      ? `${group.solvedCount} / ${group.totalCount} solved`
+                      : `— / ${group.totalCount}`}
+                  </span>
+                </div>
+
+                <div className="mt-5 space-y-2">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFECE4] dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-[#0F766E] transition-all"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-[#5A5E66] dark:text-[#A6B0BD]">
+                    <span>
+                      {sheet.syncState.progressAvailable
+                        ? `${pct}% complete`
+                        : 'Progress unavailable'}
+                    </span>
+                    <span className="font-semibold text-[#0F766E] group-hover:underline dark:text-emerald-400">
+                      Open 31 problems →
+                    </span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -138,6 +138,7 @@ const ReadinessPage: React.FC = () => {
       quickLinks: [
         ...weakRadar.links,
         { label: 'DSA Roadmap', to: '/readiness/dsa?tab=curriculum' },
+        { label: 'CP-31 Sheet', to: '/readiness/dsa?tab=cp31' },
         { label: 'Revision Deck', to: '/dsa/revision' },
       ],
       nextAction: dsaAction?.title,
