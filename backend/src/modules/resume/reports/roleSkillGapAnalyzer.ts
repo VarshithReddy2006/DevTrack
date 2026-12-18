@@ -142,12 +142,11 @@ function escapeRegExp(str: string): string {
 function matchesTerm(haystackLower: string, term: string): boolean {
   const normalized = term.toLowerCase().trim();
   if (!normalized) return false;
-  // Short alphanumeric tokens need word-boundary matching to avoid false positives (e.g., "ai" in "email", "ts" in "projects")
-  if (/^[a-z0-9]{1,4}$/.test(normalized)) {
-    const regex = new RegExp(`(^|[^a-z0-9])${escapeRegExp(normalized)}([^a-z0-9]|$)`, 'i');
-    return regex.test(haystackLower);
-  }
-  return haystackLower.includes(normalized);
+  // Enforce non-alphanumeric boundaries on alphanumeric edges to prevent substring false positives (e.g., "scala" in "scalable")
+  const prefix = /^[a-z0-9]/.test(normalized) ? '(^|[^a-z0-9])' : '';
+  const suffix = /[a-z0-9]$/.test(normalized) ? '([^a-z0-9]|$)' : '';
+  const regex = new RegExp(`${prefix}${escapeRegExp(normalized)}${suffix}`, 'i');
+  return regex.test(haystackLower);
 }
 
 function skillMatchesText(skill: string, haystackLower: string): boolean {
@@ -186,12 +185,14 @@ export function analyzeResumeRoleGaps(
   parsedSections: Record<string, string> = {},
   targetRole?: string,
 ): RoleGapAnalysis {
-  const sectionEntries = Object.entries(parsedSections || {});
+  const safeContentText = typeof contentText === 'string' ? contentText : '';
+  const sectionEntries =
+    parsedSections && typeof parsedSections === 'object' ? Object.entries(parsedSections) : [];
   const evidenceChunks: string[] = [];
   const skillsOnlyChunks: string[] = [];
 
   for (const [key, val] of sectionEntries) {
-    if (!val) continue;
+    if (typeof val !== 'string' || !val) continue;
     const lowerKey = key.toLowerCase();
     if (/experience|work|employment|internship|project|build|achievement/.test(lowerKey)) {
       evidenceChunks.push(val);
@@ -202,8 +203,9 @@ export function analyzeResumeRoleGaps(
 
   const hasEvidenceSections = evidenceChunks.length > 0;
   const evidenceTextLower = evidenceChunks.join('\n').toLowerCase();
-  const fullTextLower = (contentText || sectionEntries.map(([, v]) => v).join('\n')).toLowerCase();
-  const hasMetrics = /\d+\s*(%|ms|s|x|k|m|users|requests|rps|latency)/i.test(contentText || '');
+  const sectionText = [...evidenceChunks, ...skillsOnlyChunks].join('\n');
+  const fullTextLower = (safeContentText || sectionText).toLowerCase();
+  const hasMetrics = /\d+\s*(%|ms|s|x|k|m|users|requests|rps|latency)/i.test(safeContentText);
 
   const roles: RoleGapProfile[] = Object.values(ROLE_CURRICULUMS).map((curriculum: RoleCurriculum) => {
     const demonstratedSkills: string[] = [];

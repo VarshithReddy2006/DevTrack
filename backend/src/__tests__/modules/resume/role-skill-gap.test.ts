@@ -69,4 +69,16 @@ describe('analyzeResumeRoleGaps', () => {
       expect.arrayContaining(['React Native / Flutter', 'App Store Deployment']),
     );
   });
+
+  it('avoids substring false positives like "reactive" matching "react" and guards non-string inputs', () => {
+    const result = analyzeResumeRoleGaps(
+      'Built reactive microservices with scalable architecture.',
+      { Experience: 'Built reactive systems.', Extra: null as any },
+      'Frontend Developer',
+    );
+    const frontend = result.roles.find((r) => r.role === 'Frontend Developer');
+    expect(frontend?.demonstratedSkills).not.toContain('React / Next.js');
+
+    expect(() => analyzeResumeRoleGaps(null as any, { Skills: 123 as any })).not.toThrow();
+  });
 });
