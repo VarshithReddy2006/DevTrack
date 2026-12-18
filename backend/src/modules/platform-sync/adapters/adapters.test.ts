@@ -107,6 +107,23 @@ it('paginates Codeforces history and unique solves past the first page', async (
   expect(await adapter.fetchSubmissions('alice')).toHaveLength(1000);
   expect((await adapter.fetchStats('alice')).totalSolved).toBe(5000);
 });
+it('checks a Codeforces contest for only the selected problem, including old accepted submissions', async () => {
+  const fetcher = vi.fn(async () => Response.json({ status: 'OK', result: [
+    { ...cfRow, id: 4, problem: { ...cfRow.problem, index: 'B' } },
+    { ...cfRow, id: 3, verdict: 'TESTING' },
+    { ...cfRow, id: 2, verdict: 'WRONG_ANSWER' },
+    { ...cfRow, creationTimeSeconds: 1 },
+  ] }));
+  vi.stubGlobal('fetch', fetcher);
+  const adapter = new CodeforcesAdapter();
+  const result = await adapter.fetchProblemSubmissions('alice', 4, 'A');
+  expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/contest.status?handle=alice&contestId=4&'), expect.anything());
+  expect(result.submitted).toBe(true);
+  expect(result.submissions.map(({ status }) => status)).toEqual(['wrong_answer', 'accepted']);
+  await expect(adapter.fetchProblemSubmissions('alice', 4, 'C')).resolves.toEqual({ submitted: false, submissions: [] });
+  fetcher.mockImplementation(async () => Response.json({ status: 'OK', result: [{ ...cfRow, verdict: 'TESTING' }] }));
+  await expect(adapter.fetchProblemSubmissions('alice', 4, 'A')).resolves.toEqual({ submitted: true, submissions: [] });
+});
 it('handles Codeforces provider errors and malformed responses', async () => {
   provider({ status: 404 });
   await expect(new CodeforcesAdapter().fetchSubmissions('alice')).rejects.toThrow('404');

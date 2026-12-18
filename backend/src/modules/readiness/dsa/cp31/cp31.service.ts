@@ -5,11 +5,14 @@ import { DsaProblem } from '../../../../db/models/dsaProblem.model.js';
 import { DsaSubmission } from '../../../../db/models/dsaSubmission.model.js';
 import { PlatformStats } from '../../../../db/models/platformStats.model.js';
 import { dsaProblemIdentity } from '../../../dsa/dsa-problem-identity.js';
+import { codeforcesAdapter } from '../../../platform-sync/adapters/codeforces.adapter.js';
+import { persistSubmissions } from '../../../platform-sync/sync.persistence.js';
 import { getCp31Catalog } from './cp31Catalog.js';
 import type {
   Cp31Catalog,
   Cp31LearnerGroup,
   Cp31SheetResponse,
+  Cp31ProblemSyncResponse,
   Cp31SyncState,
 } from './cp31.types.js';
 
@@ -39,6 +42,26 @@ function resolveAffiliateConfig(rawUrl: string | undefined) {
 }
 
 export class Cp31Service {
+  async syncProblem(userId: string, problemKey: string): Promise<Cp31ProblemSyncResponse> {
+    const problem = getCp31Catalog().groups.flatMap((group) => group.problems)
+      .find((entry) => entry.problemKey === problemKey);
+    if (!problem) throw Object.assign(new Error('CP-31 problem not found'), { statusCode: 404 });
+
+    const account = { userId: new Types.ObjectId(userId), platformName: 'codeforces', isConnected: true };
+    const connection = await ConnectedPlatform.findOne(account).select('username').lean();
+    const handle = connection?.username?.trim();
+    if (!connection || !handle) throw Object.assign(new Error('Link your Codeforces handle first'), { statusCode: 409 });
+
+    const { submitted, submissions } = await codeforcesAdapter.fetchProblemSubmissions(
+      handle, problem.contestId, problem.index,
+    );
+    if (!await ConnectedPlatform.exists({ ...account, _id: connection._id, username: connection.username })) {
+      throw Object.assign(new Error('Your linked Codeforces account changed. Try syncing again.'), { statusCode: 409 });
+    }
+    if (submissions.length) await persistSubmissions(userId, submissions);
+    return { submitted };
+  }
+
   async getSheetForUser(
     userId: string,
     options?: { catalog?: Cp31Catalog; affiliateUrl?: string }
@@ -46,7 +69,7 @@ export class Cp31Service {
     const catalog = options?.catalog ?? getCp31Catalog();
     const affiliateUrl = options?.affiliateUrl ?? env.TLE_PRIME_AFFILIATE_URL;
 
-    const { solvedKeys, syncState } = await this.resolveUserCodeforcesProgress(userId);
+    const { solvedKeys, submittedKeys, syncState } = await this.resolveUserCodeforcesProgress(userId);
 
     const groups: Cp31LearnerGroup[] = catalog.groups.map((group) => {
       const problems = group.problems.map((problem) => ({
@@ -56,6 +79,7 @@ export class Cp31Service {
         problemKey: problem.problemKey,
         title: problem.title,
         url: problem.url,
+        submitted: submittedKeys.has(problem.problemKey),
         solved: syncState.progressAvailable ? solvedKeys.has(problem.problemKey) : false,
       }));
 
@@ -88,11 +112,13 @@ export class Cp31Service {
 
   private async resolveUserCodeforcesProgress(userId: string): Promise<{
     solvedKeys: Set<string>;
+    submittedKeys: Set<string>;
     syncState: Cp31SyncState;
   }> {
     if (!isObjectIdOrHexString(userId)) {
       return {
         solvedKeys: new Set(),
+        submittedKeys: new Set(),
         syncState: {
           status: 'unlinked',
           progressAvailable: false,
@@ -117,7 +143,7 @@ export class Cp31Service {
         .select('problemId')
         .lean(),
       DsaProblem.find({ userId: owner, platform: 'codeforces' })
-        .select('platform externalId url problemKey status')
+        .select('platform externalId url problemKey status submissionCount')
         .lean(),
     ]);
 
@@ -127,6 +153,7 @@ export class Cp31Service {
     if (!isLinked) {
       return {
         solvedKeys: new Set(),
+        submittedKeys: new Set(),
         syncState: {
           status: 'unlinked',
           progressAvailable: false,
@@ -141,9 +168,9 @@ export class Cp31Service {
 
     const acceptedProblemIds = new Set(acceptedSubmissions.map((s) => s.problemId.toString()));
     const solvedKeys = new Set<string>();
+    const submittedKeys = new Set<string>();
     for (const problem of cfProblems) {
       const isSolved = problem.status === 'solved' || acceptedProblemIds.has(problem._id.toString());
-      if (!isSolved) continue;
       const key =
         problem.problemKey ??
         dsaProblemIdentity({
@@ -152,7 +179,8 @@ export class Cp31Service {
           url: problem.url,
         }).key;
       if (key && key.startsWith('codeforces:')) {
-        solvedKeys.add(key);
+        if (isSolved) solvedKeys.add(key);
+        if (problem.submissionCount > 0 || acceptedProblemIds.has(problem._id.toString())) submittedKeys.add(key);
       }
     }
 
@@ -169,6 +197,7 @@ export class Cp31Service {
       const hasAnyHistory = Boolean(lastSyncedAt || indexedSolvedCount > 0);
       return {
         solvedKeys: hasAnyHistory ? solvedKeys : new Set(),
+        submittedKeys,
         syncState: {
           status: 'sync_error',
           progressAvailable: hasAnyHistory,
@@ -184,6 +213,7 @@ export class Cp31Service {
     if (!lastSyncedAt && indexedSolvedCount === 0) {
       return {
         solvedKeys: new Set(),
+        submittedKeys,
         syncState: {
           status: 'first_sync_pending',
           progressAvailable: false,
@@ -201,6 +231,7 @@ export class Cp31Service {
     if (reportedSolvedCount !== null && reportedSolvedCount > indexedSolvedCount) {
       return {
         solvedKeys,
+        submittedKeys,
         syncState: {
           status: 'incomplete_history',
           progressAvailable: true,
@@ -215,6 +246,7 @@ export class Cp31Service {
 
     return {
       solvedKeys,
+      submittedKeys,
       syncState: {
         status: 'ready',
         progressAvailable: true,

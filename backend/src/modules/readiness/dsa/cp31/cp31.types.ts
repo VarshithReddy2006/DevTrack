@@ -79,7 +79,12 @@ export interface Cp31LearnerProblemRow {
   problemKey: string;
   title: string;
   url: string;
+  submitted: boolean;
   solved: boolean;
+}
+
+export interface Cp31ProblemSyncResponse {
+  submitted: boolean;
 }
 
 export interface Cp31LearnerGroup {
