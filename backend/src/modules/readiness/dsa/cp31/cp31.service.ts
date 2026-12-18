@@ -19,12 +19,16 @@ import type {
 export const CP31_ATTRIBUTION = {
   creator: 'Priyansh Agarwal',
   organization: 'TLE Eliminators',
+  partnerName: 'TLE Eliminators (CP-31)',
+  isAffiliated: true,
+  affiliationStatement:
+    'DevTrack is officially affiliated with CP-31 by TLE Eliminators (curated by Priyansh Agarwal).',
   officialSheetUrl: 'https://www.tle-eliminators.com/cp-sheet',
   announcementUrl: 'https://codeforces.com/blog/entry/139079',
 } as const;
 
 const TLE_PRIME_DISCLOSURE =
-  'Affiliate link: DevTrack may earn a commission if you enroll in TLE Prime through this link. The CP-31 sheet and Codeforces problem links remain direct and free.';
+  'Affiliate partner link: DevTrack is affiliated with TLE Eliminators (CP-31) and may earn a commission on enrollments through this link. The CP-31 sheet and Codeforces problem links remain direct and free.';
 
 function resolveAffiliateConfig(rawUrl: string | undefined) {
   const trimmed = rawUrl?.trim() ?? '';
@@ -34,6 +38,7 @@ function resolveAffiliateConfig(rawUrl: string | undefined) {
     if (parsed.protocol !== 'https:') return null;
     return {
       url: parsed.toString(),
+      label: 'Explore TLE Eliminators & TLE Prime',
       disclosure: TLE_PRIME_DISCLOSURE,
     };
   } catch {

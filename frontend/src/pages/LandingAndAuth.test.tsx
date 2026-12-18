@@ -87,6 +87,14 @@ describe('Studio Daylight Landing, Auth & Public Pages', () => {
     fireEvent.click(within(features).getByRole('button', { name: 'Pluto AI' }));
     expect(await within(features).findByRole('heading', { name: /No-spoiler engineering hints/i })).toBeTruthy();
 
+    // Scene 3C: Official CP-31 × TLE Eliminators affiliate spotlight & interactive tier preview
+    const partner = screen.getByRole('region', {
+      name: 'CP-31 and TLE Eliminators affiliate partnership',
+    });
+    expect(partner.textContent ?? '').toMatch(/Official Affiliate Partner · CP-31 by TLE Eliminators/i);
+    fireEvent.click(within(partner).getByRole('button', { name: '1600' }));
+    expect(within(partner).getByText(/Expert Prep · Rating 1600/i)).toBeTruthy();
+
     const pageText = container.textContent ?? '';
     expect(pageText).toMatch(/Sync LeetCode, Codeforces & GitHub/i);
     for (const pattern of FORBIDDEN_PATTERNS) {

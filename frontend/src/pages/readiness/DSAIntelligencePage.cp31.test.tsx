@@ -139,7 +139,7 @@ it('switches cleanly between the Striver Pattern Mastery Roadmap and the CP-31 P
     </QueryClientProvider>
   );
 
-  expect(await screen.findByText(/Rating-Based Codeforces Practice/i)).toBeVisible();
+  expect(await screen.findByText(/Official Affiliate · CP-31 by TLE Eliminators/i)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Pattern Mastery Roadmap' })).toBeVisible();
 
   fireEvent.click(screen.getByRole('button', { name: 'Pattern Mastery Roadmap' }));

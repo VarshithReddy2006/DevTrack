@@ -219,5 +219,14 @@ describe('ReadinessPage interactive overview', () => {
       'href',
       '/readiness/concepts/revision-notes'
     );
+
+    // Special CP-31 × TLE Eliminators affiliate partner card
+    const partnerRegion = screen.getByRole('region', {
+      name: 'CP-31 Affiliate Partner Experience',
+    });
+    expect(partnerRegion).toHaveTextContent(/TLE Eliminators/i);
+    expect(
+      screen.getByRole('link', { name: /Open CP-31 Experience/i })
+    ).toHaveAttribute('href', '/readiness/dsa?tab=cp31');
   });
 });

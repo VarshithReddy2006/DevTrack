@@ -7,6 +7,7 @@ import { Hero } from '../components/landing/Hero';
 import { CapabilitiesMarquee } from '../components/landing/CapabilitiesMarquee';
 import { GuidedPathStoryboard } from '../components/landing/GuidedPathStoryboard';
 import { StudioFeaturesShowcase } from '../components/landing/StudioFeaturesShowcase';
+import { Cp31PartnerSpotlight } from '../components/landing/Cp31PartnerSpotlight';
 import { WhyDevTrackComparison } from '../components/landing/WhyDevTrackComparison';
 import { LandingFaq } from '../components/landing/LandingFaq';
 import { Footer } from '../components/landing/Footer';
@@ -48,6 +49,9 @@ export const LandingPage: React.FC = () => {
 
         {/* Scene 3B: Interactive ResoLLM-style Feature Tabs + Typewriter */}
         <StudioFeaturesShowcase />
+
+        {/* Scene 3C: Official CP-31 × TLE Eliminators Affiliate Partner Spotlight */}
+        <Cp31PartnerSpotlight />
 
         {/* Scene 4: Fragmented Prep vs DevTrack Studio Comparison */}
         <WhyDevTrackComparison />

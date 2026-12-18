@@ -274,7 +274,10 @@ describe('CP-31 catalog & readiness service', () => {
     expect(res.tlePrimeAffiliate?.url).toBe(
       'https://www.tle-eliminators.com/prime?ref=devtrack'
     );
+    expect(res.tlePrimeAffiliate?.label).toMatch(/TLE Eliminators/i);
     expect(res.tlePrimeAffiliate?.disclosure).toMatch(/commission/i);
+    expect(res.attribution.isAffiliated).toBe(true);
+    expect(res.attribution.affiliationStatement).toMatch(/TLE Eliminators/i);
     expect(res.attribution.officialSheetUrl).toBe('https://www.tle-eliminators.com/cp-sheet');
     expect(res.groups[0].problems[0].url).toBe(first800.url);
   });

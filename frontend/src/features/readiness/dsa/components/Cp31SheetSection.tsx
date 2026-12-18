@@ -16,6 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { cp31Api } from '../cp31Api';
+import { CP31_PARTNER, CP31_RANK_BANDS, getPublicCp31AffiliateUrl } from '../cp31Partner';
 import type {
   Cp31CatalogMode,
   Cp31Group,
@@ -549,15 +550,23 @@ export function Cp31SheetSection({
       ? sheet.groups.find((g) => (g.solvedCount ?? 0) < g.totalCount) ?? null
       : null;
 
+  const affiliateUrl = sheet.tlePrimeAffiliate?.url ?? getPublicCp31AffiliateUrl();
+  const affiliateLabel =
+    sheet.tlePrimeAffiliate?.label ?? 'Explore TLE Eliminators & TLE Prime';
+  const affiliateDisclosure =
+    sheet.tlePrimeAffiliate?.disclosure ?? CP31_PARTNER.defaultDisclosure;
+  const affiliationStatement =
+    sheet.attribution.affiliationStatement ?? CP31_PARTNER.affiliationStatement;
+
   return (
     <div className="space-y-6 pb-24 md:pb-20">
-      {/* Attribution & Header */}
-      <section className="rounded-2xl border border-[#E5E3DC] bg-white p-5 shadow-[0_10px_30px_-24px_rgba(17,19,21,0.18)] dark:border-white/10 dark:bg-[#14191F] sm:p-6">
+      {/* Partner Hero & Attribution */}
+      <section className="rounded-3xl border border-[#0F766E]/20 bg-gradient-to-br from-[#ECFDF5]/70 via-white to-[#FAF9F6] p-5 shadow-[0_14px_34px_-24px_rgba(15,118,110,0.28)] dark:border-emerald-500/25 dark:from-[#0D2926]/70 dark:via-[#14191F] dark:to-[#11161C] sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-lg border border-[#0F766E]/25 bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#0F766E] dark:border-teal-500/30 dark:bg-teal-950/40 dark:text-emerald-300">
-                <Award size={12} /> CP-31 Practice Sheet
+                <Award size={12} /> {CP31_PARTNER.affiliationBadge}
               </span>
               {sheet.catalogMode === 'sample' && (
                 <span className="inline-flex items-center rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
@@ -567,10 +576,10 @@ export function Cp31SheetSection({
             </div>
 
             <h2 className="text-xl font-bold tracking-tight text-[#111315] dark:text-white">
-              Rating-Based Codeforces Practice (800 – 1900)
+              CP-31 Practice Sheet × {sheet.attribution.organization} (800 – 1900)
             </h2>
-            <p className="text-xs leading-relaxed text-[#5A5E66] dark:text-[#A6B0BD]">
-              Curated by{' '}
+            <p className="text-xs leading-relaxed text-[#4B515B] dark:text-[#A6B0BD]">
+              {affiliationStatement} Curated by{' '}
               <strong className="font-semibold text-[#111315] dark:text-white">
                 {sheet.attribution.creator}
               </strong>{' '}
@@ -582,6 +591,10 @@ export function Cp31SheetSection({
               {sheet.catalogMode === 'approved'
                 ? '12 rating tiers × 31 handpicked problems in official order, kept spoiler-free by default.'
                 : '12 rating tiers × 31 sample Codeforces problems in preview order, kept spoiler-free by default.'}
+            </p>
+            <p className="text-[11px] text-[#5A5E66] dark:text-[#8C98A8]">
+              Recommended pacing: if your Codeforces rating is <strong>X</strong>, start around{' '}
+              <strong>X − 200</strong> to build pattern intuition across fresh contest ideas.
             </p>
           </div>
 
@@ -618,6 +631,46 @@ export function Cp31SheetSection({
           </div>
         </div>
 
+        {/* Rank Progression Strip */}
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {CP31_RANK_BANDS.map((band) => {
+            const bandGroups = sheet.groups.filter((g) =>
+              (band.ratings as readonly number[]).includes(g.rating)
+            );
+            const bandTotal = bandGroups.reduce((sum, g) => sum + g.totalCount, 0) || band.ratings.length * 31;
+            const bandSolved =
+              sheet.syncState.progressAvailable && bandGroups.length
+                ? bandGroups.reduce((sum, g) => sum + (g.solvedCount ?? 0), 0)
+                : null;
+            const isCurrentBand = activeGroup
+              ? (band.ratings as readonly number[]).includes(activeGroup.rating)
+              : false;
+
+            return (
+              <button
+                key={band.id}
+                type="button"
+                onClick={() => selectGroup(band.ratings[0])}
+                className={`rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer ${
+                  isCurrentBand
+                    ? 'border-[#0F766E] bg-[#ECFDF5] dark:border-emerald-400 dark:bg-emerald-950/40'
+                    : 'border-[rgba(17,19,21,0.08)] bg-white/85 hover:border-[#0F766E]/40 dark:border-white/10 dark:bg-white/5'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 text-xs">
+                  <span className="font-bold text-[#111315] dark:text-white">{band.label}</span>
+                  <span className="font-semibold text-[#0F766E] tabular-nums dark:text-emerald-400">
+                    {bandSolved !== null ? `${bandSolved}/${bandTotal}` : `—/${bandTotal}`}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-[#5A5E66] tabular-nums dark:text-[#A6B0BD]">
+                  {band.ratings[0]} – {band.ratings[band.ratings.length - 1]}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE4] pt-4 text-xs dark:border-white/10">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="font-semibold text-[#111315] tabular-nums dark:text-white">
@@ -642,18 +695,18 @@ export function Cp31SheetSection({
             )}
           </div>
 
-          {sheet.tlePrimeAffiliate && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1.5 dark:border-white/10 dark:bg-white/5">
+          {affiliateUrl && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#0F766E]/25 bg-white px-3 py-2 dark:border-emerald-500/30 dark:bg-[#1B222A]">
               <a
-                href={sheet.tlePrimeAffiliate.url}
+                href={affiliateUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-semibold text-[#0F766E] hover:underline dark:text-emerald-400"
               >
-                Explore TLE Prime <ExternalLink size={12} />
+                {affiliateLabel} <ExternalLink size={12} />
               </a>
               <span className="text-[11px] text-[#5A5E66] dark:text-[#A6B0BD]">
-                ({sheet.tlePrimeAffiliate.disclosure})
+                ({affiliateDisclosure})
               </span>
             </div>
           )}

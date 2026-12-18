@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Clock, Download, RefreshCw, Shuffle } from 'lucide-react';
 import { useDSAIntelligence, useSyncDSAIntelligence } from '../../features/readiness/hooks/useDSAIntelligence';
 import { DsaCurriculumSection } from '../../features/readiness/dsa/components/DsaCurriculumSection';
+import { Cp31PartnerCard } from '../../features/readiness/dsa/components/Cp31PartnerCard';
 import { Cp31SheetSection } from '../../features/readiness/dsa/components/Cp31SheetSection';
 import { RevisionNoteViewerModal } from '../../features/readiness/components/RevisionNoteViewerModal';
 import { DSA_FALLBACK_REVISION_ENTRY } from '../../features/readiness/dsaPatternCatalog';
@@ -99,11 +100,13 @@ function OverviewAndNextAction({
   practice,
   onSelectTopics,
   onSelectPatterns,
+  onOpenCp31,
 }: {
   data: DsaIntelligenceResponse;
   practice: ReturnType<typeof useDsaPractice>;
   onSelectTopics: () => void;
   onSelectPatterns: (topic?: string) => void;
+  onOpenCp31: () => void;
 }) {
   const { easy, medium, hard, unknown, total } = data.difficultyDistribution;
   const remaining = unknown ?? Math.max(0, total - easy - medium - hard);
@@ -262,6 +265,9 @@ function OverviewAndNextAction({
           )}
         </section>
       </div>
+
+      {/* Featured CP-31 × TLE Eliminators Affiliate Card */}
+      <Cp31PartnerCard variant="compact" onOpenCp31={onOpenCp31} />
 
       {/* Topic Mastery Matrix Preview */}
       <section className="space-y-3">
@@ -694,6 +700,7 @@ function ReadinessBody({
       practice={practice}
       onSelectTopics={() => navigate('topics')}
       onSelectPatterns={(topicSlug) => navigate('curriculum', topicSlug)}
+      onOpenCp31={() => navigate('cp31')}
     />
   );
 }

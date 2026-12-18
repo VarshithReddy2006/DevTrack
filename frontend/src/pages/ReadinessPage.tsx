@@ -10,6 +10,7 @@ import { NetworkErrorPanel } from '../components/shared/NetworkErrorPanel';
 import { useReadinessData } from '../features/readiness/hooks/useReadinessData';
 import { ReadinessHero } from '../features/readiness/components/ReadinessHero';
 import { DomainCard, type DomainQuickLink } from '../features/readiness/components/DomainCard';
+import { Cp31PartnerCard } from '../features/readiness/dsa/components/Cp31PartnerCard';
 import type { PlacementRadarReport } from '../features/readiness/placementRadar';
 import { shouldRetryQuery } from '../lib/queryClient';
 import { useFeatureFlags } from '../features/flags/hooks/useFeatureFlags';
@@ -249,6 +250,10 @@ const ReadinessPage: React.FC = () => {
                 index={i}
               />
             ))}
+          </div>
+
+          <div className="mt-5">
+            <Cp31PartnerCard variant="featured" />
           </div>
         </div>
 

@@ -62,17 +62,23 @@ export interface Cp31Group {
   problems: Cp31ProblemRow[];
 }
 
+export interface Cp31Attribution {
+  creator: string;
+  organization: string;
+  partnerName?: string;
+  isAffiliated?: boolean;
+  affiliationStatement?: string;
+  officialSheetUrl: string;
+  announcementUrl: string;
+}
+
 export interface Cp31SheetResponse {
   catalogMode: Cp31CatalogMode;
   catalogVersion: string;
-  attribution: {
-    creator: string;
-    organization: string;
-    officialSheetUrl: string;
-    announcementUrl: string;
-  };
+  attribution: Cp31Attribution;
   tlePrimeAffiliate: {
     url: string;
+    label?: string;
     disclosure: string;
   } | null;
   syncState: Cp31SyncState;
