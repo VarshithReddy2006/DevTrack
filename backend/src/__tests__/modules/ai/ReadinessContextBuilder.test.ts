@@ -62,19 +62,19 @@ describe('ReadinessContextBuilder', () => {
       infrastructureSophistication: 50,
     }));
     (ReadinessBenchmarks.findOne as any).mockReturnValue(leanVal(null));
-    (ProgressionStateEngine.evaluateProgression as any).mockResolvedValue({
+    (ProgressionStateEngine as any).evaluateProgression.mockResolvedValue({
       currentState: 'Early Backend Foundation',
       stateProgress: 40,
       nextState: 'Production Engineering',
       requirementsMet: [],
       requirementsPending: [],
     });
-    (IntelligentRecommendationEngine.generateRecommendations as any).mockResolvedValue({
+    (IntelligentRecommendationEngine as any).generateRecommendations.mockResolvedValue({
       recommendations: [],
       totalCount: 0,
       criticalCount: 0,
     });
-    (ReadinessMomentumEngine.calculateMomentum as any).mockResolvedValue({
+    (ReadinessMomentumEngine as any).calculateMomentum.mockResolvedValue({
       overallTrend: 'stable',
       dsaVelocityDelta: 0,
       projectDepthDelta: 0,
