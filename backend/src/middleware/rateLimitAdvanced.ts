@@ -63,6 +63,69 @@ interface RateLimitResult {
   retryAfterMs?: number;
 }
 
+interface MemoryRateLimitEntry {
+  count: number;
+  resetAt: number;
+  blockedUntil?: number;
+}
+
+const MEMORY_RATE_LIMIT_MAX_ENTRIES = 10_000;
+const memoryRateLimits = new Map<string, MemoryRateLimitEntry>();
+
+function applyMemoryRateLimit(key: string, config: RateLimitConfig, res: Response, next: NextFunction): void {
+  const now = Date.now();
+  let entry = memoryRateLimits.get(key);
+
+  if (entry?.blockedUntil !== undefined && entry.blockedUntil > now) {
+    const retryAfterSec = Math.max(1, Math.ceil((entry.blockedUntil - now) / 1000));
+    res.set('Retry-After', String(retryAfterSec));
+    res.status(429).json({
+      success: false,
+      message: 'Too many requests. You have been temporarily blocked.',
+      code: 'RATE_LIMIT_BLOCKED',
+      retryAfter: retryAfterSec,
+    });
+    return;
+  }
+
+  if (!entry || now >= entry.resetAt || (entry.blockedUntil !== undefined && now >= entry.blockedUntil)) {
+    if (memoryRateLimits.size >= MEMORY_RATE_LIMIT_MAX_ENTRIES) {
+      for (const [k, v] of memoryRateLimits) {
+        if (now >= v.resetAt && (v.blockedUntil === undefined || now >= v.blockedUntil)) {
+          memoryRateLimits.delete(k);
+        }
+      }
+      if (memoryRateLimits.size >= MEMORY_RATE_LIMIT_MAX_ENTRIES) {
+        const oldestKey = memoryRateLimits.keys().next().value;
+        if (oldestKey !== undefined) memoryRateLimits.delete(oldestKey);
+      }
+    }
+    entry = { count: 0, resetAt: now + config.windowMs };
+    memoryRateLimits.set(key, entry);
+  }
+
+  entry.count += 1;
+
+  if (entry.count > config.maxRequests) {
+    entry.blockedUntil = now + config.blockDurationMs;
+    const retryAfterSec = Math.max(1, Math.ceil(config.blockDurationMs / 1000));
+    res.set('Retry-After', String(retryAfterSec));
+    res.status(429).json({
+      success: false,
+      message: 'Rate limit exceeded',
+      code: 'RATE_LIMIT_EXCEEDED',
+      retryAfter: retryAfterSec,
+    });
+    return;
+  }
+
+  const remaining = Math.max(0, config.maxRequests - entry.count);
+  res.set('X-RateLimit-Limit', String(config.maxRequests));
+  res.set('X-RateLimit-Remaining', String(remaining));
+  res.set('X-RateLimit-Reset', String(Math.ceil(entry.resetAt / 1000)));
+  next();
+}
+
 // Default configurations per endpoint type
 const ENDPOINT_CONFIGS: Record<string, RateLimitConfig> = {
   sse: {
@@ -183,7 +246,8 @@ export function createRateLimiter(
       typeof redis.incr !== 'function' ||
       typeof redis.ttl !== 'function'
     ) {
-      next();
+      const identifier = getIdentifier(req);
+      applyMemoryRateLimit(`${config.keyPrefix}:${identifier}`, config, res, next);
       return;
     }
 
