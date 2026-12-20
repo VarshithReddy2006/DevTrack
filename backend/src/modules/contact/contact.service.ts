@@ -17,6 +17,9 @@ function validateEndpointUrl(endpoint: string): URL {
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
     throw new Error('Contact form endpoint must use http or https protocol');
   }
+  if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') {
+    throw new Error('Contact form endpoint must use https in production');
+  }
   if (parsed.username || parsed.password) {
     throw new Error('Contact form endpoint must not contain embedded credentials');
   }

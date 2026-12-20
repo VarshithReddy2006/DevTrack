@@ -15,6 +15,7 @@ describe('sendContactForm', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it('rejects invalid URLs, non-http/https protocols, and credentialed URLs without calling fetch', async () => {
@@ -25,6 +26,26 @@ describe('sendContactForm', () => {
     await expect(sendContactForm('file:///etc/passwd', validData)).rejects.toThrow('http or https');
     await expect(sendContactForm('https://user:pass@example.com/hook', validData)).rejects.toThrow('embedded credentials');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('enforces HTTPS in production while allowing HTTP outside production', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: { cancel: vi.fn().mockResolvedValue(undefined) },
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    vi.stubEnv('NODE_ENV', 'production');
+    await expect(sendContactForm('http://example.com/hook', validData)).rejects.toThrow('https in production');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await expect(sendContactForm('https://example.com/hook', validData)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.stubEnv('NODE_ENV', 'development');
+    await expect(sendContactForm('http://localhost:4000/hook', validData)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('rejects invalid or empty ContactFormData fields', async () => {
