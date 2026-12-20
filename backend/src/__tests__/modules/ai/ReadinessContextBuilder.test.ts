@@ -117,8 +117,12 @@ describe('ReadinessContextBuilder', () => {
     expect(Number.isNaN(ctx.readinessSummary.roadmapProgress)).toBe(false);
   });
 
-  it('handles missing/undefined verifiedNodes and missingDependencies arrays without throwing', async () => {
-    (ReadinessRoadmap.findOne as any).mockReturnValue(leanVal({}));
+  it('handles partial roadmap with confidenceScore and non-array nodes across all context builders', async () => {
+    (ReadinessRoadmap.findOne as any).mockReturnValue(leanVal({
+      confidenceScore: 75,
+      verifiedNodes: undefined,
+      missingDependencies: 'invalid-non-array',
+    }));
 
     const ctx = await ReadinessContextBuilder.buildContext({
       userId: 'user-1',
@@ -126,5 +130,10 @@ describe('ReadinessContextBuilder', () => {
     });
 
     expect(ctx.readinessSummary.roadmapProgress).toBe(0);
+    expect(ctx.roadmapGaps).toEqual([]);
+    expect(ctx.verifiedSkillData.verifiedNodes).toEqual([]);
+    expect(ctx.verifiedSkillData.missingDependencies).toEqual([]);
+    const roadmapEvidence = ctx.evidenceChains.find((e) => e.component === 'Roadmap');
+    expect(roadmapEvidence?.evidence).toEqual(['Verified nodes: 0', 'Missing dependencies: 0']);
   });
 });

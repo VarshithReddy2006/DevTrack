@@ -126,14 +126,22 @@ class ReadinessContextBuilderClass {
         ReadinessBenchmarks.findOne({ userId }).lean(),
       ]);
       
+      const normalizedRoadmapData = roadmapData
+        ? {
+            ...roadmapData,
+            verifiedNodes: Array.isArray((roadmapData as any).verifiedNodes) ? (roadmapData as any).verifiedNodes : [],
+            missingDependencies: Array.isArray((roadmapData as any).missingDependencies) ? (roadmapData as any).missingDependencies : [],
+          }
+        : null;
+
       // Build readiness summary
-      const readinessSummary = this.buildReadinessSummary(dsaData, skillsData, projectsData, roadmapData);
+      const readinessSummary = this.buildReadinessSummary(dsaData, skillsData, projectsData, normalizedRoadmapData);
       
       // Build evidence chains
-      const evidenceChains = this.buildEvidenceChains(dsaData, skillsData, projectsData, roadmapData);
+      const evidenceChains = this.buildEvidenceChains(dsaData, skillsData, projectsData, normalizedRoadmapData);
       
       // Build roadmap gaps
-      const roadmapGaps = this.buildRoadmapGaps(roadmapData);
+      const roadmapGaps = this.buildRoadmapGaps(normalizedRoadmapData);
       
       // Build async context sections in parallel
       const [progressionState, recommendations, momentumSignals] = await Promise.all([
@@ -146,13 +154,13 @@ class ReadinessContextBuilderClass {
       const benchmarkInsights = this.buildBenchmarkInsights(benchmarksData);
       
       // Build trust confidence
-      const trustConfidence = this.buildTrustConfidence(dsaData, skillsData, projectsData, roadmapData);
+      const trustConfidence = this.buildTrustConfidence(dsaData, skillsData, projectsData, normalizedRoadmapData);
       
       // Build provider freshness
       const providerFreshness = this.buildProviderFreshness();
       
       // Build verified skill data
-      const verifiedSkillData = this.buildVerifiedSkillData(roadmapData);
+      const verifiedSkillData = this.buildVerifiedSkillData(normalizedRoadmapData);
       
       const context: ReadinessContext = {
         userId,
