@@ -66,11 +66,24 @@ export const ReadinessOrchestratorService = {
         }
       }
 
+      const toValidTimestampMs = (value: unknown): number | null => {
+        if (value instanceof Date) {
+          const ms = value.getTime();
+          return Number.isFinite(ms) ? ms : null;
+        }
+        if (typeof value === 'string' || typeof value === 'number') {
+          const ms = new Date(value).getTime();
+          return Number.isFinite(ms) ? ms : null;
+        }
+        return null;
+      };
+
       const freshnessThreshold = Date.now() - READINESS_FRESHNESS_MS;
-      const fragmentsChanged = core && [dsa, skills, projects, roadmap, benchmarks].some(fragment => {
-        if (!fragment?.computedAt) return false;
-        const computedAt = fragment.computedAt.getTime();
-        const coreComputedAt = core.computedAt.getTime();
+      const coreComputedAt = toValidTimestampMs(core?.computedAt);
+      const fragmentsChanged = Boolean(core) && [dsa, skills, projects, roadmap, benchmarks].some(fragment => {
+        const computedAt = toValidTimestampMs(fragment?.computedAt);
+        if (computedAt === null) return false;
+        if (coreComputedAt === null) return true;
         return computedAt > coreComputedAt
           || (computedAt < freshnessThreshold && computedAt >= coreComputedAt - READINESS_FRESHNESS_MS);
       });
@@ -78,17 +91,47 @@ export const ReadinessOrchestratorService = {
         ? await TrustAwareReadinessScoringEngine.calculateReadinessScore({ userId, unavailablePillars, persist: false })
         : null;
 
-      // 1-3. Compute Momentum, Role Alignment, and Next Best Actions in parallel
+      // 1-3. Compute Momentum, Role Alignment, and Next Best Actions in parallel with per-engine isolation
+      const runIsolatedEngine = async <T>(engine: string, task: Promise<T>, fallback: T): Promise<T> => {
+        try {
+          return await task;
+        } catch (engineErr) {
+          logger.warn('[ReadinessOrchestratorService] Sub-engine failed, using fallback', {
+            userId,
+            engine,
+            error: engineErr instanceof Error ? engineErr.message : String(engineErr),
+          });
+          return fallback;
+        }
+      };
+
+      const fallbackMomentum = (core?.momentumTrend ?? 'stagnating') as 'improving' | 'stagnating' | 'declining';
       const [momentumTrend, roleAlignment, nextBestActions] = await Promise.all([
-        ReadinessMomentumEngine.computeMomentum(userId, dsa, projects),
-        RoleAlignmentEngine.evaluateAlignment(userId, dsa, projects),
-        NextBestActionEngine.computeActions(userId, dsa, projects),
+        runIsolatedEngine(
+          'ReadinessMomentumEngine',
+          ReadinessMomentumEngine.computeMomentum(userId, dsa, projects),
+          fallbackMomentum
+        ),
+        runIsolatedEngine(
+          'RoleAlignmentEngine',
+          RoleAlignmentEngine.evaluateAlignment(userId, dsa, projects),
+          { role: 'Software Engineer', matchScore: 0, strongAreas: [], weakAreas: [] }
+        ),
+        runIsolatedEngine(
+          'NextBestActionEngine',
+          NextBestActionEngine.computeActions(userId, dsa, projects),
+          []
+        ),
       ]);
 
       // 4. Generate Adaptive Feed
       const overallScore = score?.overallScore ?? core?.overallScore ?? 0;
       const feedCoreData = { ...core, momentumTrend, overallScore };
-      const intelligenceFeed = await AdaptiveReadinessFeed.generateFeed(userId, dsa, projects, feedCoreData);
+      const intelligenceFeed = await runIsolatedEngine(
+        'AdaptiveReadinessFeed',
+        AdaptiveReadinessFeed.generateFeed(userId, dsa, projects, feedCoreData),
+        []
+      );
 
       // 5. Determine Progression State (simplified logic)
       let progressionState = core?.progressionState || 'Discovery & Foundation';
