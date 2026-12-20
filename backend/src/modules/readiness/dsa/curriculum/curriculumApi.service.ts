@@ -378,6 +378,7 @@ export class CurriculumApiService {
     const total = gradedQuestions.length;
     const accuracy = total > 0 ? Math.round((passedCount / total) * 100) : 0;
 
+    const previousStatus = session.status;
     const saved = await DsaAssessmentSession.findOneAndUpdate(
       { _id: sessionId, userId, status: { $ne: 'completed' } },
       {
@@ -395,32 +396,40 @@ export class CurriculumApiService {
       throw Object.assign(new Error('Assessment already submitted'), { statusCode: 409 });
     }
 
-    // Record solved problems from assessment only for problems in this session
-    for (const ans of input.answers) {
-      if (ans.solvedOnPlatform && sessionProblemIds.has(ans.canonicalProblemId) && PROBLEM_BY_ID.has(ans.canonicalProblemId)) {
-        await DsaCurriculumProgress.findOneAndUpdate(
-          { userId, canonicalProblemId: ans.canonicalProblemId },
-          {
-            $set: {
-              userId,
-              curriculumVersion: CURRICULUM_VERSION,
-              canonicalProblemId: ans.canonicalProblemId,
-              status: 'solved',
-              source: 'assessment',
-              solvedIndependently: !ans.usedHint,
-              lastPracticedAt: new Date(),
+    try {
+      // Record solved problems from assessment only for problems in this session
+      for (const ans of input.answers) {
+        if (ans.solvedOnPlatform && sessionProblemIds.has(ans.canonicalProblemId) && PROBLEM_BY_ID.has(ans.canonicalProblemId)) {
+          await DsaCurriculumProgress.findOneAndUpdate(
+            { userId, canonicalProblemId: ans.canonicalProblemId },
+            {
+              $set: {
+                userId,
+                curriculumVersion: CURRICULUM_VERSION,
+                canonicalProblemId: ans.canonicalProblemId,
+                status: 'solved',
+                source: 'assessment',
+                solvedIndependently: !ans.usedHint,
+                lastPracticedAt: new Date(),
+              },
+              $inc: {
+                attemptCount: 1,
+                hintUsedCount: ans.usedHint ? 1 : 0,
+              },
             },
-            $inc: {
-              attemptCount: 1,
-              hintUsedCount: ans.usedHint ? 1 : 0,
-            },
-          },
-          { upsert: true }
-        );
+            { upsert: true }
+          );
+        }
       }
-    }
 
-    await recomputeAndPersistPatternMastery(userId);
+      await recomputeAndPersistPatternMastery(userId);
+    } catch (err) {
+      await DsaAssessmentSession.findOneAndUpdate(
+        { _id: sessionId, userId },
+        { $set: { status: previousStatus }, $unset: { completedAt: '' } }
+      ).catch(() => undefined);
+      throw err;
+    }
 
     return {
       sessionId: saved._id.toString(),

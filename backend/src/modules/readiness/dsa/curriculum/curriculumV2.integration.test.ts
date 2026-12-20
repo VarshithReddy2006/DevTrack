@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import mongoose from 'mongoose';
 import { ALL_PATTERNS, ALL_PROBLEMS, ALL_TOPICS, DSA_STAGES, TOPIC_BY_ID } from './index.js';
 import { curriculumApiService } from './curriculumApi.service.js';
@@ -137,5 +137,34 @@ describe('DSA V2 Curriculum & Assessment Integration (Phase 2)', () => {
         })),
       }),
     ).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('rolls back session completion if post-submit progress write fails so retry recovers (#990)', async () => {
+    const user = new mongoose.Types.ObjectId().toString();
+    const session = await curriculumApiService.startAssessment(user, { mode: 'pattern', targetId: 'trees-traversals' });
+    expect(session).not.toBeNull();
+
+    const payload = {
+      answers: session!.questions.map((q) => ({
+        canonicalProblemId: q.canonicalProblemId,
+        selectedPatternId: 'trees-traversals',
+        solvedOnPlatform: true,
+        usedHint: false,
+      })),
+    };
+
+    const spy = vi
+      .spyOn(DsaCurriculumProgress, 'findOneAndUpdate')
+      .mockRejectedValueOnce(new Error('transient progress write failure'));
+
+    await expect(curriculumApiService.submitAssessment(user, session!.sessionId, payload)).rejects.toThrow(
+      'transient progress write failure',
+    );
+    spy.mockRestore();
+
+    const recovered = await curriculumApiService.submitAssessment(user, session!.sessionId, payload);
+    expect(recovered?.status).toBe('completed');
+    const overview = await curriculumApiService.getCurriculumOverview(user);
+    expect(overview.summary.canonicalProblemsSolved).toBeGreaterThan(0);
   });
 });
