@@ -105,21 +105,22 @@ export const ReadinessOrchestratorService = {
         }
       };
 
+      const fallbackMomentum = (core?.momentumTrend ?? 'stagnating') as 'improving' | 'stagnating' | 'declining';
       const [momentumTrend, roleAlignment, nextBestActions] = await Promise.all([
         runIsolatedEngine(
           'ReadinessMomentumEngine',
           ReadinessMomentumEngine.computeMomentum(userId, dsa, projects),
-          { trend: 'stable', velocity: 0, streakDays: 0, summary: 'Momentum data temporarily unavailable' } as any
+          fallbackMomentum
         ),
         runIsolatedEngine(
           'RoleAlignmentEngine',
           RoleAlignmentEngine.evaluateAlignment(userId, dsa, projects),
-          { matchScore: 0, primaryRole: 'Software Engineer', gaps: [], strengths: [] } as any
+          { role: 'Software Engineer', matchScore: 0, strongAreas: [], weakAreas: [] }
         ),
         runIsolatedEngine(
           'NextBestActionEngine',
           NextBestActionEngine.computeActions(userId, dsa, projects),
-          [] as any
+          []
         ),
       ]);
 
@@ -129,7 +130,7 @@ export const ReadinessOrchestratorService = {
       const intelligenceFeed = await runIsolatedEngine(
         'AdaptiveReadinessFeed',
         AdaptiveReadinessFeed.generateFeed(userId, dsa, projects, feedCoreData),
-        [] as any
+        []
       );
 
       // 5. Determine Progression State (simplified logic)

@@ -78,8 +78,13 @@ describe('ReadinessOrchestratorService', () => {
       staleProviders: [],
       isDegraded: false,
     });
-    (ReadinessMomentumEngine.computeMomentum as any).mockResolvedValue({ trend: 'up', velocity: 5 });
-    (RoleAlignmentEngine.evaluateAlignment as any).mockResolvedValue({ matchScore: 65, primaryRole: 'Backend' });
+    (ReadinessMomentumEngine.computeMomentum as any).mockResolvedValue('improving');
+    (RoleAlignmentEngine.evaluateAlignment as any).mockResolvedValue({
+      role: 'Backend Engineer',
+      matchScore: 65,
+      strongAreas: ['APIs'],
+      weakAreas: ['Caching'],
+    });
     (NextBestActionEngine.computeActions as any).mockResolvedValue([{ id: 'act-1', title: 'Practice DP' }]);
     (AdaptiveReadinessFeed.generateFeed as any).mockResolvedValue([{ id: 'feed-1' }]);
   });
@@ -103,7 +108,7 @@ describe('ReadinessOrchestratorService', () => {
     expect(result.dynamicState.overallScore).toBe(72);
   });
 
-  it('isolates sub-engine failures and returns fallback payloads instead of failing the snapshot', async () => {
+  it('isolates sub-engine failures and returns typed fallback payloads matching the snapshot contract', async () => {
     (ReadinessCore.findOne as any).mockReturnValue(leanVal({
       overallScore: 80,
       completeness: 1,
@@ -116,13 +121,20 @@ describe('ReadinessOrchestratorService', () => {
       computedAt: new Date(Date.now() - 1000),
     }));
     (ReadinessMomentumEngine.computeMomentum as any).mockRejectedValue(new Error('momentum boom'));
+    (RoleAlignmentEngine.evaluateAlignment as any).mockRejectedValue(new Error('alignment boom'));
+    (NextBestActionEngine.computeActions as any).mockRejectedValue(new Error('actions boom'));
     (AdaptiveReadinessFeed.generateFeed as any).mockRejectedValue(new Error('feed boom'));
 
     const result = await ReadinessOrchestratorService.computeDynamicSnapshot('user-1');
 
-    expect(result.dynamicState.momentumTrend).toMatchObject({ trend: 'stable', velocity: 0 });
-    expect(result.dynamicState.roleAlignment).toMatchObject({ matchScore: 65 });
-    expect(result.nextBestActions).toEqual([{ id: 'act-1', title: 'Practice DP' }]);
+    expect(result.dynamicState.momentumTrend).toBe('stagnating');
+    expect(result.dynamicState.roleAlignment).toEqual({
+      role: 'Software Engineer',
+      matchScore: 0,
+      strongAreas: [],
+      weakAreas: [],
+    });
+    expect(result.nextBestActions).toEqual([]);
     expect(result.intelligenceFeed).toEqual([]);
   });
 });
