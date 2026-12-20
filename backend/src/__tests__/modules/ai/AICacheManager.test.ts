@@ -25,12 +25,21 @@ describe('AICacheManager', () => {
     AICacheManager.clear();
   });
 
-  it('falls back to defaultTTL when non-positive or NaN ttl is provided', () => {
-    AICacheManager.set('k1', 'resp1', 'explain binary search', 'm', 'p', 'v1', -100);
-    AICacheManager.set('k2', 'resp2', 'explain merge sort', 'm', 'p', 'v1', Number.NaN);
+  it('skips caching for zero or negative TTL while falling back to defaultTTL for omitted or non-finite TTL', () => {
+    AICacheManager.set('k-zero', 'resp0', 'explain zero ttl', 'm', 'p', 'v1', 0);
+    AICacheManager.set('k-neg', 'resp1', 'explain binary search', 'm', 'p', 'v1', -100);
+    AICacheManager.set('k-omitted', 'resp2', 'explain merge sort', 'm', 'p', 'v1');
+    AICacheManager.set('k-nan', 'resp3', 'explain quick sort', 'm', 'p', 'v1', Number.NaN);
 
-    expect(AICacheManager.getEntry('k1')?.ttl).toBe(5000);
-    expect(AICacheManager.getEntry('k2')?.ttl).toBe(5000);
+    expect(AICacheManager.get('k-zero')).toBeNull();
+    expect(AICacheManager.findSimilar('explain zero ttl')).toBeNull();
+    expect(AICacheManager.get('k-neg')).toBeNull();
+    expect(AICacheManager.findSimilar('explain binary search')).toBeNull();
+
+    expect(AICacheManager.getEntry('k-omitted')?.ttl).toBe(5000);
+    expect(AICacheManager.get('k-omitted')?.response).toBe('resp2');
+    expect(AICacheManager.getEntry('k-nan')?.ttl).toBe(5000);
+    expect(AICacheManager.findSimilar('explain quick sort')?.response).toBe('resp3');
   });
 
   it('skips expired entries in findSimilar, updates hits/LRU on hit, and tracks misses', () => {

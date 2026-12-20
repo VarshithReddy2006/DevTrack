@@ -82,10 +82,18 @@ class AICacheManagerClass {
     // Overwriting a key makes it the most recent one and needs no extra room
     this.cache.delete(key);
 
+    // Finite nonpositive TTL skips caching so zero/negative TTLs never create live entries
+    if (typeof ttl === 'number' && Number.isFinite(ttl) && ttl <= 0) {
+      logger.debug('[AICacheManager] Skipping cache set for non-positive TTL', { key, ttl });
+      return;
+    }
+
     // Check if cache is full
     if (this.cache.size >= this.maxCacheSize) {
       this.evictLeastRecentlyUsed();
     }
+
+    const effectiveTTL = typeof ttl === 'number' && Number.isFinite(ttl) ? ttl : this.defaultTTL;
 
     const entry: CacheEntry = {
       key,
@@ -94,7 +102,7 @@ class AICacheManagerClass {
       model,
       provider,
       timestamp: new Date(),
-      ttl: typeof ttl === 'number' && Number.isFinite(ttl) && ttl > 0 ? ttl : this.defaultTTL,
+      ttl: effectiveTTL,
       hitCount: 0,
       contextVersion,
     };
