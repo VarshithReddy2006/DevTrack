@@ -141,7 +141,7 @@ class AIProviderAdapterClass {
    */
   async generateResponse(request: AIRequest): Promise<AIResponse> {
     if (!request || typeof request.prompt !== 'string' || !request.prompt.trim()) {
-      throw new Error('AI request prompt must be a non-empty string');
+      throw Object.assign(new Error('AI request prompt must be a non-empty string'), { statusCode: 400 });
     }
     const primary = request.providerPreference ?? this.getCurrentProvider();
     const chain = inferenceChain(primary);
@@ -223,7 +223,7 @@ class AIProviderAdapterClass {
    */
   async *streamResponse(request: AIRequest, options: AIStreamOptions = {}): AsyncGenerator<AIStreamEvent> {
     if (!request || typeof request.prompt !== 'string' || !request.prompt.trim()) {
-      throw new Error('AI request prompt must be a non-empty string');
+      throw Object.assign(new Error('AI request prompt must be a non-empty string'), { statusCode: 400 });
     }
     const primary = request.providerPreference ?? this.getCurrentProvider();
     const chain = inferenceChain(primary);
@@ -632,11 +632,30 @@ class AIProviderAdapterClass {
       const cached = await this.withRedisTimeout(redis.get(`ai:cache:v2:${key}`), 'get');
       if (!cached) return null;
       const parsed = JSON.parse(cached) as Partial<AIResponse> | null;
-      if (!parsed || typeof parsed !== 'object' || typeof parsed.content !== 'string') {
+      const isValidCached =
+        Boolean(parsed) &&
+        typeof parsed === 'object' &&
+        typeof parsed!.content === 'string' &&
+        parsed!.content.trim().length > 0 &&
+        typeof parsed!.model === 'string' &&
+        parsed!.model.trim().length > 0 &&
+        typeof parsed!.provider === 'string' &&
+        parsed!.provider.trim().length > 0 &&
+        typeof parsed!.tokensUsed === 'number' &&
+        Number.isFinite(parsed!.tokensUsed) &&
+        parsed!.tokensUsed >= 0 &&
+        typeof parsed!.latency === 'number' &&
+        Number.isFinite(parsed!.latency) &&
+        parsed!.latency >= 0;
+      if (!isValidCached) {
         logger.warn('[AIProviderAdapter] Ignoring malformed cached AIResponse', { key });
         return null;
       }
-      return parsed as AIResponse;
+      return {
+        ...(parsed as AIResponse),
+        cached: Boolean(parsed!.cached),
+        fallbackTriggered: Boolean(parsed!.fallbackTriggered),
+      };
     } catch (err) {
       logger.warn('[AIProviderAdapter] Redis cache get failed', { err });
       return null;

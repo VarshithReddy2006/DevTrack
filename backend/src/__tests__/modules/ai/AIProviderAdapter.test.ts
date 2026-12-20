@@ -34,19 +34,47 @@ describe('AIProviderAdapter', () => {
     vi.useRealTimers();
   });
 
-  it('rejects empty or non-string prompts in generateResponse and streamResponse', async () => {
-    await expect(AIProviderAdapter.generateResponse({ prompt: '   ' })).rejects.toThrow('non-empty string');
-    await expect(AIProviderAdapter.generateResponse({ prompt: '' })).rejects.toThrow('non-empty string');
+  it('rejects empty or non-string prompts with 400 in generateResponse and streamResponse', async () => {
+    await expect(AIProviderAdapter.generateResponse({ prompt: '   ' })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(AIProviderAdapter.generateResponse({ prompt: '' })).rejects.toMatchObject({ statusCode: 400 });
 
     const stream = AIProviderAdapter.streamResponse({ prompt: '  ' });
-    await expect(stream.next()).rejects.toThrow('non-empty string');
+    await expect(stream.next()).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  it('ignores malformed cached payloads lacking a string content field', async () => {
-    redisMock.get.mockResolvedValueOnce(JSON.stringify({ model: 'gpt-4o', tokensUsed: 10 }));
+  it('ignores cached payloads with empty content or missing required metadata and accepts valid entries', async () => {
+    redisMock.get.mockResolvedValueOnce(JSON.stringify({ content: '   ', model: 'gpt-4o', provider: 'groq', tokensUsed: 10, latency: 5 }));
+    expect(await (AIProviderAdapter as any).getFromCache('k-empty')).toBeNull();
 
-    const result = await (AIProviderAdapter as any).getFromCache('k1');
-    expect(result).toBeNull();
+    redisMock.get.mockResolvedValueOnce(JSON.stringify({ content: 'ok', tokensUsed: 10 }));
+    expect(await (AIProviderAdapter as any).getFromCache('k-missing-meta')).toBeNull();
+
+    redisMock.get.mockResolvedValueOnce(JSON.stringify({
+      content: 'valid answer',
+      model: 'llama-3.3-70b',
+      provider: 'groq',
+      tokensUsed: 42,
+      latency: 120,
+      cached: true,
+      fallbackTriggered: false,
+    }));
+    const valid = await (AIProviderAdapter as any).getFromCache('k-valid');
+    expect(valid).toMatchObject({
+      content: 'valid answer',
+      model: 'llama-3.3-70b',
+      provider: 'groq',
+      tokensUsed: 42,
+      latency: 120,
+    });
+  });
+
+  it('caps tracked token usage history at 1000 entries', async () => {
+    await AIProviderAdapter.clear();
+    for (let i = 0; i < 1050; i++) {
+      (AIProviderAdapter as any).trackTokenUsage('groq', 'llama-3.3-70b', 1);
+    }
+    const stats = AIProviderAdapter.getTokenUsageStats();
+    expect(stats.totalTokens).toBe(1000);
   });
 
   it('times out stalled Redis get/set operations instead of hanging', async () => {
