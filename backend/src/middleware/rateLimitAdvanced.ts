@@ -35,17 +35,90 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string)
   });
 }
 
+const INCR_WITH_EXPIRY_SCRIPT = `
+local current = redis.call('INCR', KEYS[1])
+local pttl = redis.call('PTTL', KEYS[1])
+if pttl == -1 then
+  redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1]))
+  pttl = tonumber(ARGV[1])
+end
+return {current, pttl}
+`;
+
+const ENSURE_EXPIRY_IF_MISSING_SCRIPT = `
+local pttl = redis.call('PTTL', KEYS[1])
+if pttl == -1 then
+  redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1]))
+  return tonumber(ARGV[1])
+end
+return pttl
+`;
+
+const pendingExpiryRepairs = new Map<string, Promise<void>>();
+
 async function ensureWindowExpiry(
   redis: ReturnType<typeof getRedisClient>,
   key: string,
   windowMs: number,
   timeoutMs: number,
 ): Promise<void> {
-  if (typeof redis.pexpire === 'function') {
-    await withTimeout(redis.pexpire(key, windowMs), timeoutMs, 'Redis pexpire timed out');
-  } else if (typeof redis.expire === 'function') {
-    await withTimeout(redis.expire(key, Math.ceil(windowMs / 1000)), timeoutMs, 'Redis expire timed out');
+  if (typeof redis.eval === 'function') {
+    await withTimeout(
+      redis.eval(ENSURE_EXPIRY_IF_MISSING_SCRIPT, 1, key, String(windowMs)),
+      timeoutMs,
+      'Redis conditional expiry repair timed out',
+    );
+    return;
   }
+
+  const existing = pendingExpiryRepairs.get(key);
+  if (existing) {
+    await existing;
+    return;
+  }
+
+  const repairPromise = (async () => {
+    if (typeof redis.pexpire === 'function') {
+      await withTimeout(redis.pexpire(key, windowMs), timeoutMs, 'Redis pexpire timed out');
+    } else if (typeof redis.expire === 'function') {
+      await withTimeout(redis.expire(key, Math.ceil(windowMs / 1000)), timeoutMs, 'Redis expire timed out');
+    }
+  })().finally(() => {
+    pendingExpiryRepairs.delete(key);
+  });
+
+  pendingExpiryRepairs.set(key, repairPromise);
+  await repairPromise;
+}
+
+async function incrementWithWindowExpiry(
+  redis: ReturnType<typeof getRedisClient>,
+  key: string,
+  windowMs: number,
+  timeoutMs: number,
+): Promise<{ currentCount: number; ttlMs: number }> {
+  if (typeof redis.eval === 'function') {
+    const result = await withTimeout(
+      redis.eval(INCR_WITH_EXPIRY_SCRIPT, 1, key, String(windowMs)),
+      timeoutMs,
+      'Redis atomic incr+expiry timed out',
+    );
+    if (Array.isArray(result) && result.length >= 2) {
+      const currentCount = Number(result[0]);
+      const pttl = Number(result[1]);
+      if (Number.isFinite(currentCount) && Number.isFinite(pttl)) {
+        return { currentCount, ttlMs: pttl > 0 ? pttl : windowMs };
+      }
+    }
+  }
+
+  const currentCount = await withTimeout(redis.incr(key), timeoutMs, 'Redis incr timed out');
+  const ttlSec = await withTimeout(redis.ttl(key), timeoutMs, 'Redis ttl timed out');
+  if (ttlSec === -1) {
+    await ensureWindowExpiry(redis, key, windowMs, timeoutMs);
+    return { currentCount, ttlMs: windowMs };
+  }
+  return { currentCount, ttlMs: ttlSec > 0 ? ttlSec * 1000 : windowMs };
 }
 
 interface RateLimitConfig {
@@ -284,16 +357,9 @@ export function createRateLimiter(
         return;
       }
 
-      // Increment request count
-      const currentCount = await withTimeout(redis.incr(key), timeoutMs, 'Redis incr timed out');
-
-      // Calculate reset time and repair missing TTL (-1) so keys never persist permanently
-      let ttl = await withTimeout(redis.ttl(key), timeoutMs, 'Redis ttl timed out');
-      if (currentCount === 1 || ttl === -1) {
-        await ensureWindowExpiry(redis, key, config.windowMs, timeoutMs);
-        ttl = Math.ceil(config.windowMs / 1000);
-      }
-      const resetAt = now + (ttl > 0 ? ttl * 1000 : config.windowMs);
+      // Increment request count and atomically initialize/repair missing TTL
+      const { currentCount, ttlMs } = await incrementWithWindowExpiry(redis, key, config.windowMs, timeoutMs);
+      const resetAt = now + ttlMs;
 
       // Check if over limit
       if (currentCount > config.maxRequests) {

@@ -76,4 +76,60 @@ describe('rateLimitAdvanced (#989)', () => {
     expect(ctx2.statusFn).toHaveBeenCalledWith(429);
     expect(Number(ctx2.headers.get('Retry-After'))).toBeGreaterThan(0);
   });
+
+  it('uses atomic Lua eval when available and coalesces concurrent TTL repairs without resetting active windows', async () => {
+    const evalMock = vi.fn().mockResolvedValue([1, 60_000]);
+    redisState.client = {
+      status: 'ready',
+      get: vi.fn().mockResolvedValue(null),
+      incr: vi.fn(),
+      ttl: vi.fn(),
+      eval: evalMock,
+    };
+
+    const mw = createRateLimiter('ai', { redisTimeoutMs: 50 });
+    const ctxEval = createReqRes('10.0.0.6');
+    await mw(ctxEval.req, ctxEval.res, ctxEval.next);
+    expect(evalMock).toHaveBeenCalledTimes(1);
+    expect(redisState.client.incr).not.toHaveBeenCalled();
+    expect(ctxEval.next).toHaveBeenCalledTimes(1);
+
+    // Concurrent requests without eval when key initially has ttl === -1: pexpire must run at most once
+    let ttlCalls = 0;
+    const pexpireConcurrent = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      return 1;
+    });
+    redisState.client = {
+      status: 'ready',
+      get: vi.fn().mockResolvedValue(null),
+      incr: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(2),
+      ttl: vi.fn().mockImplementation(async () => {
+        ttlCalls += 1;
+        return ttlCalls <= 3 ? -1 : 45;
+      }),
+      pexpire: pexpireConcurrent,
+      set: vi.fn().mockResolvedValue('OK'),
+    };
+
+    const c1 = createReqRes('10.0.0.7');
+    const c2 = createReqRes('10.0.0.7');
+    await Promise.all([mw(c1.req, c1.res, c1.next), mw(c2.req, c2.res, c2.next)]);
+    expect(pexpireConcurrent).toHaveBeenCalledTimes(1);
+    expect(c1.next).toHaveBeenCalledTimes(1);
+    expect(c2.next).toHaveBeenCalledTimes(1);
+
+    // Active window with positive TTL (even if currentCount === 1) must not call pexpire
+    const pexpireActive = vi.fn();
+    redisState.client = {
+      status: 'ready',
+      get: vi.fn().mockResolvedValue(null),
+      incr: vi.fn().mockResolvedValue(1),
+      ttl: vi.fn().mockResolvedValue(42),
+      pexpire: pexpireActive,
+    };
+    const c3 = createReqRes('10.0.0.8');
+    await mw(c3.req, c3.res, c3.next);
+    expect(pexpireActive).not.toHaveBeenCalled();
+  });
 });
