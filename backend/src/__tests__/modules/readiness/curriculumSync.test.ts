@@ -88,4 +88,30 @@ describe('curriculumSync.service (#991)', () => {
     await recomputeAndPersistPatternMastery(userId);
     expect(masteryBulkWriteMock).toHaveBeenCalledTimes(2);
   });
+
+  it('preserves concurrent manual/assessment rows at write time and retries only duplicate-key indices', async () => {
+    problemFindMock.mockReturnValue([
+      { title: 'Two Sum', platform: 'leetcode', solvedAt: new Date('2026-01-01T00:00:00Z') },
+      { title: 'Valid Anagram', platform: 'leetcode', solvedAt: new Date('2026-01-02T00:00:00Z') },
+    ]);
+
+    progressBulkWriteMock
+      .mockRejectedValueOnce({ writeErrors: [{ index: 1, code: 11000 }] })
+      .mockResolvedValueOnce({});
+
+    await syncExternalSolvesToCurriculum(userId);
+
+    expect(progressBulkWriteMock).toHaveBeenCalledTimes(2);
+    const firstOps = progressBulkWriteMock.mock.calls[0][0];
+    expect(firstOps).toHaveLength(2);
+    expect(firstOps[0].updateOne.filter).toMatchObject({
+      status: { $ne: 'solved' },
+      source: { $nin: ['manual', 'assessment'] },
+    });
+
+    const retryOps = progressBulkWriteMock.mock.calls[1][0];
+    expect(retryOps).toHaveLength(1);
+    expect(retryOps[0].updateOne.filter.canonicalProblemId).toBe(firstOps[1].updateOne.filter.canonicalProblemId);
+    expect(retryOps[0].updateOne.upsert).toBe(false);
+  });
 });

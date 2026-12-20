@@ -34,14 +34,24 @@ export function matchExternalProblemToCanonicalId(titleOrSlug: string): string |
  * Maps solved external platform problems (DsaProblem) into DsaCurriculumProgress
  * without duplicate counting and preserving existing manual completions.
  */
-function isDuplicateKeyError(error: unknown): boolean {
-  const err = error as { code?: number; writeErrors?: Array<{ code?: number }> };
-  if (err?.code === 11000) return true;
-  return (
-    Array.isArray(err?.writeErrors) &&
-    err.writeErrors.length > 0 &&
-    err.writeErrors.every((e) => e.code === 11000)
-  );
+function getDuplicateRetryOps(error: unknown, bulkOps: any[]): any[] | null {
+  const err = error as { code?: number; writeErrors?: Array<{ code?: number; index?: number }> };
+  if (Array.isArray(err?.writeErrors) && err.writeErrors.length > 0) {
+    if (!err.writeErrors.every((e) => e.code === 11000)) return null;
+    const indices = err.writeErrors
+      .map((e) => e.index)
+      .filter((idx): idx is number => typeof idx === 'number' && idx >= 0 && idx < bulkOps.length);
+    const targetOps = indices.length > 0 ? indices.map((idx) => bulkOps[idx]) : bulkOps;
+    return targetOps.map((op) =>
+      op?.updateOne ? { updateOne: { ...op.updateOne, upsert: false } } : op,
+    );
+  }
+  if (err?.code === 11000) {
+    return bulkOps.map((op) =>
+      op?.updateOne ? { updateOne: { ...op.updateOne, upsert: false } } : op,
+    );
+  }
+  return null;
 }
 
 async function bulkWriteWithUpsertRetry(
@@ -52,8 +62,9 @@ async function bulkWriteWithUpsertRetry(
   try {
     await model.bulkWrite(bulkOps, { ordered: false });
   } catch (err) {
-    if (!isDuplicateKeyError(err)) throw err;
-    await model.bulkWrite(bulkOps, { ordered: false });
+    const retryOps = getDuplicateRetryOps(err, bulkOps);
+    if (!retryOps || retryOps.length === 0) throw err;
+    await model.bulkWrite(retryOps, { ordered: false });
   }
 }
 
@@ -115,7 +126,12 @@ export async function syncExternalSolvesToCurriculum(userId: string): Promise<vo
 
     bulkOps.push({
       updateOne: {
-        filter: { userId, canonicalProblemId: canonicalId },
+        filter: {
+          userId,
+          canonicalProblemId: canonicalId,
+          status: { $ne: 'solved' },
+          source: { $nin: ['manual', 'assessment'] },
+        },
         update: {
           $setOnInsert: {
             userId,
