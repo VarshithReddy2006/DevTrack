@@ -167,4 +167,52 @@ describe('DSA V2 Curriculum & Assessment Integration (Phase 2)', () => {
     const overview = await curriculumApiService.getCurriculumOverview(user);
     expect(overview.summary.canonicalProblemsSolved).toBeGreaterThan(0);
   });
+
+  it('does not inflate attemptCount or hintUsedCount on retry when an earlier progress write succeeded before failure (#990)', async () => {
+    const user = new mongoose.Types.ObjectId().toString();
+    const session = await curriculumApiService.startAssessment(user, { mode: 'topic', targetId: 'trees' });
+    expect(session).not.toBeNull();
+    expect(session!.questions.length).toBeGreaterThanOrEqual(2);
+
+    const payload = {
+      answers: session!.questions.map((q, idx) => ({
+        canonicalProblemId: q.canonicalProblemId,
+        selectedPatternId: 'trees-traversals',
+        solvedOnPlatform: true,
+        usedHint: idx === 0,
+      })),
+    };
+
+    const origFindOneAndUpdate = DsaCurriculumProgress.findOneAndUpdate.bind(DsaCurriculumProgress);
+    let callCount = 0;
+    const spy = vi
+      .spyOn(DsaCurriculumProgress, 'findOneAndUpdate')
+      .mockImplementation(((...args: any[]) => {
+        callCount += 1;
+        if (callCount === 2) {
+          return Promise.reject(new Error('second progress write failed')) as any;
+        }
+        return (origFindOneAndUpdate as any)(...args);
+      }) as any);
+
+    await expect(curriculumApiService.submitAssessment(user, session!.sessionId, payload)).rejects.toThrow(
+      'second progress write failed',
+    );
+    spy.mockRestore();
+
+    const firstProblemId = session!.questions[0].canonicalProblemId;
+    const partial = await DsaCurriculumProgress.findOne({ userId: user, canonicalProblemId: firstProblemId }).lean();
+    expect(partial?.attemptCount).toBe(1);
+    expect(partial?.hintUsedCount).toBe(1);
+
+    const recovered = await curriculumApiService.submitAssessment(user, session!.sessionId, payload);
+    expect(recovered?.status).toBe('completed');
+
+    const rows = await DsaCurriculumProgress.find({ userId: user }).lean();
+    expect(rows.length).toBe(session!.questions.length);
+    for (const row of rows) {
+      expect(row.attemptCount).toBe(1);
+      expect(row.hintUsedCount).toBe(row.canonicalProblemId === firstProblemId ? 1 : 0);
+    }
+  });
 });

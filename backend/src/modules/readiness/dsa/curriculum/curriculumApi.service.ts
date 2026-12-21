@@ -397,28 +397,42 @@ export class CurriculumApiService {
     }
 
     try {
-      // Record solved problems from assessment only for problems in this session
+      // Record solved problems from assessment idempotently per sessionId
       for (const ans of input.answers) {
         if (ans.solvedOnPlatform && sessionProblemIds.has(ans.canonicalProblemId) && PROBLEM_BY_ID.has(ans.canonicalProblemId)) {
-          await DsaCurriculumProgress.findOneAndUpdate(
-            { userId, canonicalProblemId: ans.canonicalProblemId },
-            {
-              $set: {
+          try {
+            await DsaCurriculumProgress.findOneAndUpdate(
+              {
                 userId,
-                curriculumVersion: CURRICULUM_VERSION,
                 canonicalProblemId: ans.canonicalProblemId,
-                status: 'solved',
-                source: 'assessment',
-                solvedIndependently: !ans.usedHint,
-                lastPracticedAt: new Date(),
+                appliedAssessmentSessionIds: { $ne: sessionId },
               },
-              $inc: {
-                attemptCount: 1,
-                hintUsedCount: ans.usedHint ? 1 : 0,
+              {
+                $set: {
+                  userId,
+                  curriculumVersion: CURRICULUM_VERSION,
+                  canonicalProblemId: ans.canonicalProblemId,
+                  status: 'solved',
+                  source: 'assessment',
+                  solvedIndependently: !ans.usedHint,
+                  lastPracticedAt: new Date(),
+                },
+                $inc: {
+                  attemptCount: 1,
+                  hintUsedCount: ans.usedHint ? 1 : 0,
+                },
+                $addToSet: {
+                  appliedAssessmentSessionIds: sessionId,
+                },
               },
-            },
-            { upsert: true }
-          );
+              { upsert: true }
+            );
+          } catch (writeErr: any) {
+            // E11000 here means the (userId, canonicalProblemId) row already recorded this sessionId
+            if (writeErr?.code !== 11000) {
+              throw writeErr;
+            }
+          }
         }
       }
 
