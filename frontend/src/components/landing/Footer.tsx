@@ -1,5 +1,5 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { BrandMark } from './BrandMark';
 
@@ -12,10 +12,10 @@ const FOOTER_COLUMNS: FooterColumn[] = [
   {
     heading: 'Product',
     links: [
-      { label: 'Concept Flows', to: '/architecture' },
+      { label: 'Concept Flows', to: '/docs#concept-flows' },
       { label: 'Pluto AI', to: '/signup' },
       { label: 'Projects & Milestones', to: '/docs#projects-and-readiness' },
-      { label: 'Resume Intelligence', to: '/architecture' },
+      { label: 'Resume Intelligence', to: '/docs#projects-and-readiness' },
     ],
   },
   {
@@ -31,7 +31,6 @@ const FOOTER_COLUMNS: FooterColumn[] = [
     heading: 'Company',
     links: [
       { label: 'About DevTrack', to: '/about' },
-      { label: 'Journal', to: '/blog' },
       { label: 'Careers', to: '/careers' },
       { label: 'Contact', to: '/contact' },
     ],
@@ -48,6 +47,16 @@ const FOOTER_COLUMNS: FooterColumn[] = [
 ];
 
 export const Footer: React.FC = () => {
+  const location = useLocation();
+
+  // Scroll to the section named in the URL hash. location.key changes on every
+  // navigation, so clicking a footer hash link while already on the target page
+  // still scrolls.
+  useEffect(() => {
+    if (!location.hash) return;
+    document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({ behavior: 'smooth' });
+  }, [location.key, location.hash]);
+
   return (
     <footer className="relative bg-[#111315] text-[#F6F5F1] overflow-hidden">
       <div className="mx-auto max-w-5xl px-6 pt-16 pb-10">
