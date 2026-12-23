@@ -1,3 +1,4 @@
+import { isObjectIdOrHexString } from 'mongoose';
 import { z } from 'zod';
 import { DsaCurriculumProgress } from '../../../../db/models/dsaCurriculumProgress.model.js';
 import { DsaAssessmentSession } from '../../../../db/models/dsaAssessmentSession.model.js';
@@ -344,10 +345,15 @@ export class CurriculumApiService {
     sessionId: string,
     input: z.infer<typeof SubmitAssessmentSchema>
   ) {
+    if (!isObjectIdOrHexString(sessionId)) return null;
     const session = await DsaAssessmentSession.findOne({ _id: sessionId, userId });
     if (!session) return null;
+    if (session.status === 'completed') {
+      throw Object.assign(new Error('Assessment already submitted'), { statusCode: 409 });
+    }
 
     const answerMap = new Map(input.answers.map((a) => [a.canonicalProblemId, a]));
+    const sessionProblemIds = new Set(session.questions.map((q) => q.canonicalProblemId));
     let passedCount = 0;
 
     const gradedQuestions = session.questions.map((q) => {
@@ -372,46 +378,79 @@ export class CurriculumApiService {
     const total = gradedQuestions.length;
     const accuracy = total > 0 ? Math.round((passedCount / total) * 100) : 0;
 
-    session.questions = gradedQuestions;
-    session.score = passedCount;
-    session.accuracy = accuracy;
-    session.status = 'completed';
-    session.completedAt = new Date();
-    await session.save();
-
-    // Record solved problems from assessment if user confirmed solving on platform
-    for (const ans of input.answers) {
-      if (ans.solvedOnPlatform && PROBLEM_BY_ID.has(ans.canonicalProblemId)) {
-        await DsaCurriculumProgress.findOneAndUpdate(
-          { userId, canonicalProblemId: ans.canonicalProblemId },
-          {
-            $set: {
-              userId,
-              curriculumVersion: CURRICULUM_VERSION,
-              canonicalProblemId: ans.canonicalProblemId,
-              status: 'solved',
-              source: 'assessment',
-              solvedIndependently: !ans.usedHint,
-              lastPracticedAt: new Date(),
-            },
-            $inc: {
-              attemptCount: 1,
-              hintUsedCount: ans.usedHint ? 1 : 0,
-            },
-          },
-          { upsert: true }
-        );
-      }
+    const previousStatus = session.status;
+    const saved = await DsaAssessmentSession.findOneAndUpdate(
+      { _id: sessionId, userId, status: { $ne: 'completed' } },
+      {
+        $set: {
+          questions: gradedQuestions,
+          score: passedCount,
+          accuracy,
+          status: 'completed',
+          completedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+    if (!saved) {
+      throw Object.assign(new Error('Assessment already submitted'), { statusCode: 409 });
     }
 
-    await recomputeAndPersistPatternMastery(userId);
+    try {
+      // Record solved problems from assessment idempotently per sessionId
+      for (const ans of input.answers) {
+        if (ans.solvedOnPlatform && sessionProblemIds.has(ans.canonicalProblemId) && PROBLEM_BY_ID.has(ans.canonicalProblemId)) {
+          try {
+            await DsaCurriculumProgress.findOneAndUpdate(
+              {
+                userId,
+                canonicalProblemId: ans.canonicalProblemId,
+                appliedAssessmentSessionIds: { $ne: sessionId },
+              },
+              {
+                $set: {
+                  userId,
+                  curriculumVersion: CURRICULUM_VERSION,
+                  canonicalProblemId: ans.canonicalProblemId,
+                  status: 'solved',
+                  source: 'assessment',
+                  solvedIndependently: !ans.usedHint,
+                  lastPracticedAt: new Date(),
+                },
+                $inc: {
+                  attemptCount: 1,
+                  hintUsedCount: ans.usedHint ? 1 : 0,
+                },
+                $addToSet: {
+                  appliedAssessmentSessionIds: sessionId,
+                },
+              },
+              { upsert: true }
+            );
+          } catch (writeErr: any) {
+            // E11000 here means the (userId, canonicalProblemId) row already recorded this sessionId
+            if (writeErr?.code !== 11000) {
+              throw writeErr;
+            }
+          }
+        }
+      }
+
+      await recomputeAndPersistPatternMastery(userId);
+    } catch (err) {
+      await DsaAssessmentSession.findOneAndUpdate(
+        { _id: sessionId, userId },
+        { $set: { status: previousStatus }, $unset: { completedAt: '' } }
+      ).catch(() => undefined);
+      throw err;
+    }
 
     return {
-      sessionId: session._id.toString(),
-      status: session.status,
-      score: session.score,
+      sessionId: saved._id.toString(),
+      status: saved.status,
+      score: saved.score,
       total,
-      accuracy: session.accuracy,
+      accuracy: saved.accuracy,
       results: gradedQuestions.map((q) => {
         const prob = PROBLEM_BY_ID.get(q.canonicalProblemId);
         const expectedPat = PATTERN_BY_ID.get(q.expectedPatternId);

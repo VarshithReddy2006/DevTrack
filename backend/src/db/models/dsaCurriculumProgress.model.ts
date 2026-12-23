@@ -14,6 +14,7 @@ export interface IDsaCurriculumProgress extends Document {
   attemptCount: number;
   lastPracticedAt: Date | null;
   nextRevisionAt: Date | null;
+  appliedAssessmentSessionIds?: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -40,6 +41,7 @@ const dsaCurriculumProgressSchema = new Schema<IDsaCurriculumProgress>(
     attemptCount: { type: Number, default: 0, min: 0 },
     lastPracticedAt: { type: Date, default: null },
     nextRevisionAt: { type: Date, default: null },
+    appliedAssessmentSessionIds: { type: [String], default: [] },
   },
   { timestamps: true }
 );

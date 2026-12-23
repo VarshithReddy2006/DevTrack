@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import mongoose from 'mongoose';
 import { ALL_PATTERNS, ALL_PROBLEMS, ALL_TOPICS, DSA_STAGES, TOPIC_BY_ID } from './index.js';
 import { curriculumApiService } from './curriculumApi.service.js';
@@ -93,5 +93,126 @@ describe('DSA V2 Curriculum & Assessment Integration (Phase 2)', () => {
     expect(overviewA.summary.insufficientAssessmentData).toBe(false);
     expect(overviewB.summary.insufficientAssessmentData).toBe(true);
     expect(overviewB.summary.canonicalProblemsSolved).toBe(0);
+  });
+
+  it('rejects malformed sessionId, blocks double-submission, and ignores foreign solvedOnPlatform answers (#990)', async () => {
+    const user = new mongoose.Types.ObjectId().toString();
+    expect(
+      await curriculumApiService.submitAssessment(user, 'not-an-object-id', {
+        answers: [{ canonicalProblemId: 'two-sum', selectedPatternId: 'arrays-hashing', solvedOnPlatform: false, usedHint: false }],
+      }),
+    ).toBeNull();
+
+    const session = await curriculumApiService.startAssessment(user, { mode: 'pattern', targetId: 'trees-traversals' });
+    expect(session).not.toBeNull();
+    const sessionIds = new Set(session!.questions.map((q) => q.canonicalProblemId));
+    const foreignProblem = ALL_PROBLEMS.find((p) => !sessionIds.has(p.id))!;
+
+    await curriculumApiService.submitAssessment(user, session!.sessionId, {
+      answers: [
+        ...session!.questions.map((q) => ({
+          canonicalProblemId: q.canonicalProblemId,
+          selectedPatternId: 'trees-traversals',
+          solvedOnPlatform: true,
+          usedHint: false,
+        })),
+        {
+          canonicalProblemId: foreignProblem.id,
+          selectedPatternId: 'arrays-hashing',
+          solvedOnPlatform: true,
+          usedHint: false,
+        },
+      ],
+    });
+
+    expect(await DsaCurriculumProgress.exists({ userId: user, canonicalProblemId: foreignProblem.id })).toBeNull();
+
+    await expect(
+      curriculumApiService.submitAssessment(user, session!.sessionId, {
+        answers: session!.questions.map((q) => ({
+          canonicalProblemId: q.canonicalProblemId,
+          selectedPatternId: 'trees-traversals',
+          solvedOnPlatform: true,
+          usedHint: false,
+        })),
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('rolls back session completion if post-submit progress write fails so retry recovers (#990)', async () => {
+    const user = new mongoose.Types.ObjectId().toString();
+    const session = await curriculumApiService.startAssessment(user, { mode: 'pattern', targetId: 'trees-traversals' });
+    expect(session).not.toBeNull();
+
+    const payload = {
+      answers: session!.questions.map((q) => ({
+        canonicalProblemId: q.canonicalProblemId,
+        selectedPatternId: 'trees-traversals',
+        solvedOnPlatform: true,
+        usedHint: false,
+      })),
+    };
+
+    const spy = vi
+      .spyOn(DsaCurriculumProgress, 'findOneAndUpdate')
+      .mockRejectedValueOnce(new Error('transient progress write failure'));
+
+    await expect(curriculumApiService.submitAssessment(user, session!.sessionId, payload)).rejects.toThrow(
+      'transient progress write failure',
+    );
+    spy.mockRestore();
+
+    const recovered = await curriculumApiService.submitAssessment(user, session!.sessionId, payload);
+    expect(recovered?.status).toBe('completed');
+    const overview = await curriculumApiService.getCurriculumOverview(user);
+    expect(overview.summary.canonicalProblemsSolved).toBeGreaterThan(0);
+  });
+
+  it('does not inflate attemptCount or hintUsedCount on retry when an earlier progress write succeeded before failure (#990)', async () => {
+    const user = new mongoose.Types.ObjectId().toString();
+    const session = await curriculumApiService.startAssessment(user, { mode: 'topic', targetId: 'trees' });
+    expect(session).not.toBeNull();
+    expect(session!.questions.length).toBeGreaterThanOrEqual(2);
+
+    const payload = {
+      answers: session!.questions.map((q, idx) => ({
+        canonicalProblemId: q.canonicalProblemId,
+        selectedPatternId: 'trees-traversals',
+        solvedOnPlatform: true,
+        usedHint: idx === 0,
+      })),
+    };
+
+    const origFindOneAndUpdate = DsaCurriculumProgress.findOneAndUpdate.bind(DsaCurriculumProgress);
+    let callCount = 0;
+    const spy = vi
+      .spyOn(DsaCurriculumProgress, 'findOneAndUpdate')
+      .mockImplementation(((...args: any[]) => {
+        callCount += 1;
+        if (callCount === 2) {
+          return Promise.reject(new Error('second progress write failed')) as any;
+        }
+        return (origFindOneAndUpdate as any)(...args);
+      }) as any);
+
+    await expect(curriculumApiService.submitAssessment(user, session!.sessionId, payload)).rejects.toThrow(
+      'second progress write failed',
+    );
+    spy.mockRestore();
+
+    const firstProblemId = session!.questions[0].canonicalProblemId;
+    const partial = await DsaCurriculumProgress.findOne({ userId: user, canonicalProblemId: firstProblemId }).lean();
+    expect(partial?.attemptCount).toBe(1);
+    expect(partial?.hintUsedCount).toBe(1);
+
+    const recovered = await curriculumApiService.submitAssessment(user, session!.sessionId, payload);
+    expect(recovered?.status).toBe('completed');
+
+    const rows = await DsaCurriculumProgress.find({ userId: user }).lean();
+    expect(rows.length).toBe(session!.questions.length);
+    for (const row of rows) {
+      expect(row.attemptCount).toBe(1);
+      expect(row.hintUsedCount).toBe(row.canonicalProblemId === firstProblemId ? 1 : 0);
+    }
   });
 });
