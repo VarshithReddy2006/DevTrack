@@ -11,11 +11,10 @@ describe('Backend Boot Orchestration', () => {
     const result = await orchestrator.startup(app);
     
     expect(result.success).toBe(true);
-    // In CI test environments, we expect MONGODB and REDIS to be available
+    // Redis has been removed; MongoDB and MongoDB-backed queues must boot cleanly.
     expect(result.phases.mongodb).toBe(true);
-    if (process.env.CI === 'true') {
-      expect(result.phases.redis).toBe(true);
-    }
+    expect(result.phases.redis).toBe(false);
+    expect(result.phases.queues).toBe(true);
     
     // Test seeded data access
     const users = await User.find({ email: 'test_integration@devtrack.app' });
