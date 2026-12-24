@@ -32,12 +32,12 @@ describe('search.controller (#1018)', () => {
   it('deduplicates hits by (type, id) and sums RRF scores across ranked lists', () => {
     const fused = fuseByReciprocalRank([
       [
-        { id: '1', type: 'dsa', score: 0.9, document: { title: 'Two Sum' } },
-        { id: '2', type: 'dsa', score: 0.8, document: { title: '3Sum' } },
+        { id: '1', type: 'dsa', score: 0.9, document: { id: '1', type: 'dsa', title: 'Two Sum' } },
+        { id: '2', type: 'dsa', score: 0.8, document: { id: '2', type: 'dsa', title: '3Sum' } },
       ],
       [
-        { id: '3', type: 'project', score: 0.95, document: { title: 'Top Project' } },
-        { id: '2', type: 'dsa', score: 0.7, document: { title: '3Sum' } },
+        { id: '3', type: 'project', score: 0.95, document: { id: '3', type: 'project', title: 'Top Project' } },
+        { id: '2', type: 'dsa', score: 0.7, document: { id: '2', type: 'dsa', title: '3Sum' } },
       ],
     ]);
 
