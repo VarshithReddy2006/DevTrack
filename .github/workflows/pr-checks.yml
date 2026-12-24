@@ -13,16 +13,213 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
 
 env:
   NODE_VERSION: '22'
+  NPM_CONFIG_PREFER_OFFLINE: 'true'
+  NPM_CONFIG_AUDIT: 'false'
+  NPM_CONFIG_FUND: 'false'
 
 jobs:
+  # ── 0. Change Detection & Duplicate-Run Guard ───────────────────────────────
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip_duplicate: ${{ steps.detect.outputs.skip_duplicate }}
+      run_contracts: ${{ steps.detect.outputs.run_contracts }}
+      run_shared: ${{ steps.detect.outputs.run_shared }}
+      run_fe_static: ${{ steps.detect.outputs.run_fe_static }}
+      run_be_static: ${{ steps.detect.outputs.run_be_static }}
+      run_fe_tests: ${{ steps.detect.outputs.run_fe_tests }}
+      run_be_tests: ${{ steps.detect.outputs.run_be_tests }}
+      run_integration: ${{ steps.detect.outputs.run_integration }}
+      run_docker_fe: ${{ steps.detect.outputs.run_docker_fe }}
+      run_docker_be: ${{ steps.detect.outputs.run_docker_be }}
+      run_browser_e2e: ${{ steps.detect.outputs.run_browser_e2e }}
+      docs_only: ${{ steps.detect.outputs.docs_only }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          IS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          set -euo pipefail
+
+          emit_all() {
+            echo "skip_duplicate=false" >> "$GITHUB_OUTPUT"
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            for out in run_contracts run_shared run_fe_static run_be_static run_fe_tests run_be_tests run_integration run_docker_fe run_docker_be run_browser_e2e; do
+              echo "${out}=true" >> "$GITHUB_OUTPUT"
+            done
+          }
+
+          # Prevent duplicate push + pull_request CI runs ONLY when an actual pull_request
+          # workflow run for this exact SHA already exists (queued/in_progress/completed-success).
+          # Branches without an open PR (or without a PR workflow run) still get full CI on push.
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_NAME" != "main" ] && [ "$REF_NAME" != "develop" ]; then
+            CURRENT_SHA="$(git rev-parse HEAD)"
+            if PR_MATCH=$(gh api "repos/${REPO}/pulls?state=open&head=${OWNER}:${REF_NAME}" --jq "[.[] | select(.head.sha == \"${CURRENT_SHA}\" and (.base.ref == \"main\" or .base.ref == \"develop\"))] | length" 2>/dev/null); then
+              if [ "${PR_MATCH:-0}" -gt 0 ]; then
+                PR_RUNS=$(gh api "repos/${REPO}/actions/workflows/pr-checks.yml/runs?event=pull_request&head_sha=${CURRENT_SHA}&per_page=10" --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress" or (.status == "completed" and .conclusion == "success"))] | length' 2>/dev/null || echo "0")
+                if [ "${PR_RUNS:-0}" -gt 0 ]; then
+                  echo "::notice::Skipping duplicate push run; pull_request workflow run already covers ${CURRENT_SHA}."
+                  echo "skip_duplicate=true" >> "$GITHUB_OUTPUT"
+                  echo "docs_only=false" >> "$GITHUB_OUTPUT"
+                  for out in run_contracts run_shared run_fe_static run_be_static run_fe_tests run_be_tests run_integration run_docker_fe run_docker_be run_browser_e2e; do
+                    echo "${out}=false" >> "$GITHUB_OUTPUT"
+                  done
+                  exit 0
+                fi
+              fi
+            fi
+          fi
+
+          # Manual dispatch, pushes to main/develop, or unavailable/initial SHAs run full validation.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$REF_NAME" = "main" ] || [ "$REF_NAME" = "develop" ]; then
+            echo "::notice::Running full validation for ${EVENT_NAME} on ${REF_NAME}."
+            emit_all
+            exit 0
+          fi
+
+          CHANGED=""
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ]; then
+            if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
+              CHANGED="$(git diff --name-only --diff-filter=ACDMRT "${BASE_SHA}...${HEAD_SHA}" || true)"
+            fi
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            if git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              CHANGED="$(git diff --name-only --diff-filter=ACDMRT "${BEFORE_SHA}...HEAD" || true)"
+            fi
+          fi
+
+          # Fallback to full validation whenever diff base cannot be resolved safely (e.g. fork/force-push/initial push).
+          if [ -z "$CHANGED" ]; then
+            echo "::warning::Could not determine changed files (fork=${IS_FORK}); falling back to full validation."
+            emit_all
+            exit 0
+          fi
+
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          shared_all=false
+          frontend=false
+          backend=false
+          contracts=false
+          docker_fe=false
+          docker_be=false
+          docs_only=true
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              *.md|docs/*|LICENSE*|NOTICE*|.gitignore|CODEOWNERS|audit/*)
+                ;;
+              package.json|package-lock.json|.github/workflows/pr-checks.yml|.dockerignore|packages/contracts/*|packages/ats-core/*)
+                docs_only=false
+                shared_all=true
+                contracts=true
+                ;;
+              frontend/Dockerfile*|frontend/.dockerignore)
+                docs_only=false
+                docker_fe=true
+                ;;
+              backend/Dockerfile*|backend/.dockerignore)
+                docs_only=false
+                docker_be=true
+                ;;
+              docker-compose*.yml)
+                docs_only=false
+                docker_fe=true
+                docker_be=true
+                ;;
+              frontend/*)
+                docs_only=false
+                frontend=true
+                docker_fe=true
+                ;;
+              backend/*)
+                docs_only=false
+                backend=true
+                docker_be=true
+                ;;
+              *)
+                docs_only=false
+                shared_all=true
+                ;;
+            esac
+          done <<< "$CHANGED"
+
+          echo "skip_duplicate=false" >> "$GITHUB_OUTPUT"
+          echo "docs_only=${docs_only}" >> "$GITHUB_OUTPUT"
+
+          if [ "$shared_all" = "true" ]; then
+            echo "run_contracts=true" >> "$GITHUB_OUTPUT"
+            echo "run_shared=true" >> "$GITHUB_OUTPUT"
+            echo "run_fe_static=true" >> "$GITHUB_OUTPUT"
+            echo "run_be_static=true" >> "$GITHUB_OUTPUT"
+            echo "run_fe_tests=true" >> "$GITHUB_OUTPUT"
+            echo "run_be_tests=true" >> "$GITHUB_OUTPUT"
+            echo "run_integration=true" >> "$GITHUB_OUTPUT"
+            echo "run_docker_fe=true" >> "$GITHUB_OUTPUT"
+            echo "run_docker_be=true" >> "$GITHUB_OUTPUT"
+            echo "run_browser_e2e=true" >> "$GITHUB_OUTPUT"
+          elif [ "$docs_only" = "true" ]; then
+            echo "::notice::Documentation-only change detected; skipping heavy build/test/docker jobs."
+            echo "run_contracts=false" >> "$GITHUB_OUTPUT"
+            echo "run_shared=false" >> "$GITHUB_OUTPUT"
+            echo "run_fe_static=false" >> "$GITHUB_OUTPUT"
+            echo "run_be_static=false" >> "$GITHUB_OUTPUT"
+            echo "run_fe_tests=false" >> "$GITHUB_OUTPUT"
+            echo "run_be_tests=false" >> "$GITHUB_OUTPUT"
+            echo "run_integration=false" >> "$GITHUB_OUTPUT"
+            echo "run_docker_fe=false" >> "$GITHUB_OUTPUT"
+            echo "run_docker_be=false" >> "$GITHUB_OUTPUT"
+            echo "run_browser_e2e=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_contracts=${contracts}" >> "$GITHUB_OUTPUT"
+            echo "run_shared=${contracts}" >> "$GITHUB_OUTPUT"
+            echo "run_fe_static=${frontend}" >> "$GITHUB_OUTPUT"
+            echo "run_be_static=${backend}" >> "$GITHUB_OUTPUT"
+            echo "run_fe_tests=${frontend}" >> "$GITHUB_OUTPUT"
+            echo "run_be_tests=${backend}" >> "$GITHUB_OUTPUT"
+            echo "run_integration=${backend}" >> "$GITHUB_OUTPUT"
+            echo "run_docker_fe=${docker_fe}" >> "$GITHUB_OUTPUT"
+            echo "run_docker_be=${docker_be}" >> "$GITHUB_OUTPUT"
+            run_e2e=false
+            if [ "$frontend" = "true" ] || [ "$backend" = "true" ]; then run_e2e=true; fi
+            echo "run_browser_e2e=${run_e2e}" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ── 1. OpenAPI Contract Drift ───────────────────────────────────────────────
   contracts-openapi:
     name: OpenAPI Contract Drift
+    needs: changes
+    if: needs.changes.outputs.run_contracts == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,180 +237,340 @@ jobs:
           git ls-files --error-unmatch packages/contracts/openapi.json
           git diff --exit-code -- packages/contracts/openapi.json
 
-  # ── Fail Fast Checks (Lint, Typecheck & Build) ─────────────────────────────
-  static-checks:
-    name: Static Checks & Build
+  # ── 2. Shared Package Tests ─────────────────────────────────────────────────
+  shared-packages:
+    name: Shared Package Tests
+    needs: changes
+    if: needs.changes.outputs.run_shared == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-          cache-dependency-path: |
-            package-lock.json
-            backend/package-lock.json
-            frontend/package-lock.json
+          cache-dependency-path: package-lock.json
+      - name: Install shared workspaces
+        run: npm ci --workspace @devtrack/contracts --workspace @devtrack/ats-core
+      - name: Test contracts & ats-core
+        run: |
+          npm run test --workspace @devtrack/contracts
+          npm run test --workspace @devtrack/ats-core
 
+  # ── 3. Parallel Static Checks & Builds ──────────────────────────────────────
+  static-backend:
+    name: Backend Static Checks & Build
+    needs: changes
+    if: needs.changes.outputs.run_be_static == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
       - name: Install dependencies (Backend)
         working-directory: ./backend
         run: npm ci
-
-      - name: Install dependencies (Frontend)
-        working-directory: ./frontend
-        run: npm ci
-
       - name: Typecheck Backend
         working-directory: ./backend
         run: npx tsc --noEmit
-
-      - name: Typecheck Frontend
-        working-directory: ./frontend
-        run: npx tsc -b --noEmit
-
-      - name: Lint Frontend
-        working-directory: ./frontend
-        run: npm run lint --if-present
-
       - name: Build Backend
         working-directory: ./backend
         run: npm run build
 
+  static-frontend:
+    name: Frontend Static Checks & Build
+    needs: changes
+    if: needs.changes.outputs.run_fe_static == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies (Frontend)
+        working-directory: ./frontend
+        run: npm ci
+      - name: Typecheck Frontend
+        working-directory: ./frontend
+        run: npx tsc -b --noEmit
+      - name: Lint Frontend
+        working-directory: ./frontend
+        run: npm run lint --if-present
       - name: Build Frontend
         working-directory: ./frontend
         run: npm run build
 
-  # ── Unit Tests ────────────────────────────────────────────────────────────
-  unit-tests:
-    name: Unit Tests
-    needs: static-checks
+  # Required status check aggregator for Static Checks & Build
+  static-checks:
+    name: Static Checks & Build
+    needs: [changes, static-backend, static-frontend]
+    if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Verify static check outcomes
+        run: |
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "::error::Change detection did not succeed (${{ needs.changes.result }})."
+            exit 1
+          fi
+          check_job() {
+            local name="$1" expected="$2" actual="$3"
+            if [ "$expected" = "true" ]; then
+              if [ "$actual" != "success" ]; then
+                echo "::error::Required job ${name} expected success but got '${actual}'."
+                exit 1
+              fi
+            elif [ "$actual" = "failure" ] || [ "$actual" = "cancelled" ]; then
+              echo "::error::Job ${name} failed or was cancelled ('${actual}')."
+              exit 1
+            fi
+          }
+          check_job "static-backend" "${{ needs.changes.outputs.run_be_static }}" "${{ needs.static-backend.result }}"
+          check_job "static-frontend" "${{ needs.changes.outputs.run_fe_static }}" "${{ needs.static-frontend.result }}"
+          echo "Static Checks & Build passed (all required jobs succeeded; only legitimately excluded jobs skipped)."
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+  # ── 4. Parallel Unit Tests (4-shard backend + specialized + frontend) ───────
+  frontend-tests:
+    name: Frontend Unit Tests
+    needs: changes
+    if: needs.changes.outputs.run_fe_tests == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-          cache-dependency-path: |
-            package-lock.json
-            backend/package-lock.json
-            frontend/package-lock.json
-
-      - name: Install dependencies (Backend)
-        working-directory: ./backend
-        run: npm ci
-
+          cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies (Frontend)
         working-directory: ./frontend
         run: npm ci
+      - name: Run Frontend Unit Tests
+        working-directory: ./frontend
+        run: npm run test:unit
 
-      - name: Run Shared Contract Tests
-        run: |
-          npm ci --workspace @devtrack/contracts --workspace @devtrack/ats-core
-          npm run test --workspace @devtrack/contracts
-          npm run test --workspace @devtrack/ats-core
+  backend-unit-shard:
+    name: Backend Unit Tests (Shard ${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.run_be_tests == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+      - name: Install dependencies (Backend)
+        working-directory: ./backend
+        run: npm ci
+      - name: Run Backend Unit Shard ${{ matrix.shard }}/4
+        working-directory: ./backend
+        run: npx vitest run --shard=${{ matrix.shard }}/4
 
+  backend-specialized:
+    name: Backend Specialized & OCR Tests
+    needs: changes
+    if: needs.changes.outputs.run_be_tests == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+      - name: Install dependencies (Backend)
+        working-directory: ./backend
+        run: npm ci
       - name: Install resume OCR tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng
-
-      - name: Run Backend Unit Tests
+          sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng
+      - name: Run dedicated safety, resume, and interview suites (once)
+        working-directory: ./backend
+        run: |
+          npm run test:safety
+          npm run test:score-differential
+          npm run test:bullet-rewrite
+          npm run test:interview-guard
+          npm run test:interview-evaluation
+      - name: Run OCR integration test
         working-directory: ./backend
         env:
           RUN_RESUME_OCR_INTEGRATION: '1'
-        run: npm run test:unit --if-present
+        run: npx vitest run src/__tests__/modules/resume/ocr-fallback.integration.test.ts
 
-      - name: Run Frontend Unit Tests
-        working-directory: ./frontend
-        run: npm run test:unit --if-present
+  # Required status check aggregator for Unit Tests
+  unit-tests:
+    name: Unit Tests
+    needs: [changes, shared-packages, frontend-tests, backend-unit-shard, backend-specialized]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify all unit test outcomes
+        run: |
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "::error::Change detection did not succeed (${{ needs.changes.result }})."
+            exit 1
+          fi
+          check_job() {
+            local name="$1" expected="$2" actual="$3"
+            if [ "$expected" = "true" ]; then
+              if [ "$actual" != "success" ]; then
+                echo "::error::Required job ${name} expected success but got '${actual}'."
+                exit 1
+              fi
+            elif [ "$actual" = "failure" ] || [ "$actual" = "cancelled" ]; then
+              echo "::error::Job ${name} failed or was cancelled ('${actual}')."
+              exit 1
+            fi
+          }
+          check_job "shared-packages" "${{ needs.changes.outputs.run_shared }}" "${{ needs.shared-packages.result }}"
+          check_job "frontend-tests" "${{ needs.changes.outputs.run_fe_tests }}" "${{ needs.frontend-tests.result }}"
+          check_job "backend-unit-shard" "${{ needs.changes.outputs.run_be_tests }}" "${{ needs.backend-unit-shard.result }}"
+          check_job "backend-specialized" "${{ needs.changes.outputs.run_be_tests }}" "${{ needs.backend-specialized.result }}"
+          echo "Unit Tests passed (all required jobs/shards succeeded; only legitimately excluded suites skipped)."
 
-  # ── Integration Tests (Requires DB) ────────────────────────────────────────
+  # ── 5. Integration Tests ────────────────────────────────────────────────────
   integration-tests:
     name: Integration Tests
-    needs: static-checks
+    needs: changes
+    if: needs.changes.outputs.run_integration == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       NODE_ENV: test
       JWT_SECRET: test-secret-key-12345
       PORT: 3001
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-          cache-dependency-path: |
-            package-lock.json
-            backend/package-lock.json
-            frontend/package-lock.json
-
+          cache-dependency-path: backend/package-lock.json
       - name: Install dependencies (Backend)
         working-directory: ./backend
         run: npm ci
-
       - name: Verify registered Readiness and Resume consumers
         working-directory: ./backend
         env:
           WORKER_TEST_MONGO: '1'
         run: node node_modules/vitest/vitest.mjs run -c vitest.worker-queues.config.ts
-
       - name: Run Integration Tests
         working-directory: ./backend
         run: npm run test:integration --if-present
 
-  # ── Docker Build Verification ──────────────────────────────────────────────
+  # ── 6. Parallel Docker Buildx Verification (GHA layer cache) ───────────────
+  docker-backend:
+    name: Docker Build (Backend)
+    needs: changes
+    if: needs.changes.outputs.run_docker_be == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: false
+          tags: devtrack-backend:test
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+  docker-frontend:
+    name: Docker Build (Frontend)
+    needs: changes
+    if: needs.changes.outputs.run_docker_fe == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: false
+          tags: devtrack-frontend:test
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  # Required status check aggregator for Docker Build Verification
   docker-verify:
     name: Docker Build Verification
-    needs: static-checks
+    needs: [changes, docker-backend, docker-frontend]
+    if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Verify Docker build outcomes
+        run: |
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "::error::Change detection did not succeed (${{ needs.changes.result }})."
+            exit 1
+          fi
+          check_job() {
+            local name="$1" expected="$2" actual="$3"
+            if [ "$expected" = "true" ]; then
+              if [ "$actual" != "success" ]; then
+                echo "::error::Required job ${name} expected success but got '${actual}'."
+                exit 1
+              fi
+            elif [ "$actual" = "failure" ] || [ "$actual" = "cancelled" ]; then
+              echo "::error::Job ${name} failed or was cancelled ('${actual}')."
+              exit 1
+            fi
+          }
+          check_job "docker-backend" "${{ needs.changes.outputs.run_docker_be }}" "${{ needs.docker-backend.result }}"
+          check_job "docker-frontend" "${{ needs.changes.outputs.run_docker_fe }}" "${{ needs.docker-frontend.result }}"
+          echo "Docker Build Verification passed (all required image builds succeeded)."
 
-      - name: Verify Backend Docker Build
-        run: docker build -f backend/Dockerfile -t devtrack-backend:test .
-
-      - name: Verify Frontend Docker Build
-        run: docker build -f frontend/Dockerfile -t devtrack-frontend:test .
-
+  # ── 7. Browser E2E & Headless Chromium Job-Fetch ────────────────────────────
   resume-e2e:
     name: Resume browser flow
+    needs: changes
+    if: needs.changes.outputs.run_browser_e2e == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 12
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
+          cache: 'npm'
           cache-dependency-path: |
             backend/package-lock.json
             frontend/package-lock.json
-
       - name: Install dependencies
         run: |
           npm ci --prefix backend
           npm ci --prefix frontend
-
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
-
       - name: Install Chromium
         working-directory: ./frontend
         run: |
@@ -227,12 +584,10 @@ jobs:
             sleep 5
           done
           exit 1
-
       - name: Typecheck E2E harness
         run: |
           node backend/node_modules/typescript/bin/tsc -p backend/tsconfig.e2e.json
           node frontend/node_modules/typescript/bin/tsc -p frontend/tsconfig.e2e.json
-
       - name: Run job-fetch and headless Chromium tests
         working-directory: ./backend
         run: |
@@ -240,12 +595,10 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
           npm run test:job-fetch
-
       - name: Run resume browser flow
         run: npm run test:e2e:resume --prefix frontend
-
-      - name: Upload browser diagnostics
-        if: always()
+      - name: Upload browser diagnostics (on failure)
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: resume-e2e-diagnostics

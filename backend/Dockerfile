@@ -12,7 +12,7 @@ COPY packages/ats-core/src /packages/ats-core/src
 COPY packages/contracts/ /packages/contracts/
 
 # Install all dependencies (including devDependencies for TypeScript build)
-RUN npm install
+RUN npm ci --prefer-offline --no-audit --no-fund
 
 # Copy source code and build scripts from backend/ subdirectory
 COPY backend/tsconfig.json ./
@@ -43,7 +43,7 @@ COPY packages/ats-core/package.json /packages/ats-core/
 COPY --from=builder /app/node_modules/@devtrack/ats-core/dist /packages/ats-core/dist
 COPY packages/contracts/package.json packages/contracts/build-for-app.mjs /packages/contracts/
 COPY --from=builder /app/node_modules/@devtrack/contracts/dist /packages/contracts/dist
-RUN npm install --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev --prefer-offline --no-audit --no-fund && npm cache clean --force
 
 # Copy compiled output from the builder stage
 COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
