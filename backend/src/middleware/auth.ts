@@ -134,11 +134,34 @@ async function resolveAuthUser(clerkId: string): Promise<AuthUser | null> {
   return task;
 }
 
+function detectClerkInstanceMismatch(token: string, secretKey: string): string | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const payloadJson = Buffer.from(parts[1], 'base64url').toString('utf8');
+    const payload = JSON.parse(payloadJson) as { iss?: unknown };
+    if (typeof payload.iss !== 'string') return null;
+    const issuerHost = new URL(payload.iss).hostname.toLowerCase();
+    const tokenIsTest = issuerHost.endsWith('.clerk.accounts.dev') || issuerHost.endsWith('.accounts.dev');
+    const secretIsTest = secretKey.startsWith('sk_test_');
+    const secretIsLive = secretKey.startsWith('sk_live_');
+    if (tokenIsTest && secretIsLive) {
+      return `token issuer "${issuerHost}" is a Clerk test/development instance, but CLERK_SECRET_KEY uses "sk_live_"`;
+    }
+    if (!tokenIsTest && secretIsTest) {
+      return `token issuer "${issuerHost}" does not look like a Clerk test/development instance, but CLERK_SECRET_KEY uses "sk_test_"`;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 // Intercept the clerk requireAuth to also inject our Mongo user
 export const authMiddleware = [
   async (req: Request, res: Response, next: NextFunction) => {
+    const token = extractBearerToken(req.headers.authorization);
     try {
-      const token = extractBearerToken(req.headers.authorization);
       if (!token) {
         return commonErrors.unauthorized(res);
       }
@@ -167,7 +190,18 @@ export const authMiddleware = [
       (req as AuthenticatedRequest).user = authUser;
       next();
     } catch (err) {
-      logger.warn('auth_verification_failed', { error: err instanceof Error ? err.message : String(err) });
+      const mismatch =
+        token && process.env.CLERK_SECRET_KEY
+          ? detectClerkInstanceMismatch(token, process.env.CLERK_SECRET_KEY)
+          : null;
+      if (mismatch) {
+        logger.warn('auth_clerk_instance_mismatch', {
+          error: mismatch,
+          hint: 'Ensure backend CLERK_SECRET_KEY and frontend VITE_CLERK_PUBLISHABLE_KEY belong to the same Clerk instance.',
+        });
+      } else {
+        logger.warn('auth_verification_failed', { error: err instanceof Error ? err.message : String(err) });
+      }
       return commonErrors.unauthorized(res);
     }
   }

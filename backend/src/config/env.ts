@@ -60,6 +60,26 @@ const DEFAULT_PRODUCTION_ORIGINS = [
   'https://app.devtrack.sh',
 ];
 
+function expandLoopbackOrigins(origin: string): string[] {
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'http:') return [origin];
+    if (parsed.hostname === 'localhost') {
+      const alt = new URL(parsed.origin);
+      alt.hostname = '127.0.0.1';
+      return [parsed.origin, alt.origin];
+    }
+    if (parsed.hostname === '127.0.0.1') {
+      const alt = new URL(parsed.origin);
+      alt.hostname = 'localhost';
+      return [parsed.origin, alt.origin];
+    }
+  } catch {
+    // Keep original string if malformed
+  }
+  return [origin];
+}
+
 function getAllowedOrigins(): string[] {
   const corsOrigin = getCorsOrigin();
   const raw = process.env.ALLOWED_ORIGINS;
@@ -79,10 +99,85 @@ function getAllowedOrigins(): string[] {
           }
         }
       }
+      return Array.from(new Set([...list, corsOrigin]));
     }
-    return Array.from(new Set([...list, corsOrigin]));
+    return Array.from(new Set([...list, ...expandLoopbackOrigins(corsOrigin)]));
   }
-  return IS_PROD ? Array.from(new Set([corsOrigin, ...DEFAULT_PRODUCTION_ORIGINS])) : [corsOrigin];
+  return IS_PROD
+    ? Array.from(new Set([corsOrigin, ...DEFAULT_PRODUCTION_ORIGINS]))
+    : Array.from(new Set(expandLoopbackOrigins(corsOrigin)));
+}
+
+export interface ClerkConfigStatus {
+  secretKeyMode: 'test' | 'live' | 'unknown' | 'missing';
+  publishableKeyMode: 'test' | 'live' | 'unknown' | 'missing';
+  publishableKeyDomain: string | null;
+  publishableKeyMalformed: boolean;
+  warnings: string[];
+}
+
+function inspectClerkPublishableKey(pk: string): {
+  mode: 'test' | 'live' | 'unknown' | 'missing';
+  domain: string | null;
+  malformed: boolean;
+  duplicated: boolean;
+} {
+  if (!pk) return { mode: 'missing', domain: null, malformed: false, duplicated: false };
+  const match = /^pk_(test|live)_(.+)$/.exec(pk);
+  if (!match) return { mode: 'unknown', domain: null, malformed: true, duplicated: false };
+  const mode = match[1] as 'test' | 'live';
+  const payload = match[2];
+  const duplicated = payload.includes('pk_test_') || payload.includes('pk_live_');
+  if (duplicated) return { mode, domain: null, malformed: true, duplicated: true };
+  try {
+    const decoded = Buffer.from(payload, 'base64').toString('utf8');
+    if (!decoded.endsWith('$')) return { mode, domain: null, malformed: true, duplicated: false };
+    const domain = decoded.slice(0, -1);
+    const validHost = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain);
+    return { mode, domain: validHost ? domain : null, malformed: !validHost, duplicated: false };
+  } catch {
+    return { mode, domain: null, malformed: true, duplicated: false };
+  }
+}
+
+/**
+ * Inspects Clerk key prefixes and publishable key structure without ever exposing key material.
+ */
+export function checkClerkKeyConfiguration(): ClerkConfigStatus {
+  const sk = process.env.CLERK_SECRET_KEY?.trim() || '';
+  const pk = process.env.CLERK_PUBLISHABLE_KEY?.trim() || '';
+  const secretKeyMode = !sk ? 'missing' : sk.startsWith('sk_test_') ? 'test' : sk.startsWith('sk_live_') ? 'live' : 'unknown';
+  const pkInfo = inspectClerkPublishableKey(pk);
+  const publishableKeyMode = pkInfo.mode;
+  const warnings: string[] = [];
+
+  if (secretKeyMode === 'missing') {
+    warnings.push('CLERK_SECRET_KEY is not set; authenticated endpoints will return 401.');
+  } else if (secretKeyMode === 'unknown') {
+    warnings.push('CLERK_SECRET_KEY does not start with sk_test_ or sk_live_.');
+  }
+  if (pkInfo.duplicated) {
+    warnings.push('CLERK_PUBLISHABLE_KEY appears duplicated (contains a second pk_test_/pk_live_ prefix). Replace it with a single key value.');
+  } else if (publishableKeyMode === 'unknown' || pkInfo.malformed) {
+    warnings.push('CLERK_PUBLISHABLE_KEY is malformed or does not decode to a valid Clerk domain.');
+  }
+  if ((secretKeyMode === 'test' || secretKeyMode === 'live') && (publishableKeyMode === 'test' || publishableKeyMode === 'live') && secretKeyMode !== publishableKeyMode) {
+    warnings.push(`Clerk key mode mismatch in backend env: CLERK_SECRET_KEY is "${secretKeyMode}" while CLERK_PUBLISHABLE_KEY is "${publishableKeyMode}".`);
+  }
+  if (!IS_PROD && secretKeyMode === 'live') {
+    warnings.push('Backend is running in non-production mode with a LIVE Clerk secret key (sk_live_). If the frontend uses a test key (pk_test_), all authenticated requests will fail with 401.');
+  }
+  if (IS_PROD && secretKeyMode === 'test') {
+    warnings.push('Backend is running in production mode with a TEST Clerk secret key (sk_test_).');
+  }
+
+  return {
+    secretKeyMode,
+    publishableKeyMode,
+    publishableKeyDomain: pkInfo.domain,
+    publishableKeyMalformed: pkInfo.malformed,
+    warnings,
+  };
 }
 
 // ---------------------------------------------------------------------------
