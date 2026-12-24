@@ -30,7 +30,7 @@ const fx = vi.hoisted(() => {
   return state;
 });
 
-vi.mock('bullmq', () => ({
+vi.mock('../../shared/mongo/jobQueue.js', () => ({
   Queue: class {
     async add(name: string, data: unknown, opts: Record<string, unknown> = {}) {
       const o = opts as AddOpts;
@@ -67,14 +67,13 @@ vi.mock('../../shared/jobs/dlq.service.js', () => ({
 }));
 vi.mock('../../config/env.js', () => ({ env: fx.env }));
 vi.mock('../../shared/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
-vi.mock('../../shared/redis/index.js', () => ({
-  getRedisClient: () => ({ status: 'ready' }),
+vi.mock('../../shared/locks/distributedLock.js', () => ({
   withDistributedLock: fx.withDistributedLock,
 }));
 vi.mock('../../modules/quests/questEngine.service.js', () => ({
   runQuestGenerationSweep: fx.runQuestGenerationSweep,
 }));
-vi.mock('../../shared/redis/syncLock.service.js', () => ({ cleanupStaleLocks: vi.fn() }));
+vi.mock('../../shared/locks/syncLock.service.js', () => ({ cleanupStaleLocks: vi.fn() }));
 vi.mock('../../shared/scheduler/missionScheduler.js', () => ({ runScheduledMissionSweep: fx.runScheduledMissionSweep }));
 vi.mock('../../shared/syncScheduler.js', () => ({ runScheduledSync: fx.runScheduledSync }));
 vi.mock('../../db/models/index.js', () => ({ User: {}, UserAnalytics: {}, UserStreakLog: {} }));

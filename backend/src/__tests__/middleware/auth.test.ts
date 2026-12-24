@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const verifyTokenMock = vi.fn();
 const findOneMock = vi.fn();
 const syncClerkUserMock = vi.fn();
+const loggerWarnMock = vi.fn();
 
 vi.mock('@clerk/backend', () => ({
   verifyToken: (...args: unknown[]) => verifyTokenMock(...args),
@@ -17,6 +18,15 @@ vi.mock('../../db/models/index.js', () => ({
 
 vi.mock('../../services/auth/ClerkUserSyncService.js', () => ({
   syncClerkUser: (...args: unknown[]) => syncClerkUserMock(...args),
+}));
+
+vi.mock('../../shared/logger.js', () => ({
+  logger: {
+    warn: (...args: unknown[]) => loggerWarnMock(...args),
+    error: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+  },
 }));
 
 import { authMiddleware, clearAuthUserCache, extractBearerToken } from '../../middleware/auth.js';
@@ -97,5 +107,26 @@ describe('authMiddleware (#970)', () => {
 
     expect(ctx.next).not.toHaveBeenCalled();
     expect(ctx.statusFn).toHaveBeenCalledWith(401);
+  });
+
+  it('logs an actionable warning when a Clerk test token hits a live secret key', async () => {
+    vi.stubEnv('CLERK_SECRET_KEY', 'sk_live_fixture');
+    verifyTokenMock.mockRejectedValue(new Error('Invalid JWT signature'));
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256' })).toString('base64url');
+    const payload = Buffer.from(
+      JSON.stringify({ iss: 'https://nice-crayfish-32.clerk.accounts.dev', sub: 'user_test' })
+    ).toString('base64url');
+    const ctx = createReqRes(`Bearer ${header}.${payload}.sig`);
+
+    await authMiddleware[0](ctx.req, ctx.res, ctx.next);
+
+    expect(ctx.next).not.toHaveBeenCalled();
+    expect(ctx.statusFn).toHaveBeenCalledWith(401);
+    expect(loggerWarnMock).toHaveBeenCalledWith(
+      'auth_clerk_instance_mismatch',
+      expect.objectContaining({
+        error: expect.stringContaining('nice-crayfish-32.clerk.accounts.dev'),
+      })
+    );
   });
 });

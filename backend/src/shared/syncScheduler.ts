@@ -8,7 +8,7 @@ import { getPlatformSyncQueue } from './jobs/index.js';
 import { JobRetryConfig, PlatformSyncJobData, QueueNames } from './jobs/types.js';
 import { logger } from './logger.js';
 import { env } from '../config/env.js';
-import { acquireSchedulerLock, releaseSchedulerLock } from './redis/syncLock.service.js';
+import { acquireSchedulerLock, releaseSchedulerLock } from './locks/syncLock.service.js';
 
 // ---------------------------------------------------------------------------
 // Distributed leader lock + In-memory guard — prevents overlapping sweeps

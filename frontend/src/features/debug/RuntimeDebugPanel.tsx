@@ -33,7 +33,7 @@ export function RuntimeDebugPanel({ enabled = import.meta.env.DEV }: RuntimeDebu
         type="button"
         onClick={() => setOpen(true)}
         className={cn(
-          'fixed bottom-4 right-4 z-[60] p-2.5 rounded-full shadow-lg transition-all duration-200',
+          'fixed bottom-32 right-5 md:bottom-20 z-[60] p-2.5 rounded-full shadow-lg transition-all duration-200',
           'bg-zinc-800/90 border border-zinc-700/60 hover:bg-zinc-700/90 hover:border-zinc-600',
           'text-zinc-400 hover:text-zinc-200',
           open && 'hidden'

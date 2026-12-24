@@ -1,52 +1,54 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import mongoose from 'mongoose';
 import { ConnectedPlatform, SyncJob } from '../../../db/models/index.js';
 import { getAdapter } from '../../../modules/platform-sync/adapters/index.js';
 import { syncAllPlatforms, syncPlatform } from '../../../modules/platform-sync/sync.service.js';
-import { acquireSyncLock, releaseSyncLock } from '../../../shared/redis/syncLock.service.js';
-import { EXTEND_LOCK_LUA_SCRIPT, RELEASE_LOCK_LUA_SCRIPT } from '../../../shared/redis/distributedLock.js';
 
-// A tiny in-memory Redis whose key expiry follows a clock the test advances by hand.
 const fake = vi.hoisted(() => {
-  const state = { now: 0, store: new Map<string, { value: string; expiresAt: number }>() };
+  const state = { now: 1_000_000, store: new Map<string, { owner: string; fencingToken: number; expiresAt: number }>(), fence: 0 };
   const live = (key: string) => {
     const entry = state.store.get(key);
     if (entry && entry.expiresAt <= state.now) state.store.delete(key);
     return state.store.get(key);
   };
-  const client = {
-    status: 'ready',
-    set: vi.fn(async (key: string, value: string, _px: string, ttl: number, _nx: string) => {
-      if (live(key)) return null;
-      state.store.set(key, { value, expiresAt: state.now + ttl });
-      return 'OK';
-    }),
-    eval: vi.fn(async (script: string, _keys: number, key: string, token: string, ttl?: number) => {
-      const entry = live(key);
-      if (!entry || entry.value !== token) return 0;
-      if (script.includes('pexpire')) { entry.expiresAt = state.now + Number(ttl); return 1; }
-      state.store.delete(key);
-      return 1;
-    }),
-    del: vi.fn(async (key: string) => (state.store.delete(key) ? 1 : 0)),
-  };
-  return { state, live, client };
+  const acquireMongoLock = vi.fn(async (key: string, owner: string, ttlMs: number) => {
+    if (live(key)) return { acquired: false, fencingToken: null };
+    const token = ++state.fence;
+    state.store.set(key, { owner, fencingToken: token, expiresAt: state.now + ttlMs });
+    return { acquired: true, fencingToken: token };
+  });
+  const renewMongoLock = vi.fn(async (key: string, owner: string, ttlMs: number) => {
+    const entry = live(key);
+    if (!entry || entry.owner !== owner) return false;
+    entry.expiresAt = state.now + ttlMs;
+    return true;
+  });
+  const releaseMongoLock = vi.fn(async (key: string, owner: string) => {
+    const entry = live(key);
+    if (!entry || entry.owner !== owner) return false;
+    state.store.delete(key);
+    return true;
+  });
+  return { state, live, acquireMongoLock, renewMongoLock, releaseMongoLock };
 });
 
-vi.mock('../../../shared/redis/client.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('../../../shared/redis/client.js')>()),
-  getRedisClient: () => fake.client,
+vi.mock('../../../shared/mongo/distributedLock.js', () => ({
+  acquireMongoLock: fake.acquireMongoLock,
+  renewMongoLock: fake.renewMongoLock,
+  releaseMongoLock: fake.releaseMongoLock,
 }));
 vi.mock('../../../shared/sse/index.js', () => ({ eventBus: { emitSyncStarted: vi.fn(), emitSyncCompleted: vi.fn(), emitSyncFailed: vi.fn() } }));
 vi.mock('../../../shared/jobs/queueFactory.js', () => ({ getReadinessDsaQueue: () => ({ add: vi.fn() }) }));
 vi.mock('../../../modules/daily-challenge/daily-challenge.service.js', () => ({ checkChallengeCompletion: vi.fn().mockResolvedValue(false) }));
 
+import { acquireSyncLock, releaseSyncLock } from '../../../shared/locks/syncLock.service.js';
+
 const owner = '000000000000000000000895';
-const lockKey = `sse:sync:lock:${owner}:github`;
+const lockKey = `sync:lock:${owner}:github`;
 const LOCK_TTL_MS = 30_000;
 
-// Move time forward in small steps so each renewal runs at its own moment, as it would in real time.
 async function advance(ms: number) {
-  const step = 1_000;
+  const step = LOCK_TTL_MS / 3;
   for (let elapsed = 0; elapsed < ms; elapsed += step) {
     fake.state.now += step;
     await vi.advanceTimersByTimeAsync(step);
@@ -56,14 +58,14 @@ async function advance(ms: number) {
 beforeEach(() => {
   fake.state.now = 1_000_000;
   fake.state.store.clear();
-  fake.client.status = 'ready';
+  fake.state.fence = 0;
   vi.clearAllMocks();
-  // Only the renewal timers are faked, so database I/O keeps running normally.
+  vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(1);
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
-describe('sync lock renewal', () => {
+describe('sync lock renewal (MongoDB)', () => {
   it('keeps the lock held past its initial TTL until it is released', async () => {
     expect(await acquireSyncLock(owner, 'github')).toBe(true);
     await advance(3 * LOCK_TTL_MS);
@@ -76,36 +78,33 @@ describe('sync lock renewal', () => {
   it('stops renewing once the lock is released', async () => {
     await acquireSyncLock(owner, 'github');
     await releaseSyncLock(owner, 'github');
-    fake.client.eval.mockClear();
+    fake.renewMongoLock.mockClear();
     await advance(2 * LOCK_TTL_MS);
-    expect(fake.client.eval).not.toHaveBeenCalled();
+    expect(fake.renewMongoLock).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it('renews only with its own owner token and leaves a successor lock alone on release', async () => {
     await acquireSyncLock(owner, 'github');
-    const token = fake.live(lockKey)!.value;
+    const token = fake.live(lockKey)!.owner;
     expect(token).not.toBe('1');
-    // Simulate the lease being lost and another worker taking over.
-    fake.state.store.set(lockKey, { value: 'other-worker', expiresAt: fake.state.now + LOCK_TTL_MS });
+    fake.state.store.set(lockKey, { owner: 'other-worker', fencingToken: 99, expiresAt: fake.state.now + LOCK_TTL_MS });
     await advance(LOCK_TTL_MS / 3);
-    expect(fake.client.eval).toHaveBeenCalledWith(EXTEND_LOCK_LUA_SCRIPT, 1, lockKey, token, LOCK_TTL_MS);
-    expect(vi.getTimerCount()).toBe(0); // renewal gives up once ownership is gone
+    expect(fake.renewMongoLock).toHaveBeenCalledWith(lockKey, token, LOCK_TTL_MS);
+    expect(vi.getTimerCount()).toBe(0);
     expect(await releaseSyncLock(owner, 'github')).toBe(false);
-    expect(fake.live(lockKey)?.value).toBe('other-worker');
-    expect(fake.client.eval).not.toHaveBeenCalledWith(RELEASE_LOCK_LUA_SCRIPT, 1, lockKey, 'other-worker');
+    expect(fake.live(lockKey)?.owner).toBe('other-worker');
   });
 
   it('never deletes a lock this process did not acquire', async () => {
-    fake.state.store.set(lockKey, { value: 'other-worker', expiresAt: fake.state.now + LOCK_TTL_MS });
+    fake.state.store.set(lockKey, { owner: 'other-worker', fencingToken: 5, expiresAt: fake.state.now + LOCK_TTL_MS });
     expect(await releaseSyncLock(owner, 'github')).toBe(false);
-    expect(fake.live(lockKey)?.value).toBe('other-worker');
-    expect(fake.client.del).not.toHaveBeenCalled();
+    expect(fake.live(lockKey)?.owner).toBe('other-worker');
   });
 
-  it('keeps retrying renewal after a transient Redis error', async () => {
+  it('keeps retrying renewal after a transient MongoDB error', async () => {
     await acquireSyncLock(owner, 'github');
-    fake.client.eval.mockRejectedValueOnce(new Error('ECONNRESET'));
+    fake.renewMongoLock.mockRejectedValueOnce(new Error('ECONNRESET'));
     await advance(LOCK_TTL_MS / 3);
     await advance(LOCK_TTL_MS / 3);
     expect(fake.live(lockKey)).toBeDefined();
@@ -127,10 +126,8 @@ describe('syncPlatform with a slow upstream scrape', () => {
     const running = syncPlatform(owner, 'github');
     await vi.waitFor(async () => { expect(await SyncJob.countDocuments({ userId: owner, status: 'running' })).toBe(1); });
 
-    // Three lock lifetimes pass while the upstream API is still answering.
     await advance(3 * LOCK_TTL_MS);
     expect(fake.live(lockKey)).toBeDefined();
-    // A second worker still cannot take the lock, so it cannot write conflicting rows.
     expect(await acquireSyncLock(owner, 'github')).toBe(false);
 
     finishScrape();
@@ -149,6 +146,6 @@ describe('userId validation', () => {
     expect(await syncPlatform('not-an-object-id', 'github')).toEqual({
       platform: 'github', success: false, error: 'Invalid user id',
     });
-    expect(fake.client.set).not.toHaveBeenCalled();
+    expect(fake.acquireMongoLock).not.toHaveBeenCalled();
   });
 });

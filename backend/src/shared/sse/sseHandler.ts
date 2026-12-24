@@ -1,6 +1,6 @@
 // src/shared/sse/sseHandler.ts — SSE endpoint handler with correlation IDs
 // Protected by auth middleware, userId-scoped, with heartbeat and cleanup.
-// Supports Last-Event-ID reconnection with Redis stream backfill.
+// Supports Last-Event-ID reconnection with MongoDB sse_events replay.
 
 import { Request, Response } from 'express';
 
@@ -11,7 +11,6 @@ export const SSE_MAX_REPLAY_HOLDBACK_EVENTS = 50;
 export const SSE_MAX_REPLAY_HOLDBACK_BYTES = 256 * 1024;
 import { logger } from '../logger.js';
 import { env } from '../../config/env.js';
-import { getRedisClient } from '../redis/client.js';
 import { trackSseConnectionSuccess, trackSseConnectionFailure, trackSseDisconnection } from '../monitoring.js';
 
 const encoder = new TextEncoder();
@@ -25,33 +24,15 @@ export function parseStreamId(lastEventId: string | undefined | null): string | 
   return match ? `${match[1]}-${match[2]}` : null;
 }
 
-/** Entries read from the Redis stream per XRANGE call. */
+/** Entries read per replay page. */
 export const REPLAY_PAGE_SIZE = 50;
 
 /**
- * Most missed events a reconnect will replay. The stream is trimmed to about 100 entries
- * (see eventBus.ts), so a client further behind than this has lost part of its history
- * anyway and gets the full state instead of a partial replay.
+ * Most missed events a reconnect will replay. A client further behind than this
+ * gets the full state instead of a partial replay.
  */
 export const MAX_REPLAY_EVENTS = 100;
 export const DEFAULT_SSE_REPLAY_TIMEOUT_MS = 2_000;
-const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
-const MAX_REPLAY_PAGES = Math.ceil(MAX_REPLAY_EVENTS / REPLAY_PAGE_SIZE) + 1;
-
-type StreamEntry = [string, string[]];
-
-function getReadyRedisClient(): ReturnType<typeof getRedisClient> | null {
-  try {
-    const redis = getRedisClient();
-    const status = (redis as { status?: string } | null | undefined)?.status;
-    if (!redis || (status && UNAVAILABLE_REDIS_STATUSES.has(status))) {
-      return null;
-    }
-    return redis;
-  } catch {
-    return null;
-  }
-}
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -63,41 +44,6 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string)
       clearTimeout(timer);
     }
   });
-}
-
-/**
- * Pages through the stream after `afterId` until it is exhausted. Returns null when more than
- * MAX_REPLAY_EVENTS entries are waiting, so the caller can fall back to full state instead of
- * replaying a prefix and silently dropping the rest.
- */
-async function readMissedEvents(
-  redis: ReturnType<typeof getRedisClient>,
-  streamKey: string,
-  afterId: string,
-  timeoutMs: number = DEFAULT_SSE_REPLAY_TIMEOUT_MS,
-): Promise<StreamEntry[] | null> {
-  const events: StreamEntry[] = [];
-  let cursor = afterId;
-
-  for (let pageIndex = 0; pageIndex < MAX_REPLAY_PAGES; pageIndex++) {
-    // `(` makes the start exclusive, so the next page never repeats the last entry of this one.
-    const rawPage = await withTimeout(
-      redis.xrange(streamKey, `(${cursor}`, '+', 'COUNT', REPLAY_PAGE_SIZE),
-      timeoutMs,
-      'Redis SSE replay timed out',
-    );
-    if (!Array.isArray(rawPage)) return null;
-    const page = rawPage as StreamEntry[];
-    events.push(...page);
-    if (events.length > MAX_REPLAY_EVENTS) return null;
-    if (page.length < REPLAY_PAGE_SIZE) return events;
-    const lastEntry = page[page.length - 1];
-    if (!Array.isArray(lastEntry) || typeof lastEntry[0] !== 'string' || !lastEntry[0]) {
-      return null;
-    }
-    cursor = lastEntry[0];
-  }
-  return null;
 }
 
 function isInitializedRuntimeState(state: unknown): boolean {
@@ -174,70 +120,55 @@ export async function replayMissedEvents(
   controller: ReadableStreamDefaultController<Uint8Array>,
   options: { timeoutMs?: number } = {},
 ): Promise<Set<string>> {
-  const streamKey = `sse:stream:${userId}`;
   const replayedIds = new Set<string>();
+  const trimmedId = (lastEventId || '').trim();
 
   try {
-    // Last-Event-ID is a full `<ms>-<seq>` stream id. A malformed or foreign id (an older
-    // client, a fallback id) cannot be placed in the stream, so skip replay and resend full state.
-    const lastStreamId = parseStreamId(lastEventId);
-    const lastSequence = lastStreamId;
-    const redis = lastStreamId ? getReadyRedisClient() : null;
-
-    if (lastStreamId && !redis) {
-      logger.info('[sse] Redis unavailable for replay, sending full state', { userId, lastSequence });
+    if (!trimmedId) {
       await sendFullState(userId, controller);
       return replayedIds;
     }
 
-    // Read every event strictly after that position, a page at a time
-    const events = lastStreamId && redis
-      ? await readMissedEvents(redis, streamKey, lastStreamId, options.timeoutMs)
-      : [];
+    const events = await withTimeout(
+      eventBus.replayForUser(userId, trimmedId, MAX_REPLAY_EVENTS + 1),
+      options.timeoutMs ?? DEFAULT_SSE_REPLAY_TIMEOUT_MS,
+      'MongoDB SSE replay timed out',
+    );
 
-    if (events === null) {
+    if (events.length > MAX_REPLAY_EVENTS) {
       logger.info('[sse] Gap too large to replay, sending full state', {
         userId,
-        lastSequence,
+        lastEventId: trimmedId,
         maxReplayEvents: MAX_REPLAY_EVENTS,
       });
       await sendFullState(userId, controller);
     } else if (events.length > 0) {
-      const envelopes = events.map((event) => {
-        const [id, fields] = event;
-        if (typeof id !== 'string' || !Array.isArray(fields)) {
-          throw new Error('Malformed SSE stream entry');
-        }
-        const fieldsObj: Record<string, string> = {};
-        for (let i = 0; i < fields.length; i += 2) {
-          fieldsObj[fields[i]] = fields[i + 1];
-        }
-        return {
-          id,
-          type: fieldsObj.type as string,
-          sequence: parseInt(fieldsObj.sequence, 10),
-          timestamp: fieldsObj.timestamp,
-          userId,
-          payload: JSON.parse(fieldsObj.payload),
-        };
-      });
-
-      logger.info('[sse] Replaying missed events', {
+      logger.info('[sse] Replaying missed events from MongoDB', {
         userId,
-        lastSequence,
-        eventCount: envelopes.length,
+        lastEventId: trimmedId,
+        eventCount: events.length,
       });
 
-      for (const envelope of envelopes) {
+      for (let i = 0; i < events.length; i++) {
+        const event = events[i];
+        const id = event.id ?? `${userId}-${i}`;
+        const envelope = {
+          id,
+          type: event.type,
+          sequence: i + 1,
+          timestamp: event.timestamp,
+          userId,
+          payload: event.payload ?? {},
+          ...(event.stats ? { stats: event.stats } : {}),
+        };
         const payload = `id: ${envelope.id}\ndata: ${JSON.stringify(envelope)}\n\n`;
         controller.enqueue(encoder.encode(payload));
         replayedIds.add(envelope.id);
       }
     } else {
-      // Nothing in the stream after that position (or no usable position): send full state
       logger.info('[sse] No events to replay, sending full state', {
         userId,
-        lastSequence,
+        lastEventId: trimmedId,
       });
       await sendFullState(userId, controller);
     }

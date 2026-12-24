@@ -3,9 +3,9 @@ import { PublicProfile } from '../../../db/models/publicProfile.model.js';
 import { ProfileView } from '../../../db/models/profileView.model.js';
 import { User } from '../../../db/models/user.model.js';
 import { PublicProfileService, isCurrentProfileSnapshot } from '../../../modules/profile/publicProfile.service.js';
-import { withDistributedLock } from '../../../shared/redis/distributedLock.js';
+import { withDistributedLock } from '../../../shared/locks/distributedLock.js';
 
-vi.mock('../../../shared/redis/distributedLock.js', () => ({ withDistributedLock: vi.fn() }));
+vi.mock('../../../shared/locks/distributedLock.js', () => ({ withDistributedLock: vi.fn() }));
 const lock = vi.mocked(withDistributedLock);
 let counter = 0;
 async function published(version = 1) {
@@ -106,9 +106,8 @@ describe('public snapshot request coalescing', () => {
     expect(lock).toHaveBeenCalledTimes(1);
   });
 
-  it('bounds contended waits and never recomputes unlocked when configured Redis is unavailable', async () => {
+  it('bounds contended waits and passes MongoDB lock auto-renew options', async () => {
     const user = await published();
-    vi.stubEnv('REDIS_URL', 'redis://127.0.0.1:1');
     lock.mockResolvedValue({ executed: false, reason: 'lock_held' });
     const compute = vi.spyOn(PublicProfileService, 'computeProfile');
     const start = Date.now();
@@ -116,7 +115,7 @@ describe('public snapshot request coalescing', () => {
     expect(Date.now() - start).toBeLessThan(4500);
     expect(compute).not.toHaveBeenCalled();
     expect(lock).toHaveBeenCalledWith(`devtrack:profile:compute:${user._id}`, expect.any(Function),
-      { autoRenew: true, fallbackOnRedisUnavailable: false });
+      { autoRenew: true, fallbackOnRedisUnavailable: true });
   });
 
   it('never serves an owner who unpublishes during recomputation', async () => {

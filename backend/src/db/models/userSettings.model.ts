@@ -1,6 +1,6 @@
 // src/db/models/userSettings.model.ts
 import { Schema, model, Types, type Document } from 'mongoose';
-import { invalidateCacheTag, portfolioTag } from '../../shared/redis/cacheTags.js';
+import { invalidateCacheTag, portfolioTag } from '../../shared/cache/cacheTags.js';
 
 export interface IPlatform {
   username?: string;

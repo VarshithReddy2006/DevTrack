@@ -1,21 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
-  connect: vi.fn(), start: vi.fn(), stop: vi.fn(), queuesClose: vi.fn(), redisClose: vi.fn(), flush: vi.fn(),
+  connect: vi.fn(), start: vi.fn(), stop: vi.fn(), queuesClose: vi.fn(), flush: vi.fn(),
   auditFlush: vi.fn(), sseDrain: vi.fn(), sseClose: vi.fn(), mongoClose: vi.fn(),
   setSync: vi.fn(), setXp: vi.fn(), indexAudit: vi.fn(), ready: true,
 }));
 vi.mock('../../config/env.js', () => ({ env: {} }));
-vi.mock('../../db/connection.js', () => ({ connectDatabase: state.connect, disconnectDatabase: state.mongoClose }));
+vi.mock('../../db/connection.js', () => ({
+  connectDatabase: state.connect,
+  disconnectDatabase: state.mongoClose,
+  sanitizeMongoError: (err: unknown) => (err instanceof Error ? err.message : String(err)),
+  scheduleMongoReconnect: vi.fn(),
+}));
 vi.mock('../../modules/runtime-state/unifiedRuntimeState.service.js', () => ({ unifiedRuntimeStateService: { flushPendingEvents: state.flush } }));
 vi.mock('../../modules/ai/audit/AIResponseAuditLog.js', () => ({ AIResponseAuditLog: { flushPendingWrites: state.auditFlush } }));
 vi.mock('../../db/migrations/index-setup.js', () => ({ setupProductionIndexes: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../db/migrations/indexAuditor.js', () => ({ startIndexAudit: state.indexAudit }));
 vi.mock('../../shared/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('../../shared/sse/index.js', () => ({ eventBus: { broadcastShutdown: state.sseDrain, shutdown: state.sseClose } }));
-vi.mock('../../shared/redis/index.js', () => ({
-  getRedisClient: () => ({ status: 'ready' }), disconnectRedis: state.redisClose,
-  getRedisHealth: () => ({ status: state.ready ? 'connected' : 'disconnected' }),
-}));
 vi.mock('../../shared/jobs/index.js', () => ({
   getOrCreateQueue: vi.fn(), closeAllQueues: state.queuesClose,
   QueueNames: { PLATFORM_SYNC: 'platform-sync', XP_PROCESSING: 'xp-processing' },
@@ -51,8 +52,8 @@ it('starts the shared registry and drains it before closing queue and Redis hand
   expect(state.queuesClose.mock.invocationCallOrder[0]).toBeGreaterThan(state.stop.mock.invocationCallOrder[0]);
   expect(state.flush).toHaveBeenCalledOnce();
   expect(state.flush.mock.invocationCallOrder[0]).toBeGreaterThan(state.queuesClose.mock.invocationCallOrder[0]);
-  expect(state.redisClose).toHaveBeenCalledAfter(state.flush);
-  expect(state.redisClose).toHaveBeenCalledAfter(state.auditFlush);
+  expect(state.sseClose).toHaveBeenCalledAfter(state.flush);
+  expect(state.sseClose).toHaveBeenCalledAfter(state.auditFlush);
 });
 it('starts the index audit after MongoDB connects without waiting for index builds', async () => {
   state.indexAudit.mockReturnValueOnce(new Promise(() => {}));
@@ -68,12 +69,12 @@ it('reports the scheduler healthy from the queues alone, the API starts no cron 
   expect(result.phases.scheduler).toBe(true);
   expect(intervals).not.toHaveBeenCalled();
 });
-it('keeps the scheduler degraded while the queues behind the schedules are unavailable', async () => {
-  state.ready = false;
+it('keeps the scheduler degraded when MongoDB is unavailable', async () => {
+  state.connect.mockRejectedValue(new Error('mongo down'));
   expect((await startup(express())).phases.scheduler).toBe(false);
 });
 it.each(['disabled', 'offline'])('does not start consumers when %s', async reason => {
-  if (reason === 'disabled') vi.stubEnv('ENABLE_WORKERS', 'false'); else state.ready = false;
+  if (reason === 'disabled') vi.stubEnv('ENABLE_WORKERS', 'false'); else state.connect.mockRejectedValue(new Error('mongo down'));
   const result = await startup(express());
   expect(state.start).not.toHaveBeenCalled();
   expect(result.phases.platformSyncWorker).toBe(false);
@@ -89,12 +90,12 @@ it('reports worker startup failure instead of claiming healthy consumers', async
 it('closes infrastructure and propagates consumer drain failure', async () => {
   state.stop.mockRejectedValueOnce(new Error('deadline exceeded'));
   await expect(shutdown()).rejects.toThrow('deadline exceeded');
-  expect(state.queuesClose).toHaveBeenCalledOnce(); expect(state.redisClose).toHaveBeenCalledOnce();
+  expect(state.queuesClose).toHaveBeenCalledOnce(); expect(state.sseClose).toHaveBeenCalledOnce();
 });
 it('closes infrastructure and propagates runtime-state drain failure', async () => {
   state.flush.mockRejectedValueOnce(new Error('runtime write failed'));
   await expect(shutdown()).rejects.toThrow('runtime write failed');
-  expect(state.queuesClose).toHaveBeenCalledOnce(); expect(state.redisClose).toHaveBeenCalledOnce();
+  expect(state.queuesClose).toHaveBeenCalledOnce(); expect(state.sseClose).toHaveBeenCalledOnce();
 });
 
 it('prevents late startup from creating workers after shutdown and drains once', async () => {
@@ -106,7 +107,7 @@ it('prevents late startup from creating workers after shutdown and drains once',
   await Promise.all([shutdown(), shutdown()]);
   resolve(); await interrupted;
   expect(state.start).not.toHaveBeenCalled(); expect(state.stop).toHaveBeenCalledOnce();
-  expect(state.redisClose).toHaveBeenCalledOnce();
+  expect(state.sseClose).toHaveBeenCalledOnce();
   expect(state.flush).toHaveBeenCalledOnce();
 });
 
@@ -206,7 +207,7 @@ it.each(['SIGTERM', 'SIGINT'] as const)('drains resources in order when it recei
     expect(state.stop).toHaveBeenCalledExactlyOnceWith(5000);
     const calls = [
       httpClose, state.sseDrain, state.stop, state.queuesClose, state.flush,
-      state.sseClose, state.redisClose, state.mongoClose, flushTelemetry, exit,
+      state.sseClose, state.mongoClose, flushTelemetry, exit,
     ].map(mock => mock.mock.invocationCallOrder[0]);
     expect(calls).toEqual([...calls].sort((a, b) => a - b));
   } finally {
@@ -220,12 +221,12 @@ it('keeps closing resources when individual phases time out or reject late', asy
   let rejectWorkerDrain!: (error: Error) => void;
   state.stop.mockReturnValueOnce(new Promise((_, reject) => { rejectWorkerDrain = reject; }));
   state.flush.mockReturnValueOnce(new Promise(() => {}));
-  state.redisClose.mockRejectedValueOnce(new Error('Redis failed'));
+  state.sseClose.mockRejectedValueOnce(new Error('SSE shutdown failed'));
 
-  const draining = expect(shutdown()).rejects.toThrow('BullMQ worker drain timed out');
+  const draining = expect(shutdown()).rejects.toThrow('worker drain timed out');
   await vi.advanceTimersByTimeAsync(5000);
   expect(state.queuesClose).toHaveBeenCalledOnce();
-  expect(state.redisClose).not.toHaveBeenCalled();
+  expect(state.sseClose).not.toHaveBeenCalled();
   rejectWorkerDrain(new Error('late worker failure'));
   await vi.advanceTimersByTimeAsync(3000);
   await draining;

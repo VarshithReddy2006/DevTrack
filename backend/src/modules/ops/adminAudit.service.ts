@@ -17,7 +17,7 @@ import { UserXp } from '../../db/models/userXp.model.js';
 import { XpTransaction } from '../../db/models/xpTransaction.model.js';
 import { runInTransaction } from '../../db/transaction.js';
 import { createPagination, getSkipCount, type PaginationParams } from '../../shared/pagination.js';
-import { invalidateCacheTag, portfolioTag } from '../../shared/redis/cacheTags.js';
+import { invalidateCacheTag, portfolioTag } from '../../shared/cache/cacheTags.js';
 import {
   maxXpInWindow,
   XP_BURST_LIMIT,

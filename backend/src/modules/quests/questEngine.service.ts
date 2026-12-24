@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import type Redis from 'ioredis';
 import { Types, type ClientSession } from 'mongoose';
 import { z } from 'zod';
 import { Quest, type IQuest } from '../../db/models/quest.model.js';
@@ -10,7 +9,6 @@ import { UserXp } from '../../db/models/userXp.model.js';
 import { runInTransaction } from '../../db/transaction.js';
 import { cacheManager } from '../../shared/cache/cacheManager.js';
 import { logger } from '../../shared/logger.js';
-import { getRedisClient, isRedisConfigured } from '../../shared/redis/client.js';
 import { weekKeyFor, weekRange, previousWeekKey } from '../leagues/weeks.js';
 
 export const questObjectId = z.string().regex(/^[a-fA-F0-9]{24}$/);
@@ -54,7 +52,6 @@ export async function questTransaction<T>(work: (session: ClientSession) => Prom
 const QUEST_GEN_LOCK_TTL_MS = 5000;
 const QUEST_GEN_LOCK_WAIT_MS = 100;
 const QUEST_GEN_LOCK_MAX_WAIT_ATTEMPTS = 15;
-const RELEASE_LOCK_LUA = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`;
 
 /**
  * Ensures the quests of the periods containing `now`. `clock` is the real current
@@ -68,36 +65,7 @@ export async function generateUserQuests(userId: string, now = new Date(), caden
   const slots = questDefinitions('bronze').filter(item => !cadence || item.cadence === cadence).map(item => item.slot);
   if (slots.every(slot => existing.some(row => row.slot === slot))) return existing;
 
-  const lockKey = `quest-gen:${userId}:${periods.daily.periodKey}:${periods.weekly.periodKey}`;
-  const lockToken = randomUUID();
-  let lockAcquired = false;
-
-  if (isRedisConfigured()) {
-    try {
-      const redis = getRedisClient();
-      const res = await redis.set(lockKey, lockToken, 'PX', QUEST_GEN_LOCK_TTL_MS, 'NX');
-      lockAcquired = res === 'OK';
-
-      if (!lockAcquired) {
-        for (let attempt = 0; attempt < QUEST_GEN_LOCK_MAX_WAIT_ATTEMPTS; attempt++) {
-          await new Promise(resolve => setTimeout(resolve, QUEST_GEN_LOCK_WAIT_MS));
-          const refreshed = await UserQuestProgress.find(filter).sort({ cadence: 1, slot: 1 }).lean();
-          if (slots.every(slot => refreshed.some(row => row.slot === slot))) return refreshed;
-          const retryLock = await redis.set(lockKey, lockToken, 'PX', QUEST_GEN_LOCK_TTL_MS, 'NX');
-          if (retryLock === 'OK') {
-            lockAcquired = true;
-            break;
-          }
-        }
-      }
-    } catch (err) {
-      logger.warn('[quests] Redis lock unavailable during generateUserQuests, falling back to DB transaction', {
-        userId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
+  // MongoDB unique index + transaction guarantees idempotent quest generation across replicas.
   try {
     // Double-checked read inside the lock boundary
     const rechecked = await UserQuestProgress.find(filter).sort({ cadence: 1, slot: 1 }).lean();
@@ -135,16 +103,7 @@ export async function generateUserQuests(userId: string, now = new Date(), caden
     });
     return UserQuestProgress.find({ userId, periodKey: { $in: [periods.daily.periodKey, periods.weekly.periodKey] } }).sort({ cadence: 1, slot: 1 }).lean();
   } finally {
-    if (lockAcquired && isRedisConfigured()) {
-      try {
-        await getRedisClient().eval(RELEASE_LOCK_LUA, 1, lockKey, lockToken);
-      } catch (err) {
-        logger.warn('[quests] Failed to release quest generation lock', {
-          lockKey,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
+    // No external lock to release; MongoDB unique upsert index enforces idempotency.
   }
 }
 
@@ -188,7 +147,12 @@ export const QUEST_SWEEP_CONCURRENCY = 10;
 export const QUEST_SWEEP_CHECKPOINT_TTL_SECONDS = 24 * 60 * 60;
 export const QUEST_SWEEP_CHECKPOINT_PREFIX = 'quests:generation:sweep:checkpoint';
 
-export type SweepRedisClient = Pick<Redis, 'status' | 'get' | 'set' | 'del'>;
+export type SweepRedisClient = {
+  status?: string;
+  get: (key: string) => Promise<string | null>;
+  set: (...args: any[]) => Promise<unknown>;
+  del: (...args: any[]) => Promise<unknown>;
+};
 
 export interface QuestGenerationSweepOptions {
   batchSize?: number;
@@ -218,21 +182,14 @@ interface QuestSweepCheckpoint {
 }
 
 function resolveSweepRedis(redisClient?: SweepRedisClient): SweepRedisClient | null {
-  try {
-    const client = redisClient ?? getRedisClient();
-    if (
-      client &&
-      client.status === 'ready' &&
-      typeof client.get === 'function' &&
-      typeof client.set === 'function' &&
-      typeof client.del === 'function'
-    ) {
-      return client;
-    }
-  } catch (err) {
-    logger.warn('[quests] Redis unavailable for sweep checkpointing', {
-      error: err instanceof Error ? err.message : String(err),
-    });
+  if (
+    redisClient &&
+    redisClient.status === 'ready' &&
+    typeof redisClient.get === 'function' &&
+    typeof redisClient.set === 'function' &&
+    typeof redisClient.del === 'function'
+  ) {
+    return redisClient;
   }
   return null;
 }

@@ -1,16 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const redisState = vi.hoisted(() => ({
-  client: null as Record<string, unknown> | null,
-}));
-
 const deleteManyMock = vi.fn();
 const updateManyMock = vi.fn();
 const createMock = vi.fn();
-
-vi.mock('../../../shared/redis/client.js', () => ({
-  getRedisClient: () => redisState.client,
-}));
 
 vi.mock('../../../db/models/notification.model.js', () => ({
   NotificationRecord: {
@@ -41,7 +33,7 @@ vi.mock('../../../modules/runtime-state/unifiedRuntimeState.service.js', () => (
 
 import { notificationService } from '../../../modules/notifications/notification.service.js';
 
-describe('notificationService Redis cache hardening (#925)', () => {
+describe('notificationService MongoDB-authoritative lifecycle (Redis removed)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     createMock.mockResolvedValue({});
@@ -49,12 +41,7 @@ describe('notificationService Redis cache hardening (#925)', () => {
     deleteManyMock.mockResolvedValue({ deletedCount: 2 });
   });
 
-  it('skips Redis cache ops when Redis client status is reconnecting or disconnected', async () => {
-    const set = vi.fn();
-    const scan = vi.fn();
-    const del = vi.fn();
-    redisState.client = { status: 'reconnecting', set, scan, del };
-
+  it('persists notifications and marks all as read directly in MongoDB', async () => {
     await notificationService.storeNotification('u1', {
       id: 'n1',
       userId: 'u1',
@@ -66,31 +53,26 @@ describe('notificationService Redis cache hardening (#925)', () => {
     });
     await notificationService.markAllAsRead('u1');
     await notificationService.invalidateCachedNotification('u1', 'n1');
-    await notificationService.clearNotifications('u1', false);
 
     expect(createMock).toHaveBeenCalledTimes(1);
-    expect(set).not.toHaveBeenCalled();
-    expect(scan).not.toHaveBeenCalled();
-    expect(del).not.toHaveBeenCalled();
+    expect(updateManyMock).toHaveBeenCalledWith({ userId: 'u1', read: false }, { $set: { read: true } });
   });
 
-  it('purges cached notification keys on clearNotifications when records are deleted', async () => {
-    const scan = vi.fn().mockResolvedValueOnce(['0', ['notification:u1:n1', 'notification:u1:n2']]);
-    const del = vi.fn().mockResolvedValueOnce(2);
-    redisState.client = { status: 'ready', scan, del };
+  it('deletes all notifications when readOnly is false and returns deletedCount', async () => {
+    const deleted = await notificationService.clearNotifications('u1', false);
 
+    expect(deleted).toBe(2);
+    expect(deleteManyMock).toHaveBeenCalledWith({ userId: 'u1' });
+  });
+
+  it('scopes clearNotifications to read records by default', async () => {
     const deleted = await notificationService.clearNotifications('u1', true);
 
     expect(deleted).toBe(2);
-    expect(scan).toHaveBeenCalledWith('0', 'MATCH', 'notification:u1:*', 'COUNT', 100);
-    expect(del).toHaveBeenCalledWith('notification:u1:n1', 'notification:u1:n2');
+    expect(deleteManyMock).toHaveBeenCalledWith({ userId: 'u1', read: true });
   });
 
-  it('times out stalled Redis scan calls without hanging purgeUserNotificationCache', async () => {
-    const scan = vi.fn(() => new Promise(() => undefined));
-    redisState.client = { status: 'ready', scan, del: vi.fn() };
-
+  it('completes purgeUserNotificationCache as a safe no-op without external cache calls', async () => {
     await expect(notificationService.purgeUserNotificationCache('u1', 20)).resolves.toBeUndefined();
-    expect(scan).toHaveBeenCalledTimes(1);
   });
 });

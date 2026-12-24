@@ -341,6 +341,16 @@ function applySnapshot(event: SseEvent): void {
   void queryClient.invalidateQueries();
 }
 
+export function buildSseEventsUrl(baseUrl: string, ticket: string, lastEventId?: string | null): string {
+  const normalizedBase = baseUrl.trim().replace(/\/+$/, '');
+  const eventsPath = normalizedBase.endsWith('/api') ? '/events' : '/api/events';
+  const params = new URLSearchParams({ ticket });
+  if (lastEventId) {
+    params.set('lastEventId', lastEventId);
+  }
+  return `${normalizedBase}${eventsPath}?${params.toString()}`;
+}
+
 export const useSseStore = create<SseStore>((set, get) => ({
   connectionState: {
     connected: false,
@@ -397,10 +407,7 @@ export const useSseStore = create<SseStore>((set, get) => ({
     if (generation !== connectGeneration || !shouldConnect) return;
 
     const lastId = get().lastEventId;
-    let url = `${baseUrl}/api/events?ticket=${encodeURIComponent(ticket)}`;
-    if (lastId) {
-      url += `&lastEventId=${encodeURIComponent(lastId)}`;
-    }
+    const url = buildSseEventsUrl(baseUrl, ticket, lastId);
 
     const source = new EventSource(url);
     eventSource = source;

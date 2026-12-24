@@ -1,4 +1,4 @@
-import { Worker } from 'bullmq';
+import { Worker } from '../../../shared/mongo/jobQueue.js';
 import { z } from 'zod';
 import { clerkClient } from '@clerk/express';
 import { ResumeEvidenceClaim } from '../../../db/models/resumeEvidenceClaim.model.js';
@@ -9,7 +9,6 @@ import { NonRetryableError, RetryableError } from '../../../infrastructure/queue
 import { createDlqWorker } from '../../../shared/jobs/dlq.service.js';
 import { getOrCreateQueue } from '../../../shared/jobs/queueFactory.js';
 import { QueueNames } from '../../../shared/jobs/types.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { eventBus } from '../../../shared/sse/eventBus.js';
 import { logger } from '../../../shared/logger.js';
 import { evidenceInputHash, evidenceProof, hasExternalFlag, sha256, type EvidenceProof, type VerifiableClaim, type VerificationDecision } from './evidenceProof.js';
@@ -155,7 +154,7 @@ export async function startEvidenceVerificationWorker(): Promise<Worker> {
       }
       throw error;
     }
-  }, { connection: getRedisClient(), concurrency: 2, limiter: { max: 10, duration: 1000 } });
+  }, { concurrency: 2, limiter: { max: 10, duration: 1000 } });
   worker.on('error', error => logger.error('[evidence] Verification worker error', error));
   const queue = getOrCreateQueue(QueueNames.EVIDENCE_VERIFICATION);
   await queue.upsertJobScheduler('evidence-pending-sweep', { every: 60000 }, {

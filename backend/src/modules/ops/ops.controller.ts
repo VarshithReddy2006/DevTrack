@@ -3,10 +3,8 @@
 
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../../middleware/auth.js';
-import { getRedisClient, isRedisConfigured } from '../../shared/redis/client.js';
 import { getAllQueues, getQueue } from '../../shared/jobs/queueFactory.js';
 import { getXpWorkerStatus } from '../../shared/jobs/xpWorker.js';
-import { getRedisHealth } from '../../shared/redis/client.js';
 import cacheManager from '../../shared/cache/cacheManager.js';
 import { eventBus } from '../../shared/sse/eventBus.js';
 import { logger } from '../../shared/logger.js';
@@ -14,7 +12,7 @@ import { MAX_DATASET_INGESTION_BATCH_SIZE, QueueNames } from '../../shared/jobs/
 import { PublicProfile } from '../../db/models/publicProfile.model.js';
 import { ProfileAuditLog } from '../../db/models/profileAuditLog.model.js';
 import { QueueMetrics as QueueMetricsService } from '../../infrastructure/queues/QueueMetrics.js';
-import type { Queue } from 'bullmq';
+import type { Queue } from '../../shared/mongo/jobQueue.js';
 
 interface HealthStatus {
   status: 'healthy' | 'degraded' | 'unhealthy';
@@ -85,31 +83,8 @@ export const opsController = {
       healthStatus.status = 'unhealthy';
     }
 
-    // Check Redis
-    if (!isRedisConfigured()) {
-      healthStatus.checks.redis = {
-        status: 'disabled',
-        error: 'Redis not configured (operating in standalone in-memory mode)',
-      };
-    } else {
-      try {
-        const redisStart = Date.now();
-        const redis = getRedisClient();
-        await redis.ping();
-        healthStatus.checks.redis = {
-          status: 'ok',
-          latencyMs: Date.now() - redisStart,
-        };
-      } catch (err) {
-        healthStatus.checks.redis = {
-          status: 'error',
-          error: err instanceof Error ? err.message : 'Unknown error',
-        };
-        if (healthStatus.status !== 'unhealthy') {
-          healthStatus.status = 'degraded';
-        }
-      }
-    }
+    // Check Redis (removed — MongoDB handles queues, locks, quotas, and rate limits)
+    // Intentionally omitted from healthStatus.checks.
 
     // Overall latency
     const totalLatency = Date.now() - startTime;
@@ -128,8 +103,7 @@ export const opsController = {
 
   // ─── System metrics endpoint ────────────────────────────────────────────
   async metrics(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const redis = getRedisClient();
-    const dbSize = (await redis.dbsize()) || 0;
+    const dbSize = 0;
 
     // Get queue metrics across all queues
     const queueMetrics: QueueMetrics[] = [];
@@ -180,7 +154,7 @@ export const opsController = {
     const metrics: SystemMetrics & { aiLatency?: { nvidia: number; groq: number } } = {
       queues: queueMetrics,
       redis: {
-        status: redis.status,
+        status: 'removed',
         keys: dbSize,
         memory: 'N/A',
       },
@@ -473,19 +447,12 @@ export const opsController = {
   },
 
   async invalidateL2Cache(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const redis = getRedisClient();
-    const keys = await redis.keys('public_profile:*');
-    
-    if (keys.length > 0) {
-      // Chunk deletion if too many keys
-      const pipeline = redis.pipeline();
-      keys.forEach(k => pipeline.del(k));
-      await pipeline.exec();
-    }
+    const { invalidateTaggedCachePrefix } = await import('../../shared/cache/cacheTags.js');
+    const keysCleared = await invalidateTaggedCachePrefix('public_profile:');
 
-    logger.warn('[ops] L2 Cache invalidated globally', { admin: req.user?.username, keysCleared: keys.length });
+    logger.warn('[ops] L2 Cache invalidated globally', { admin: req.user?.username, keysCleared });
 
-    res.json({ success: true, message: `Cleared ${keys.length} cached profiles` });
+    res.json({ success: true, message: `Cleared ${keysCleared} cached profiles` });
   },
 
   async recalculateTrust(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -536,9 +503,6 @@ export const opsController = {
   // ─── Phase 6: Operational Diagnostics ────────────────────────────────────
   async diagnostics(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const redis = getRedisClient();
-      const dbSize = await redis.dbsize();
-
       // Aggregate diagnostics
       const diagnosticData = {
         timestamp: new Date().toISOString(),
@@ -548,7 +512,7 @@ export const opsController = {
           totalQueues: (await getAllQueues()).length,
         },
         storage: {
-          redisKeys: dbSize
+          backend: 'mongodb',
         },
         replayHealth: {
           status: 'healthy',

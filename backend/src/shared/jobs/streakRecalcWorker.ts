@@ -3,8 +3,7 @@
 // Called after platform sync completion to recalculate unified streaks.
 
 import { createDlqWorker } from './dlq.service.js';
-import { Worker, Job } from 'bullmq';
-import { getRedisClient } from '../redis/index.js';
+import { Worker, Job } from '../mongo/jobQueue.js';
 import { logger } from '../logger.js';
 import { recalculateStreak } from '../../modules/streak/streak.service.js';
 import { QueueNames, JobRetryConfig } from './types.js';
@@ -27,8 +26,6 @@ let _worker: Worker<StreakRecalcJobData> | null = null;
 
 export function startStreakRecalcWorker(): Worker<StreakRecalcJobData> {
   if (_worker) return _worker;
-
-  const redis = getRedisClient();
 
   _worker = createDlqWorker<StreakRecalcJobData>(
     QueueNames.STREAK_RECALC,
@@ -84,7 +81,6 @@ export function startStreakRecalcWorker(): Worker<StreakRecalcJobData> {
       }
     },
     {
-      connection: redis,
       concurrency: 5,
       ...JobRetryConfig.standard,
     }

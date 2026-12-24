@@ -3,8 +3,7 @@ import { WorkerFactory } from '../../../infrastructure/queues/WorkerFactory.js';
 import { QueueRegistry } from '../../../infrastructure/queues/QueueRegistry.js';
 import { DeadLetterJob } from '../../../db/models/deadLetterJob.model.js';
 import { NonRetryableError, RetryableError } from '../../../infrastructure/queues/ErrorClassifier.js';
-import { Job, Queue, type ConnectionOptions } from 'bullmq';
-import { getRedisClient } from '../../../shared/redis/index.js';
+import { Job, Queue } from '../../../shared/mongo/jobQueue.js';
 import mongoose from 'mongoose';
 
 describe('Queue Resilience and WorkerFactory Tests', () => {
@@ -24,7 +23,6 @@ describe('Queue Resilience and WorkerFactory Tests', () => {
     if (process.env.TEST_MONGO_URI) {
       await mongoose.connection.close();
     }
-    await getRedisClient().quit();
   });
 
   beforeEach(async () => {
@@ -35,9 +33,7 @@ describe('Queue Resilience and WorkerFactory Tests', () => {
   it('should successfully process a valid job', async () => {
     const mockProcessor = vi.fn().mockResolvedValue(true);
     
-    const worker = WorkerFactory.createWorker(TEST_QUEUE, mockProcessor, {
-      connection: getRedisClient() as unknown as ConnectionOptions
-    });
+    const worker = WorkerFactory.createWorker(TEST_QUEUE, mockProcessor, {});
 
     const job = await queue.add('test-job', { data: 'test' });
     
@@ -54,9 +50,7 @@ describe('Queue Resilience and WorkerFactory Tests', () => {
   it('should route NonRetryableErrors immediately to Dead Letter Queue', async () => {
     const mockProcessor = vi.fn().mockRejectedValue(new Error('malformed json'));
     
-    const worker = WorkerFactory.createWorker(TEST_QUEUE, mockProcessor, {
-      connection: getRedisClient() as unknown as ConnectionOptions
-    });
+    const worker = WorkerFactory.createWorker(TEST_QUEUE, mockProcessor, {});
 
     const job = await queue.add('dlq-job', { payload: 'bad' });
     
@@ -86,17 +80,21 @@ describe('Queue Resilience and WorkerFactory Tests', () => {
       return true;
     });
     
-    const worker = WorkerFactory.createWorker(TEST_QUEUE, mockProcessor, {
-      connection: getRedisClient() as unknown as ConnectionOptions
+    const worker = WorkerFactory.createWorker(TEST_QUEUE, mockProcessor, {});
+
+    const job = await queue.add('retry-job', { payload: 'retryable' }, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 100 },
     });
 
-    const job = await queue.add('retry-job', { payload: 'retryable' });
-    
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    let state = await job.getState();
+    const deadline = Date.now() + 4000;
+    while (state !== 'completed' && state !== 'failed' && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      state = await job.getState();
+    }
 
-    expect(mockProcessor).toHaveBeenCalledTimes(2); 
-    
-    const state = await job.getState();
+    expect(mockProcessor).toHaveBeenCalledTimes(2);
     expect(state).toBe('completed');
 
     const dlqCount = await DeadLetterJob.countDocuments({ jobId: job.id });

@@ -1,5 +1,4 @@
 import { logger } from '../../../shared/logger.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { defaultInferenceProvider, inferenceChain, inferenceKey, inferenceModel, inferenceProviders, isInferenceProviderConfigured, type AIProvider } from '../../../config/inferenceProviders.js';
 import { CircuitBreaker, CircuitOpenError } from '../../../shared/circuit-breaker/circuitBreaker.js';
 import { AIResponseAuditLog } from '../audit/AIResponseAuditLog.js';
@@ -606,94 +605,19 @@ class AIProviderAdapterClass {
   }
 
   /**
-   * Cache operations
+   * Cache operations (Redis removed; AICacheManager handles in-process caching)
    */
-  private async withRedisTimeout<T>(promise: Promise<T>, label: string, timeoutMs: number = 1500): Promise<T> {
-    let timer: NodeJS.Timeout | undefined;
-    try {
-      return await Promise.race([
-        promise,
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`Redis ${label} timed out after ${timeoutMs}ms`)), timeoutMs);
-        }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
+  private async getFromCache(_key: string): Promise<AIResponse | null> {
+    return null;
   }
 
-  private async getFromCache(key: string): Promise<AIResponse | null> {
-    try {
-      const redis = getRedisClient();
-      if (redis.status !== 'ready') {
-        logger.warn('[AIProviderAdapter] Redis not ready, skipping cache get');
-        return null;
-      }
-      const cached = await this.withRedisTimeout(redis.get(`ai:cache:v2:${key}`), 'get');
-      if (!cached) return null;
-      const parsed = JSON.parse(cached) as Partial<AIResponse> | null;
-      const isValidCached =
-        Boolean(parsed) &&
-        typeof parsed === 'object' &&
-        typeof parsed!.content === 'string' &&
-        parsed!.content.trim().length > 0 &&
-        typeof parsed!.model === 'string' &&
-        parsed!.model.trim().length > 0 &&
-        typeof parsed!.provider === 'string' &&
-        parsed!.provider.trim().length > 0 &&
-        typeof parsed!.tokensUsed === 'number' &&
-        Number.isFinite(parsed!.tokensUsed) &&
-        parsed!.tokensUsed >= 0 &&
-        typeof parsed!.latency === 'number' &&
-        Number.isFinite(parsed!.latency) &&
-        parsed!.latency >= 0;
-      if (!isValidCached) {
-        logger.warn('[AIProviderAdapter] Ignoring malformed cached AIResponse', { key });
-        return null;
-      }
-      return {
-        ...(parsed as AIResponse),
-        cached: Boolean(parsed!.cached),
-        fallbackTriggered: Boolean(parsed!.fallbackTriggered),
-      };
-    } catch (err) {
-      logger.warn('[AIProviderAdapter] Redis cache get failed', { err });
-      return null;
-    }
-  }
-
-  private async setCache(key: string, response: AIResponse): Promise<void> {
-    try {
-      const redis = getRedisClient();
-      if (redis.status !== 'ready') {
-        return;
-      }
-      await this.withRedisTimeout(
-        redis.set(`ai:cache:v2:${key}`, JSON.stringify(response), 'EX', Math.floor(this.cacheTTL / 1000)),
-        'set'
-      );
-    } catch (err) {
-      logger.warn('[AIProviderAdapter] Redis cache set failed', { err });
-    }
-  }
+  private async setCache(_key: string, _response: AIResponse): Promise<void> {}
 
   /**
    * Clear cache
    */
   async clearCache(): Promise<void> {
-    try {
-      const redis = getRedisClient();
-      if (redis.status !== 'ready') {
-        return;
-      }
-      const keys = await redis.keys('ai:cache:*');
-      if (keys.length > 0) {
-        await redis.del(...keys);
-      }
-      logger.info('[AIProviderAdapter] Cache cleared');
-    } catch (err) {
-      logger.warn('[AIProviderAdapter] Redis cache clear failed', { err });
-    }
+    logger.info('[AIProviderAdapter] Cache cleared');
   }
 
   /**

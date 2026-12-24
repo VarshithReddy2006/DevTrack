@@ -6,7 +6,7 @@ import { ConnectedPlatform, PlatformStats, SyncJob } from '../../db/models/index
 import { logger } from '../../shared/logger.js';
 import { createActivity, incrementDailyActivity } from '../activity/activity.service.js';
 import { eventBus } from '../../shared/sse/index.js';
-import { acquireSyncLockWithRetry, releaseSyncLock } from '../../shared/redis/syncLock.service.js';
+import { acquireSyncLockWithRetry, releaseSyncLock } from '../../shared/locks/syncLock.service.js';
 import { env } from '../../config/env.js';
 import { getReadinessDsaQueue } from '../../shared/jobs/queueFactory.js';
 import { getAdapter } from './adapters/index.js';
@@ -125,8 +125,7 @@ export async function syncPlatform(
         });
       }
       try {
-        const { isRedisConfigured } = await import('../../shared/redis/client.js');
-        if (!queued || !isRedisConfigured()) {
+        if (!queued) {
           const { DsaIntelligenceEngine } = await import('../readiness/intelligence/DsaIntelligenceEngine.js');
           await DsaIntelligenceEngine.generateIntelligence({ userId, platform: platformName as 'leetcode' | 'codeforces' | 'codechef' });
         }

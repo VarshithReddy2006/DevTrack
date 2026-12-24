@@ -25,7 +25,7 @@ import { BrandMark } from '../landing/BrandMark';
 import { GlobalCopilotDrawer } from '../../features/readiness/components/GlobalCopilotDrawer';
 import { useDialogFocus } from '../ui/useDialogFocus';
 import { cn } from '../../lib/design-system/tokens.css';
-import { useSse } from '../../hooks/useSse';
+import { useSseConnectionState } from '../../hooks/useSse';
 import { useUIStore } from '../../store/uiStore';
 import { NotificationBell } from '../../features/notifications/NotificationBell';
 import { NotificationDrawer } from '../../features/notifications/NotificationDrawer';
@@ -61,7 +61,7 @@ export const AppShell = () => {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { connectionStatus: connectionState } = useSse();
+  const { connectionStatus: connectionState } = useSseConnectionState();
 
   // Mount the Runtime Intelligence Engine synchronizer
   useSyncIntelligence();
@@ -76,7 +76,7 @@ export const AppShell = () => {
 
   const navItems = [
     ...coreNav,
-    ...(isFeatureEnabled('admin_panel')
+    ...(isFeatureEnabled('admin_panel') && user?.role === 'admin'
       ? [{ id: 'admin', label: 'Admin', icon: <Shield size={20} />, path: '/admin' } as NavItem]
       : []),
   ];

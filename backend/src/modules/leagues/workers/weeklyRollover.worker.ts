@@ -2,11 +2,10 @@
 // A BullMQ repeatable job fires the rollover; the work itself is runWeeklyRollover, which is
 // idempotent per week key, so a retry or a duplicate trigger is harmless.
 
-import { Worker, Job } from 'bullmq';
+import { Worker, Job } from '../../../shared/mongo/jobQueue.js';
 import { createDlqWorker } from '../../../shared/jobs/dlq.service.js';
 import { getOrCreateQueue } from '../../../shared/jobs/queueFactory.js';
 import { QueueNames, JobRetryConfig, type LeagueRolloverJobData } from '../../../shared/jobs/types.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { logger } from '../../../shared/logger.js';
 import { runWeeklyRollover, type RolloverResult } from '../rollover.js';
 import { getLeagueScoreStore } from '../scoreStore.js';
@@ -57,7 +56,7 @@ export function startWeeklyRolloverWorker(): Worker<LeagueRolloverJobData> {
       logger.info('[league-rollover] Rollover finished', { event: 'league_rollover_job_done', jobId: job.id, ...result });
       return result;
     },
-    { connection: getRedisClient(), concurrency: 1 },
+    { concurrency: 1 },
   );
 
   _worker.on('failed', (job, err) => {

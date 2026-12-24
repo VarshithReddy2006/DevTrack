@@ -20,6 +20,7 @@ const originalMatchMedia = vi.hoisted(() => {
 vi.mock('@clerk/clerk-react', () => ({ UserButton: () => <button>Account</button> }));
 vi.mock('../../hooks/useSse', () => ({
   useSse: () => ({ connectionStatus: 'disconnected', diagnostics: null, eventHistory: [] }),
+  useSseConnectionState: () => ({ connectionStatus: 'disconnected', isManaged: false }),
   getSseDiagnostics: () => ({
     connectedAt: null, lastEventAt: null, lastHeartbeatAt: null,
     totalEventsReceived: 0, totalReconnects: 0, consecutiveFailures: 0, avgReconnectDelay: 0,
@@ -121,6 +122,7 @@ describe('command palette keyboard behaviour', () => {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThanOrEqual(1);
     }
     expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull();
   });
 });
 

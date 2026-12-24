@@ -14,21 +14,6 @@ services:
       retries: 10
     restart: unless-stopped
 
-  redis:
-    image: redis:7-alpine
-    container_name: devtrack-redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    restart: unless-stopped
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
-
   backend:
     build:
       context: .
@@ -36,8 +21,6 @@ services:
     container_name: devtrack-backend
     depends_on:
       mongo:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     ports:
       - "3001:3001"
@@ -47,8 +30,6 @@ services:
     environment:
       PORT: 3001
       MONGODB_URI: mongodb://mongo:27017/devtrack?replicaSet=rs0&directConnection=true
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
     networks:
       default:
         aliases:
@@ -99,4 +80,3 @@ services:
 
 volumes:
   mongo-data:
-  redis-data:

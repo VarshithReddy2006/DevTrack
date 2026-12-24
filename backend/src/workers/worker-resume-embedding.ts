@@ -1,6 +1,5 @@
-import { Job, Worker } from 'bullmq';
+import { Job, Worker } from '../shared/mongo/jobQueue.js';
 import { WorkerFactory } from '../infrastructure/queues/WorkerFactory.js';
-import { getRedisClient } from '../shared/redis/index.js';
 import { logger } from '../shared/logger.js';
 import { QueueNames, type ResumeEmbeddingJobData } from '../shared/jobs/types.js';
 import { ResumeSession } from '../db/models/resumeSession.model.js';

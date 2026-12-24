@@ -18,7 +18,6 @@ const database = await createIntegrationDatabase(
 // dynamically importing any application modules, including models and Redis.
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = database.uri;
-process.env.REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6379';
 process.env.PORT = '0';
 process.env.ENABLE_WORKERS = 'false';
 process.env.CLERK_SECRET_KEY = process.env.CLERK_SECRET_KEY || 'sk_test_mock_clerk_secret_key_12345';
@@ -31,9 +30,7 @@ afterAll(async () => {
   }
 });
 
-const [{ getRedisClient, disconnectRedis }, { logger }, { User, UserXp }] = await Promise.all([
-  import('../../shared/redis/index.js'),
-  import('../../shared/logger.js'),
+const [{ User, UserXp }] = await Promise.all([
   import('../../db/models/index.js'),
 ]);
 
@@ -42,21 +39,6 @@ beforeAll(async () => {
   if (process.env.DEBUG !== 'true') {
     process.env.SILENT_LOGGING = 'true';
   }
-
-  // Test Redis connection with a timeout to avoid hangs if Redis is offline
-  const redis = getRedisClient();
-  try {
-    await Promise.race([
-      redis.ping(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Redis timeout')), 2000))
-    ]);
-  } catch (err) {
-    logger.warn('[test-setup] Redis is offline. Running integration tests in degraded mode.', { error: String(err) });
-  }
-});
-
-afterAll(async () => {
-  await disconnectRedis();
 });
 
 beforeEach(async () => {

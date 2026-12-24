@@ -645,10 +645,19 @@ export const readinessService = {
     onDelta?: (partialText: string) => void
   ): Promise<{ answer: string; sources?: CopilotSource[] }> {
     const baseUrl = (axiosClient.defaults.baseURL || '/api').replace(/\/+$/, '');
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (typeof window !== 'undefined' && window.Clerk?.session?.getToken) {
+      try {
+        const token = await window.Clerk.session.getToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+      } catch {
+        // Fall through without token; backend will reject and caller will fall back cleanly.
+      }
+    }
     const response = await fetch(`${baseUrl}/readiness/guidance/chat/stream`, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ prompt, threadId, mode }),
     });
 

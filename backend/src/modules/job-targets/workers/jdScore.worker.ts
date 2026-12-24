@@ -3,7 +3,7 @@
 // advisory fit estimate, and only when its reply passes the schema and the evidence checks.
 // Runs under WORKER_TYPE=ai.
 
-import type { Job, Worker } from 'bullmq';
+import type { Job, Worker } from '../../../shared/mongo/jobQueue.js';
 import { NonRetryableError, RetryableError } from '../../../infrastructure/queues/ErrorClassifier.js';
 import { WorkerFactory } from '../../../infrastructure/queues/WorkerFactory.js';
 import { logger } from '../../../shared/logger.js';

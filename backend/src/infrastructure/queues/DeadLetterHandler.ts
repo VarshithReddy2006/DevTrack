@@ -1,5 +1,5 @@
 // src/infrastructure/queues/DeadLetterHandler.ts
-import { Job } from 'bullmq';
+import { Job } from '../../shared/mongo/jobQueue.js';
 import { logger } from '../../shared/logger.js';
 import { DeadLetterJob } from '../../db/models/deadLetterJob.model.js';
 

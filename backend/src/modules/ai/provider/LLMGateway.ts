@@ -2,7 +2,6 @@
 // Implements G7 centralized gateway, G8 heuristic fallback, prompt-hash caching, and daily quotas.
 
 import crypto from 'crypto';
-import { getRedisClient, isRedisConfigured } from '../../../shared/redis/client.js';
 import { logger } from '../../../shared/logger.js';
 import { AIResponseAuditLog } from '../../../db/models/aiResponseAuditLog.model.js';
 import { quotaService, AIQuotaExceededError } from '../quota.service.js';
@@ -47,33 +46,10 @@ export type LLMStreamEvent =
   | { type: 'delta'; delta: string }
   | { type: 'done'; response: LLMCompletionResponse };
 
-const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
 export const DEFAULT_PROMPT_CACHE_TIMEOUT_MS = 1_500;
 const MAX_LLM_TOKENS = 16_384;
-
-function isRedisReady(): boolean {
-  if (!isRedisConfigured()) {
-    return false;
-  }
-  try {
-    const status = getRedisClient()?.status;
-    return !status || !UNAVAILABLE_REDIS_STATUSES.has(status);
-  } catch {
-    return false;
-  }
-}
-
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
-  });
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-  });
-}
+const MAX_PROMPT_CACHE_ENTRIES = 500;
+const promptCache = new Map<string, { value: { content: string; model: string; provider: string; tokensUsed: number }; expiresAt: number }>();
 
 export class LLMGateway {
   private readonly defaultTtlSeconds = 24 * 60 * 60; // 24 hours
@@ -96,47 +72,38 @@ export class LLMGateway {
     return { prompt: request.prompt, temperature, maxTokens };
   }
 
+  static clearPromptCache(): void {
+    promptCache.clear();
+  }
+
   private async readPromptCache(
     cacheKey: string,
   ): Promise<{ content: string; model?: string; provider?: string; tokensUsed?: number } | null> {
-    if (!isRedisReady()) return null;
-    try {
-      const cachedPayload = await withTimeout(
-        getRedisClient().get(cacheKey),
-        this.cacheTimeoutMs,
-        'LLMGateway prompt cache read timed out',
-      );
-      if (!cachedPayload) return null;
-      const parsed = JSON.parse(cachedPayload) as Record<string, unknown> | null;
-      if (!parsed || typeof parsed !== 'object' || typeof parsed.content !== 'string' || parsed.content.length === 0) {
-        return null;
-      }
-      return {
-        content: parsed.content,
-        model: typeof parsed.model === 'string' ? parsed.model : undefined,
-        provider: typeof parsed.provider === 'string' ? parsed.provider : undefined,
-        tokensUsed: typeof parsed.tokensUsed === 'number' && Number.isFinite(parsed.tokensUsed) ? parsed.tokensUsed : 0,
-      };
-    } catch (err) {
-      logger.warn('[LLMGateway] Prompt cache lookup error', { error: err instanceof Error ? err.message : String(err) });
+    const entry = promptCache.get(cacheKey);
+    if (!entry) return null;
+    if (Date.now() >= entry.expiresAt) {
+      promptCache.delete(cacheKey);
       return null;
     }
+    // Refresh LRU position
+    promptCache.delete(cacheKey);
+    promptCache.set(cacheKey, entry);
+    return { ...entry.value };
   }
 
   private async writePromptCache(
     cacheKey: string,
     payload: { content: string; model: string; provider: string; tokensUsed: number },
   ): Promise<void> {
-    if (!isRedisReady() || !payload.content) return;
-    try {
-      await withTimeout(
-        getRedisClient().set(cacheKey, JSON.stringify(payload), 'EX', this.defaultTtlSeconds),
-        this.cacheTimeoutMs,
-        'LLMGateway prompt cache write timed out',
-      );
-    } catch (err) {
-      logger.warn('[LLMGateway] Failed to save response to prompt cache', { error: err instanceof Error ? err.message : String(err) });
+    if (!payload.content) return;
+    if (promptCache.size >= MAX_PROMPT_CACHE_ENTRIES && !promptCache.has(cacheKey)) {
+      const oldest = promptCache.keys().next().value;
+      if (oldest !== undefined) promptCache.delete(oldest);
     }
+    promptCache.set(cacheKey, {
+      value: { ...payload },
+      expiresAt: Date.now() + this.defaultTtlSeconds * 1000,
+    });
   }
 
   /**

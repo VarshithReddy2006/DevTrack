@@ -21,7 +21,7 @@ vi.mock('../../../shared/cache/cacheManager.js', () => ({
   },
 }));
 
-vi.mock('../../../shared/redis/distributedLock.js', () => ({
+vi.mock('../../../shared/locks/distributedLock.js', () => ({
   withDistributedLock: mocks.withDistributedLock,
 }));
 

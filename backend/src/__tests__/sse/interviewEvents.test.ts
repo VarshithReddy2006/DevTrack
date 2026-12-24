@@ -1,19 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-const redis = {
-  incr: vi.fn(async () => 7),
-  expire: vi.fn(async () => 1),
-  xtrim: vi.fn(async () => 0),
-  xadd: vi.fn(async () => '1700000000000-0'),
-  publish: vi.fn(async () => 1),
-};
+const persisted = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
-vi.mock('../../shared/redis/client.js', () => ({
-  getRedisClient: () => redis,
-  getRedisHealth: () => ({ status: 'connected' }),
-  isRedisConfigured: () => false,
-  createRedisConnection: vi.fn(),
+vi.mock('../../shared/mongo/sseEventStore.js', () => ({
+  SSE_EVENT_TTL_MS: 300_000,
+  SSE_CURSOR_LOOKBACK_MS: 5_000,
+  persistSseEvent: vi.fn(async (input: Record<string, unknown>) => {
+    persisted.push(input);
+  }),
+  getLatestSseCursor: vi.fn(async () => ({ committedAt: new Date(), initialFloor: new Date() })),
+  fetchCrossProcessSseEvents: vi.fn(async () => []),
+  replayMissedSseEvents: vi.fn(async () => []),
 }));
 
 import { EventBus, type SseClient } from '../../shared/sse/eventBus.js';
@@ -54,6 +52,7 @@ function parseFrame(frame: string) {
 let bus: EventBus;
 beforeEach(() => {
   vi.clearAllMocks();
+  persisted.length = 0;
   bus = new EventBus();
 });
 afterEach(() => bus.shutdown());
@@ -100,7 +99,7 @@ describe('interview.turn.delta', () => {
     expect(uiDeltaSchema.parse(data.payload)).toEqual(payload);
   });
 
-  it('is sent without an SSE id and does not touch the Redis replay stream', () => {
+  it('is sent without an SSE id and is not persisted to the replay store', () => {
     const frames = connect(bus, 'user-a');
 
     bus.emitInterviewTurnDelta('user-a', payload);
@@ -111,8 +110,7 @@ describe('interview.turn.delta', () => {
       expect(frame).not.toMatch(/^id:/m);
       expect(parseFrame(frame).data).not.toHaveProperty('sequence');
     }
-    expect(redis.incr).not.toHaveBeenCalled();
-    expect(redis.xadd).not.toHaveBeenCalled();
+    expect(persisted).toHaveLength(0);
   });
 
   it('keeps deltas distinguishable for a client that de-duplicates on type, time and payload', () => {
@@ -126,19 +124,20 @@ describe('interview.turn.delta', () => {
 });
 
 describe('interview.session.completed', () => {
-  it('is a replayable envelope: stored in the Redis stream and delivered with its stream id', async () => {
+  it('is a replayable envelope: persisted to MongoDB sse_events and delivered with its id', async () => {
     const frames = connect(bus, 'user-a');
 
     await bus.emitInterviewSessionCompleted('user-a', { sessionId: 's1', mode: 'basic_mode' });
 
-    expect(redis.xadd).toHaveBeenCalledWith(
-      'sse:stream:user-a', '*', 'type', 'interview.session.completed', 'sequence', '7',
-      'payload', JSON.stringify({ sessionId: 's1', mode: 'basic_mode' }), 'timestamp', expect.any(String),
-      'correlationId', expect.any(String), 'schemaVersion', '1',
-    );
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0]).toMatchObject({
+      userId: 'user-a',
+      type: 'interview.session.completed',
+      payload: { sessionId: 's1', mode: 'basic_mode' },
+    });
     expect(frames).toHaveLength(1);
     const { id, data } = parseFrame(frames[0]!);
-    expect(id).toBe('1700000000000-0');
+    expect(id).toBeTruthy();
     expect(data.type).toBe('interview.session.completed');
     expect(uiCompletedSchema.parse(data.payload)).toEqual({ sessionId: 's1' });
   });

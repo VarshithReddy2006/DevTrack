@@ -6,14 +6,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { RevisionCard } from '../../../db/models/revisionCard.model.js';
 import { RevisionAnalyticsService } from '../../../modules/revision/revisionAnalytics.service.js';
 import { revisionRoutes } from '../../../modules/revision/revision.routes.js';
+import { cacheManager } from '../../../shared/cache/cacheManager.js';
 import { mountApiRoutes } from '../../../routes/mount.js';
 import { errorHandler } from '../../../middleware/error.js';
-import { entries, redis } from '../../fixtures/cacheRedis.js';
-
-vi.mock('../../../shared/redis/client.js', async () => {
-  const { redis } = await import('../../fixtures/cacheRedis.js');
-  return { getRedisClient: () => redis, isRedisConfigured: () => false };
-});
 vi.mock('../../../middleware/auth.js', () => ({
   authMiddleware: [(req: express.Request, res: express.Response, next: express.NextFunction) => {
     const id = req.get('authorization')?.replace('Bearer ', '');
@@ -49,11 +44,12 @@ afterAll(async () => {
   if (server) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(now);
-  entries.clear();
-  redis.status = 'ready';
+  await cacheManager.invalidateKey(`cache:revision:analytics:v1:${owner.toHexString()}:2026-11-18`);
+  await cacheManager.invalidateKey(`cache:revision:analytics:v1:${owner.toHexString()}:2026-11-19`);
+  await cacheManager.invalidateKey(`cache:revision:analytics:v1:${other.toHexString()}:2026-11-18`);
   vi.clearAllMocks();
   middlewareCalls = 0;
 });
@@ -152,8 +148,6 @@ describe('revision analytics cache', () => {
     const results = await Promise.all(Array.from({ length: 5 }, () => RevisionAnalyticsService.getAnalytics(owner.toHexString())));
     expect(aggregate).toHaveBeenCalledTimes(1);
     expect(results.every(data => data.totalCards === 1)).toBe(true);
-    expect(redis.eval).toHaveBeenCalledWith(expect.any(String), 2,
-      expect.stringContaining(owner.toHexString()), expect.any(String), '0', expect.any(String), 600);
     await card();
     vi.setSystemTime(+now + 599999);
     expect((await RevisionAnalyticsService.getAnalytics(owner.toHexString())).totalCards).toBe(1);
@@ -170,25 +164,9 @@ describe('revision analytics cache', () => {
     expect((await RevisionAnalyticsService.getAnalytics(owner.toHexString())).forecast[0].date).toBe('2026-11-19');
   });
 
-  it('replaces corrupt JSON and falls back on disconnected Redis, read errors, and write errors', async () => {
-    const key = `cache:revision:analytics:v1:${owner.toHexString()}:2026-11-18`;
-    entries.set(key, { value: '{invalid' });
-    await card();
-    expect((await RevisionAnalyticsService.getAnalytics(owner.toHexString())).totalCards).toBe(1);
-    entries.clear();
-    redis.status = 'end';
-    expect((await RevisionAnalyticsService.getAnalytics(owner.toHexString())).totalCards).toBe(1);
-    redis.status = 'ready';
-    redis.mget.mockRejectedValueOnce(new Error('offline'));
-    expect((await RevisionAnalyticsService.getAnalytics(owner.toHexString())).totalCards).toBe(1);
-    redis.eval.mockRejectedValueOnce(new Error('write failed'));
-    expect((await RevisionAnalyticsService.getAnalytics(owner.toHexString())).totalCards).toBe(1);
-  });
-
   it('does not cache database failures', async () => {
     vi.spyOn(RevisionCard, 'aggregate').mockReturnValueOnce({ exec: () => Promise.reject(new Error('database failed')) } as any);
     await expect(RevisionAnalyticsService.getAnalytics(owner.toHexString())).rejects.toThrow('database failed');
-    expect(entries.size).toBe(0);
     expect((await RevisionAnalyticsService.getAnalytics(owner.toHexString())).totalCards).toBe(0);
   });
 });

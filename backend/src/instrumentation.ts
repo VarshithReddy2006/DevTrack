@@ -12,7 +12,6 @@ async function startTelemetry() {
     { OTLPTraceExporter },
     { ExpressInstrumentation },
     { HttpInstrumentation },
-    { IORedisInstrumentation },
     { MongooseInstrumentation },
     { NodeSDK },
     { AlwaysOffSampler, BatchSpanProcessor, NoopSpanProcessor },
@@ -23,7 +22,6 @@ async function startTelemetry() {
     import('@opentelemetry/exporter-trace-otlp-http'),
     import('@opentelemetry/instrumentation-express'),
     import('@opentelemetry/instrumentation-http'),
-    import('@opentelemetry/instrumentation-ioredis'),
     import('@opentelemetry/instrumentation-mongoose'),
     import('@opentelemetry/sdk-node'),
     import('@opentelemetry/sdk-trace'),
@@ -47,7 +45,6 @@ async function startTelemetry() {
       new HttpInstrumentation({ disableOutgoingRequestInstrumentation: true }),
       new ExpressInstrumentation(),
       new MongooseInstrumentation({ dbStatementSerializer: () => '' }),
-      new IORedisInstrumentation({ dbStatementSerializer: () => '' }),
     ],
   });
   sdk.start();

@@ -1,5 +1,5 @@
 // src/infrastructure/queues/RetryPolicy.ts
-import { BackoffOptions } from 'bullmq';
+import { BackoffOptions } from '../../shared/mongo/jobQueue.js';
 
 export class RetryPolicy {
   /**

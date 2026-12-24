@@ -1,23 +1,19 @@
-// src/infrastructure/queues/QueueRegistry.ts
-import { Queue } from 'bullmq';
-import { getRedisClient } from '../../shared/redis/index.js';
+// src/infrastructure/queues/QueueRegistry.ts — MongoDB-backed queue registry (zero Redis/BullMQ).
+import { MongoQueue, type QueueOptions } from '../../shared/mongo/jobQueue.js';
 import { logger } from '../../shared/logger.js';
-import { getQueueTelemetry } from '../../shared/tracing/queueTelemetry.js';
 import { RetryPolicy } from './RetryPolicy.js';
 import { QueueNames } from '../../shared/jobs/types.js';
 
 interface QueueEntry {
-  queue: Queue;
+  queue: MongoQueue;
   name: string;
 }
 
 export class QueueRegistry {
   private static registry = new Map<string, QueueEntry>();
 
-  static createQueueConfig(defaultJobOptions?: Record<string, unknown>) {
+  static createQueueConfig(defaultJobOptions?: Record<string, unknown>): QueueOptions {
     return {
-      connection: getRedisClient(),
-      telemetry: getQueueTelemetry(),
       defaultJobOptions: {
         attempts: RetryPolicy.MAX_ATTEMPTS,
         backoff: RetryPolicy.getStandardBackoff(),
@@ -28,29 +24,24 @@ export class QueueRegistry {
     };
   }
 
-  static getOrCreateQueue(name: string): Queue {
+  static getOrCreateQueue(name: string): MongoQueue {
     const existing = this.registry.get(name);
     if (existing) return existing.queue;
-
-    logger.info(`[QueueRegistry] Creating queue: ${name}`);
-
-    const queue = new Queue(name, this.createQueueConfig());
+    logger.info(`[QueueRegistry] Creating MongoDB queue: ${name}`);
+    const queue = new MongoQueue(name, this.createQueueConfig());
     this.registry.set(name, { queue, name });
     return queue;
   }
 
-  static getQueue(name: string): Queue | undefined {
+  static getQueue(name: string): MongoQueue | undefined {
     const existing = this.registry.get(name);
     if (existing) return existing.queue;
-
     const isKnown = Object.values(QueueNames).includes(name as any);
-    if (isKnown) {
-      return this.getOrCreateQueue(name);
-    }
+    if (isKnown) return this.getOrCreateQueue(name);
     return undefined;
   }
 
-  static getAllQueues(): Queue[] {
+  static getAllQueues(): MongoQueue[] {
     for (const name of Object.values(QueueNames)) {
       this.getOrCreateQueue(name);
     }

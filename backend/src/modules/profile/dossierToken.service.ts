@@ -1,9 +1,10 @@
 // src/modules/profile/dossierToken.service.ts — Secure HMAC-signed download tokens for candidate dossiers.
 // Tokens expire after 15 minutes and cryptographically bind the candidate username, expiration timestamp, and nonce.
 
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { getRedisClient, isRedisConfigured } from '../../shared/redis/client.js';
+import mongoose from 'mongoose';
+import { RateLimitBucketModel } from '../../shared/mongo/kvStore.js';
 
 export const DOSSIER_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes
 export const DOSSIER_IP_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
@@ -137,22 +138,6 @@ export function checkIpSlidingWindowRateLimit(
   return { allowed: true, remaining: maxRequests - timestamps.length, retryAfterSec: 0 };
 }
 
-const DOSSIER_SLIDING_WINDOW_SCRIPT = `
-local key = KEYS[1]
-local now = tonumber(ARGV[1])
-local window = tonumber(ARGV[2])
-local limit = tonumber(ARGV[3])
-redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
-local count = redis.call('ZCARD', key)
-if count >= limit then
-  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
-  return {0, math.max(1, tonumber(oldest[2]) + window - now)}
-end
-redis.call('ZADD', key, now, ARGV[4])
-redis.call('PEXPIRE', key, window)
-return {1, limit - count - 1}
-`;
-
 export const dossierRateLimiterDeps = {
   now: () => Date.now(),
   reset: resetDossierRateLimitStore,
@@ -162,41 +147,59 @@ export async function dossierRateLimiter(req: Request, res: Response, next: Next
   const ip = req.ip || req.socket?.remoteAddress || 'unknown';
   const now = dossierRateLimiterDeps.now();
 
-  if (isRedisConfigured()) {
+  if (mongoose.connection?.readyState === 1) {
     try {
-      const redis = getRedisClient();
-      const result = await redis.eval(
-        DOSSIER_SLIDING_WINDOW_SCRIPT,
-        1,
-        `rl:dossier:ip:${ip}`,
-        String(now),
-        String(DOSSIER_IP_RATE_LIMIT_WINDOW_MS),
-        String(DOSSIER_IP_RATE_LIMIT_MAX_REQUESTS),
-        randomUUID()
+      const key = `rl:dossier:ip:${ip}`;
+      const cutoff = now - DOSSIER_IP_RATE_LIMIT_WINDOW_MS;
+      const doc = await RateLimitBucketModel.findOneAndUpdate(
+        { _id: key },
+        [
+          {
+            $set: {
+              timestamps: {
+                $filter: {
+                  input: { $ifNull: ['$timestamps', []] },
+                  as: 'ts',
+                  cond: { $gt: ['$$ts', cutoff] },
+                },
+              },
+            },
+          },
+          {
+            $set: {
+              timestamps: {
+                $cond: [
+                  { $lt: [{ $size: '$timestamps' }, DOSSIER_IP_RATE_LIMIT_MAX_REQUESTS] },
+                  { $concatArrays: ['$timestamps', [now]] },
+                  '$timestamps',
+                ],
+              },
+              expiresAt: new Date(now + DOSSIER_IP_RATE_LIMIT_WINDOW_MS + 10_000),
+            },
+          },
+        ],
+        { upsert: true, new: true }
       );
-
-      if (Array.isArray(result) && result.length === 2) {
-        const numbers = result.map(Number);
-        const allowed = numbers[0];
-        const value = numbers[1];
-        if (allowed === 0) {
-          const retryAfterSec = Math.max(1, Math.ceil(value / 1000));
-          res.set('Retry-After', String(retryAfterSec));
-          res.status(429).json({
-            success: false,
-            message: 'Maximum 5 PDF generation requests per hour exceeded. Please try again later.',
-            code: 'RATE_LIMIT_EXCEEDED',
-            retryAfter: retryAfterSec,
-          });
-          return;
-        }
-        res.set('X-RateLimit-Limit', String(DOSSIER_IP_RATE_LIMIT_MAX_REQUESTS));
-        res.set('X-RateLimit-Remaining', String(value));
-        next();
+      const timestamps = doc?.timestamps ?? [];
+      const admitted = timestamps.length <= DOSSIER_IP_RATE_LIMIT_MAX_REQUESTS && timestamps[timestamps.length - 1] === now;
+      if (!admitted) {
+        const oldest = timestamps[0] ?? now;
+        const retryAfterSec = Math.max(1, Math.ceil((oldest + DOSSIER_IP_RATE_LIMIT_WINDOW_MS - now) / 1000));
+        res.set('Retry-After', String(retryAfterSec));
+        res.status(429).json({
+          success: false,
+          message: 'Maximum 5 PDF generation requests per hour exceeded. Please try again later.',
+          code: 'RATE_LIMIT_EXCEEDED',
+          retryAfter: retryAfterSec,
+        });
         return;
       }
+      res.set('X-RateLimit-Limit', String(DOSSIER_IP_RATE_LIMIT_MAX_REQUESTS));
+      res.set('X-RateLimit-Remaining', String(Math.max(0, DOSSIER_IP_RATE_LIMIT_MAX_REQUESTS - timestamps.length)));
+      next();
+      return;
     } catch {
-      // Fallback to in-memory sliding window if Redis call fails
+      // Fallback to in-memory sliding window if MongoDB call fails
     }
   }
 

@@ -2,11 +2,10 @@
 // The XP processor enqueues one job per ledger-backed award (after the transaction commits);
 // this worker turns it into a ZINCRBY on the user's cohort sorted set.
 
-import { Worker, Job } from 'bullmq';
+import { Worker, Job } from '../../../shared/mongo/jobQueue.js';
 import { createDlqWorker } from '../../../shared/jobs/dlq.service.js';
 import { getOrCreateQueue } from '../../../shared/jobs/queueFactory.js';
 import { QueueNames, JobRetryConfig, type LeagueScoreJobData } from '../../../shared/jobs/types.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { logger } from '../../../shared/logger.js';
 import { recordXpAward } from '../leagues.service.js';
 import { getLeagueScoreStore, type LeagueScoreStore } from '../scoreStore.js';
@@ -50,7 +49,7 @@ export function startLeagueScoreWorker(): Worker<LeagueScoreJobData> {
       });
       return result;
     },
-    { connection: getRedisClient(), concurrency: 10, ...JobRetryConfig.xpProcessing },
+    { concurrency: 10, ...JobRetryConfig.xpProcessing },
   );
 
   _worker.on('failed', (job, err) => {

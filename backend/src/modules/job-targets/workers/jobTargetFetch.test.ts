@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import mongoose from 'mongoose';
+import { RateLimitBucketModel } from '../../../shared/mongo/kvStore.js';
 import { NonRetryableError, RetryableError } from '../../../infrastructure/queues/ErrorClassifier.js';
 import { SafeFetchError } from '../safeFetch.js';
 import { clearConsumerRegistry, getQueuesForEvent } from '../../../shared/events/consumerRegistry.js';
@@ -14,7 +16,7 @@ vi.mock('../../../db/models/jobTarget.model.js', () => ({ JobTarget: { findOne: 
 vi.mock('../../../infrastructure/queues/WorkerFactory.js', () => ({ WorkerFactory: { createWorker: mocks.createWorker } }));
 vi.mock('../../../shared/jobs/queueFactory.js', () => ({ getOrCreateQueue: () => ({ add: mocks.add }) }));
 
-const { processJobTargetFetch, reserveScrape, staticJobText, SCRAPE_LIMIT_SCRIPT, startJobTargetFetchWorker, stopJobTargetFetchWorker } = await import('./jobTargetFetch.worker.js');
+const { processJobTargetFetch, reserveScrape, staticJobText, startJobTargetFetchWorker, stopJobTargetFetchWorker } = await import('./jobTargetFetch.worker.js');
 import type { JobTargetFetchDeps } from './jobTargetFetch.worker.js';
 
 const userId = '111111111111111111111111';
@@ -128,15 +130,30 @@ describe('submitted job fetch pipeline', () => {
 });
 
 describe('rate budget and runtime wiring', () => {
-  it('uses a single atomic Redis sliding-window reservation with a hashed user key', async () => {
-    await reserveScrape(userId);
-    expect(mocks.eval).toHaveBeenCalledWith(SCRAPE_LIMIT_SCRIPT, 1, expect.stringMatching(/^jd:scrape-limit:[a-f\d]{64}$/), expect.any(String));
-    mocks.eval.mockResolvedValueOnce(0);
+  it('uses an atomic MongoDB sliding-window reservation with a hashed user key', async () => {
+    vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(1);
+    const spy = vi.spyOn(RateLimitBucketModel, 'findOneAndUpdate');
+    spy.mockImplementationOnce((async (_f: any, pipeline: any) => {
+      const nowVal = pipeline[1].$set.timestamps.$cond[1].$concatArrays[1][0];
+      return { timestamps: [nowVal] };
+    }) as any);
+    await expect(reserveScrape(userId)).resolves.toBeUndefined();
+    expect(spy).toHaveBeenCalledWith(
+      { _id: expect.stringMatching(/^jd:scrape-limit:[a-f\d]{64}$/) },
+      expect.any(Array),
+      { upsert: true, new: true },
+    );
+
+    spy.mockResolvedValueOnce({ timestamps: [1, 2, 3] } as any);
     await expect(reserveScrape(userId)).rejects.toThrow('3 renders');
-    mocks.status = 'end';
+
+    vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(0);
     await expect(reserveScrape(userId)).rejects.toThrow('unavailable');
-    mocks.status = 'ready'; mocks.eval.mockRejectedValueOnce(new Error('command failed'));
+
+    vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(1);
+    spy.mockRejectedValueOnce(new Error('command failed'));
     await expect(reserveScrape(userId)).rejects.toBeInstanceOf(RetryableError);
+    vi.restoreAllMocks();
   });
   it('registers relay routing idempotently without launching a browser', () => {
     registerJobTargetSubmittedConsumer(); registerJobTargetSubmittedConsumer();

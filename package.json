@@ -6,10 +6,11 @@
   "license": "MIT",
   "scripts": {
     "dev": "node scripts/launch-dev.mjs",
+    "doctor": "node scripts/doctor.mjs",
     "dev:backend": "npm run dev --prefix backend",
     "dev:frontend": "npm run dev --prefix frontend",
     "dev:workers": "npm run worker --prefix backend",
-    "dev:infra": "docker-compose up -d mongo redis",
+    "dev:infra": "docker-compose up -d mongo",
     "build": "npm run build:backend && npm run build:frontend",
     "build:backend": "npm run build --prefix backend",
     "build:frontend": "npm run build --prefix frontend",

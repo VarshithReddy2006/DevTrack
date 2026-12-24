@@ -150,94 +150,18 @@ describe('EventBus Resilience & Degraded Mode (No Redis)', () => {
     bus.shutdown();
   });
 
-  it('returns true for hasRedisPubSub() only when both clients are ready and avoids duplicate subscribe calls', async () => {
+  it('never instantiates Redis PubSub even when REDIS_URL is set (Redis removed)', async () => {
     process.env.REDIS_URL = 'redis://render-redis.internal:6379';
     mockRedisStatus = 'ready';
 
     const bus = new EventBus();
-    // Allow async initRedisPubSub to complete
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 25));
 
-    expect(mockRedisConstructor).toHaveBeenCalled();
-    expect(mockRedisConstructor).toHaveBeenCalledWith(
-      'redis://render-redis.internal:6379',
-      expect.objectContaining({ lazyConnect: true })
-    );
-
-    // Both subscriber and publisher are ready
-    expect(bus.hasRedisPubSub()).toBe(true);
-
-    // Channel subscribe should only be called once (no duplicate calls between setup and ready listener)
-    expect(mockSubscribeFn).toHaveBeenCalledTimes(1);
-
-    bus.shutdown();
-  });
-
-  it('prevents concurrent duplicate subscribe calls when subscribe promise is in-flight', async () => {
-    process.env.REDIS_URL = 'redis://render-redis.internal:6379';
-    mockRedisStatus = 'ready';
-
-    let resolveSubscribe!: () => void;
-    const pendingSubscribe = new Promise<void>((resolve) => {
-      resolveSubscribe = resolve;
-    });
-
-    mockSubscribeFn.mockImplementation(() => pendingSubscribe);
-
-    const bus = new EventBus();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    // Under the race condition without single-flight, both ready listener and setup path call subscribe()
-    expect(mockSubscribeFn).toHaveBeenCalledTimes(1);
-
-    resolveSubscribe();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    bus.shutdown();
-  });
-
-  it('clears in-flight promise on subscription failure so subsequent ready event can retry', async () => {
-    process.env.REDIS_URL = 'redis://render-redis.internal:6379';
-    mockRedisStatus = 'ready';
-
-    let attempt = 0;
-    mockSubscribeFn.mockImplementation(async () => {
-      attempt++;
-      if (attempt <= 2) {
-        throw new Error('Redis subscription timeout');
-      }
-      return undefined;
-    });
-
-    const bus = new EventBus();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    // Initial attempts (ready event + setup fallback) both failed
-    expect(attempt).toBe(2);
-
-    // Simulate subsequent ready event firing after reconnect
-    const subscriber = (bus as any).redisSubscriber;
-    expect(subscriber).toBeDefined();
-    subscriber.emit('ready');
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    // Subsequent ready event successfully retried
-    expect(attempt).toBe(3);
-
-    bus.shutdown();
-  });
-
-  it('returns false for hasRedisPubSub() when clients are instantiated but not ready', async () => {
-    process.env.REDIS_URL = 'redis://render-redis.internal:6379';
-    mockRedisStatus = 'connecting'; // Clients exist, but are connecting / not ready
-
-    const bus = new EventBus();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(mockRedisConstructor).toHaveBeenCalled();
-    // Clients were instantiated, but since status is 'connecting', hasRedisPubSub must return false
+    expect(mockRedisConstructor).not.toHaveBeenCalled();
+    expect(mockSubscribeFn).not.toHaveBeenCalled();
     expect(bus.hasRedisPubSub()).toBe(false);
 
-    bus.shutdown();
+    await bus.shutdown();
   });
 
   it('delivers targeted events locally in degraded mode', () => {

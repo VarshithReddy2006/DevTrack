@@ -2,11 +2,10 @@
 // Runs only under WORKER_TYPE=render (or all), so satori and resvg never load in the API
 // or XP processes.
 
-import { Worker, type Job } from 'bullmq';
+import { Worker, type Job } from '../../../shared/mongo/jobQueue.js';
 import { createDlqWorker } from '../../../shared/jobs/dlq.service.js';
 import { getOrCreateQueue } from '../../../shared/jobs/queueFactory.js';
 import { QueueNames, type OgRenderJobData } from '../../../shared/jobs/types.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { logger } from '../../../shared/logger.js';
 import { renderOgArtifact } from '../ogImage.service.js';
 
@@ -33,7 +32,7 @@ export function startOgRenderWorker(): Worker<OgRenderJobData> {
     QueueNames.OG_RENDER,
     async (job: Job<OgRenderJobData>) => renderOgArtifact(job.data.userId),
     // Two at a time: each render is CPU bound and holds a few tens of MB.
-    { connection: getRedisClient(), concurrency: 2 },
+    { concurrency: 2 },
   );
 
   _worker.on('failed', (job, err) => {

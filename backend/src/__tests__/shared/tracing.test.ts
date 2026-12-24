@@ -1,7 +1,6 @@
 import { context, propagation, trace } from '@opentelemetry/api';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
-import { SpanKind, trace as bullTrace } from 'bullmq';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import type { Request, Response } from 'express';
@@ -12,11 +11,8 @@ import { OutboxRelay } from '../../shared/events/outboxRelay.js';
 import { runConsumer } from '../../shared/events/runConsumer.js';
 import { logger } from '../../shared/logger.js';
 import { captureTraceContext, traceContextPropagator, withTraceContext } from '../../shared/tracing/propagation.js';
-import { getQueueTelemetry } from '../../shared/tracing/queueTelemetry.js';
 import { safeSpanExporter } from '../../shared/tracing/safeSpanExporter.js';
 import { tracingMiddleware } from '../../shared/tracing/tracing.js';
-
-vi.unmock('bullmq');
 
 const exporter = new InMemorySpanExporter();
 const eventInput = {
@@ -47,7 +43,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('preserves the request trace across a MongoDB outbox row, BullMQ and the consumer log', async () => {
+it('preserves the request trace across a MongoDB outbox row and the consumer log', async () => {
   vi.stubEnv('DEBUG', 'true');
   vi.stubEnv('SILENT_LOGGING', 'false');
   const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
@@ -85,24 +81,14 @@ it('preserves the request trace across a MongoDB outbox row, BullMQ and the cons
     enqueue: async (queue, jobId, envelope) => {
       expect(jobId).toBe(persisted.eventId);
       expect(envelope.correlationId).toBe('request-42');
-      const metadata = await bullTrace(
-        getQueueTelemetry(), SpanKind.PRODUCER, 'focus', 'add', queue,
-        async (_span, carrier) => carrier,
-      );
-      expect(JSON.parse(metadata!)).toEqual({ traceparent: expect.stringContaining(traceId) });
-
-      await bullTrace(
-        getQueueTelemetry(), SpanKind.CONSUMER, 'focus', 'process', queue,
-        () => runConsumer({
-          name: 'trace-regression',
-          dedup: 'natural',
-          async handle() {
-            workerIds = trace.getActiveSpan()?.spanContext();
-            logger.info('Processed job', { queue });
-          },
-        }, envelope),
-        metadata,
-      );
+      await runConsumer({
+        name: 'trace-regression',
+        dedup: 'natural',
+        async handle() {
+          workerIds = trace.getActiveSpan()?.spanContext();
+          logger.info('Processed job', { queue });
+        },
+      }, envelope);
     },
   });
   expect(await relay.tick()).toBe(1);
@@ -112,11 +98,7 @@ it('preserves the request trace across a MongoDB outbox row, BullMQ and the cons
   });
   const spans = exporter.getFinishedSpans();
   const request = spans.find(span => span.name === 'http.request');
-  const producer = spans.find(span => span.name === 'bullmq.add');
-  const consumer = spans.find(span => span.name === 'bullmq.process');
   expect(request?.parentSpanContext?.spanId).toBe('0123456789abcdef');
-  expect(producer?.parentSpanContext?.spanId).toBe(request?.spanContext().spanId);
-  expect(consumer?.parentSpanContext?.spanId).toBe(producer?.spanContext().spanId);
 });
 
 it('uses a valid explicit parent for background writes and isolates old rows from the relay caller', async () => {

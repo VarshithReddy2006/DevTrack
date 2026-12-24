@@ -19,14 +19,13 @@
 // Storage is behind InterviewSessionPort (see interviewSessionPort.ts). The production adapter is
 // createMongoInterviewSessionPort in ../interviewSession.port.ts, and worker-runtime.ts starts this
 // consumer under the `ai` role with it.
-import { Job, type Worker } from 'bullmq';
+import { Job, type Worker } from '../../../shared/mongo/jobQueue.js';
 import { AIQuotaExceededError } from '../../ai/quota.service.js';
 import { llmGateway, type LLMGateway } from '../../ai/provider/LLMGateway.js';
 import { interviewTurnAnsweredV1Schema, type DomainEventEnvelope } from '../../../shared/events/eventContract.js';
 import { createDlqWorker } from '../../../shared/jobs/dlq.service.js';
 import { getOrCreateQueue } from '../../../shared/jobs/queueFactory.js';
 import { JobRetryConfig, QueueNames, type InterviewScoreJobData } from '../../../shared/jobs/types.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { eventBus } from '../../../shared/sse/eventBus.js';
 import { logger } from '../../../shared/logger.js';
 import type { InterviewMode, InterviewScorecard } from '../interview.types.js';
@@ -380,7 +379,7 @@ export function startInterviewScoreWorker(port: InterviewSessionPort, deps: Inte
       });
       return result;
     },
-    { connection: getRedisClient(), concurrency: 5, ...JobRetryConfig.standard },
+    { concurrency: 5, ...JobRetryConfig.standard },
   );
 
   _worker.on('failed', (job, err) => {

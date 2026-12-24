@@ -6,43 +6,47 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import mongoose from 'mongoose';
+// In-memory RateLimitBucketModel + EphemeralKvModel stand-in for HTTP handshake tests.
 const fixture = vi.hoisted(() => ({
   now: Date.parse('2026-11-16T00:00:00Z'),
-  values: new Map<string, { value: string; expiresAt?: number }>(),
+  buckets: new Map<string, { count: number; blockedUntil: Date | null; expiresAt: Date }>(),
+  tickets: new Map<string, { value: unknown; expiresAt: number }>(),
   registered: [] as string[],
 }));
 
-// Redis reports a non-ready status, so the ticket store uses its in-memory path.
-// The rate limiter only needs get / incr / pexpire / ttl / set.
-vi.mock('../../../shared/redis/client.js', () => ({
-  isRedisConfigured: () => true,
-  getRedisClient: () => ({
-  status: 'end',
-  async get(key: string) {
-    const entry = fixture.values.get(key);
-    if (entry?.expiresAt !== undefined && entry.expiresAt <= Date.now()) {
-      fixture.values.delete(key);
-      return null;
-    }
-    return entry?.value ?? null;
+vi.mock('../../../shared/mongo/kvStore.js', () => ({
+  RateLimitBucketModel: {
+    findById: (key: string) => ({ lean: async () => fixture.buckets.get(key) ?? null }),
+    findOneAndUpdate: async (filter: any, update: any) => {
+      const key = String(filter._id);
+      const existing = fixture.buckets.get(key);
+      if (filter.expiresAt?.$gt) {
+        if (!existing || existing.expiresAt <= filter.expiresAt.$gt) return null;
+        existing.count += update.$inc.count;
+        return { ...existing };
+      }
+      const next = { count: 1, blockedUntil: null, expiresAt: update.$set.expiresAt };
+      fixture.buckets.set(key, next);
+      return { ...next };
+    },
+    updateOne: async (filter: any, update: any) => {
+      const existing = fixture.buckets.get(String(filter._id));
+      if (existing) Object.assign(existing, update.$set);
+    },
   },
-  async incr(key: string) {
-    const value = Number(await this.get(key)) + 1;
-    fixture.values.set(key, { ...fixture.values.get(key), value: String(value) });
-    return value;
+  kvSet: async (key: string, value: unknown, ttlSeconds: number) => {
+    fixture.tickets.set(key, { value, expiresAt: fixture.now + ttlSeconds * 1000 });
   },
-  async pexpire(key: string, ms: number) {
-    fixture.values.get(key)!.expiresAt = Date.now() + ms;
+  kvConsumeOnce: async (key: string) => {
+    const entry = fixture.tickets.get(key);
+    fixture.tickets.delete(key);
+    if (!entry || entry.expiresAt <= fixture.now) return null;
+    return entry.value;
   },
-  async ttl(key: string) {
-    await this.get(key);
-    const entry = fixture.values.get(key);
-    return !entry ? -2 : entry.expiresAt === undefined ? -1 : Math.ceil((entry.expiresAt - Date.now()) / 1000);
-  },
-  async set(key: string, value: string, _mode: string, ms: number) {
-    fixture.values.set(key, { value, expiresAt: Date.now() + ms });
-  },
-}) }));
+  kvGet: async () => null,
+  kvDelete: async () => undefined,
+}));
 vi.mock('../../../shared/logger.js', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock('dotenv', () => ({ default: { config: vi.fn() } }));
 // Real auth middleware; only Clerk verification and the local user lookup are replaced.
@@ -112,11 +116,13 @@ beforeAll(async () => {
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 beforeEach(() => {
-  fixture.values.clear();
+  fixture.buckets.clear();
+  fixture.tickets.clear();
   fixture.registered.length = 0;
   // Date-only clock: HTTP and runner timers stay real.
   fixture.now += 900_001;
   vi.spyOn(Date, 'now').mockImplementation(() => fixture.now);
+  vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(1);
 });
 afterAll(async () => {
   if (server) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

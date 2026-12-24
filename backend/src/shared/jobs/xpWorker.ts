@@ -3,8 +3,7 @@
 // Trace context is restored from the originating sync job for full distributed correlation.
 
 import { createDlqWorker } from './dlq.service.js';
-import { Worker, Job } from 'bullmq';
-import { getRedisClient } from '../redis/index.js';
+import { Worker, Job } from '../mongo/jobQueue.js';
 import { logger } from '../logger.js';
 import { processXpEvent } from '../../modules/xp/processor.js';
 import { QueueNames, JobRetryConfig, XpProcessingJobData } from './types.js';
@@ -23,8 +22,6 @@ let _worker: Worker<XpProcessingJobData> | null = null;
 
 export function startXpWorker(): Worker<XpProcessingJobData> {
   if (_worker) return _worker;
-
-  const redis = getRedisClient();
 
   _worker = createDlqWorker<XpProcessingJobData>(
     QueueNames.XP_PROCESSING,
@@ -88,7 +85,6 @@ export function startXpWorker(): Worker<XpProcessingJobData> {
       });
     },
     {
-      connection: redis,
       concurrency: 10,
       ...JobRetryConfig.xpProcessing,
     }

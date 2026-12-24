@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { createWorkerRuntime, parseWorkerType, WORKER_TYPES, workerDefinitions } from './worker-runtime.js';
 
 const mocks = vi.hoisted(() => {
-  const names = ['sync', 'xp', 'maintenance', 'upload', 'profile', 'dataset', 'streak', 'notifications', 'sessionAts', 'sessionEmbedding', 'sessionSemantic', 'recommendation', 'dsa', 'projects', 'skills', 'benchmarks', 'roadmap', 'aggregation', 'leagueScore', 'leagueRollover', 'domainReadiness', 'focusCompletion', 'ogRender', 'dossierRender', 'jdFetch', 'jdParse', 'jdScore', 'evidenceVerification', 'interviewEvaluate', 'interviewScore', 'interviewGuard'];
+  const names = ['sync', 'xp', 'maintenance', 'upload', 'profile', 'dataset', 'streak', 'notifications', 'sessionAts', 'sessionEmbedding', 'sessionSemantic', 'recommendation', 'dsa', 'projects', 'leagueScore', 'leagueRollover', 'domainReadiness', 'focusCompletion', 'ogRender', 'dossierRender', 'jdFetch', 'jdParse', 'jdScore', 'evidenceVerification', 'interviewEvaluate', 'interviewScore', 'interviewGuard'];
   return {
     workers: Object.fromEntries(names.map(name => [name, { start: vi.fn(), stop: vi.fn().mockResolvedValue(undefined) }])),
     schedule: vi.fn().mockResolvedValue(undefined),
@@ -42,10 +42,6 @@ vi.mock('./worker-resume-recommendation.js', () => ({ startResumeRecommendationW
 vi.mock('../modules/readiness/verification/evidenceVerification.worker.js', () => ({ startEvidenceVerificationWorker: mocks.workers.evidenceVerification.start, stopEvidenceVerificationWorker: mocks.workers.evidenceVerification.stop }));
 vi.mock('../shared/jobs/workers/dsaAnalyticsWorker.js', () => ({ startDsaAnalyticsWorker: () => { mocks.workers.dsa.start(); return { close: mocks.workers.dsa.stop }; } }));
 vi.mock('../shared/jobs/workers/projectIntelligenceWorker.js', () => ({ startProjectIntelligenceWorker: () => { mocks.workers.projects.start(); return { close: mocks.workers.projects.stop }; } }));
-vi.mock('../shared/jobs/workers/skillIntelligenceWorker.js', () => ({ startSkillIntelligenceWorker: () => { mocks.workers.skills.start(); return { close: mocks.workers.skills.stop }; } }));
-vi.mock('../shared/jobs/workers/benchmarkWorker.js', () => ({ startBenchmarkWorker: () => { mocks.workers.benchmarks.start(); return { close: mocks.workers.benchmarks.stop }; } }));
-vi.mock('../shared/jobs/workers/roadmapRecommendationWorker.js', () => ({ startRoadmapRecommendationWorker: () => { mocks.workers.roadmap.start(); return { close: mocks.workers.roadmap.stop }; } }));
-vi.mock('../shared/jobs/workers/readinessAggregationWorker.js', () => ({ startReadinessAggregationWorker: () => { mocks.workers.aggregation.start(); return { close: mocks.workers.aggregation.stop }; } }));
 
 function services() {
   return { validate: vi.fn().mockResolvedValue(undefined), connect: vi.fn().mockResolvedValue(undefined), disconnect: vi.fn().mockResolvedValue(undefined) };
@@ -61,7 +57,7 @@ describe('standalone worker selection and lifecycle', () => {
   const resume = ['upload', 'profile', 'sessionAts', 'sessionEmbedding', 'sessionSemantic', 'recommendation'];
   const cases: [string | undefined, string[]][] = [
     ['sync', ['sync']], ['xp', ['xp', 'streak', 'notifications', 'leagueScore', 'domainReadiness', 'focusCompletion']], ['maintenance', ['maintenance', 'leagueRollover', 'interviewGuard']],
-    ['readiness', ['evidenceVerification', 'dsa', 'projects', 'skills', 'benchmarks', 'roadmap', 'aggregation']],
+    ['readiness', ['evidenceVerification', 'dsa', 'projects']],
     ['resume-intelligence', resume], ['dataset', ['dataset']], ['render', ['ogRender', 'dossierRender']], ['ai', ['jdFetch', 'jdParse', 'jdScore', 'interviewScore', 'interviewEvaluate']],
     ['all', Object.keys(mocks.workers)], [undefined, Object.keys(mocks.workers)], ['', Object.keys(mocks.workers)],
   ];

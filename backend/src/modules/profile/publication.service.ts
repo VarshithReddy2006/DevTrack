@@ -16,7 +16,7 @@ import { logger } from '../../shared/logger.js';
 import { escapeRegExp } from '../../shared/regex.js';
 import type { PublishProfileInput } from './publication.schemas.js';
 import { PublicProfileService } from './publicProfile.service.js';
-import { invalidateCacheTag, portfolioTag } from '../../shared/redis/cacheTags.js';
+import { invalidateCacheTag, portfolioTag } from '../../shared/cache/cacheTags.js';
 import { appendChainedAuditEvent } from '../audit/auditLedger.service.js';
 
 export type PublicationErrorCode = 'INVALID_SLUG' | 'RESERVED_SLUG' | 'SLUG_TAKEN';

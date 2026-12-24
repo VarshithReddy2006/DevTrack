@@ -6,7 +6,7 @@ import { createProject, getProjects, updateProject } from '../../../modules/proj
 vi.mock('../../../shared/cache/cacheManager.js', () => ({
   cacheManager: { invalidateDashboard: vi.fn().mockResolvedValue(undefined) },
 }));
-vi.mock('../../../shared/redis/cacheTags.js', () => ({
+vi.mock('../../../shared/cache/cacheTags.js', () => ({
   invalidateCacheTag: vi.fn().mockResolvedValue(undefined),
   portfolioTag: (id: string) => `portfolio:${id}`,
 }));

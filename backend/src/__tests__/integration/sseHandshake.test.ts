@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { createApp } from '../../index.js';
 import { orchestrator } from '../../shared/runtime/index.js';
-import { getRedisClient } from '../../shared/redis/index.js';
+import { RateLimitBucketModel } from '../../shared/mongo/kvStore.js';
 import { User } from '../../db/models/index.js';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
@@ -75,9 +75,7 @@ describe('Security: SSE Handshake Ticket Protocol', () => {
   // GET /events allows 5 connection attempts per minute per IP, and this file makes more
   // than that. Start every test with a clean SSE limiter state (only the rl:sse:* keys).
   beforeEach(async () => {
-    const redis = getRedisClient();
-    const keys = await redis.keys('rl:sse:*');
-    if (keys.length > 0) await redis.del(...keys);
+    await RateLimitBucketModel.deleteMany({ _id: /^rl:sse:/ });
   });
 
   it('should have successfully obtained a test access token', () => {

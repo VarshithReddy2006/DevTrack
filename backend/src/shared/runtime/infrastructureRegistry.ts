@@ -4,7 +4,13 @@
 
 import mongoose from 'mongoose';
 import { logger } from '../logger.js';
-import type { RedisHealth } from '../redis/client.js';
+export interface RedisHealth {
+  status: 'disconnected' | 'connecting' | 'connected';
+  host: string;
+  port: number;
+  lastError: string | null;
+  reconnectAttempts: number;
+}
 
 // ---------------------------------------------------------------------------
 // Subsystem health states

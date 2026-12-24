@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
-  validate: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), redisClose: vi.fn(),
+  validate: vi.fn(), connect: vi.fn(), disconnect: vi.fn(),
   start: vi.fn(), stop: vi.fn(), monitorStart: vi.fn(), monitorStop: vi.fn(), flush: vi.fn(),
 }));
 vi.mock('./modules/runtime-state/unifiedRuntimeState.service.js', () => ({ unifiedRuntimeStateService: { flushPendingEvents: state.flush } }));
@@ -9,7 +9,6 @@ vi.mock('./shared/startup-validation.js', () => ({ validateStartup: state.valida
 vi.mock('./db/index.js', () => ({ connectDatabase: state.connect, disconnectDatabase: state.disconnect }));
 vi.mock('./modules/job-targets/jobTarget.adapter.js', () => ({ mongoJobTargetPort: {} }));
 vi.mock('./modules/resume/export/browserPool.js', () => ({ shutdownBrowserPool: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('./shared/redis/index.js', () => ({ disconnectRedis: state.redisClose }));
 vi.mock('./shared/logger.js', () => ({ logger: {
   info: (...args: unknown[]) => console.info(...args),
   error: (...args: unknown[]) => console.error(...args),
@@ -54,7 +53,6 @@ it.each(['SIGINT', 'SIGTERM'])('drains once for repeated %s then disconnects and
   expect(state.monitorStart).toHaveBeenCalledOnce();
   expect(state.monitorStop).toHaveBeenCalledOnce();
   expect(state.disconnect).toHaveBeenCalledOnce();
-  expect(state.redisClose).toHaveBeenCalledOnce();
   expect(state.disconnect.mock.invocationCallOrder[0]).toBeGreaterThan(state.stop.mock.invocationCallOrder[0]);
 });
 
@@ -64,7 +62,6 @@ it('cleans partial startup and exits one instead of reporting ready', async () =
   await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(1));
   expect(state.stop).toHaveBeenCalledOnce();
   expect(state.disconnect).toHaveBeenCalledOnce();
-  expect(state.redisClose).toHaveBeenCalledOnce();
   expect(console.info).not.toHaveBeenCalledWith('[worker-entrypoint] Worker process ready', expect.anything());
 });
 
@@ -74,7 +71,6 @@ it('reports shutdown failure but still disconnects services and exits one', asyn
   handlers.SIGTERM();
   await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(1));
   expect(state.disconnect).toHaveBeenCalledOnce();
-  expect(state.redisClose).toHaveBeenCalledOnce();
 });
 
 it('preserves a fatal exit code if an error arrives during a signal drain', async () => {
@@ -89,12 +85,12 @@ it('preserves a fatal exit code if an error arrives during a signal drain', asyn
   expect(state.stop).toHaveBeenCalledOnce();
 });
 
-it('closes Redis even if the database disconnect fails', async () => {
+it('exits one cleanly if the database disconnect fails', async () => {
   state.disconnect.mockRejectedValueOnce(new Error('database close failed'));
   await ready();
   handlers.SIGTERM();
   await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(1));
-  expect(state.redisClose).toHaveBeenCalledOnce();
+  expect(state.disconnect).toHaveBeenCalledOnce();
 });
 
 it('rejects an invalid environment selector before any service call', async () => {
@@ -111,12 +107,11 @@ it.each(['unhandledRejection', 'uncaughtException'])('drains consumers and exits
   handlers[event](new Error('fatal'));
   await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(1));
   expect(state.stop).toHaveBeenCalledOnce();
-  expect(state.redisClose).toHaveBeenCalledOnce();
 });
 
-it('reports runtime buffer drain failure but still closes database and Redis', async () => {
+it('reports runtime buffer drain failure but still closes database', async () => {
   state.flush.mockRejectedValueOnce(new Error('buffer drain failed'));
   await ready(); handlers.SIGTERM();
   await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(1));
-  expect(state.disconnect).toHaveBeenCalledOnce(); expect(state.redisClose).toHaveBeenCalledOnce();
+  expect(state.disconnect).toHaveBeenCalledOnce();
 });

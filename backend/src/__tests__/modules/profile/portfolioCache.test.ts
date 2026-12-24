@@ -18,13 +18,8 @@ import { publicPortfolioRoutes } from '../../../modules/profile/publicProfile.ro
 import { updateProfile } from '../../../modules/profile/profile.service.js';
 import { createProject, deleteProject, updateProject } from '../../../modules/projects/projects.service.js';
 import { mountApiRoutes } from '../../../routes/mount.js';
-import { invalidateCacheTag, portfolioTag, readTaggedCache, writeTaggedCache } from '../../../shared/redis/cacheTags.js';
-import { portfolioRedis, resetPortfolioRedis, tags, values } from '../../fixtures/portfolioRedis.js';
+import { discardTaggedCacheKey, invalidateCacheTag, portfolioTag, readTaggedCache, writeTaggedCache } from '../../../shared/cache/cacheTags.js';
 
-vi.mock('../../../shared/redis/client.js', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../shared/redis/client.js')>(),
-  getRedisClient: () => portfolioRedis, isRedisConfigured: () => false,
-}));
 vi.mock('../../../shared/cache/cacheManager.js', () => ({ cacheManager: { invalidateDashboard: vi.fn(async () => {}) } }));
 vi.mock('../../../modules/readiness/services/VerifiedProjectIngestionService.js', () => ({
   VerifiedProjectIngestionService: { ingestAfterChange: vi.fn(async () => {}), queueRefresh: vi.fn(async () => {}) },
@@ -65,7 +60,12 @@ afterAll(async () => {
   server.closeAllConnections();
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 });
-beforeEach(() => { resetPortfolioRedis(); middlewareCalls = 0; });
+beforeEach(async () => {
+  await discardTaggedCacheKey(key('cache-owner'));
+  await discardTaggedCacheKey(key('other-owner'));
+  await discardTaggedCacheKey(key('new-handle'));
+  middlewareCalls = 0;
+});
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('public portfolio HTTP representation', () => {
@@ -77,10 +77,10 @@ describe('public portfolio HTTP representation', () => {
     expect(await response.json()).toMatchObject({ success: true, data: { username: 'cache-owner', identity: { displayName: 'Cache Owner' } } });
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
     expect(response.headers.get('etag')).toMatch(/^"[\w-]+"$/);
-    expect(values.get(key())?.expiresAt).toBeGreaterThan(Date.now() + 3_500_000);
-    expect(tags.get(`cache:tag:${portfolioTag(String(user._id))}`)?.has(key())).toBe(true);
-    expect(values.get(key())?.value).not.toContain(user.email);
-    expect(values.get(key())?.value).not.toContain(user.clerkId);
+    const cached = await readTaggedCache(key(), portfolioTag(String(user._id)));
+    expect(cached?.value).toBeTruthy();
+    expect(cached!.value!).not.toContain(user.email);
+    expect(cached!.value!).not.toContain(user.clerkId);
   });
 
   it('reuses the same serialized body and ETag without loading the full snapshot on a hit', async () => {
@@ -133,7 +133,7 @@ describe('public portfolio HTTP representation', () => {
     const second = await read('cache-owner', { 'If-None-Match': tag });
     expect(second.status).toBe(200); expect(second.headers.get('etag')).not.toBe(tag);
     expect((await second.json()).data).toMatchObject({ identity: { displayName: 'Changed' }, projects: [] });
-    expect(values.get(key())?.value).not.toContain('Verified project');
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value ?? '').not.toContain('Verified project');
   });
 
   it('does not expose other v2 routes or allow portfolio writes through the new mount', async () => {
@@ -149,7 +149,7 @@ describe('privacy and invalidation lifecycle', () => {
     const response = await read('cache-owner', { 'If-None-Match': '*' });
     expect(response.status).toBe(404);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(values.has(key())).toBe(false);
+    expect((await readTaggedCache(key(), 'none'))?.value).toBeNull();
   });
 
   it('returns the same 404 for unknown handles and rejects malformed handles without MongoDB work', async () => {
@@ -163,7 +163,7 @@ describe('privacy and invalidation lifecycle', () => {
     const { user } = await seed();
     const first = await read(); const tag = first.headers.get('etag')!; await first.arrayBuffer();
     await PublicationService.unpublishProfile(user._id);
-    expect(values.has(key())).toBe(false);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
     const response = await read('cache-owner', { 'If-None-Match': tag });
     expect(response.status).toBe(404); expect(response.headers.get('etag')).not.toBe(tag);
   });
@@ -173,12 +173,12 @@ describe('privacy and invalidation lifecycle', () => {
     await UserSettings.create({ userId: user._id });
     await getCachedPortfolio('cache-owner');
     await UserSettings.updateOne({ userId: user._id }, { $set: { 'privacy.showProjects': false } });
-    expect(values.has(key())).toBe(false);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
     await getCachedPortfolio('cache-owner');
     await UserSettings.collection.updateOne({ userId: user._id }, { $set: { 'privacy.profileVisibility': 'private' } });
-    expect(values.has(key())).toBe(true);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).not.toBeNull();
     expect((await read('cache-owner', { 'If-None-Match': '*' })).status).toBe(404);
-    expect(values.has(key())).toBe(false);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
   });
 
   it('does not return hidden sections from a warm cache when raw privacy writes bypass invalidation', async () => {
@@ -193,24 +193,25 @@ describe('privacy and invalidation lifecycle', () => {
   it('invalidates saves and findOneAndUpdate by _id, and deletion restores default visibility safely', async () => {
     const { user } = await seed(); const settings = await UserSettings.create({ userId: user._id });
     await getCachedPortfolio('cache-owner'); settings.privacy.showProjects = false; await settings.save();
-    expect(values.has(key())).toBe(false);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
     await getCachedPortfolio('cache-owner');
     await UserSettings.findOneAndUpdate({ _id: settings._id }, { $set: { 'privacy.showProjects': true } });
-    expect(values.has(key())).toBe(false);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
     await getCachedPortfolio('cache-owner');
     await UserSettings.deleteOne({ userId: user._id });
-    expect(values.has(key())).toBe(false);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
     expect(JSON.parse((await getCachedPortfolio('cache-owner'))!.body).data.projects).toHaveLength(1);
   });
 
   it('invalidates profile edits and snapshot rebuilds without affecting another user', async () => {
-    const { user } = await seed(); await seed('other-owner');
+    const { user } = await seed(); const other = await seed('other-owner');
     await getCachedPortfolio('cache-owner'); await getCachedPortfolio('other-owner');
     await updateProfile(String(user._id), { displayName: 'New name' });
-    expect(values.has(key())).toBe(false); expect(values.has(key('other-owner'))).toBe(true);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
+    expect((await readTaggedCache(key('other-owner'), portfolioTag(String(other.user._id))))?.value).not.toBeNull();
     await getCachedPortfolio('cache-owner');
     await PublicProfileService.computeProfile(user._id);
-    expect(values.has(key())).toBe(false);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
     expect(JSON.parse((await getCachedPortfolio('cache-owner'))!.body).data.identity.displayName).toBe('New name');
   });
 
@@ -218,18 +219,20 @@ describe('privacy and invalidation lifecycle', () => {
     const { user } = await seed();
     await getCachedPortfolio('cache-owner');
     const project = await createProject(String(user._id), { name: 'New project', description: '', techStack: [], status: 'planning', visibility: 'private' });
-    expect(values.has(key())).toBe(false);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
     await getCachedPortfolio('cache-owner');
-    await updateProject(String(user._id), project.id, { name: 'Renamed project' }); expect(values.has(key())).toBe(false);
+    await updateProject(String(user._id), project.id, { name: 'Renamed project' });
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
     await getCachedPortfolio('cache-owner');
-    expect(await deleteProject(String(user._id), project.id)).toBe(true); expect(values.has(key())).toBe(false);
+    expect(await deleteProject(String(user._id), project.id)).toBe(true);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
     expect(await Project.countDocuments()).toBe(0);
   });
 
   it('purges the old slug on a publication rename and makes the old URL unresolvable', async () => {
     const { user } = await seed(); await getCachedPortfolio('cache-owner');
     await PublicationService.publishProfile(user._id, { slug: 'new-handle', sections: allSections, consentVersion: '2026-11' });
-    expect(values.has(key())).toBe(false);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
     expect(await getCachedPortfolio('cache-owner')).toBeNull();
     expect(await getCachedPortfolio('new-handle')).not.toBeNull();
   });
@@ -250,41 +253,16 @@ describe('privacy and invalidation lifecycle', () => {
       return query;
     }) as typeof PublicProfile.findOne);
     expect(await getCachedPortfolio('cache-owner')).toBeNull();
-    spy.mockRestore(); expect(values.has(key())).toBe(false);
+    spy.mockRestore(); expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).toBeNull();
   });
 });
 
-describe('Redis failures, SWR and generation fences', () => {
+describe('SWR and generation fences (in-memory tagged cache)', () => {
   it('coalesces concurrent cold fills into one full snapshot load', async () => {
     await seed(); const find = vi.spyOn(PublicProfile, 'findOne');
     const entries = await Promise.all(Array.from({ length: 10 }, () => getCachedPortfolio('cache-owner')));
     expect(new Set(entries.map(entry => entry!.etag)).size).toBe(1);
     expect(find.mock.calls.filter(([filter]) => (filter as { _id?: unknown } | undefined)?._id)).toHaveLength(1);
-  });
-
-  it('bypasses a disconnected or failed cache and still enforces current privacy', async () => {
-    const { user } = await seed(); portfolioRedis.status = 'reconnecting';
-    expect(await getCachedPortfolio('cache-owner')).not.toBeNull(); expect(values.has(key())).toBe(false);
-    portfolioRedis.status = 'ready'; portfolioRedis.mget.mockRejectedValueOnce(new Error('Redis down'));
-    expect(await getCachedPortfolio('cache-owner')).not.toBeNull();
-    await UserSettings.create({ userId: user._id, privacy: { profileVisibility: 'private' } });
-    portfolioRedis.status = 'reconnecting';
-    expect(await getCachedPortfolio('cache-owner')).toBeNull();
-  });
-
-  it('treats corrupt data and Redis write failure as a miss without rejecting a public read', async () => {
-    await seed(); values.set(key(), { value: '{broken' });
-    portfolioRedis.eval.mockRejectedValueOnce(new Error('Redis write failed'));
-    expect(await getCachedPortfolio('cache-owner')).not.toBeNull();
-    expect(values.has(key())).toBe(false);
-    expect(await getCachedPortfolio('cache-owner')).not.toBeNull();
-  });
-
-  it('bounds stalled Redis reads and invalidation instead of hanging requests or committed writes', async () => {
-    await seed(); portfolioRedis.mget.mockImplementationOnce(() => new Promise(() => {}));
-    expect(await getCachedPortfolio('cache-owner')).not.toBeNull();
-    portfolioRedis.eval.mockImplementationOnce(() => new Promise(() => {}));
-    await expect(invalidateCacheTag('user:stalled')).resolves.toBeUndefined();
   });
 
   it('refuses a delayed fill after tag invalidation and purges all aliases for that user', async () => {
@@ -293,41 +271,44 @@ describe('Redis failures, SWR and generation fences', () => {
     await writeTaggedCache('one', tag, generation, 'first', 3600);
     await writeTaggedCache('two', tag, generation, 'second', 3600);
     await invalidateCacheTag(tag);
-    expect(values.has('one')).toBe(false); expect(values.has('two')).toBe(false);
+    expect((await readTaggedCache('one', tag))?.value).toBeNull();
+    expect((await readTaggedCache('two', tag))?.value).toBeNull();
     await writeTaggedCache('one', tag, generation, 'stale', 3600);
-    expect(values.has('one')).toBe(false);
+    expect((await readTaggedCache('one', tag))?.value).toBeNull();
   });
 
   it('does not purge a reassigned handle when its previous owner invalidates their tag', async () => {
     await writeTaggedCache('portfolio:view:reused', 'user:old', '0', 'old', 3600);
     await writeTaggedCache('portfolio:view:reused', 'user:new', '0', 'new', 3600);
     await invalidateCacheTag('user:old');
-    expect(values.get('portfolio:view:reused')?.value).toBe('new');
+    expect((await readTaggedCache('portfolio:view:reused', 'user:new'))?.value).toBe('new');
   });
 
   it('refreshes a five-minute-old entry in the background and expires it after one hour', async () => {
-    await seed(); vi.useFakeTimers({ toFake: ['Date'] });
+    const { user } = await seed(); vi.useFakeTimers({ toFake: ['Date'] });
     await getCachedPortfolio('cache-owner');
-    const first = JSON.parse(values.get(key())!.value).refreshedAt;
+    const first = JSON.parse((await readTaggedCache(key(), portfolioTag(String(user._id))))!.value!).refreshedAt;
     vi.setSystemTime(Date.now() + PORTFOLIO_REFRESH_MS + 1);
-    const evalCount = portfolioRedis.eval.mock.calls.length;
     await getCachedPortfolio('cache-owner');
-    await vi.waitFor(() => expect(portfolioRedis.eval.mock.calls.length).toBeGreaterThan(evalCount));
-    expect(JSON.parse(values.get(key())!.value).refreshedAt).toBeGreaterThan(first);
+    await vi.waitFor(async () => {
+      const c = await readTaggedCache(key(), portfolioTag(String(user._id)));
+      expect(JSON.parse(c!.value!).refreshedAt).toBeGreaterThan(first);
+    });
     vi.setSystemTime(Date.now() + (PORTFOLIO_TTL_SECONDS + 1) * 1000);
     await getCachedPortfolio('cache-owner');
-    expect(JSON.parse(values.get(key())!.value).refreshedAt).toBe(Date.now());
+    const fresh = await readTaggedCache(key(), portfolioTag(String(user._id)));
+    expect(JSON.parse(fresh!.value!).refreshedAt).toBe(Date.now());
   });
 
   it('rebuilds an older published snapshot before serving the portfolio', async () => {
-    await seed('cache-owner', { snapshot: { version: 1 } });
+    const { user } = await seed('cache-owner', { snapshot: { version: 1 } });
     const compute = vi.spyOn(PublicProfileService, 'computeProfile');
     const response = await read();
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true, data: { username: 'cache-owner' } });
     expect(compute).toHaveBeenCalledTimes(1);
     expect((await PublicProfile.findOne())?.snapshot.version).toBe(2);
-    expect(values.has(key())).toBe(true);
+    expect((await readTaggedCache(key(), portfolioTag(String(user._id))))?.value).not.toBeNull();
   });
 
   it('does not fall back to cached data on an authoritative database error', async () => {

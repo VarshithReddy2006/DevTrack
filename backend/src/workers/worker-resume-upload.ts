@@ -1,5 +1,5 @@
 // src/workers/worker-resume-upload.ts
-import { Job, Worker } from 'bullmq';
+import { Job, Worker } from '../shared/mongo/jobQueue.js';
 import { WorkerFactory } from '../infrastructure/queues/WorkerFactory.js';
 import { logger } from '../shared/logger.js';
 import { QueueNames, type ResumeCheckpointJobData, type ResumeUploadJobData } from '../shared/jobs/types.js';

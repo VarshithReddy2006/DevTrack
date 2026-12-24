@@ -1,10 +1,9 @@
-import { Worker, type Job, type Queue } from 'bullmq';
+import { Worker, type Job, type Queue } from '../mongo/jobQueue.js';
 import { DsaContest } from '../../db/models/dsaContest.model.js';
 import { CONTEST_RATING_DELAY_MS, CONTEST_RATING_LOOKBACK_MS, syncContestRatings } from '../../modules/contests/contestRatingSync.service.js';
 import { ContestProviderRateLimit } from '../../modules/contests/contestRatingSources.js';
 import { getOrCreateQueue } from './queueFactory.js';
 import { createDlqWorker } from './dlq.service.js';
-import { getRedisClient } from '../redis/client.js';
 import { QueueNames } from './types.js';
 
 export type ContestRatingJob = { task: 'sweep' } | { task: 'sync'; contestId: string };
@@ -53,7 +52,7 @@ export async function processContestRatingJob(job: Pick<Job<ContestRatingJob>, '
 
 export function startContestRatingSyncWorker(): Worker<ContestRatingJob> {
   worker ??= createDlqWorker<ContestRatingJob>(QueueNames.CONTEST_RATING_SYNC, processContestRatingJob, {
-    connection: getRedisClient(), concurrency: 1, limiter: { max: 1, duration: 2100 },
+    concurrency: 1, limiter: { max: 1, duration: 2100 },
   });
   return worker;
 }

@@ -3,6 +3,7 @@ import {
   BACKOFF_CAP_MS,
   STABLE_CONNECTION_MS,
   __resetSseManagerForTests,
+  buildSseEventsUrl,
   computeBackoffDelay,
   sequenceFromEventId,
   useSseStore,
@@ -117,6 +118,18 @@ describe('computeBackoffDelay', () => {
     expect(computeBackoffDelay(0, () => 0.999)).toBe(999);
     expect(computeBackoffDelay(1, () => 0.999)).toBe(1998);
     expect(computeBackoffDelay(3, () => 0.5)).toBe(4000);
+  });
+
+  it('never duplicates /api when building SSE URLs', () => {
+    expect(buildSseEventsUrl('/api', 't-1')).toBe('/api/events?ticket=t-1');
+    expect(buildSseEventsUrl('/api/', 't-1')).toBe('/api/events?ticket=t-1');
+    expect(buildSseEventsUrl('http://localhost:3001/api', 't-1', '123-0')).toBe(
+      'http://localhost:3001/api/events?ticket=t-1&lastEventId=123-0'
+    );
+    expect(buildSseEventsUrl('https://devtrack-x5f5.onrender.com/api', 't-1')).toBe(
+      'https://devtrack-x5f5.onrender.com/api/events?ticket=t-1'
+    );
+    expect(buildSseEventsUrl('', 't-1')).toBe('/api/events?ticket=t-1');
   });
 
   it('never exceeds the cap', () => {

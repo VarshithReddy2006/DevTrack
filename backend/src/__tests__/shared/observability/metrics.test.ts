@@ -156,9 +156,9 @@ describe('health probes', () => {
     expect(checks.mongodb).toBe('down');
   });
 
-  it('skips redis and queue checks when they are not configured', async () => {
+  it('omits redis and skips queue checks when they are not configured', async () => {
     const { ready, checks } = await runReadiness({ pingMongo: async () => ({ ok: 1 }), readRuntime: healthyRuntime });
     expect(ready).toBe(true);
-    expect(checks).toEqual({ mongodb: 'up', redis: 'skipped', queues: 'skipped', eventLoop: 'up', heap: 'up' });
+    expect(checks).toEqual({ mongodb: 'up', queues: 'skipped', eventLoop: 'up', heap: 'up' });
   });
 });

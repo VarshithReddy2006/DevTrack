@@ -162,24 +162,11 @@ describe('durable notifications with Redis offline', () => {
     expect(unknownOnly.enableInApp).toBe(true);
   });
 
-  it('invalidates cached notification keys on markAllAsRead using non-blocking scan', async () => {
-    const redisModule = await import('../../shared/redis/client.js');
-    const delSpy = vi.fn().mockResolvedValue(2);
-    const scanSpy = vi.fn().mockResolvedValueOnce(['0', ['notification:u-bulk:1', 'notification:u-bulk:2']]);
-    const clientSpy = vi.spyOn(redisModule, 'getRedisClient').mockReturnValue({
-      set: vi.fn().mockResolvedValue('OK'),
-      scan: scanSpy,
-      del: delSpy,
-    } as any);
-
-    try {
-      await service.create('u-bulk', 'system', 'Title', 'Msg');
-      await service.markAllAsRead('u-bulk');
-      expect(scanSpy).toHaveBeenCalledWith('0', 'MATCH', 'notification:u-bulk:*', 'COUNT', 100);
-      expect(delSpy).toHaveBeenCalledWith('notification:u-bulk:1', 'notification:u-bulk:2');
-      expect(await service.getUnreadCount('u-bulk')).toBe(0);
-    } finally {
-      clientSpy.mockRestore();
-    }
+  it('marks all notifications read in MongoDB and leaves unread count at zero', async () => {
+    await service.create('u-bulk', 'system', 'Title', 'Msg');
+    await service.create('u-bulk', 'system', 'Title 2', 'Msg 2');
+    expect(await service.getUnreadCount('u-bulk')).toBe(2);
+    await service.markAllAsRead('u-bulk');
+    expect(await service.getUnreadCount('u-bulk')).toBe(0);
   });
 });

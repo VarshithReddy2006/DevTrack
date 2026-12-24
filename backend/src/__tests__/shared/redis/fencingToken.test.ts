@@ -1,4 +1,4 @@
-// src/__tests__/shared/redis/fencingToken.test.ts
+// src/__tests__/shared/locks/fencingToken.test.ts
 // Unit and integration tests for monotonic fencing tokens and storage-layer stateVersion guards.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import {
   fenceStamp,
   fencedFilter,
   isDuplicateKeyError,
-} from '../../../shared/redis/fencingToken.js';
+} from '../../../shared/locks/fencingToken.js';
 
 vi.mock('../../../shared/sse/index.js', () => ({
   eventBus: { emitRuntimeStatePatch: vi.fn() },

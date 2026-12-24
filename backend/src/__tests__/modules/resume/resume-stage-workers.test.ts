@@ -10,16 +10,12 @@ import { RealEmbeddingPipeline } from '../../../modules/ai/embedding/RealEmbeddi
 import { UploadService } from '../../../modules/resume/upload/upload.service.js';
 import { closeAllQueues, getOrCreateQueue } from '../../../shared/jobs/queueFactory.js';
 import { QueueNames } from '../../../shared/jobs/types.js';
-import { disconnectRedis, getRedisClient, getRedisHealth } from '../../../shared/redis/index.js';
 import { eventBus } from '../../../shared/sse/index.js';
 import { workerDefinitions } from '../../../workers/worker-runtime.js';
 import { scanPdf } from './scanned-resume-fixture.js';
 
-vi.unmock('bullmq');
-vi.unmock('ioredis');
-
-// Point this at a disposable Redis instance because these workers consume production queue names.
-const redisUrl = process.env.DEVTRACK_RESUME_TEST_REDIS_URL;
+// Point this at a disposable MongoDB instance to run real queue worker tests.
+const resumeTestMongoUri = process.env.DEVTRACK_RESUME_TEST_MONGO_URI;
 const resumeQueues = [
   QueueNames.RESUME_UPLOAD,
   QueueNames.RESUME_ATS,
@@ -28,15 +24,11 @@ const resumeQueues = [
   QueueNames.RESUME_RECOMMENDATION,
 ];
 
-describe.skipIf(!redisUrl)('resume upload with real BullMQ workers', () => {
+describe.skipIf(!resumeTestMongoUri)('resume upload with real MongoDB workers', () => {
   const stopWorkers: (() => Promise<unknown>)[] = [];
   const upload = new UploadService();
 
   beforeAll(async () => {
-    vi.stubEnv('REDIS_URL', redisUrl);
-    await getRedisClient().ping();
-    await vi.waitFor(() => expect(getRedisHealth().status).toBe('connected'));
-
     for (const name of resumeQueues) {
       const definition = workerDefinitions.find(worker => worker.queueName === name);
       if (!definition) throw new Error(`Missing worker for ${name}`);
@@ -52,7 +44,6 @@ describe.skipIf(!redisUrl)('resume upload with real BullMQ workers', () => {
       await closeAllQueues();
     } finally {
       eventBus.shutdown();
-      await disconnectRedis();
       vi.unstubAllEnvs();
     }
   });

@@ -1,4 +1,4 @@
-import type { Queue } from 'bullmq';
+import type { Queue } from '../../shared/mongo/jobQueue.js';
 import type { SystemMaintenanceJobData } from '../../shared/jobs/types.js';
 
 export async function scheduleQuestGeneration(queue: Pick<Queue<SystemMaintenanceJobData>, 'add'>) {

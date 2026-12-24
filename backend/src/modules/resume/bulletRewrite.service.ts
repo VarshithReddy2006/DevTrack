@@ -7,12 +7,49 @@ import {
 import { llmGateway } from '../ai/provider/LLMGateway.js';
 import { AIQuotaExceededError } from '../ai/quota.service.js';
 import { wrapUntrusted, ANTI_HIJACK_RULES } from '../job-targets/prompts/untrustedText.js';
-import { getRedisClient, isRedisConfigured } from '../../shared/redis/client.js';
 import { logger } from '../../shared/logger.js';
 
-const TTL = 86_400;
+const TTL_MS = 86_400 * 1000;
+const MAX_REWRITE_CACHE_ENTRIES = 500;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const pending = new Map<string, Promise<BulletRewriteResponse>>();
+const rewriteCache = new Map<string, { value: BulletRewriteResponse; expiresAt: number }>();
+
+function readRewriteCache(key: string, input: BulletRewriteRequest): BulletRewriteResponse | null {
+  const entry = rewriteCache.get(key);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAt) {
+    rewriteCache.delete(key);
+    return null;
+  }
+  const parsed = BulletRewriteResponseSchema.safeParse(entry.value);
+  if (!parsed.success || parsed.data.mode !== 'ai') {
+    rewriteCache.delete(key);
+    return null;
+  }
+  const modelCheck = BulletRewriteModelSchema.safeParse({
+    rewrites: parsed.data.rewrites.map(({ style, action, context, result, actionVerb, metricPlaceholder }) => ({
+      style, action, context, result, actionVerb, metricPlaceholder,
+    })),
+  });
+  if (!modelCheck.success || !grounded(modelCheck.data, input)) {
+    rewriteCache.delete(key);
+    return null;
+  }
+  // Refresh LRU position
+  rewriteCache.delete(key);
+  rewriteCache.set(key, entry);
+  return parsed.data;
+}
+
+function writeRewriteCache(key: string, value: BulletRewriteResponse): void {
+  if (value.mode !== 'ai') return;
+  if (rewriteCache.size >= MAX_REWRITE_CACHE_ENTRIES && !rewriteCache.has(key)) {
+    const oldest = rewriteCache.keys().next().value;
+    if (oldest !== undefined) rewriteCache.delete(oldest);
+  }
+  rewriteCache.set(key, { value, expiresAt: Date.now() + TTL_MS });
+}
 
 // The gateway currently accepts text prompts, not provider-native JSON schemas.
 // Specify the shape in the prompt and validate every response before use.
@@ -70,19 +107,6 @@ function response(model: BulletRewriteModel, input: BulletRewriteRequest, mode: 
 }
 
 async function generate(userId: string, input: BulletRewriteRequest, key: string): Promise<BulletRewriteResponse> {
-  if (isRedisConfigured()) {
-    try {
-      const cached = await getRedisClient().get(key);
-      if (cached) {
-        const parsed = BulletRewriteResponseSchema.safeParse(JSON.parse(cached));
-        // Revalidate cached model fields too, including ordered styles and evidence.
-        if (parsed.success && parsed.data.mode === 'ai') {
-          const model = BulletRewriteModelSchema.safeParse({ rewrites: parsed.data.rewrites.map(({ text, atsScoreGain, ...item }) => item) });
-          if (model.success && grounded(model.data, input)) return response(model.data, input, 'ai');
-        }
-      }
-    } catch { logger.warn('[bulletRewrite] Cache lookup unavailable'); }
-  }
   let model: BulletRewriteModel;
   try {
     const completion = await llmGateway.generateCompletion({
@@ -104,18 +128,20 @@ async function generate(userId: string, input: BulletRewriteRequest, key: string
     logger.warn('[bulletRewrite] Provider unavailable');
     return response(templates(input), input, 'template', 'provider_unavailable');
   }
-  const result = response(model, input, 'ai');
-  if (isRedisConfigured()) {
-    try { await getRedisClient().set(key, JSON.stringify(result), 'EX', TTL); }
-    catch { logger.warn('[bulletRewrite] Cache write unavailable'); }
-  }
-  return result;
+  const built = response(model, input, 'ai');
+  writeRewriteCache(key, built);
+  return built;
 }
 
 export const bulletRewriteService = {
+  clearCache(): void {
+    rewriteCache.clear();
+  },
   async suggest(userId: string, body: unknown): Promise<BulletRewriteResponse> {
     const input = BulletRewriteRequestSchema.parse(body);
     const key = 'devtrack:resume:bullet-rewrite:v1:' + hash(JSON.stringify([userId, input.bullet, input.targetRole ?? null, input.skillsToHighlight ?? []]));
+    const cached = readRewriteCache(key, input);
+    if (cached) return cached;
     const existing = pending.get(key);
     if (existing) return existing;
     const work = generate(userId, input, key);

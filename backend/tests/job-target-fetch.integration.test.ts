@@ -5,9 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { JobTarget } from '../src/db/models/jobTarget.model.js';
 import { SafeFetchError } from '../src/modules/job-targets/safeFetch.js';
 
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), scrape: vi.fn(), add: vi.fn(), eval: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), scrape: vi.fn(), add: vi.fn() }));
 vi.mock('../src/shared/jobs/queueFactory.js', () => ({ getOrCreateQueue: () => ({ add: mocks.add }) }));
-vi.mock('../src/shared/redis/index.js', () => ({ getRedisClient: () => ({ status: 'ready', eval: mocks.eval }) }));
 vi.mock('../src/modules/job-targets/safeFetch.js', async importOriginal => {
   const actual = await importOriginal<typeof import('../src/modules/job-targets/safeFetch.js')>();
   return { ...actual, safeFetch: mocks.fetch };
@@ -31,7 +30,7 @@ beforeAll(async () => {
     instance: { dbName: 'job_fetch_' + randomUUID().replaceAll('-', '') } });
   await mongoose.connect(server.getUri());
 });
-beforeEach(() => { vi.resetAllMocks(); mocks.eval.mockResolvedValue(1); });
+beforeEach(() => { vi.resetAllMocks(); });
 afterEach(async () => { await JobTarget.deleteMany({}); });
 afterAll(async () => { await mongoose.disconnect(); await server?.stop(); });
 

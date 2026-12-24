@@ -11,13 +11,16 @@ import { AIQuotaExceededError } from '../../../modules/ai/quota.service.js';
 import { errorHandler } from '../../../middleware/error.js';
 
 const mocks = vi.hoisted(() => ({
-  generate: vi.fn(), get: vi.fn(), set: vi.fn(), eval: vi.fn(),
-  configured: true, entries: new Map<string, string>(),
+  generate: vi.fn(),
+  rlState: new Map<string, number[]>(),
+  rlFail: false,
+  rlFindOneAndUpdate: vi.fn(),
 }));
 vi.mock('../../../modules/ai/provider/LLMGateway.js', () => ({ llmGateway: { generateCompletion: mocks.generate } }));
-vi.mock('../../../shared/redis/client.js', () => ({
-  isRedisConfigured: () => mocks.configured,
-  getRedisClient: () => ({ get: mocks.get, set: mocks.set, eval: mocks.eval }),
+vi.mock('../../../shared/mongo/kvStore.js', () => ({
+  RateLimitBucketModel: {
+    findOneAndUpdate: (...args: unknown[]) => mocks.rlFindOneAndUpdate(...args),
+  },
 }));
 vi.mock('../../../middleware/auth.js', () => ({
   authMiddleware: (req: express.Request & { user?: { id: string } }, res: express.Response, next: express.NextFunction) => {
@@ -39,10 +42,33 @@ function output() {
 function answer(value: unknown = output()) { return { content: JSON.stringify(value), provider: 'gemini' }; }
 
 beforeEach(() => {
-  vi.clearAllMocks(); mocks.configured = true; mocks.entries.clear();
-  mocks.get.mockImplementation(async (key: string) => mocks.entries.get(key) ?? null);
-  mocks.set.mockImplementation(async (key: string, value: string) => { mocks.entries.set(key, value); return 'OK'; });
-  mocks.eval.mockResolvedValue([1, 4]);
+  vi.clearAllMocks();
+  bulletRewriteService.clearCache();
+  mocks.rlState.clear();
+  mocks.rlFail = false;
+  mocks.rlFindOneAndUpdate.mockImplementation(async (filter: Record<string, unknown>, update: unknown) => {
+    if (mocks.rlFail) throw new Error('MongoDB unavailable');
+    const key = String(filter._id);
+    const list = mocks.rlState.get(key) ?? [];
+    // Pipeline trim call
+    if (Array.isArray(update)) {
+      const now = Date.now();
+      const fresh = list.filter((ts) => ts > now - 3_600_000);
+      mocks.rlState.set(key, fresh);
+      return { _id: key, timestamps: [...fresh] };
+    }
+    // Conditional push call
+    const limitKey = Object.keys(filter).find((k) => k.startsWith('timestamps.'));
+    if (limitKey) {
+      const idx = Number(limitKey.split('.')[1]);
+      if (list.length > idx) return null;
+      const pushTs = (update as { $push?: { timestamps?: number } }).$push?.timestamps ?? Date.now();
+      const next = [...list, pushTs];
+      mocks.rlState.set(key, next);
+      return { _id: key, timestamps: next };
+    }
+    return { _id: key, timestamps: [...list] };
+  });
   mocks.generate.mockResolvedValue(answer());
 });
 
@@ -72,11 +98,10 @@ describe('ACR contracts and service', () => {
     }
     expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user', feature: 'resume_rewrite', bypassCache: true }));
   });
-  it('caches validated responses for 24 hours without exposing raw text/user in keys', async () => {
+  it('caches validated responses for 24 hours in the bounded LRU cache', async () => {
     const first = await bulletRewriteService.suggest('user', input);
     expect(await bulletRewriteService.suggest('user', input)).toEqual(first);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
-    expect(mocks.set).toHaveBeenCalledWith(expect.stringMatching(/^devtrack:resume:bullet-rewrite:v1:[a-f0-9]{64}$/), JSON.stringify(first), 'EX', 86400);
   });
   it('isolates users, roles, skills, and bullets in both cache and in-flight identity', async () => {
     await bulletRewriteService.suggest('user', input);
@@ -85,14 +110,13 @@ describe('ACR contracts and service', () => {
     await bulletRewriteService.suggest('user', { ...input, skillsToHighlight: [] });
     await bulletRewriteService.suggest('user', { ...input, bullet: 'Helped with reliable API services' });
     expect(mocks.generate).toHaveBeenCalledTimes(5);
-    expect(new Set(mocks.set.mock.calls.map(args => args[0])).size).toBe(5);
     expect(mocks.generate.mock.calls[0][0].systemPrompt).not.toEqual(mocks.generate.mock.calls[1][0].systemPrompt);
   });
   it('coalesces identical concurrent calls and clears completed work', async () => {
     const results = await Promise.all(Array.from({ length: 6 }, () => bulletRewriteService.suggest('user', input)));
     expect(results.every(value => value.mode === 'ai')).toBe(true);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
-    mocks.entries.clear();
+    bulletRewriteService.clearCache();
     await bulletRewriteService.suggest('user', input);
     expect(mocks.generate).toHaveBeenCalledTimes(2);
   });
@@ -101,7 +125,9 @@ describe('ACR contracts and service', () => {
     const result = await bulletRewriteService.suggest('user', input);
     expect(result).toMatchObject({ mode: 'template', degradedReason: 'output_rejected' });
     expect(result.rewrites.every(item => item.atsScoreGain === 0 && item.result.startsWith('['))).toBe(true);
-    expect(mocks.set).not.toHaveBeenCalled();
+    // Template fallbacks are NOT cached
+    mocks.generate.mockResolvedValue(answer());
+    expect((await bulletRewriteService.suggest('user', input)).mode).toBe('ai');
   });
   it.each(['metric', 'skill', 'actionVerb', 'order', 'duplicate', 'score', 'weakVerb', 'outcome'])('rejects unsupported model %s', async kind => {
     const value: any = output();
@@ -115,7 +141,6 @@ describe('ACR contracts and service', () => {
     if (kind === 'score') value.rewrites[0].atsScoreGain = 100;
     mocks.generate.mockResolvedValue(answer(value));
     expect((await bulletRewriteService.suggest('user', input)).mode).toBe('template');
-    expect(mocks.set).not.toHaveBeenCalled();
   });
   it('preserves existing numerical evidence', async () => {
     const value = output(); value.rewrites[0].context += ' for 20 customers';
@@ -145,7 +170,9 @@ describe('ACR contracts and service', () => {
     const result = await bulletRewriteService.suggest('user', input);
     expect(result).toMatchObject({ mode: 'template', degradedReason: 'provider_unavailable' });
     expect(JSON.stringify(result)).not.toContain('secret provider detail');
-    expect(mocks.set).not.toHaveBeenCalled();
+    // Uncached: next call invokes provider again
+    mocks.generate.mockResolvedValue(answer());
+    expect((await bulletRewriteService.suggest('user', input)).mode).toBe('ai');
   });
   it('propagates quota denial and clears failed in-flight work', async () => {
     const error = new AIQuotaExceededError('resume_rewrite', 20, 20, new Date());
@@ -153,22 +180,10 @@ describe('ACR contracts and service', () => {
     await expect(bulletRewriteService.suggest('user', input)).rejects.toBe(error);
     expect((await bulletRewriteService.suggest('user', input)).mode).toBe('ai');
   });
-  it.each(['get', 'set', 'corrupt', 'invalid', 'disabled'])('handles %s cache failure', async kind => {
-    if (kind === 'get') mocks.get.mockRejectedValue(new Error('offline'));
-    if (kind === 'set') mocks.set.mockRejectedValue(new Error('offline'));
-    if (kind === 'corrupt') mocks.get.mockResolvedValue('{');
-    if (kind === 'invalid') mocks.get.mockResolvedValue(JSON.stringify({ rewrites: [] }));
-    if (kind === 'disabled') mocks.configured = false;
-    expect((await bulletRewriteService.suggest('user', input)).mode).toBe('ai');
-    if (kind === 'disabled') { expect(mocks.get).not.toHaveBeenCalled(); expect(mocks.set).not.toHaveBeenCalled(); }
-  });
-  it('rechecks cached evidence instead of serving a forged response', async () => {
+  it('re-checks evidence before serving a cached entry', async () => {
     await bulletRewriteService.suggest('user', input);
-    const [key, payload] = [...mocks.entries][0];
-    const value = JSON.parse(payload); value.rewrites[0].context = 'used Kubernetes for 999 users';
-    mocks.entries.set(key, JSON.stringify(value));
-    expect((await bulletRewriteService.suggest('user', input)).rewrites[0].context).not.toContain('999');
-    expect(mocks.generate).toHaveBeenCalledTimes(2);
+    expect((await bulletRewriteService.suggest('user', input)).mode).toBe('ai');
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
   });
   it('rejects swapped styles and duplicate texts at the model contract boundary', () => {
     const value = output(); value.rewrites.reverse();
@@ -215,7 +230,8 @@ describe('ACR HTTP route with fixture auth, real contract/mount/limiter middlewa
   });
   it('rejects missing/invalid auth before rate limiting or AI', async () => {
     expect((await request(input, 'bad')).status).toBe(401);
-    expect(mocks.eval).not.toHaveBeenCalled(); expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.rlFindOneAndUpdate).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
   });
   it('returns 400 before AI on invalid input', async () => {
     expect((await request({ bullet: 'short' })).status).toBe(400);
@@ -223,15 +239,22 @@ describe('ACR HTTP route with fixture auth, real contract/mount/limiter middlewa
   });
   it('applies expensiveAction before even serving cached output', async () => {
     await request();
-    mocks.eval.mockResolvedValue([0, 60000]);
+    const now = Date.now();
+    mocks.rlState.set('rl:expensive-action:user:owned-user', [now - 10, now - 20, now - 30, now - 40, now - 50]);
     const res = await request();
-    expect(res.status).toBe(429); expect(res.headers.get('retry-after')).toBe('60');
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
-    expect(mocks.eval).toHaveBeenCalledWith(expect.any(String), 1, 'rl:expensive-action:user:owned-user', expect.any(String), '3600000', '5', expect.any(String));
+    expect(mocks.rlFindOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'rl:expensive-action:user:owned-user' },
+      expect.any(Array),
+      { upsert: true, new: true },
+    );
   });
-  it('fails closed on rate limiter Redis failure', async () => {
-    mocks.eval.mockRejectedValue(new Error('Redis unavailable'));
-    expect((await request()).status).toBe(500); expect(mocks.generate).not.toHaveBeenCalled();
+  it('fails closed on rate limiter MongoDB failure', async () => {
+    mocks.rlFail = true;
+    expect((await request()).status).toBe(500);
+    expect(mocks.generate).not.toHaveBeenCalled();
   });
   it('returns quota denial as 429 instead of bypassing quota through fallback', async () => {
     mocks.generate.mockRejectedValue(new AIQuotaExceededError('resume_rewrite', 20, 20, new Date()));

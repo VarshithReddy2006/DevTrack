@@ -1,4 +1,4 @@
-// src/shared/redis/fencingToken.ts
+// src/shared/locks/fencingToken.ts
 // Monotonic fencing token storage guards for Redis distributed locks.
 // Rejects out-of-order writes from workers whose lock lease expired or was superseded.
 

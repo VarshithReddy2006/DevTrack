@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import OpenAI from 'openai';
 import { logger } from '../../../shared/logger.js';
-import { getRedisClient, getRedisHealth } from '../../../shared/redis/index.js';
 import { EMBEDDING_VERSION, embeddingScopeFilter, type EmbeddingScope } from './embeddingScope.js';
 
 export interface EmbeddingResponse {
@@ -17,6 +16,8 @@ const GEMINI = { provider: 'gemini', model: 'gemini-embedding-2', dimensions: 30
 const MAX_RETRIES = 3;
 const TIMEOUT_MS = 15_000;
 const CACHE_TTL_SECONDS = 30 * 24 * 60 * 60;
+const MAX_EMBEDDING_CACHE_ENTRIES = 500;
+const embeddingCache = new Map<string, { value: EmbeddingResponse; expiresAt: number }>();
 
 function cacheKey(text: string, owner: ReturnType<typeof embeddingScopeFilter>, model: Omit<EmbeddingResponse, 'vector'>): string {
   const hash = createHash('sha256').update(JSON.stringify([
@@ -76,19 +77,17 @@ export class EmbeddingProviderAdapter {
     }
 
     // Caller-owned text without a verified scope is transient and never cached.
-    const redisClient = owner ? getRedisClient() : undefined;
-    const redis = redisClient && getRedisHealth().status === 'connected' ? redisClient : undefined;
-    const keys = owner && redis ? texts.map(text => cacheKey(text, owner, model)) : [];
-    const results = await Promise.all(texts.map(async (_, index): Promise<EmbeddingResponse | undefined> => {
-      if (!redis) return undefined;
-      try {
-        const cached = await redis.get(keys[index]);
-        const value: unknown = cached ? JSON.parse(cached) : undefined;
-        return matchesModel(value, model) ? value : undefined;
-      } catch {
+    const keys = owner ? texts.map(text => cacheKey(text, owner, model)) : [];
+    const results = texts.map((_, index): EmbeddingResponse | undefined => {
+      if (!owner) return undefined;
+      const entry = embeddingCache.get(keys[index]);
+      if (!entry) return undefined;
+      if (Date.now() >= entry.expiresAt) {
+        embeddingCache.delete(keys[index]);
         return undefined;
       }
-    }));
+      return matchesModel(entry.value, model) ? entry.value : undefined;
+    });
     const missing = results.flatMap((result, index) => result ? [] : [index]);
     if (missing.length) {
       const input = missing.map(index => texts[index]);
@@ -105,15 +104,17 @@ export class EmbeddingProviderAdapter {
           return vectors;
         }, `${model.provider} batch embedding`);
 
-        await Promise.all(missing.map(async (index, position) => {
+        missing.forEach((index, position) => {
           const embedding = { ...model, vector: vectors[position] };
           results[index] = embedding;
-          if (redis) {
-            await redis.set(keys[index], JSON.stringify(embedding), 'EX', CACHE_TTL_SECONDS).catch(() => {
-              logger.warn('[EmbeddingProvider] Failed to cache embedding');
-            });
+          if (owner) {
+            if (embeddingCache.size >= MAX_EMBEDDING_CACHE_ENTRIES && !embeddingCache.has(keys[index])) {
+              const oldest = embeddingCache.keys().next().value;
+              if (oldest !== undefined) embeddingCache.delete(oldest);
+            }
+            embeddingCache.set(keys[index], { value: embedding, expiresAt: Date.now() + CACHE_TTL_SECONDS * 1000 });
           }
-        }));
+        });
       } catch (primaryErr) {
         let recovered = false;
         if (model.provider === 'openai' && geminiKey && geminiKey !== 'dummy_key_for_dev') {

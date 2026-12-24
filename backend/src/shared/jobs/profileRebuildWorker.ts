@@ -1,10 +1,9 @@
 import { createDlqWorker } from './dlq.service.js';
-import { Worker, Job } from 'bullmq';
+import { Worker, Job } from '../mongo/jobQueue.js';
 import { logger } from '../logger.js';
 import { PublicProfileService } from '../../modules/profile/publicProfile.service.js';
 import { QueueNames } from './types.js';
 import { getOrCreateQueue } from './queueFactory.js';
-import { getRedisClient } from '../redis/client.js';
 
 export const profileRebuildQueue = getOrCreateQueue(QueueNames.PROFILE_REBUILD);
 
@@ -41,7 +40,7 @@ export function startProfileRebuildWorker() {
         throw error;
       }
     },
-    { connection: getRedisClient(), concurrency: 5 }
+    { concurrency: 5 }
   );
 
   worker.on('failed', (job, err) => {

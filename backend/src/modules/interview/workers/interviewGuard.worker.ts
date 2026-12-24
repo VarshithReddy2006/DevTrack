@@ -1,8 +1,7 @@
-import type { Worker } from 'bullmq';
+import type { Worker } from '../../../shared/mongo/jobQueue.js';
 import { createDlqWorker } from '../../../shared/jobs/dlq.service.js';
 import { getOrCreateQueue } from '../../../shared/jobs/queueFactory.js';
 import { JobRetryConfig, QueueNames } from '../../../shared/jobs/types.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { logger } from '../../../shared/logger.js';
 import type { InterviewGuardService } from '../interviewGuard.service.js';
 
@@ -20,7 +19,7 @@ export function createInterviewGuardWorker(service: Pick<InterviewGuardService, 
           name: 'interview.guard.sweep', data: {}, opts: JobRetryConfig.standard,
         });
         worker = createDlqWorker(QueueNames.INTERVIEW_GUARD, () => service.sweep(), {
-          connection: getRedisClient(), concurrency: 1,
+          concurrency: 1,
         });
         worker.on('error', error => logger.error('[interview-guard] Worker error', error));
         await service.sweep();

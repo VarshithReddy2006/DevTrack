@@ -1,7 +1,6 @@
 // src/shared/jobs/platformSyncWorker.ts
-import { Job, Worker } from 'bullmq';
+import { Job, Worker } from '../mongo/jobQueue.js';
 import { WorkerFactory } from '../../infrastructure/queues/WorkerFactory.js';
-import { getRedisClient } from '../redis/index.js';
 import { logger } from '../logger.js';
 import { eventBus } from '../sse/index.js';
 import { syncState } from '../syncState.js';
@@ -44,8 +43,6 @@ let ratingSchedule: Promise<void> | null = null;
 
 export function startPlatformSyncWorker(): Worker<PlatformSyncJobData> {
   if (_worker) return _worker;
-
-  const redis = getRedisClient();
 
   _worker = WorkerFactory.createWorker<PlatformSyncJobData>(
     QueueNames.PLATFORM_SYNC,

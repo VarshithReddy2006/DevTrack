@@ -1,15 +1,13 @@
-// src/shared/cache/cacheManager.ts — Cache lifecycle management
-// Phase-1 Hardening: Cache invalidation guarantees
+// src/shared/cache/cacheManager.ts — Bounded in-memory LRU cache (zero Redis dependency).
+// Preserves generation-fenced in-flight request coalescing and explicit TTLs.
 
-import { getRedisClient } from '../redis/client.js';
 import { logger } from '../logger.js';
 
 const DEFAULT_TTL = 300; // 5 minutes
-const STALE_TTL = 60; // 1 minute for stale data
-const GENERATION_TTL = 24 * 60 * 60; // 24 hours; generations fence stale in-flight fills
-const MAX_FILL_LIFETIME = GENERATION_TTL * 1000 - 500; // Leave the MGET timeout as a margin before generation expiry
+const STALE_TTL = 60; // 1 minute
+const MEMORY_CACHE_MAX = 1_000;
+const MEMORY_MAX_TTL_MS = 10 * 60 * 1000; // cap at 10 minutes per process
 
-// Cache key patterns
 export const CACHE_KEYS = {
   userAnalytics: (userId: string) => `cache:analytics:${userId}`,
   userStreak: (userId: string) => `cache:streak:${userId}`,
@@ -23,82 +21,60 @@ export const CACHE_KEYS = {
   leaderboard: (type: string) => `cache:leaderboard:${type}`,
 } as const;
 
-// Bounded in-process fallback when Redis is unavailable (short TTL so multi-node staleness stays minimal).
-const MEMORY_CACHE_MAX = 1_000;
-const MEMORY_FALLBACK_MAX_TTL_MS = 30_000;
-const MEMORY_CACHE = new Map<string, { value: unknown; expiresAt: number }>();
+interface CacheEntry {
+  value: unknown;
+  expiresAt: number;
+  generation: number;
+}
 
-function getMemoryFallback<T>(key: string): { hit: true; value: T } | { hit: false } {
+const MEMORY_CACHE = new Map<string, CacheEntry>();
+const GENERATIONS = new Map<string, number>();
+const IN_FLIGHT_KEYS = new Map<string, { generation: number; promise: Promise<unknown> }>();
+const readStats = { hits: 0, misses: 0, coalesced: 0, loads: 0, bypasses: 0, errors: 0 };
+
+function getGeneration(key: string): number {
+  return GENERATIONS.get(key) ?? 0;
+}
+
+function bumpGeneration(key: string): number {
+  const next = getGeneration(key) + 1;
+  if (GENERATIONS.size >= MEMORY_CACHE_MAX * 4 && !GENERATIONS.has(key)) {
+    const oldest = GENERATIONS.keys().next().value;
+    if (oldest !== undefined) GENERATIONS.delete(oldest);
+  }
+  GENERATIONS.set(key, next);
+  return next;
+}
+
+function readEntry<T>(key: string): { hit: true; value: T; expiresAt: number } | { hit: false } {
   const entry = MEMORY_CACHE.get(key);
   if (!entry) return { hit: false };
   if (Date.now() >= entry.expiresAt) {
     MEMORY_CACHE.delete(key);
     return { hit: false };
   }
-  return { hit: true, value: entry.value as T };
+  // Refresh LRU recency
+  MEMORY_CACHE.delete(key);
+  MEMORY_CACHE.set(key, entry);
+  return { hit: true, value: entry.value as T, expiresAt: entry.expiresAt };
 }
 
-function setMemoryFallback(key: string, value: unknown, ttlSeconds: number): void {
-  const ttlMs = Math.min(ttlSeconds * 1000, MEMORY_FALLBACK_MAX_TTL_MS);
+function writeEntry(key: string, value: unknown, ttlSeconds: number, generation: number): void {
+  if (getGeneration(key) !== generation) return;
+  const ttlMs = Math.min(Math.max(0, ttlSeconds) * 1000, MEMORY_MAX_TTL_MS);
   if (ttlMs <= 0) return;
-  if (MEMORY_CACHE.size >= MEMORY_CACHE_MAX) {
+  if (MEMORY_CACHE.size >= MEMORY_CACHE_MAX && !MEMORY_CACHE.has(key)) {
     const oldestKey = MEMORY_CACHE.keys().next().value;
-    if (oldestKey) MEMORY_CACHE.delete(oldestKey);
+    if (oldestKey !== undefined) MEMORY_CACHE.delete(oldestKey);
   }
-  MEMORY_CACHE.set(key, { value, expiresAt: Date.now() + ttlMs });
+  MEMORY_CACHE.set(key, { value, expiresAt: Date.now() + ttlMs, generation });
 }
 
-// Coalescing is per API process. Redis generations fence stale fills against
-// invalidations made by any API or worker process.
-const IN_FLIGHT_KEYS = new Map<string, { generation: string | null; promise: Promise<unknown> }>();
-const readStats = { hits: 0, misses: 0, coalesced: 0, loads: 0, bypasses: 0, errors: 0 };
-const generationKey = (key: string) => `${key}:generation`;
-// The shared Redis connection also serves blocking queues and retries forever.
-// Dashboard cache I/O must be bounded if a ready connection loses connectivity.
-async function cacheCommand<T>(operation: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Cache command timed out')), 500);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-const INVALIDATE = `
-  for i = 1, #KEYS, 2 do
-    redis.call('INCR', KEYS[i + 1])
-    redis.call('EXPIRE', KEYS[i + 1], ARGV[1])
-    redis.call('DEL', KEYS[i])
-  end
-  return 1
-`;
-const PUBLISH = `
-  if (redis.call('GET', KEYS[2]) or '0') ~= ARGV[1] then return 0 end
-  redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
-  return 1
-`;
-
-async function invalidate(keys: string[], requireSuccess = false): Promise<void> {
+async function invalidate(keys: string[]): Promise<void> {
   for (const key of keys) {
+    bumpGeneration(key);
     IN_FLIGHT_KEYS.delete(key);
     MEMORY_CACHE.delete(key);
-  }
-  try {
-    const redis = getRedisClient();
-    if (redis.status !== 'ready') {
-      if (requireSuccess) throw new Error('Redis unavailable for cache invalidation');
-      return;
-    }
-    const scriptKeys = keys.flatMap(key => [key, generationKey(key)]);
-    await cacheCommand(redis.eval(INVALIDATE, scriptKeys.length, ...scriptKeys, GENERATION_TTL));
-  } catch (error) {
-    readStats.errors++;
-    logger.warn(requireSuccess ? '[cache] Invalidation failed; caller must retry' : '[cache] Invalidation failed (non-fatal)', { error });
-    if (requireSuccess) throw error;
   }
 }
 
@@ -106,111 +82,73 @@ export const cacheManager = {
   async invalidateKey(key: string): Promise<void> {
     await invalidate([key]);
   },
-  // DB writes commit first. Cache failures must not reject a committed write.
   async invalidateUserAnalytics(userId: string): Promise<void> {
     await invalidate([CACHE_KEYS.userAnalytics(userId)]);
   },
-
   async invalidateUserStreak(userId: string): Promise<void> {
     await invalidate([CACHE_KEYS.userStreak(userId)]);
   },
-
   async invalidateUserXp(userId: string): Promise<void> {
     await invalidate([CACHE_KEYS.userXp(userId)]);
   },
-
   async invalidateDashboard(userId: string): Promise<void> {
     await invalidate([CACHE_KEYS.dashboard(userId)]);
   },
-
   async invalidateReadinessGaps(userId: string): Promise<void> {
-    // An outbox consumer retries this post-commit projection instead of acknowledging stale gaps.
-    await invalidate([CACHE_KEYS.readinessGaps(userId)], true);
+    await invalidate([CACHE_KEYS.readinessGaps(userId)]);
   },
-
   async invalidateAllUserCache(userId: string): Promise<void> {
     await invalidate([
-      CACHE_KEYS.userAnalytics(userId), CACHE_KEYS.userStreak(userId),
-      CACHE_KEYS.userXp(userId), CACHE_KEYS.dashboard(userId),
-      CACHE_KEYS.readinessGaps(userId), CACHE_KEYS.readinessSnapshot(userId),
-      CACHE_KEYS.dsaStats(userId), CACHE_KEYS.dsaTopics(userId),
+      CACHE_KEYS.userAnalytics(userId),
+      CACHE_KEYS.userStreak(userId),
+      CACHE_KEYS.userXp(userId),
+      CACHE_KEYS.dashboard(userId),
+      CACHE_KEYS.readinessGaps(userId),
+      CACHE_KEYS.readinessSnapshot(userId),
+      CACHE_KEYS.dsaStats(userId),
+      CACHE_KEYS.dsaTopics(userId),
     ]);
   },
 
   getReadStats() {
-    return { ...readStats, inFlight: IN_FLIGHT_KEYS.size };
+    return { ...readStats, inFlight: IN_FLIGHT_KEYS.size, entries: MEMORY_CACHE.size };
   },
 
   async getOrSet<T>(
     key: string,
     fetcher: () => Promise<T>,
     ttl = DEFAULT_TTL,
-    options?: { memoryFallback?: boolean },
+    _options?: { memoryFallback?: boolean }
   ): Promise<T> {
-    const startedAt = Date.now();
-    let redis: ReturnType<typeof getRedisClient> | undefined;
-    let generation: string | null = null;
-    try {
-      const client = getRedisClient();
-      if (client.status === 'ready') {
-        // Read the cached value and its invalidation generation atomically.
-        const [cached, version] = await cacheCommand(client.mget(key, generationKey(key)));
-        redis = client;
-        generation = version ?? '0';
-        if (cached !== null) {
-          try {
-            const value = JSON.parse(cached) as T;
-            readStats.hits++;
-            return value;
-          } catch {
-            // Corrupt entries are ordinary misses and will be replaced.
-          }
-        }
-      }
-    } catch (error) {
-      readStats.errors++;
-      logger.warn('[cache] Read failed, fetching from DB', { key, error });
+    const cached = readEntry<T>(key);
+    if (cached.hit) {
+      readStats.hits++;
+      return cached.value;
     }
-    if (redis) readStats.misses++;
-    else {
-      if (options?.memoryFallback) {
-        const mem = getMemoryFallback<T>(key);
-        if (mem.hit) {
-          readStats.hits++;
-          return mem.value;
-        }
-      }
-      readStats.bypasses++;
-    }
+    readStats.misses++;
 
+    const generation = getGeneration(key);
     const inFlight = IN_FLIGHT_KEYS.get(key);
     if (inFlight && inFlight.generation === generation) {
       readStats.coalesced++;
-      return await inFlight.promise as T;
+      return (await inFlight.promise) as T;
     }
 
-    // Register before invoking the fetcher (including synchronous throws).
-    const entry = { generation, startedAt, promise: Promise.resolve() as Promise<unknown> };
-    entry.promise = Promise.resolve().then(async () => {
-      readStats.loads++;
-      const data = await fetcher();
-      if (redis && IN_FLIGHT_KEYS.get(key) === entry && Date.now() - entry.startedAt < MAX_FILL_LIFETIME) {
-        try {
-          // A worker may have invalidated while the API was reading the DB.
-          await cacheCommand(redis.eval(PUBLISH, 2, key, generationKey(key), generation!, JSON.stringify(data), ttl));
-        } catch (error) {
-          readStats.errors++;
-          logger.warn('[cache] Fill failed (non-fatal)', { key, error });
+    const entry = { generation, promise: Promise.resolve() as Promise<unknown> };
+    entry.promise = Promise.resolve()
+      .then(async () => {
+        readStats.loads++;
+        const data = await fetcher();
+        if (IN_FLIGHT_KEYS.get(key) === entry) {
+          writeEntry(key, data, ttl, generation);
         }
-      } else if (!redis && options?.memoryFallback && IN_FLIGHT_KEYS.get(key) === entry) {
-        setMemoryFallback(key, data, ttl);
-      }
-      return data;
-    }).finally(() => {
-      if (IN_FLIGHT_KEYS.get(key) === entry) IN_FLIGHT_KEYS.delete(key);
-    });
+        return data;
+      })
+      .finally(() => {
+        if (IN_FLIGHT_KEYS.get(key) === entry) IN_FLIGHT_KEYS.delete(key);
+      });
     IN_FLIGHT_KEYS.set(key, entry);
-    return await entry.promise as T;
+    return (await entry.promise) as T;
   },
 
   async getStale<T>(
@@ -218,158 +156,54 @@ export const cacheManager = {
     fetcher: () => Promise<T>,
     staleTtl = STALE_TTL
   ): Promise<{ data: T | null; isStale: boolean }> {
-    const redis = getRedisClient();
-    if (redis.status !== 'ready') {
-      logger.warn('[cache] Redis not ready, fetching fresh stale data', { key });
-      const data = await fetcher();
-      return { data, isStale: false };
-    }
-
-    try {
-      const cached = await cacheCommand(redis.get(key));
-      if (cached) {
-        try {
-          const data = JSON.parse(cached) as T;
-          const ttl = await cacheCommand(redis.ttl(key));
-
-          // If TTL is very low, trigger background refresh
-          if (ttl < 3 && ttl > 0) {
-            // Fire and forget refresh
-            this.getOrSet(key, fetcher, DEFAULT_TTL).catch((err) => {
-              logger.warn('[cache] Background refresh failed', { key, error: err });
-            });
-          }
-
-          return { data, isStale: ttl <= 0 };
-        } catch (err) {
-          logger.debug('[cache] Invalid cache entry in SWR, fetching fresh', { key, error: err instanceof Error ? err.message : String(err) });
-        }
+    const cached = readEntry<T>(key);
+    if (cached.hit) {
+      const remainingMs = cached.expiresAt - Date.now();
+      if (remainingMs < Math.min(3_000, staleTtl * 1000)) {
+        void this.getOrSet(key, fetcher, DEFAULT_TTL).catch((err) => {
+          logger.warn('[cache] Background refresh failed', { key, error: err });
+        });
       }
-    } catch (err) {
-      readStats.errors++;
-      logger.warn('[cache] getStale read timed out or failed, fetching fresh', { key, error: err instanceof Error ? err.message : String(err) });
-      const data = await fetcher();
-      return { data, isStale: false };
+      return { data: cached.value, isStale: remainingMs <= 0 };
     }
-
-    // No cache, fetch and cache
     const data = await this.getOrSet(key, fetcher, DEFAULT_TTL);
     return { data, isStale: false };
   },
 
-  // ─── Cache warming ──────────────────────────────────────────────────────
-  // Pre-populate cache for known users
-
   async warmUserCache(userId: string, data: Record<string, unknown>): Promise<void> {
-    const redis = getRedisClient();
-    if (redis.status !== 'ready') {
-      logger.warn('[cache] Redis not ready, skip cache warm', { userId });
-      return;
+    if (data.analytics !== undefined) {
+      writeEntry(CACHE_KEYS.userAnalytics(userId), data.analytics, DEFAULT_TTL, getGeneration(CACHE_KEYS.userAnalytics(userId)));
     }
-
-    const pipeline = redis.pipeline();
-    pipeline.set(CACHE_KEYS.userAnalytics(userId), JSON.stringify(data.analytics), 'EX', DEFAULT_TTL);
-    pipeline.set(CACHE_KEYS.userStreak(userId), JSON.stringify(data.streak), 'EX', DEFAULT_TTL);
-    pipeline.set(CACHE_KEYS.userXp(userId), JSON.stringify(data.xp), 'EX', DEFAULT_TTL);
-
-    try {
-      await cacheCommand(pipeline.exec());
-      logger.debug('[cache] Warmed user cache', { userId });
-    } catch (err) {
-      readStats.errors++;
-      logger.warn('[cache] Failed to warm user cache (non-fatal)', {
-        userId,
-        error: err instanceof Error ? err.message : String(err),
-      });
+    if (data.streak !== undefined) {
+      writeEntry(CACHE_KEYS.userStreak(userId), data.streak, DEFAULT_TTL, getGeneration(CACHE_KEYS.userStreak(userId)));
+    }
+    if (data.xp !== undefined) {
+      writeEntry(CACHE_KEYS.userXp(userId), data.xp, DEFAULT_TTL, getGeneration(CACHE_KEYS.userXp(userId)));
     }
   },
-
-  // ─── Cache statistics ───────────────────────────────────────────────────
 
   async getCacheStats(pattern: string): Promise<{ keys: number; memory: string }> {
-    const redis = getRedisClient();
-    if (redis.status !== 'ready') {
-      return { keys: 0, memory: 'N/A' };
+    const regex = new RegExp('^' + pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
+    let keys = 0;
+    for (const k of MEMORY_CACHE.keys()) {
+      if (regex.test(k)) keys++;
     }
-    try {
-      let cursor = '0';
-      let count = 0;
-      do {
-        const [nextCursor, batch] = await cacheCommand(redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100));
-        cursor = nextCursor;
-        count += batch.length;
-      } while (cursor !== '0');
-
-      return {
-        keys: count,
-        memory: 'N/A', // Requires DEBUG OBJECT for memory estimation
-      };
-    } catch (err) {
-      readStats.errors++;
-      logger.warn('[cache] getCacheStats failed', {
-        pattern,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return { keys: 0, memory: 'N/A' };
-    }
+    return { keys, memory: 'in-memory-lru' };
   },
-
-  // ─── Health check ───────────────────────────────────────────────────────
 
   async healthCheck(): Promise<{ status: string; keys: number }> {
-    const redis = getRedisClient();
-    if (redis.status !== 'ready') {
-      return { status: 'unhealthy', keys: 0 };
-    }
-
-    try {
-      await redis.ping();
-      const keys = (await redis.dbsize()) || 0;
-      return { status: 'healthy', keys };
-    } catch (err) {
-      logger.warn('[cache] Health check failed', { error: err instanceof Error ? err.message : String(err) });
-      return { status: 'unhealthy', keys: 0 };
-    }
+    return { status: 'healthy', keys: MEMORY_CACHE.size };
   },
 
-  async cacheHealth(): Promise<any> {
-    const redis = getRedisClient();
-    if (redis.status !== 'ready') {
-      return { status: 'unhealthy', error: 'Redis connection is not ready' };
-    }
-    try {
-      const info = await redis.info();
-      const dbSize = await redis.dbsize();
-      
-      const parseInfo = (str: string) => {
-        const lines = str.split('\r\n');
-        const parsed: Record<string, string> = {};
-        for (const line of lines) {
-          if (line.includes(':')) {
-            const [key, value] = line.split(':');
-            parsed[key] = value;
-          }
-        }
-        return parsed;
-      };
-
-      const parsedInfo = parseInfo(info);
-      const publicKeysCount = (await redis.keys('public_profile:*')).length;
-
-      return {
-        status: 'healthy',
-        keys: dbSize,
-        publicProfileKeys: publicKeysCount,
-        memoryUsed: parsedInfo.used_memory_human,
-        memoryFragmentationRatio: parsedInfo.mem_fragmentation_ratio,
-        hitRate: 'N/A (Requires Redis monitoring)',
-        uptime: parsedInfo.uptime_in_seconds,
-        connectedClients: parsedInfo.connected_clients
-      };
-    } catch (e) {
-      return { status: 'unhealthy', error: String(e) };
-    }
-  }
+  async cacheHealth(): Promise<Record<string, unknown>> {
+    return {
+      status: 'healthy',
+      backend: 'in-memory-lru',
+      keys: MEMORY_CACHE.size,
+      maxEntries: MEMORY_CACHE_MAX,
+      ...this.getReadStats(),
+    };
+  },
 };
 
 export default cacheManager;

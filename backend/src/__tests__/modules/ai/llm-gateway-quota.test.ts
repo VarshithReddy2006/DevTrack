@@ -10,16 +10,7 @@ import { LLMGateway, type LLMStreamEvent } from '../../../modules/ai/provider/LL
 import { AIQuotaExceededError, quotaService, type QuotaCheckResult } from '../../../modules/ai/quota.service.js';
 import { semanticCacheService } from '../../../shared/ai/semanticCache.service.js';
 
-const mocks = vi.hoisted(() => ({
-  cache: new Map<string, string>(),
-  get: vi.fn(),
-  set: vi.fn(),
-}));
-
-vi.mock('../../../shared/redis/client.js', () => ({
-  getRedisClient: () => ({ get: mocks.get, set: mocks.set }),
-  isRedisConfigured: () => true,
-}));
+// In-memory LRU exact prompt cache (Redis removed) + MongoDB-backed quota accounting.
 // Keep the audit log off MongoDB; these tests only look at quota and cache behaviour.
 vi.mock('../../../db/models/aiResponseAuditLog.model.js', () => ({
   AIResponseAuditLog: { create: vi.fn() },
@@ -87,9 +78,7 @@ describe('LLMGateway quota accounting', () => {
     vi.clearAllMocks();
     generate.mockReset();
     stream.mockReset();
-    mocks.cache.clear();
-    mocks.get.mockImplementation(async (key: string) => mocks.cache.get(key) ?? null);
-    mocks.set.mockImplementation(async (key: string, value: string) => { mocks.cache.set(key, value); return 'OK'; });
+    LLMGateway.clearPromptCache();
     env.SEMANTIC_CACHE_ENABLED = true;
     vi.spyOn(semanticCacheService, 'findSimilar').mockResolvedValue({ hit: false, similarity: 0, latencyMs: 1 });
     vi.spyOn(semanticCacheService, 'set').mockResolvedValue(undefined);
@@ -142,10 +131,11 @@ describe('LLMGateway quota accounting', () => {
 
     it('checks both caches before it takes the unit, and takes it before the provider call', async () => {
       providerReply();
+      const exactReadSpy = vi.spyOn(gateway as any, 'readPromptCache');
 
       await complete();
 
-      const [cacheRead] = mocks.get.mock.invocationCallOrder;
+      const [cacheRead] = exactReadSpy.mock.invocationCallOrder;
       const [semanticRead] = vi.mocked(semanticCacheService.findSimilar).mock.invocationCallOrder;
       const [quotaTaken] = consume.mock.invocationCallOrder;
       const [providerCall] = generate.mock.invocationCallOrder;

@@ -1,125 +1,9 @@
-// src/middleware/rateLimitAdvanced.ts — Advanced rate limiting with Redis backend
-// Phase-1 Hardening: Rate limiting layer
+// src/middleware/rateLimitAdvanced.ts — Atomic MongoDB-backed rate limiting (zero Redis dependency).
 
+import mongoose from 'mongoose';
 import type { Request, Response, NextFunction } from 'express';
-import { randomUUID } from 'node:crypto';
-import { getRedisClient, isRedisConfigured } from '../shared/redis/client.js';
+import { RateLimitBucketModel } from '../shared/mongo/kvStore.js';
 import { logger } from '../shared/logger.js';
-
-const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
-export const DEFAULT_RATE_LIMIT_REDIS_TIMEOUT_MS = 1_500;
-
-function getReadyRedisClient() {
-  if (!isRedisConfigured()) return null;
-  try {
-    const redis = getRedisClient();
-    const status = (redis as { status?: string } | null | undefined)?.status;
-    if (!redis || (status && UNAVAILABLE_REDIS_STATUSES.has(status))) {
-      return null;
-    }
-    return redis;
-  } catch {
-    return null;
-  }
-}
-
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
-  });
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-  });
-}
-
-const INCR_WITH_EXPIRY_SCRIPT = `
-local current = redis.call('INCR', KEYS[1])
-local pttl = redis.call('PTTL', KEYS[1])
-if pttl == -1 then
-  redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1]))
-  pttl = tonumber(ARGV[1])
-end
-return {current, pttl}
-`;
-
-const ENSURE_EXPIRY_IF_MISSING_SCRIPT = `
-local pttl = redis.call('PTTL', KEYS[1])
-if pttl == -1 then
-  redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1]))
-  return tonumber(ARGV[1])
-end
-return pttl
-`;
-
-const pendingExpiryRepairs = new Map<string, Promise<void>>();
-
-async function ensureWindowExpiry(
-  redis: ReturnType<typeof getRedisClient>,
-  key: string,
-  windowMs: number,
-  timeoutMs: number,
-): Promise<void> {
-  if (typeof redis.eval === 'function') {
-    await withTimeout(
-      redis.eval(ENSURE_EXPIRY_IF_MISSING_SCRIPT, 1, key, String(windowMs)),
-      timeoutMs,
-      'Redis conditional expiry repair timed out',
-    );
-    return;
-  }
-
-  const existing = pendingExpiryRepairs.get(key);
-  if (existing) {
-    await existing;
-    return;
-  }
-
-  const repairPromise = (async () => {
-    if (typeof redis.pexpire === 'function') {
-      await withTimeout(redis.pexpire(key, windowMs), timeoutMs, 'Redis pexpire timed out');
-    } else if (typeof redis.expire === 'function') {
-      await withTimeout(redis.expire(key, Math.ceil(windowMs / 1000)), timeoutMs, 'Redis expire timed out');
-    }
-  })().finally(() => {
-    pendingExpiryRepairs.delete(key);
-  });
-
-  pendingExpiryRepairs.set(key, repairPromise);
-  await repairPromise;
-}
-
-async function incrementWithWindowExpiry(
-  redis: ReturnType<typeof getRedisClient>,
-  key: string,
-  windowMs: number,
-  timeoutMs: number,
-): Promise<{ currentCount: number; ttlMs: number }> {
-  if (typeof redis.eval === 'function') {
-    const result = await withTimeout(
-      redis.eval(INCR_WITH_EXPIRY_SCRIPT, 1, key, String(windowMs)),
-      timeoutMs,
-      'Redis atomic incr+expiry timed out',
-    );
-    if (Array.isArray(result) && result.length >= 2) {
-      const currentCount = Number(result[0]);
-      const pttl = Number(result[1]);
-      if (Number.isFinite(currentCount) && Number.isFinite(pttl)) {
-        return { currentCount, ttlMs: pttl > 0 ? pttl : windowMs };
-      }
-    }
-  }
-
-  const currentCount = await withTimeout(redis.incr(key), timeoutMs, 'Redis incr timed out');
-  const ttlSec = await withTimeout(redis.ttl(key), timeoutMs, 'Redis ttl timed out');
-  if (ttlSec === -1) {
-    await ensureWindowExpiry(redis, key, windowMs, timeoutMs);
-    return { currentCount, ttlMs: windowMs };
-  }
-  return { currentCount, ttlMs: ttlSec > 0 ? ttlSec * 1000 : windowMs };
-}
 
 interface RateLimitConfig {
   windowMs: number;
@@ -199,154 +83,53 @@ function applyMemoryRateLimit(key: string, config: RateLimitConfig, res: Respons
   next();
 }
 
-// Default configurations per endpoint type
 const ENDPOINT_CONFIGS: Record<string, RateLimitConfig> = {
-  sse: {
-    windowMs: 60_000, // 1 minute
-    maxRequests: 5, // Allow reconnects
-    keyPrefix: 'rl:sse',
-    blockDurationMs: 30_000,
-    enableBurstHandling: true,
-  },
-  streak: {
-    windowMs: 60_000,
-    maxRequests: 30,
-    keyPrefix: 'rl:streak',
-    blockDurationMs: 60_000,
-    enableBurstHandling: true,
-  },
-  sync: {
-    windowMs: 300_000, // 5 minutes
-    maxRequests: 10,
-    keyPrefix: 'rl:sync',
-    blockDurationMs: 120_000,
-    enableBurstHandling: false,
-  },
-  xp: {
-    windowMs: 60_000,
-    maxRequests: 60,
-    keyPrefix: 'rl:xp',
-    blockDurationMs: 30_000,
-    enableBurstHandling: true,
-  },
-  // AI/ML endpoints - stricter rate limiting to protect API costs
-  ai: {
-    windowMs: 60_000, // 1 minute
-    maxRequests: 10, // 10 AI requests per minute per user
-    keyPrefix: 'rl:ai',
-    blockDurationMs: 300_000, // 5 minute block on abuse
-    enableBurstHandling: false,
-  },
-  embedding: {
-    windowMs: 60_000,
-    maxRequests: 20, // 20 embedding requests per minute
-    keyPrefix: 'rl:embedding',
-    blockDurationMs: 180_000, // 3 minute block
-    enableBurstHandling: false,
-  },
-  conceptPdf: {
-    windowMs: 60_000,
-    maxRequests: 5,
-    keyPrefix: 'rl:concept-pdf',
-    blockDurationMs: 60_000,
-    enableBurstHandling: false,
-  },
-  resume: {
-    windowMs: 300_000, // 5 minutes
-    maxRequests: 5, // 5 resume generations per 5 minutes
-    keyPrefix: 'rl:resume',
-    blockDurationMs: 600_000, // 10 minute block
-    enableBurstHandling: false,
-  },
-  resumeRead: {
-    windowMs: 60_000,
-    maxRequests: 120, // 1.5s polling (40/min), with room for report reads and tabs
-    keyPrefix: 'rl:resume-read',
-    blockDurationMs: 30_000,
-    enableBurstHandling: true,
-  },
-  resumeReadIngress: {
-    windowMs: 60_000,
-    maxRequests: 600, // Coarse IP protection before authentication; separate from user budgets
-    keyPrefix: 'rl:resume-read-ingress',
-    blockDurationMs: 30_000,
-    enableBurstHandling: true,
-  },
-  interviewAudio: {
-    windowMs: 60_000,
-    maxRequests: 180, // frequent 1-2s audio slices during real-time speech
-    keyPrefix: 'rl:interview-audio',
-    blockDurationMs: 30_000,
-    enableBurstHandling: true,
-  },
-  default: {
-    windowMs: 60_000,
-    maxRequests: 100,
-    keyPrefix: 'rl:default',
-    blockDurationMs: 30_000,
-    enableBurstHandling: true,
-  },
-  analytics: {
-    windowMs: 60_000, // 1 minute
-    maxRequests: 30, // 30 analytics events per user/ip per min
-    keyPrefix: 'rl:analytics',
-    blockDurationMs: 60_000,
-    enableBurstHandling: true,
-  },
+  sse: { windowMs: 60_000, maxRequests: 5, keyPrefix: 'rl:sse', blockDurationMs: 30_000, enableBurstHandling: true },
+  streak: { windowMs: 60_000, maxRequests: 30, keyPrefix: 'rl:streak', blockDurationMs: 60_000, enableBurstHandling: true },
+  sync: { windowMs: 300_000, maxRequests: 10, keyPrefix: 'rl:sync', blockDurationMs: 120_000, enableBurstHandling: false },
+  xp: { windowMs: 60_000, maxRequests: 60, keyPrefix: 'rl:xp', blockDurationMs: 30_000, enableBurstHandling: true },
+  ai: { windowMs: 60_000, maxRequests: 10, keyPrefix: 'rl:ai', blockDurationMs: 300_000, enableBurstHandling: false },
+  embedding: { windowMs: 60_000, maxRequests: 20, keyPrefix: 'rl:embedding', blockDurationMs: 180_000, enableBurstHandling: false },
+  conceptPdf: { windowMs: 60_000, maxRequests: 5, keyPrefix: 'rl:concept-pdf', blockDurationMs: 60_000, enableBurstHandling: false },
+  resume: { windowMs: 300_000, maxRequests: 5, keyPrefix: 'rl:resume', blockDurationMs: 600_000, enableBurstHandling: false },
+  resumeRead: { windowMs: 60_000, maxRequests: 120, keyPrefix: 'rl:resume-read', blockDurationMs: 30_000, enableBurstHandling: true },
+  resumeReadIngress: { windowMs: 60_000, maxRequests: 600, keyPrefix: 'rl:resume-read-ingress', blockDurationMs: 30_000, enableBurstHandling: true },
+  interviewAudio: { windowMs: 60_000, maxRequests: 180, keyPrefix: 'rl:interview-audio', blockDurationMs: 30_000, enableBurstHandling: true },
+  default: { windowMs: 60_000, maxRequests: 100, keyPrefix: 'rl:default', blockDurationMs: 30_000, enableBurstHandling: true },
+  analytics: { windowMs: 60_000, maxRequests: 30, keyPrefix: 'rl:analytics', blockDurationMs: 60_000, enableBurstHandling: true },
 };
 
-export function createRateLimiter(
-  endpointType: string,
-  options: { redisTimeoutMs?: number } = {},
-) {
-  const config = ENDPOINT_CONFIGS[endpointType] || ENDPOINT_CONFIGS.default;
-  const timeoutMs = Math.max(1, options.redisTimeoutMs ?? DEFAULT_RATE_LIMIT_REDIS_TIMEOUT_MS);
+function getIdentifier(req: Request): string {
+  const userId = (req as unknown as { user?: { id?: string } }).user?.id;
+  if (userId) return `user:${userId}`;
+  const ip = req.ip || (req.socket as unknown as { remoteAddress?: string })?.remoteAddress || 'unknown';
+  return `ip:${ip}`;
+}
 
-  return async function rateLimitMiddleware(
-    req: Request,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
+export function createRateLimiter(endpointType: string) {
+  const config = ENDPOINT_CONFIGS[endpointType] || ENDPOINT_CONFIGS.default;
+
+  return async function rateLimitMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
     if (req.method === 'OPTIONS' || process.env.NODE_ENV === 'development') {
       next();
       return;
     }
 
-    const redis = getReadyRedisClient();
-    if (
-      !redis ||
-      typeof redis.get !== 'function' ||
-      typeof redis.incr !== 'function' ||
-      typeof redis.ttl !== 'function'
-    ) {
-      const identifier = getIdentifier(req);
-      applyMemoryRateLimit(`${config.keyPrefix}:${identifier}`, config, res, next);
+    const identifier = getIdentifier(req);
+    const key = `${config.keyPrefix}:${identifier}`;
+
+    if (mongoose.connection?.readyState !== 1) {
+      applyMemoryRateLimit(key, config, res, next);
       return;
     }
 
     try {
-      const identifier = getIdentifier(req);
       const now = Date.now();
+      const nowDate = new Date(now);
 
-      // Build rate limit key
-      const key = `${config.keyPrefix}:${identifier}`;
-      const blockKey = `${key}:blocked`;
-
-      // Check if currently blocked
-      const isBlocked = await withTimeout(redis.get(blockKey), timeoutMs, 'Redis block check timed out');
-      if (isBlocked) {
-        let ttl = await withTimeout(redis.ttl(blockKey), timeoutMs, 'Redis block ttl timed out');
-        if (ttl === -1) {
-          await ensureWindowExpiry(redis, blockKey, config.blockDurationMs, timeoutMs);
-          ttl = Math.ceil(config.blockDurationMs / 1000);
-        }
-        const retryAfterSec = ttl > 0 ? Math.max(1, Math.ceil(ttl)) : Math.max(1, Math.ceil(config.blockDurationMs / 1000));
-        logger.warn('[rate-limit] Request blocked', {
-          endpointType,
-          identifier,
-          blockTtlSeconds: retryAfterSec,
-        });
-
+      const existing = await RateLimitBucketModel.findById(key).lean();
+      if (existing?.blockedUntil && existing.blockedUntil.getTime() > now) {
+        const retryAfterSec = Math.max(1, Math.ceil((existing.blockedUntil.getTime() - now) / 1000));
         res.set('Retry-After', String(retryAfterSec));
         res.status(429).json({
           success: false,
@@ -357,26 +140,31 @@ export function createRateLimiter(
         return;
       }
 
-      // Increment request count and atomically initialize/repair missing TTL
-      const { currentCount, ttlMs } = await incrementWithWindowExpiry(redis, key, config.windowMs, timeoutMs);
-      const resetAt = now + ttlMs;
+      const nextWindowExpires = new Date(now + config.windowMs);
+      let bucket = await RateLimitBucketModel.findOneAndUpdate(
+        { _id: key, expiresAt: { $gt: nowDate } },
+        { $inc: { count: 1 } },
+        { new: true }
+      );
 
-      // Check if over limit
+      if (!bucket) {
+        bucket = await RateLimitBucketModel.findOneAndUpdate(
+          { _id: key },
+          { $set: { count: 1, blockedUntil: null, timestamps: [], expiresAt: nextWindowExpires } },
+          { upsert: true, new: true }
+        );
+      }
+
+      const currentCount = bucket?.count ?? 1;
+      const resetAt = bucket?.expiresAt?.getTime() ?? now + config.windowMs;
+
       if (currentCount > config.maxRequests) {
-        // Block the user
-        if (typeof redis.set === 'function') {
-          await withTimeout(redis.set(blockKey, '1', 'PX', config.blockDurationMs), timeoutMs, 'Redis block set timed out');
-        }
-
+        const blockedUntil = new Date(now + config.blockDurationMs);
+        await RateLimitBucketModel.updateOne(
+          { _id: key },
+          { $set: { blockedUntil, expiresAt: new Date(Math.max(resetAt, blockedUntil.getTime())) } }
+        );
         const retryAfterSec = Math.max(1, Math.ceil(config.blockDurationMs / 1000));
-        logger.warn('[rate-limit] Rate limit exceeded, blocking', {
-          endpointType,
-          identifier,
-          currentCount,
-          maxRequests: config.maxRequests,
-          windowMs: config.windowMs,
-        });
-
         res.set('Retry-After', String(retryAfterSec));
         res.status(429).json({
           success: false,
@@ -387,63 +175,16 @@ export function createRateLimiter(
         return;
       }
 
-      // Add rate limit headers
-      const remaining = Math.max(0, config.maxRequests - currentCount);
       res.set('X-RateLimit-Limit', String(config.maxRequests));
-      res.set('X-RateLimit-Remaining', String(remaining));
+      res.set('X-RateLimit-Remaining', String(Math.max(0, config.maxRequests - currentCount)));
       res.set('X-RateLimit-Reset', String(Math.ceil(resetAt / 1000)));
-
-      // Log burst detection if enabled
-      if (config.enableBurstHandling && currentCount > config.maxRequests * 0.8) {
-        logger.info('[rate-limit] High request rate detected', {
-          endpointType,
-          identifier,
-          currentCount,
-          maxRequests: config.maxRequests,
-          percentUsed: Math.round((currentCount / config.maxRequests) * 100),
-        });
-      }
-
       next();
     } catch (err) {
-      logger.warn('[rate-limit] Redis error, bypassing rate limit', { error: err });
-      next();
+      logger.warn('[rate-limit] MongoDB error, falling back to bounded in-memory limiter', { error: err });
+      applyMemoryRateLimit(key, config, res, next);
     }
   };
 }
-
-// Get identifier from request (IP + userId if authenticated)
-function getIdentifier(req: Request): string {
-  // Try to get user ID if authenticated
-  const user = (req as unknown as { user?: { id?: string } }).user;
-  const userId = user?.id;
-
-  if (userId) {
-    return `user:${userId}`;
-  }
-
-  // Fall back to IP address
-  const ip = req.ip || (req.socket as unknown as { remoteAddress?: string })?.remoteAddress || 'unknown';
-  return `ip:${ip}`;
-}
-
-// Atomic sliding-window limiter for expensive, user-triggered regeneration.
-// Redis stores one timestamp per accepted request and expires the key after one window.
-const EXPENSIVE_ACTION_SCRIPT = `
-local key = KEYS[1]
-local now = tonumber(ARGV[1])
-local window = tonumber(ARGV[2])
-local limit = tonumber(ARGV[3])
-redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
-local count = redis.call('ZCARD', key)
-if count >= limit then
-  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
-  return {0, math.max(1, tonumber(oldest[2]) + window - now)}
-end
-redis.call('ZADD', key, now, ARGV[4])
-redis.call('PEXPIRE', key, window)
-return {1, limit - count - 1}
-`;
 
 export function createSlidingWindowRateLimiter(windowMs: number, maxRequests: number) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -453,31 +194,66 @@ export function createSlidingWindowRateLimiter(windowMs: number, maxRequests: nu
       return;
     }
     try {
-      const result = await getRedisClient().eval(
-        EXPENSIVE_ACTION_SCRIPT, 1, `rl:expensive-action:user:${userId}`,
-        String(Date.now()), String(windowMs), String(maxRequests), randomUUID(),
+      const now = Date.now();
+      const cutoff = now - windowMs;
+      const key = `rl:expensive-action:user:${userId}`;
+      const expiresAt = new Date(now + windowMs);
+
+      const doc = await RateLimitBucketModel.findOneAndUpdate(
+        { _id: key },
+        [
+          {
+            $set: {
+              timestamps: {
+                $filter: {
+                  input: { $ifNull: ['$timestamps', []] },
+                  as: 'ts',
+                  cond: { $gt: ['$$ts', cutoff] },
+                },
+              },
+              expiresAt,
+            },
+          },
+        ] as any,
+        { upsert: true, new: true }
       );
-      if (!Array.isArray(result) || result.length !== 2) throw new Error('Invalid rate limit response');
-      const [allowed, value] = result.map(Number);
-      if ((allowed !== 0 && allowed !== 1) || !Number.isFinite(value) || value < 0) {
-        throw new Error('Invalid rate limit response');
+      const timestamps = doc?.timestamps ?? [];
+      if (timestamps.length >= maxRequests) {
+        const oldest = Math.min(...timestamps);
+        const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+        res.set('Retry-After', String(retryAfterSec));
+        res.status(429).json({
+          success: false,
+          message: 'Recommendation refresh limit exceeded',
+          code: 'RATE_LIMIT_EXCEEDED',
+        });
+        return;
       }
-      if (!allowed) {
-        res.set('Retry-After', String(Math.ceil(value / 1000)));
-        res.status(429).json({ success: false, message: 'Recommendation refresh limit exceeded', code: 'RATE_LIMIT_EXCEEDED' });
+
+      const pushed = await RateLimitBucketModel.findOneAndUpdate(
+        { _id: key, [`timestamps.${maxRequests - 1}`]: { $exists: false } },
+        { $push: { timestamps: now }, $set: { expiresAt } },
+        { new: true }
+      );
+      if (!pushed) {
+        res.set('Retry-After', String(Math.ceil(windowMs / 1000)));
+        res.status(429).json({
+          success: false,
+          message: 'Recommendation refresh limit exceeded',
+          code: 'RATE_LIMIT_EXCEEDED',
+        });
         return;
       }
       res.set('X-RateLimit-Limit', String(maxRequests));
-      res.set('X-RateLimit-Remaining', String(value));
+      res.set('X-RateLimit-Remaining', String(Math.max(0, maxRequests - pushed.timestamps.length)));
       next();
     } catch (error) {
-      // Fail closed when Redis is unavailable: an unbounded LLM operation is unsafe.
+      // Fail closed for expensive unbounded LLM operations
       next(error);
     }
   };
 }
 
-// Pre-configured rate limiters for common endpoints
 export const rateLimiters = {
   sse: createRateLimiter('sse'),
   streak: createRateLimiter('streak'),
@@ -495,45 +271,29 @@ export const rateLimiters = {
   default: createRateLimiter('default'),
 };
 
-// Helper to check rate limit without middleware
-export async function checkRateLimit(
-  endpointType: string,
-  identifier: string,
-  options: { redisTimeoutMs?: number } = {},
-): Promise<RateLimitResult> {
+export async function checkRateLimit(endpointType: string, identifier: string): Promise<RateLimitResult> {
   const config = ENDPOINT_CONFIGS[endpointType] || ENDPOINT_CONFIGS.default;
-  const redis = getReadyRedisClient();
-  if (!redis) {
+  if (mongoose.connection?.readyState !== 1) {
     return { success: true, remaining: config.maxRequests, resetAt: Date.now() + config.windowMs };
   }
-  const timeoutMs = Math.max(1, options.redisTimeoutMs ?? DEFAULT_RATE_LIMIT_REDIS_TIMEOUT_MS);
-
   try {
     const key = `${config.keyPrefix}:${identifier}`;
-    const blockKey = `${key}:blocked`;
-
-    const isBlocked = await withTimeout(redis.get(blockKey), timeoutMs, 'Redis checkRateLimit get timed out');
-    if (isBlocked) {
-      const ttl = await withTimeout(redis.ttl(blockKey), timeoutMs, 'Redis checkRateLimit ttl timed out');
-      const retryMs = ttl > 0 ? ttl * 1000 : config.blockDurationMs;
+    const now = Date.now();
+    const doc = await RateLimitBucketModel.findById(key).lean();
+    if (doc?.blockedUntil && doc.blockedUntil.getTime() > now) {
       return {
         success: false,
         remaining: 0,
-        resetAt: Date.now() + retryMs,
-        retryAfterMs: retryMs,
+        resetAt: doc.blockedUntil.getTime(),
+        retryAfterMs: doc.blockedUntil.getTime() - now,
       };
     }
-
-    const currentCount = parseInt(
-      (await withTimeout(redis.get(key), timeoutMs, 'Redis checkRateLimit count timed out')) || '0',
-      10,
-    );
-    const ttl = await withTimeout(redis.ttl(key), timeoutMs, 'Redis checkRateLimit key ttl timed out');
-
+    const active = doc && doc.expiresAt.getTime() > now;
+    const count = active ? doc.count : 0;
     return {
-      success: currentCount < config.maxRequests,
-      remaining: Math.max(0, config.maxRequests - currentCount),
-      resetAt: Date.now() + (ttl > 0 ? ttl * 1000 : config.windowMs),
+      success: count < config.maxRequests,
+      remaining: Math.max(0, config.maxRequests - count),
+      resetAt: active ? doc.expiresAt.getTime() : now + config.windowMs,
     };
   } catch (err) {
     logger.warn('[rate-limit] checkRateLimit failed, failing open', { error: err });

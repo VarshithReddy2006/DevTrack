@@ -1,4 +1,3 @@
-import { getRedisClient, isRedisConfigured } from '../../../shared/redis/client.js';
 import { logger } from '../../../shared/logger.js';
 import { DsaContest } from '../../../db/models/dsaContest.model.js';
 import type { ContestPlatform, ContestSource, UpcomingContest } from './ContestSource.js';
@@ -54,9 +53,6 @@ export class ContestRefreshService {
       throw new Error(`Contest source for platform "${platform}" not found`);
     }
 
-    const cacheKey = this.getCacheKey(platform);
-    const redis = isRedisConfigured() ? getRedisClient() : null;
-
     try {
       const fetched = await source.fetchUpcoming(signal);
       const now = new Date();
@@ -99,44 +95,12 @@ export class ContestRefreshService {
         endTime: { $gte: now },
         externalId: { $nin: activeExternalIds },
       });
-      if (redis && redis.status === 'ready') {
-        try {
-          await redis.set(cacheKey, JSON.stringify(fetched), 'EX', CONTEST_CACHE_TTL_SECONDS);
-        } catch (cacheErr) {
-          logger.warn(`[contest-refresh] Failed writing Redis cache for ${platform}`, {
-            error: cacheErr instanceof Error ? cacheErr.message : String(cacheErr),
-          });
-        }
-      }
-
       return { platform, contests: fetched, stale: false };
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : String(err);
-      logger.warn(`[contest-refresh] Platform ${platform} fetch failed: ${errorMsg}. Falling back to cached data.`);
+      logger.warn(`[contest-refresh] Platform ${platform} fetch failed: ${errorMsg}. Falling back to MongoDB.`);
 
-      // 1. Attempt fallback to Redis cache
-      if (redis && redis.status === 'ready') {
-        try {
-          const cachedJson = await redis.get(cacheKey);
-          if (cachedJson) {
-            const parsed = JSON.parse(cachedJson) as UpcomingContest[];
-            const staleContests: UpcomingContest[] = parsed.map((c) => ({
-              ...c,
-              startTime: new Date(c.startTime),
-              endTime: new Date(c.endTime),
-              fetchedAt: c.fetchedAt ? new Date(c.fetchedAt) : undefined,
-              stale: true,
-            }));
-            return { platform, contests: staleContests, stale: true, error: errorMsg };
-          }
-        } catch (cacheErr) {
-          logger.warn(`[contest-refresh] Failed reading Redis fallback for ${platform}`, {
-            error: cacheErr instanceof Error ? cacheErr.message : String(cacheErr),
-          });
-        }
-      }
-
-      // 2. Fallback to MongoDB persistence
+      // Fallback to MongoDB persistence
       try {
         const dbContests = await DsaContest.find({
           platform,
@@ -231,31 +195,10 @@ export class ContestRefreshService {
       return all;
     }
 
-    const redis = isRedisConfigured() ? getRedisClient() : null;
     const allContests: UpcomingContest[] = [];
 
     for (const p of platforms) {
-      let loaded = false;
-      if (redis && redis.status === 'ready') {
-        try {
-          const cached = await redis.get(this.getCacheKey(p));
-          if (cached) {
-            const list = JSON.parse(cached) as UpcomingContest[];
-            for (const item of list) {
-              allContests.push({
-                ...item,
-                startTime: new Date(item.startTime),
-                endTime: new Date(item.endTime),
-                fetchedAt: item.fetchedAt ? new Date(item.fetchedAt) : undefined,
-              });
-            }
-            loaded = true;
-          }
-        } catch {
-          // Ignore cache read error, fall through to DB
-        }
-      }
-
+      const loaded = false;
       if (!loaded) {
         // Query DB
         const docs = await DsaContest.find({

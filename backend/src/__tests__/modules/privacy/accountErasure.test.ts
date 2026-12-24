@@ -28,13 +28,6 @@ import {
   getExportArchiveByToken,
 } from '../../../modules/privacy/dataExport.service.js';
 import { executeAccountErasure } from '../../../modules/privacy/accountErasure.worker.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
-
-// Archive assertions exercise the in-memory fallback. The global mock does not persist Redis writes.
-vi.mock('../../../shared/redis/index.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../shared/redis/index.js')>(),
-  isRedisConfigured: () => false,
-}));
 
 describe('GDPR Privacy: Data Export & Cascading Account Erasure', () => {
   let testUserId: string;
@@ -277,15 +270,7 @@ describe('GDPR Privacy: Data Export & Cascading Account Erasure', () => {
 
   describe('Transactional Cascading Account Erasure (GDPR Article 17)', () => {
     it('executes cascading deletion across all collections, clears cache, and anonymizes audit logs', async () => {
-      const redis = getRedisClient() as any;
-      if (!redis.zadd) redis.zadd = vi.fn().mockResolvedValue(1);
-      if (!redis.zrem) redis.zrem = vi.fn().mockResolvedValue(1);
-      if (!redis.scan) redis.scan = vi.fn().mockResolvedValue(['0', [`user:${testUserId}:profile`, `portfolio:${testUsername}`]]);
-      await redis.set(`user:${testUserId}:profile`, 'cached-profile');
-      await redis.set(`portfolio:${testUsername}`, 'cached-portfolio');
-      await redis.zadd('leaderboard:all', 1200, testUserId);
-
-      // Execute account erasure
+      // Execute account erasure (Redis has been removed)
       const result = await executeAccountErasure(testUserId, {
         deleteClerkAccount: false, // Avoid external Clerk API calls in unit test
         clearRedisCache: true,

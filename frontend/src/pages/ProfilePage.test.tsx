@@ -300,4 +300,19 @@ describe('ProfilePage owner workspace', () => {
     expect(screen.getByText('Appearance')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign Out' })).toBeInTheDocument();
   });
+
+  it('surfaces an error panel with retry instead of masking failed profile loads as empty defaults', async () => {
+    vi.mocked(getProfile).mockRejectedValueOnce({ statusCode: 401, message: 'Unauthorized' });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(
+      <MemoryRouter initialEntries={['/profile']}>
+        <ProfilePage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
+    expect(screen.getByText('Unauthorized')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
+    expect(screen.queryByText('No coding platforms connected yet')).not.toBeInTheDocument();
+  });
 });

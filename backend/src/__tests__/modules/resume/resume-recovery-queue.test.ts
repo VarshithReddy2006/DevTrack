@@ -4,7 +4,7 @@ import type { AuthenticatedRequest } from '../../../middleware/auth.js';
 import { ResumeSession } from '../../../db/models/resumeSession.model.js';
 import { WorkerFactory } from '../../../infrastructure/queues/WorkerFactory.js';
 import { resumeSession } from '../../../modules/resume/upload/upload.controller.js';
-import { getRedisHealth } from '../../../shared/redis/index.js';
+import mongoose from 'mongoose';
 import { startResumeUploadWorker, stopResumeUploadWorker } from '../../../workers/worker-resume-upload.js';
 
 const { add, resumeFromCheckpoint } = vi.hoisted(() => ({
@@ -16,7 +16,6 @@ vi.mock('../../../db/models/resumeSession.model.js', () => ({
   ResumeSession: { findOne: vi.fn() },
 }));
 vi.mock('../../../modules/resume/upload/upload.service.js', () => ({ UploadService: class {} }));
-vi.mock('../../../shared/redis/index.js', () => ({ getRedisHealth: vi.fn() }));
 vi.mock('../../../shared/jobs/queueFactory.js', () => ({
   getResumeUploadQueue: () => ({ add }),
 }));
@@ -48,9 +47,7 @@ describe('resume recovery requests and worker dispatch', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(ResumeSession.findOne).mockResolvedValue(failedSession);
-    vi.mocked(getRedisHealth).mockReturnValue({
-      status: 'connected', host: 'localhost', port: 6379, lastError: null, reconnectAttempts: 0,
-    });
+    vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(1);
   });
 
   it('queues a deduplicated recovery for the owner and dispatches it through the upload worker', async () => {

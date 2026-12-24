@@ -7,8 +7,7 @@ import { subtractDays } from '../../shared/date.js';
 import { createDomainEvent, type ProfileFlaggedPayload } from '../../shared/events/eventContract.js';
 import { runConsumersForEvent } from '../../shared/events/runConsumer.js';
 import { logger } from '../../shared/logger.js';
-import { isRedisConfigured } from '../../shared/redis/client.js';
-import { withDistributedLock } from '../../shared/redis/distributedLock.js';
+import { withDistributedLock } from '../../shared/locks/distributedLock.js';
 import { appendChainedAuditEvent, auditRowsFor, decryptChainedAuditEvent } from '../audit/auditLedger.service.js';
 import { PublicProfileService } from './publicProfile.service.js';
 import { SUSPICION_FLAG_THRESHOLD } from './verification.engine.js';
@@ -58,11 +57,6 @@ function auditIdFor(kind: string, day: string, userId: Types.ObjectId): Types.Ob
 export class AntiGamingWorker {
   static async startAuditJob(scheduledAt: Date): Promise<void> {
     const day = scheduledAt.toISOString().slice(0, 10);
-
-    if (!isRedisConfigured()) {
-      await this.runAuditSweep(scheduledAt, day);
-      return;
-    }
 
     const lockResult = await withDistributedLock(
       'anti-gaming-audit',

@@ -1,5 +1,5 @@
 import { registerQuestConsumers } from '../modules/quests/questEvents.consumer.js';
-import type { Worker } from 'bullmq';
+import type { Worker } from '../shared/mongo/jobQueue.js';
 import { focusActivityConsumer } from '../modules/activity/consumers/focusSessionCompleted.consumer.js';
 import { focusMissionConsumer } from '../modules/missions/consumers/focusSessionCompleted.consumer.js';
 import { registerReadinessConsumers } from '../modules/readiness/consumers/index.js';
@@ -16,7 +16,6 @@ import { runConsumer } from '../shared/events/runConsumer.js';
 import { createDlqWorker } from '../shared/jobs/dlq.service.js';
 import { getOrCreateQueue } from '../shared/jobs/queueFactory.js';
 import { logger } from '../shared/logger.js';
-import { getRedisClient } from '../shared/redis/index.js';
 import { runJobInTrace } from '../shared/tracing/tracing.js';
 
 const focusCompleted = 'focus.session.completed';
@@ -59,7 +58,6 @@ export function createDomainOutboxRelay(enqueue: OutboxRelayOptions['enqueue']):
 export function createFocusCompletionWorkers() {
   const workers: Worker<DomainEventEnvelope>[] = [];
   const relay = createDomainOutboxRelay(async (queue, jobId, event) => {
-    if (getRedisClient().status !== 'ready') throw new Error('Redis unavailable for the outbox relay');
     await getOrCreateQueue(queue).add(event.type, event, { jobId });
   });
 
@@ -69,7 +67,7 @@ export function createFocusCompletionWorkers() {
         const queue = consumer.queue!;
         const worker = createDlqWorker<DomainEventEnvelope>(
           queue, job => processFocusCompletionJob(queue, job.data),
-          { connection: getRedisClient(), concurrency: 5 },
+          { concurrency: 5 },
         );
         worker.on('error', error => logger.error('[focus] Consumer worker error', error, { queue }));
         workers.push(worker);

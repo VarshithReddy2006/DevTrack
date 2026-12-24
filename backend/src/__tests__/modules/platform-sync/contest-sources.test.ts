@@ -15,26 +15,12 @@ import {
   SIX_HOURS_MS,
 } from '../../../shared/jobs/contestRefreshWorker.js';
 
-// In-memory Redis store for testing cache behavior
-const redisStore = new Map<string, string>();
-vi.mock('../../../shared/redis/client.js', () => ({
-  isRedisConfigured: vi.fn().mockReturnValue(true),
-  getRedisClient: vi.fn().mockReturnValue({
-    status: 'ready',
-    get: vi.fn(async (key: string) => redisStore.get(key) ?? null),
-    set: vi.fn(async (key: string, val: string) => {
-      redisStore.set(key, val);
-      return 'OK';
-    }),
-    ttl: vi.fn(async () => 21600),
-  }),
-}));
+// MongoDB-only contest storage (Redis removed).
 
 describe('Contest Ingestion Adapters & Circuit Breaker', () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(async () => {
-    redisStore.clear();
     circuitBreakers.codeforces.reset();
     circuitBreakers.leetcode.reset();
     circuitBreakers.atcoder.reset();
@@ -262,7 +248,7 @@ describe('Contest Ingestion Adapters & Circuit Breaker', () => {
   });
 
   describe('ContestRefreshService Fault Tolerance & Stale Fallback', () => {
-    it('upserts contests into DsaContest and caches in Redis when successful', async () => {
+    it('upserts contests into DsaContest when successful', async () => {
       const nowSec = Math.floor(Date.now() / 1000);
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
@@ -287,16 +273,11 @@ describe('Contest Ingestion Adapters & Circuit Breaker', () => {
       expect(res.stale).toBe(false);
       expect(res.contests).toHaveLength(1);
 
-      // Verify DB persistence
+      // Verify DB persistence (source of truth after Redis removal)
       const inDb = await DsaContest.findOne({ externalId: '3001', platform: 'codeforces', kind: 'scheduled' });
       expect(inDb).not.toBeNull();
       expect(inDb?.contestName).toBe('Codeforces Global Round 28');
       expect(inDb?.stale).toBe(false);
-
-      // Verify Redis cache
-      const cached = redisStore.get('devtrack:contests:upcoming:codeforces');
-      expect(cached).toBeDefined();
-      expect(cached).toContain('Codeforces Global Round 28');
     });
 
     it('enforces unique compound index on { platform, externalId, kind } for scheduled contests', async () => {
@@ -400,22 +381,21 @@ describe('Contest Ingestion Adapters & Circuit Breaker', () => {
       expect(leetcodeDoc).not.toBeNull();
     });
 
-    it('falls back to stale cache without crashing when provider times out', async () => {
-      // 1. Seed existing cache in Redis
-      const existingContest = {
-        platform: 'codeforces' as const,
+    it('falls back to stale MongoDB contests without crashing when provider times out', async () => {
+      // 1. Seed existing scheduled contest in MongoDB
+      await DsaContest.create({
+        platform: 'codeforces',
         externalId: 'cached-100',
         contestName: 'Cached Codeforces Round',
         startTime: new Date(Date.now() + 5000),
         endTime: new Date(Date.now() + 15000),
         durationSeconds: 10000,
         url: 'https://codeforces.com/contests/cached-100',
-        phase: 'BEFORE' as const,
-        kind: 'scheduled' as const,
+        phase: 'BEFORE',
+        kind: 'scheduled',
         stale: false,
         fetchedAt: new Date(),
-      };
-      redisStore.set('devtrack:contests:upcoming:codeforces', JSON.stringify([existingContest]));
+      });
 
       // 2. Mock external outage / timeout
       globalThis.fetch = vi.fn().mockRejectedValue(new Error('Gateway Timeout 504'));

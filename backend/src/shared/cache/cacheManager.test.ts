@@ -1,21 +1,27 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cacheManager, CACHE_KEYS } from './cacheManager.js';
-import { deferred, entries, redis } from '../../__tests__/fixtures/cacheRedis.js';
 import { getMetricsSnapshot } from '../requestMetrics.js';
 
-vi.mock('../redis/client.js', async () => {
-  const { redis } = await import('../../__tests__/fixtures/cacheRedis.js');
-  return { getRedisClient: () => redis };
-});
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
 vi.mock('../logger.js', () => ({ logger: { debug: vi.fn(), warn: vi.fn() } }));
 
-beforeEach(() => {
-  entries.clear(); redis.status = 'ready';
-  redis.mget.mockReset(); redis.eval.mockReset();
+const key = CACHE_KEYS.dashboard('owner');
+
+beforeEach(async () => {
+  await cacheManager.invalidateDashboard('owner');
+  await cacheManager.invalidateDashboard('other');
   vi.clearAllMocks();
 });
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
-const key = CACHE_KEYS.dashboard('owner');
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 it('coalesces ten simultaneous cold and expired reads into one load per batch', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -29,16 +35,6 @@ it('coalesces ten simultaneous cold and expired reads into one load per batch', 
     vi.setSystemTime(Date.now() + 300_001);
   }
   expect(cacheManager.getReadStats().inFlight).toBe(0);
-});
-
-it('expires generation keys for 24 hours after invalidation', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
-  await cacheManager.invalidateDashboard('owner');
-
-  const generation = entries.get(`${key}:generation`);
-  expect(generation).toBeDefined();
-  expect(generation!.expires! - Date.now()).toBe(24 * 60 * 60 * 1000);
 });
 
 it('keeps users isolated and reloads only the invalidated dashboard', async () => {
@@ -75,17 +71,14 @@ it('detaches an invalidated load without letting its cleanup remove a newer load
   expect(await cacheManager.getOrSet(key, async () => 'wrong')).toBe('fresh');
 });
 
-it('rejects a stale cache fill after the generation expires', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
+it('rejects a stale cache fill after invalidation', async () => {
   const old = deferred<string>();
   const started = deferred<void>();
   const read = cacheManager.getOrSet(key, () => { started.resolve(); return old.promise; });
   await started.promise;
   await cacheManager.invalidateDashboard('owner');
-  vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
   old.resolve('stale');
   await read;
-  expect(entries.has(key)).toBe(false);
   expect(await cacheManager.getOrSet(key, async () => 'fresh')).toBe('fresh');
 });
 
@@ -98,38 +91,8 @@ it('releases failed loaders and allows a subsequent retry', async () => {
   expect(await cacheManager.getOrSet(key, async () => 'recovered')).toBe('recovered');
 });
 
-it('treats malformed cache JSON as a miss', async () => {
-  entries.set(key, { value: '{broken' });
-  expect(await cacheManager.getOrSet(key, async () => ({ value: 3 }))).toEqual({ value: 3 });
-  expect(JSON.parse(entries.get(key)!.value)).toEqual({ value: 3 });
-});
-
-it.each(['offline', 'read-error', 'fill-error'] as const)('returns database results during %s', async failure => {
-  if (failure === 'offline') redis.status = 'end';
-  if (failure === 'read-error') redis.mget.mockRejectedValue(new Error('Redis read failed'));
-  if (failure === 'fill-error') redis.eval.mockRejectedValue(new Error('Redis fill failed'));
-  const load = vi.fn(async () => ({ value: 3 }));
-  expect(await Promise.all(Array.from({ length: 10 }, () => cacheManager.getOrSet(key, load))))
-    .toEqual(Array(10).fill({ value: 3 }));
-  expect(load).toHaveBeenCalledTimes(1);
-  expect(cacheManager.getReadStats().inFlight).toBe(0);
-});
-
-it('does not reject committed writes when invalidation fails', async () => {
-  redis.eval.mockRejectedValueOnce(new Error('Redis offline'));
+it('does not throw when invalidating all user cache keys', async () => {
   await expect(cacheManager.invalidateAllUserCache('owner')).resolves.toBeUndefined();
-});
-
-it('bounds stalled Redis reads and still coalesces the database fallback', async () => {
-  vi.useFakeTimers();
-  redis.mget.mockImplementation(() => new Promise(() => {}));
-  const fallback = deferred<string>();
-  const load = vi.fn(() => fallback.promise);
-  const reads = Array.from({ length: 10 }, () => cacheManager.getOrSet(key, load));
-  await vi.advanceTimersByTimeAsync(500);
-  fallback.resolve('fresh');
-  expect(await Promise.all(reads)).toEqual(Array(10).fill('fresh'));
-  expect(load).toHaveBeenCalledTimes(1);
 });
 
 it('reports cache counters in the existing request metrics snapshot', async () => {
@@ -143,33 +106,15 @@ it('reports cache counters in the existing request metrics snapshot', async () =
   expect(after.inFlight).toBe(0);
 });
 
-it('uses non-blocking scan in getCacheStats instead of redis.keys', async () => {
-  const scanMock = vi.fn()
-    .mockResolvedValueOnce(['12', ['cache:dashboard:u1', 'cache:dashboard:u2']])
-    .mockResolvedValueOnce(['0', ['cache:dashboard:u3']]);
-  const keysMock = vi.fn(() => { throw new Error('Blocking keys() must not be called'); });
-  (redis as any).scan = scanMock;
-  (redis as any).keys = keysMock;
-
+it('returns cache stats from bounded in-memory LRU cache', async () => {
+  await cacheManager.getOrSet(key, async () => 'data');
   const stats = await cacheManager.getCacheStats('cache:dashboard:*');
-  expect(stats).toEqual({ keys: 3, memory: 'N/A' });
-  expect(keysMock).not.toHaveBeenCalled();
-  expect(scanMock).toHaveBeenCalledTimes(2);
+  expect(stats.keys).toBeGreaterThanOrEqual(1);
+  expect(stats.memory).toBe('in-memory-lru');
 });
 
-it('falls back cleanly when getStale or warmUserCache hits cacheCommand timeout', async () => {
-  vi.useFakeTimers();
-  (redis as any).get = vi.fn(() => new Promise(() => {}));
-  (redis as any).pipeline = vi.fn(() => ({
-    set: vi.fn().mockReturnThis(),
-    exec: vi.fn(() => new Promise(() => {})),
-  }));
-
-  const stalePromise = cacheManager.getStale(key, async () => 'db-fallback');
-  await vi.advanceTimersByTimeAsync(500);
-  expect(await stalePromise).toEqual({ data: 'db-fallback', isStale: false });
-
-  const warmPromise = cacheManager.warmUserCache('u1', { analytics: {}, streak: {}, xp: {} });
-  await vi.advanceTimersByTimeAsync(500);
-  await expect(warmPromise).resolves.toBeUndefined();
+it('supports getStale and warmUserCache without external Redis', async () => {
+  const stale = await cacheManager.getStale(key, async () => 'db-fallback');
+  expect(stale).toEqual({ data: 'db-fallback', isStale: false });
+  await expect(cacheManager.warmUserCache('u1', { analytics: {}, streak: {}, xp: {} })).resolves.toBeUndefined();
 });

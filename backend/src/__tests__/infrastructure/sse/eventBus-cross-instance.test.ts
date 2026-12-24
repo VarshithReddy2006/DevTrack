@@ -1,58 +1,52 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Minimal in-memory stand-in for a shared Redis: every instance created through the
-// ioredis mock below sees the same set of pub/sub subscribers.
-type MessageHandler = (channel: string, message: string) => void;
-const subscribersByChannel = new Map<string, Set<MessageHandler>>();
-const constructedWith: unknown[][] = [];
+type StoredRow = {
+  _id: any;
+  eventId: string;
+  seq: number;
+  origin: string;
+  userId: string;
+  type: string;
+  timestamp: string;
+  committedAt: Date;
+  payload?: Record<string, unknown>;
+  stats?: Record<string, unknown>;
+  expiresAt: Date;
+};
 
-vi.mock('ioredis', () => {
-  return {
-    default: class FakeRedis {
-      public status = 'ready';
-      public options: Record<string, unknown> = {};
-      private handlers: Record<string, ((...args: any[]) => void)[]> = {};
+const busStore = vi.hoisted(() => ({ rows: [] as StoredRow[], seq: 0 }));
 
-      constructor(...args: unknown[]) {
-        constructedWith.push(args);
-        const last = args[args.length - 1];
-        if (last && typeof last === 'object') this.options = last as Record<string, unknown>;
-      }
-
-      on(event: string, handler: (...args: any[]) => void) {
-        (this.handlers[event] ||= []).push(handler);
-        return this;
-      }
-
-      emit(event: string, ...args: any[]) {
-        for (const handler of this.handlers[event] ?? []) handler(...args);
-      }
-
-      connect = vi.fn().mockImplementation(async () => {
-        this.emit('ready');
-      });
-
-      subscribe = vi.fn().mockImplementation(async (channel: string) => {
-        const set = subscribersByChannel.get(channel) ?? new Set<MessageHandler>();
-        for (const handler of this.handlers['message'] ?? []) set.add(handler as MessageHandler);
-        subscribersByChannel.set(channel, set);
-      });
-
-      publish = vi.fn().mockImplementation(async (channel: string, message: string) => {
-        const set = subscribersByChannel.get(channel);
-        for (const handler of set ?? []) handler(channel, message);
-        return set?.size ?? 0;
-      });
-
-      disconnect = vi.fn().mockImplementation(() => {
-        this.status = 'end';
-      });
-    },
-  };
-});
+vi.mock('../../../shared/mongo/sseEventStore.js', () => ({
+  SSE_EVENT_TTL_MS: 300_000,
+  SSE_CURSOR_LOOKBACK_MS: 5_000,
+  persistSseEvent: vi.fn(async (input: Omit<StoredRow, '_id' | 'seq' | 'committedAt' | 'expiresAt'>) => {
+    if (busStore.rows.some((r) => r.eventId === input.eventId)) return;
+    busStore.rows.push({
+      _id: `oid-${++busStore.seq}`,
+      seq: busStore.seq,
+      ...input,
+      committedAt: new Date(),
+      expiresAt: new Date(Date.now() + 300_000),
+    });
+  }),
+  getLatestSseCursor: vi.fn(async () => {
+    const now = new Date();
+    return { committedAt: now, initialFloor: now };
+  }),
+  fetchCrossProcessSseEvents: vi.fn(async (cursor: { committedAt: Date; initialFloor: Date } | null, userIds: string[], excludeOrigin: string) => {
+    const minTs = cursor ? Math.max(cursor.initialFloor.getTime(), cursor.committedAt.getTime() - 5_000) : 0;
+    return busStore.rows
+      .filter((r) => userIds.includes(r.userId) && r.origin !== excludeOrigin && r.committedAt.getTime() >= minTs)
+      .sort((a, b) => a.committedAt.getTime() - b.committedAt.getTime() || a.seq - b.seq);
+  }),
+  replayMissedSseEvents: vi.fn(async (userId: string, lastEventId: string) => {
+    const anchor = busStore.rows.find((r) => r.userId === userId && r.eventId === lastEventId);
+    if (!anchor) return [];
+    return busStore.rows.filter((r) => r.userId === userId && r.seq > anchor.seq).sort((a, b) => a.seq - b.seq);
+  }),
+}));
 
 import { EventBus, type SseClient, type SseEvent } from '../../../shared/sse/eventBus.js';
-import { getRedisClient, isRedisConfigured, createRedisConnection } from '../../../shared/redis/client.js';
 
 function makeClient(id: string, userId: string): { client: SseClient; chunks: string[] } {
   const chunks: string[] = [];
@@ -75,111 +69,65 @@ function makeClient(id: string, userId: string): { client: SseClient; chunks: st
   return { client, chunks };
 }
 
-describe('Redis config from discrete host/port variables', () => {
-  const saved = { ...process.env };
-
+describe('EventBus cross-instance delivery via MongoDB sseEventStore', () => {
   beforeEach(() => {
-    delete process.env.REDIS_URL;
-    delete process.env.REDIS_HOST;
-    delete process.env.REDIS_PORT;
-    delete process.env.REDIS_PASSWORD;
-    constructedWith.length = 0;
-    subscribersByChannel.clear();
+    busStore.rows.length = 0;
+    busStore.seq = 0;
+    vi.clearAllMocks();
   });
 
-  afterEach(() => {
-    process.env = { ...saved };
-  });
-
-  it('is not configured when neither REDIS_URL nor REDIS_HOST is set', () => {
-    expect(isRedisConfigured()).toBe(false);
-  });
-
-  it('is configured by REDIS_HOST alone', () => {
-    process.env.REDIS_HOST = 'redis';
-    expect(isRedisConfigured()).toBe(true);
-  });
-
-  it('connects with host, port and password when REDIS_URL is unset', () => {
-    process.env.REDIS_HOST = 'redis';
-    process.env.REDIS_PORT = '6380';
-    process.env.REDIS_PASSWORD = 's3cret';
-
-    createRedisConnection({ lazyConnect: true });
-
-    expect(constructedWith).toHaveLength(1);
-    expect(constructedWith[0][0]).toMatchObject({
-      host: 'redis',
-      port: 6380,
-      password: 's3cret',
-      lazyConnect: true,
-    });
-  });
-
-  it('prefers REDIS_URL when both are set', () => {
-    process.env.REDIS_URL = 'redis://cache.internal:6379';
-    process.env.REDIS_HOST = 'redis';
-
-    createRedisConnection();
-
-    expect(constructedWith[0][0]).toBe('redis://cache.internal:6379');
-  });
-});
-
-describe('EventBus cross-instance delivery over shared Redis', () => {
-  const saved = { ...process.env };
-
-  beforeEach(() => {
-    delete process.env.REDIS_URL;
-    process.env.REDIS_HOST = 'redis';
-    constructedWith.length = 0;
-    subscribersByChannel.clear();
-  });
-
-  afterEach(() => {
-    process.env = { ...saved };
-  });
-
-  it('delivers an event published on instance A to a client on instance B', async () => {
-    // Opens the shared client that publishToRedis() checks before it publishes.
-    getRedisClient();
-
-    const busA = new EventBus();
-    const busB = new EventBus();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    const { client, chunks } = makeClient('c1', 'user-1');
-    busB.register(client);
-
-    const event: SseEvent = {
-      type: 'runtime_state_patch',
-      timestamp: new Date().toISOString(),
-      userId: 'user-1',
-      payload: { xp: 42 },
-    };
-    busA.publish(event, 'user-1');
-    await new Promise((resolve) => setTimeout(resolve, 20));
-
-    const received = chunks.join('');
-    expect(received).toContain('data: ');
-    expect(received).toContain('"xp":42');
-
-    busA.shutdown();
-    busB.shutdown();
-  });
-
-  it('subscribes again after the subscriber connection closes and recovers', async () => {
+  it('reports hasRedisPubSub() === false after Redis removal', () => {
     const bus = new EventBus();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    const subscriber = (bus as any).redisSubscriber;
-    expect(subscriber.subscribe).toHaveBeenCalledTimes(1);
-
-    subscriber.emit('close');
-    subscriber.emit('ready');
-    await new Promise((resolve) => setTimeout(resolve, 20));
-
-    expect(subscriber.subscribe).toHaveBeenCalledTimes(2);
+    expect(bus.hasRedisPubSub()).toBe(false);
     bus.shutdown();
+  });
+
+  it('delivers an event published on instance A to a client on instance B via MongoDB polling', async () => {
+    const a = new EventBus();
+    const b = new EventBus();
+    const { client, chunks } = makeClient('c-b', 'user-1');
+    b.register(client);
+
+    a.publish({ id: 'evt-1', type: 'xp_updated', timestamp: '2026-12-24T00:00:00Z', userId: 'user-1', payload: { delta: 10 } } as SseEvent, 'user-1');
+    await b.pollCrossProcessOnce();
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]).toContain('evt-1');
+    expect(chunks[0]).toContain('xp_updated');
+    a.shutdown();
+    b.shutdown();
+  });
+
+  it('does not deliver the same event twice on the publishing instance or across overlapping polls', async () => {
+    const a = new EventBus();
+    const b = new EventBus();
+    const onA = makeClient('c-a', 'user-1');
+    const onB = makeClient('c-b', 'user-1');
+    a.register(onA.client);
+    b.register(onB.client);
+
+    a.publish({ id: 'evt-dup', type: 'xp_updated', timestamp: '2026-12-24T00:00:00Z', userId: 'user-1', payload: { delta: 5 } } as SseEvent, 'user-1');
+    await a.pollCrossProcessOnce();
+    await b.pollCrossProcessOnce();
+    await b.pollCrossProcessOnce();
+
+    expect(onA.chunks).toHaveLength(1);
+    expect(onB.chunks).toHaveLength(1);
+    a.shutdown();
+    b.shutdown();
+  });
+
+  it('isolates events per user across instances', async () => {
+    const a = new EventBus();
+    const b = new EventBus();
+    const onOther = makeClient('c-other', 'user-2');
+    b.register(onOther.client);
+
+    a.publish({ id: 'evt-iso', type: 'sync_completed', timestamp: '2026-12-24T00:00:00Z', userId: 'user-1', payload: {} } as SseEvent, 'user-1');
+    await b.pollCrossProcessOnce();
+
+    expect(onOther.chunks).toHaveLength(0);
+    a.shutdown();
+    b.shutdown();
   });
 });

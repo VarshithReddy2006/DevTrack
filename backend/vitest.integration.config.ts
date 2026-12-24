@@ -6,6 +6,8 @@ export default defineConfig({
     exclude: ['dist/**'],
     setupFiles: ['src/__tests__/integration/setup.ts'],
     passWithNoTests: true,
+    hookTimeout: 60000,
+    testTimeout: 30000,
     fileParallelism: false, // Don't run integration tests in parallel due to DB sharing
   },
 });

@@ -2,7 +2,6 @@ import { NotificationRecord } from '../../../db/models/notification.model.js';
 import { ProcessedEvent } from '../../../db/models/processedEvent.model.js';
 import { UserSettings } from '../../../db/models/userSettings.model.js';
 import { eventBus } from '../../../shared/sse/eventBus.js';
-import { getRedisClient, isRedisConfigured } from '../../../shared/redis/client.js';
 import { logger } from '../../../shared/logger.js';
 import { sendContestPush } from '../pushNotification.service.js';
 
@@ -38,7 +37,7 @@ const DEDUP_TTL_SECONDS = 24 * 60 * 60;
 const CLAIM_LEASE_SECONDS = 10 * 60;
 export const CONTEST_ALERT_USER_BATCH_SIZE = 100;
 
-type EventClaim = { store: 'redis'; redis: ReturnType<typeof getRedisClient> } | { store: 'mongo' };
+type EventClaim = { store: 'mongo' };
 
 type OptedInSettings = {
   userId?: { toString(): string } | null;
@@ -54,30 +53,10 @@ function isDuplicateKeyError(err: unknown): boolean {
 }
 
 /**
- * Atomically claims the event before any alert goes out. Redis SET NX EX is used when it
- * is ready; when Redis is unconfigured, not ready or erroring, the unique
- * (consumer, eventId) index on ProcessedEvent does the same job.
+ * Atomically claims the event before any alert goes out using the unique
+ * (consumer, eventId) index on ProcessedEvent in MongoDB.
  */
-async function claimEvent(eventId: string, dedupKey: string): Promise<EventClaim | null> {
-  const redis = isRedisConfigured() ? getRedisClient() : null;
-
-  if (redis && redis.status === 'ready') {
-    try {
-      const acquired = await redis.set(dedupKey, 'processing', 'EX', CLAIM_LEASE_SECONDS, 'NX');
-      return acquired ? { store: 'redis', redis } : null;
-    } catch (err) {
-      logger.warn('[contest-alert-consumer] Redis claim failed, using ProcessedEvent fallback', {
-        eventId,
-        error: errorMessage(err),
-      });
-    }
-  } else if (redis) {
-    logger.warn('[contest-alert-consumer] Redis not ready, using ProcessedEvent fallback', {
-      eventId,
-      redisStatus: redis.status,
-    });
-  }
-
+async function claimEvent(eventId: string, _dedupKey: string): Promise<EventClaim | null> {
   try {
     await ProcessedEvent.create({
       consumer: CONTEST_ALERT_CONSUMER,
@@ -94,22 +73,18 @@ async function claimEvent(eventId: string, dedupKey: string): Promise<EventClaim
   }
 }
 
-async function markEventDone(claim: EventClaim, eventId: string, dedupKey: string): Promise<void> {
+async function markEventDone(claim: EventClaim, eventId: string, _dedupKey: string): Promise<void> {
   try {
-    if (claim.store === 'redis') {
-      await claim.redis.set(dedupKey, 'done', 'EX', DEDUP_TTL_SECONDS);
-    } else {
-      await ProcessedEvent.updateOne(
-        { consumer: CONTEST_ALERT_CONSUMER, eventId },
-        {
-          $set: {
-            processedAt: new Date(),
-            ttlExpiresAt: new Date(Date.now() + DEDUP_TTL_SECONDS * 1000),
-            result: { success: true },
-          },
-        }
-      );
-    }
+    await ProcessedEvent.updateOne(
+      { consumer: CONTEST_ALERT_CONSUMER, eventId },
+      {
+        $set: {
+          processedAt: new Date(),
+          ttlExpiresAt: new Date(Date.now() + DEDUP_TTL_SECONDS * 1000),
+          result: { success: true },
+        },
+      }
+    );
   } catch (err) {
     // Alerts already went out. If the lease expires and the event is replayed, the
     // per-user notification upsert still stops a second alert.
@@ -123,13 +98,9 @@ async function markEventDone(claim: EventClaim, eventId: string, dedupKey: strin
 
 // Same idea as executeInboxNonTransactional: drop the claim on failure so a retry is not
 // skipped as a duplicate.
-async function releaseEvent(claim: EventClaim, eventId: string, dedupKey: string): Promise<void> {
+async function releaseEvent(claim: EventClaim, eventId: string, _dedupKey: string): Promise<void> {
   try {
-    if (claim.store === 'redis') {
-      await claim.redis.del(dedupKey);
-    } else {
-      await ProcessedEvent.deleteOne({ consumer: CONTEST_ALERT_CONSUMER, eventId });
-    }
+    await ProcessedEvent.deleteOne({ consumer: CONTEST_ALERT_CONSUMER, eventId });
   } catch (err) {
     logger.error('[contest-alert-consumer] Failed to release contest alert claim', err, {
       eventId,

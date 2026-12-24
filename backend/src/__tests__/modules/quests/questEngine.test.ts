@@ -177,15 +177,9 @@ describe('quest generation and period rules', () => {
       const results = await Promise.all(Array.from({ length: 5 }, () => generateUserQuests(userId, now)));
       expect(results.every(rows => rows.length === 5)).toBe(true);
       expect(await UserQuestProgress.countDocuments({ userId })).toBe(5);
-      expect(mockRedis.set).toHaveBeenCalledWith(
-        expect.stringContaining(`quest-gen:${userId}:`),
-        expect.any(String),
-        'PX',
-        5000,
-        'NX',
-      );
-      expect(mockRedis.eval).toHaveBeenCalled();
-      expect(heldLocks.size).toBe(0);
+      // Idempotency is enforced by MongoDB unique index + transaction without Redis locks.
+      expect(mockRedis.set).not.toHaveBeenCalled();
+      expect(mockRedis.eval).not.toHaveBeenCalled();
     } finally {
       fixtures.isRedisConfigured.mockReturnValue(false);
     }

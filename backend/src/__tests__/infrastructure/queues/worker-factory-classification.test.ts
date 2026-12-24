@@ -3,17 +3,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Same stubbing approach as __tests__/dlq/dlq.test.ts: capture the processor
 // WorkerFactory hands to BullMQ and drive it by hand, no Redis involved.
 const state = vi.hoisted(() => ({ processor: undefined as undefined | ((job: any) => Promise<unknown>), permanent: vi.fn() }));
-vi.mock('bullmq', () => ({
+vi.mock('../../../shared/mongo/jobQueue.js', () => ({
   Worker: class {
     constructor(_queue: string, processor: (job: any) => Promise<unknown>) { state.processor = processor; }
     on() {}
   },
   UnrecoverableError: class extends Error {},
   Queue: class {},
+  MongoWorker: class {
+    constructor(_queue: string, processor: (job: any) => Promise<unknown>) { state.processor = processor; }
+    on() {}
+  },
+  MongoQueue: class {},
 }));
 vi.mock('../../../shared/logger.js', () => ({ logger: { info() {}, warn() {}, error() {}, debug() {} } }));
 vi.mock('../../../shared/redis/index.js', () => ({ getRedisClient: () => ({}) }));
-vi.mock('../../../shared/tracing/queueTelemetry.js', () => ({ getQueueTelemetry: () => undefined }));
 vi.mock('../../../shared/jobs/dlq.service.js', () => ({ attachWorkerDlq: () => {} }));
 vi.mock('../../../infrastructure/queues/DeadLetterHandler.js', () => ({
   DeadLetterHandler: { handlePermanentFailure: (...args: unknown[]) => state.permanent(...args) },
