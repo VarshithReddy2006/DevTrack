@@ -173,7 +173,9 @@ export class AIResponseAuditLogClass {
   }
 
   search(query: string, limit = 100): Promise<AuditLogEntry[]> {
-    const pattern = new RegExp(escapeRegExp(query), 'i');
+    const trimmed = typeof query === 'string' ? query.trim().slice(0, 200) : '';
+    if (!trimmed) return Promise.resolve([]);
+    const pattern = new RegExp(escapeRegExp(trimmed), 'i');
     return this.findEntries({ $or: [{ requestType: pattern }, { userId: pattern }] }, limit);
   }
 
@@ -221,7 +223,10 @@ export class AIResponseAuditLogClass {
       totalRequests: totals?.totalRequests ?? 0,
       totalTokens: totals?.totalTokens ?? 0,
       averageLatency: Math.round(totals?.averageLatency ?? 0),
-      cacheHitRate: totals ? Math.round((totals.cachedCount / totals.totalRequests) * 100) : 0,
+      cacheHitRate:
+        totals && totals.totalRequests > 0
+          ? Math.round((totals.cachedCount / totals.totalRequests) * 100)
+          : 0,
       moderationFlagCount: totals?.moderationFlagCount ?? 0,
       hallucinationFlagCount: totals?.hallucinationFlagCount ?? 0,
       safetyViolationCount: totals?.safetyViolationCount ?? 0,
@@ -236,6 +241,9 @@ export class AIResponseAuditLogClass {
   }
 
   async clearOldEntries(days: number): Promise<number> {
+    if (typeof days !== 'number' || !Number.isFinite(days) || days < 0) {
+      throw Object.assign(new Error('days must be a non-negative finite number'), { statusCode: 400 });
+    }
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const { deletedCount } = await AuditLogModel.deleteMany({ createdAt: { $lt: cutoff } });
     return deletedCount;

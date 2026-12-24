@@ -139,6 +139,9 @@ class AIProviderAdapterClass {
    * Generate AI response with provider abstraction
    */
   async generateResponse(request: AIRequest): Promise<AIResponse> {
+    if (!request || typeof request.prompt !== 'string' || !request.prompt.trim()) {
+      throw Object.assign(new Error('AI request prompt must be a non-empty string'), { statusCode: 400 });
+    }
     const primary = request.providerPreference ?? this.getCurrentProvider();
     const chain = inferenceChain(primary);
     const startTime = Date.now();
@@ -218,6 +221,9 @@ class AIProviderAdapterClass {
    * - There is no response cache here (the LLMGateway owns prompt-hash caching).
    */
   async *streamResponse(request: AIRequest, options: AIStreamOptions = {}): AsyncGenerator<AIStreamEvent> {
+    if (!request || typeof request.prompt !== 'string' || !request.prompt.trim()) {
+      throw Object.assign(new Error('AI request prompt must be a non-empty string'), { statusCode: 400 });
+    }
     const primary = request.providerPreference ?? this.getCurrentProvider();
     const chain = inferenceChain(primary);
     const startTime = Date.now();

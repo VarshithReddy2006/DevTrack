@@ -82,10 +82,18 @@ class AICacheManagerClass {
     // Overwriting a key makes it the most recent one and needs no extra room
     this.cache.delete(key);
 
+    // Finite nonpositive TTL skips caching so zero/negative TTLs never create live entries
+    if (typeof ttl === 'number' && Number.isFinite(ttl) && ttl <= 0) {
+      logger.debug('[AICacheManager] Skipping cache set for non-positive TTL', { key, ttl });
+      return;
+    }
+
     // Check if cache is full
     if (this.cache.size >= this.maxCacheSize) {
       this.evictLeastRecentlyUsed();
     }
+
+    const effectiveTTL = typeof ttl === 'number' && Number.isFinite(ttl) ? ttl : this.defaultTTL;
 
     const entry: CacheEntry = {
       key,
@@ -94,7 +102,7 @@ class AICacheManagerClass {
       model,
       provider,
       timestamp: new Date(),
-      ttl: ttl || this.defaultTTL,
+      ttl: effectiveTTL,
       hitCount: 0,
       contextVersion,
     };
@@ -140,17 +148,29 @@ class AICacheManagerClass {
    */
   findSimilar(prompt: string, threshold: number = 0.8): CacheEntry | null {
     const semanticKey = this.generateSemanticKey(prompt);
-    
+    const now = Date.now();
+
     for (const [key, entry] of this.cache.entries()) {
+      if (now - entry.timestamp.getTime() > entry.ttl) {
+        this.cache.delete(key);
+        continue;
+      }
+
       const entrySemanticKey = this.generateSemanticKey(entry.prompt);
-      
+
       // Simple similarity check (in production would use cosine similarity on embeddings)
       if (semanticKey === entrySemanticKey) {
+        entry.hitCount++;
+        this.hitCount++;
+        // Refresh LRU recency
+        this.cache.delete(key);
+        this.cache.set(key, entry);
         logger.debug('[AICacheManager] Similar cache entry found', { semanticKey });
         return entry;
       }
     }
-    
+
+    this.missCount++;
     return null;
   }
 
@@ -240,13 +260,16 @@ class AICacheManagerClass {
    * Set max cache size
    */
   setMaxCacheSize(size: number): void {
+    if (!Number.isInteger(size) || size < 1) {
+      throw new RangeError('maxCacheSize must be a positive integer');
+    }
     this.maxCacheSize = size;
-    
+
     // Evict entries if new size is smaller
     while (this.cache.size > this.maxCacheSize) {
       this.evictLeastRecentlyUsed();
     }
-    
+
     logger.info('[AICacheManager] Max cache size updated', { size });
   }
 
@@ -254,6 +277,9 @@ class AICacheManagerClass {
    * Set default TTL
    */
   setDefaultTTL(ttl: number): void {
+    if (typeof ttl !== 'number' || !Number.isFinite(ttl) || ttl <= 0) {
+      throw new RangeError('defaultTTL must be a positive finite number');
+    }
     this.defaultTTL = ttl;
     logger.info('[AICacheManager] Default TTL updated', { ttl });
   }
