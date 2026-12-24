@@ -6,8 +6,7 @@ import { generateDailyMissions, generateWeeklyMissions } from '../../modules/mis
 import { getMissionPeriod, type MissionPeriodType } from '../../modules/missions/missionPeriod.js';
 import { MissionSweepCheckpoint } from '../../db/models/missionSweepCheckpoint.model.js';
 import { logger } from '../logger.js';
-import { getRedisClient } from '../redis/client.js';
-import { acquireDistributedLock } from '../redis/distributedLock.js';
+import { acquireDistributedLock } from '../locks/distributedLock.js';
 
 const SWEEP_LOCK_TTL_MS = 15 * 60 * 1000;
 
@@ -18,11 +17,8 @@ async function isPeriodCompleted(periodKey: string): Promise<boolean> {
 export async function runScheduledMissionSweep(type: MissionPeriodType, now = new Date()): Promise<void> {
   const period = getMissionPeriod(type, now);
 
-  // The durable checkpoint outlives Redis restarts and lock expiry, so check it first.
+  // The durable checkpoint outlives restarts and lock expiry, so check it first.
   if (await isPeriodCompleted(period.key)) return;
-
-  const redis = getRedisClient();
-  if (redis.status !== 'ready') throw new Error('Redis unavailable for scheduled mission generation');
 
   const lock = await acquireDistributedLock(`mission_sweep_${type}`, {
     lockKey: `missions:scheduler:${period.key}`,

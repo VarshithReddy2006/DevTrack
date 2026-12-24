@@ -136,26 +136,6 @@ export const workerDefinitions: { role: Role; queueName?: string; load(): Promis
     let worker: ReturnType<typeof m.startProjectIntelligenceWorker> | undefined;
     return { start: () => (worker = m.startProjectIntelligenceWorker()), stop: async () => { await worker?.close(); worker = undefined; } };
   } },
-  { role: 'readiness', queueName: 'readiness-skills', load: async () => {
-    const m = await import('../shared/jobs/workers/skillIntelligenceWorker.js');
-    let worker: ReturnType<typeof m.startSkillIntelligenceWorker> | undefined;
-    return { start: () => (worker = m.startSkillIntelligenceWorker()), stop: async () => { await worker?.close(); worker = undefined; } };
-  } },
-  { role: 'readiness', queueName: 'readiness-benchmarks', load: async () => {
-    const m = await import('../shared/jobs/workers/benchmarkWorker.js');
-    let worker: ReturnType<typeof m.startBenchmarkWorker> | undefined;
-    return { start: () => (worker = m.startBenchmarkWorker()), stop: async () => { await worker?.close(); worker = undefined; } };
-  } },
-  { role: 'readiness', queueName: 'readiness-roadmap', load: async () => {
-    const m = await import('../shared/jobs/workers/roadmapRecommendationWorker.js');
-    let worker: ReturnType<typeof m.startRoadmapRecommendationWorker> | undefined;
-    return { start: () => (worker = m.startRoadmapRecommendationWorker()), stop: async () => { await worker?.close(); worker = undefined; } };
-  } },
-  { role: 'readiness', queueName: 'readiness-aggregation', load: async () => {
-    const m = await import('../shared/jobs/workers/readinessAggregationWorker.js');
-    let worker: ReturnType<typeof m.startReadinessAggregationWorker> | undefined;
-    return { start: () => (worker = m.startReadinessAggregationWorker()), stop: async () => { await worker?.close(); worker = undefined; } };
-  } },
 ];
 
 export interface RuntimeServices {

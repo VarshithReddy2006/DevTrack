@@ -1,12 +1,12 @@
+import mongoose from 'mongoose';
 import { createWorkerRuntime, workerDefinitions } from '../../workers/worker-runtime.js';
-import { getRedisClient } from '../redis/index.js';
 
 let runtime: ReturnType<typeof createWorkerRuntime> | undefined;
 
-/** API and compatibility callers share one managed registry per process. */
+/** API and compatibility callers share one managed MongoDB worker registry per process. */
 export async function startAllWorkers(): Promise<void> {
   if (process.env.ENABLE_WORKERS === 'false') return;
-  if (getRedisClient().status !== 'ready') throw new Error('Redis must be ready before workers start');
+  if (mongoose.connection?.readyState !== 1) throw new Error('MongoDB must be ready before workers start');
   runtime ??= createWorkerRuntime('all', {
     validate: async () => {}, connect: async () => {}, disconnect: async () => {},
   });
@@ -27,7 +27,7 @@ export async function getRegisteredWorkerStatuses() {
     const name = queueName!;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (getRedisClient().status !== 'ready') throw new Error('Redis unavailable');
+      if (mongoose.connection?.readyState !== 1) throw new Error('MongoDB unavailable');
       const queue = getOrCreateQueue(name);
       const [counts, consumers] = await Promise.race([
         Promise.all([queue.getJobCounts(), queue.getWorkers()]),

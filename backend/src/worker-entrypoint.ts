@@ -3,7 +3,6 @@ import { shutdownTelemetry } from './instrumentation.js';
 import { createWorkerRuntime } from './workers/worker-runtime.js';
 
 let disconnectDatabase: (() => Promise<void>) | undefined;
-let disconnectRedis: (() => Promise<void>) | undefined;
 let stopHealthMonitor: (() => void) | undefined;
 let runtime: ReturnType<typeof createWorkerRuntime> | undefined;
 let shutdownPromise: Promise<void> | undefined;
@@ -39,8 +38,6 @@ process.on('uncaughtException', (error) => {
 async function main(): Promise<void> {
   runtime = createWorkerRuntime(process.argv[2] ?? (process.env.WORKER_TYPE || 'all'), {
     validate: async () => {
-      const redis = await import('./shared/redis/index.js');
-      disconnectRedis = redis.disconnectRedis;
       log = (await import('./shared/logger.js')).logger;
       log.info('[worker-entrypoint] Starting worker process', {
         event: 'worker_process_starting', workerType: runtime!.type, pid: process.pid,
@@ -68,7 +65,7 @@ async function main(): Promise<void> {
       try { await unifiedRuntimeStateService.flushPendingEvents(); } finally {
         try { await shutdownBrowserPool(); } finally {
           try { stopHealthMonitor?.(); } finally {
-            try { await disconnectDatabase?.(); } finally { await disconnectRedis?.(); }
+            await disconnectDatabase?.();
           }
         }
       }

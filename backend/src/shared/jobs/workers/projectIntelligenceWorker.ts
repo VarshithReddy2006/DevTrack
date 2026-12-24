@@ -1,6 +1,5 @@
 import { createDlqWorker } from '../dlq.service.js';
-import { Worker, Job } from 'bullmq';
-import { getRedisClient } from '../../redis/index.js';
+import { Worker, Job } from '../../mongo/jobQueue.js';
 import { QueueNames } from '../types.js';
 import { logger } from '../../logger.js';
 import { ProjectIntelligenceEngine } from '../../../modules/readiness/intelligence/ProjectIntelligenceEngine.js';
@@ -21,7 +20,7 @@ export function startProjectIntelligenceWorker(): Worker {
       }
       await TrustAwareReadinessScoringEngine.calculateReadinessScore({ userId });
     },
-    { connection: getRedisClient() }
+    {}
   );
 
   worker.on('failed', (job, err) => {

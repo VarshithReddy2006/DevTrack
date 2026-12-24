@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { Queue, Job, Worker, UnrecoverableError, type JobsOptions, type WorkerOptions } from 'bullmq';
-import { getRedisClient } from '../redis/client.js';
+import { Queue, Job, Worker, UnrecoverableError, type JobsOptions, type WorkerOptions } from '../mongo/jobQueue.js';
+import { acquireMongoLock, renewMongoLock, releaseMongoLock } from '../mongo/distributedLock.js';
 import { logger } from '../logger.js';
-import { getQueueTelemetry } from '../tracing/queueTelemetry.js';
 import { QueueNames } from './types.js';
 import { NonRetryableError } from '../../infrastructure/queues/ErrorClassifier.js';
 
@@ -33,9 +32,8 @@ export interface DlqEntry {
 class DlqManager {
   readonly queue: Queue<DlqEntry>;
   constructor(private parentQueue: string) {
-    // BullMQ rejects ':' in queue names. These entries wait for admin action;
-    // there is intentionally no consumer for this queue.
-    this.queue = new Queue<DlqEntry>(`${parentQueue}-dlq`, { connection: getRedisClient(), telemetry: getQueueTelemetry() });
+    // Entries wait for admin action; there is intentionally no consumer for this queue.
+    this.queue = new Queue<DlqEntry>(`${parentQueue}-dlq`);
   }
 
   async addFailedJob(job: Job, reason: string, attempts: number, maxAttempts: number, error?: Error): Promise<DlqEntry> {
@@ -198,37 +196,22 @@ export function createDlqWorker<T = any>(
       if (error instanceof NonRetryableError || error instanceof UnrecoverableError) job.discard();
       throw error;
     }
-  }, { telemetry: getQueueTelemetry(), ...options });
+  }, options);
   attachWorkerDlq(worker, queueName);
   return worker;
 }
 
 const DLQ_METRICS_PAGE_SIZE = 100;
-const DLQ_RENEW_LOCK_LUA = `
-if redis.call("get", KEYS[1]) == ARGV[1] then
-  return redis.call("pexpire", KEYS[1], ARGV[2])
-else
-  return 0
-end
-`;
-const DLQ_RELEASE_LOCK_LUA = `
-if redis.call("get", KEYS[1]) == ARGV[1] then
-  return redis.call("del", KEYS[1])
-else
-  return 0
-end
-`;
 const lockTokens = new Map<string, string>();
 
 async function acquireLockToken(key: string, ttlMs: number): Promise<string | null> {
   const token = randomUUID();
-  const acquired = await getRedisClient().set(`lock:${key}`, token, 'PX', ttlMs, 'NX') === 'OK';
-  return acquired ? token : null;
+  const res = await acquireMongoLock(`lock:${key}`, token, ttlMs);
+  return res.acquired ? token : null;
 }
 
 async function releaseLockToken(key: string, token: string): Promise<boolean> {
-  const deleted = await getRedisClient().eval(DLQ_RELEASE_LOCK_LUA, 1, `lock:${key}`, token);
-  return Number(deleted) > 0;
+  return releaseMongoLock(`lock:${key}`, token);
 }
 
 function startLockRenewal(key: string, token: string, ttlMs: number) {
@@ -236,10 +219,8 @@ function startLockRenewal(key: string, token: string, ttlMs: number) {
   const renew = async () => {
     if (stopped) return;
     try {
-      const renewed = await getRedisClient().eval(
-        DLQ_RENEW_LOCK_LUA, 1, `lock:${key}`, token, String(ttlMs),
-      );
-      if (Number(renewed) !== 1) logger.warn('[dlq] Replay lock lease was lost', { key });
+      const renewed = await renewMongoLock(`lock:${key}`, token, ttlMs);
+      if (!renewed) logger.warn('[dlq] Replay lock lease was lost', { key });
     } catch (error) {
       logger.warn('[dlq] Failed to renew replay lock lease', { key, error: String(error) });
     }
@@ -304,16 +285,15 @@ export const dlqService = {
   },
   async acquireLock(key: string, ttlMs = 10000): Promise<boolean> {
     const token = randomUUID();
-    const ok = await getRedisClient().set(`lock:${key}`, token, 'PX', ttlMs, 'NX') === 'OK';
-    if (ok) lockTokens.set(key, token);
-    return ok;
+    const res = await acquireMongoLock(`lock:${key}`, token, ttlMs);
+    if (res.acquired) lockTokens.set(key, token);
+    return res.acquired;
   },
   async releaseLock(key: string, token?: string): Promise<boolean> {
     const expectedToken = token ?? lockTokens.get(key);
     if (!expectedToken) return false;
     lockTokens.delete(key);
-    const deleted = await getRedisClient().eval(DLQ_RELEASE_LOCK_LUA, 1, `lock:${key}`, expectedToken);
-    return Number(deleted) > 0;
+    return releaseMongoLock(`lock:${key}`, expectedToken);
   },
 };
 export default dlqService;

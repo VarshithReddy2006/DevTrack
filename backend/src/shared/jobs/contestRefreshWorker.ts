@@ -1,8 +1,7 @@
-import { Worker, Job, Queue } from 'bullmq';
+import { Worker, Job, Queue } from '../mongo/jobQueue.js';
 import { logger } from '../logger.js';
 import { QueueNames } from './types.js';
 import { getOrCreateQueue } from './queueFactory.js';
-import { getRedisClient } from '../redis/client.js';
 import { createDlqWorker } from './dlq.service.js';
 import { contestRefreshService } from '../../modules/platform-sync/contests/contestRefresh.service.js';
 
@@ -37,7 +36,6 @@ export function startContestRefreshWorker(): Worker {
     QueueNames.CONTEST_REFRESH,
     processContestRefresh,
     {
-      connection: getRedisClient(),
       concurrency: 1,
     }
   );

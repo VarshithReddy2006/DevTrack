@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import type { Worker } from 'bullmq';
+import type { Worker } from '../shared/mongo/jobQueue.js';
 import csvParser from 'csv-parser';
 import { DatasetRegistry } from '../core/datasets/DatasetRegistry.js';
 import { DatasetResolver } from '../core/datasets/DatasetResolver.js';

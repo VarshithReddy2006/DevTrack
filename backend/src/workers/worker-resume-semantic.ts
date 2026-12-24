@@ -1,4 +1,4 @@
-import { Job, Worker } from 'bullmq';
+import { Job, Worker } from '../shared/mongo/jobQueue.js';
 import { WorkerFactory } from '../infrastructure/queues/WorkerFactory.js';
 import { logger } from '../shared/logger.js';
 import { QueueNames, type ResumeSemanticJobData } from '../shared/jobs/types.js';

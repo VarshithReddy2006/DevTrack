@@ -1,5 +1,5 @@
 // src/infrastructure/queues/QueueMetrics.ts
-import { Queue } from 'bullmq';
+import { Queue } from '../../shared/mongo/jobQueue.js';
 import { DeadLetterJob } from '../../db/models/deadLetterJob.model.js';
 import { QueueRegistry } from './QueueRegistry.js';
 

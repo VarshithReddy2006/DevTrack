@@ -4,17 +4,15 @@ import { scheduleQuestExpiration } from '../../modules/quests/questExpiration.wo
 // Runs DLQ cleanup, prunes expired SSE resources, and performs Redis hygiene.
 // Designed to run on a cron schedule via BullMQ repeatable jobs.
 
-import { Worker, Job, Queue } from 'bullmq';
-import type Redis from 'ioredis';
-import { getRedisClient, isRedisConfigured, withDistributedLock } from '../redis/index.js';
+import { Worker, Job, Queue } from '../mongo/jobQueue.js';
+import { withDistributedLock } from '../locks/distributedLock.js';
 import { logger } from '../logger.js';
-import { getQueueTelemetry } from '../tracing/queueTelemetry.js';
 import { createDlqWorker, dlqService, DLQ_QUEUE_NAMES } from './dlq.service.js';
 import { QueueNames, SystemMaintenanceJobData } from './types.js';
 import { runScheduledMissionSweep } from '../scheduler/missionScheduler.js';
 import { runScheduledSync } from '../syncScheduler.js';
 import { env } from '../../config/env.js';
-import { cleanupStaleLocks } from '../redis/syncLock.service.js';
+import { cleanupStaleLocks } from '../locks/syncLock.service.js';
 import { User, UserAnalytics, UserStreakLog } from '../../db/models/index.js';
 import { focusEngine } from '../../modules/activity/focusEngine.service.js';
 import { AntiGamingWorker } from '../../modules/profile/antiGaming.worker.js';
@@ -50,77 +48,13 @@ async function runCleanupFailedJobs(): Promise<void> {
   }
 }
 
-/**
- * Gives every key matching `pattern` that has lost its TTL a safety-net expiry. Each SCAN page
- * costs two pipelined round-trips (all TTL reads, then all repairs) instead of one per key.
- */
-async function repairMissingTtls(redis: Redis, pattern: string, ttlSeconds: number): Promise<number> {
-  let cursor = '0';
-  let repaired = 0;
-  do {
-    const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
-    cursor = nextCursor;
-    if (keys.length === 0) continue;
-
-    const ttlReplies = await redis.pipeline(keys.map((key) => ['ttl', key])).exec();
-    const orphaned = keys.filter((_, index) => {
-      const [err, ttl] = ttlReplies?.[index] ?? [new Error('missing pipeline reply'), null];
-      return !err && ttl === -1;
-    });
-    if (orphaned.length === 0) continue;
-
-    const expireReplies = await redis.pipeline(orphaned.map((key) => ['expire', key, ttlSeconds])).exec();
-    repaired += expireReplies ? expireReplies.filter(([err]) => !err).length : 0;
-  } while (cursor !== '0');
-  return repaired;
-}
-
 async function runPruneOldEvents(): Promise<void> {
-  logger.info('[maintenance] Pruning expired SSE streams and sequences');
-  if (!isRedisConfigured()) {
-    logger.info('[maintenance] Redis not configured; skipping SSE prune');
-    return;
-  }
-
-  try {
-    const redis = getRedisClient();
-    // Scan for orphaned sse:stream:* keys that lost their TTL; 10 min safety net
-    let pruned = await repairMissingTtls(redis, 'sse:stream:*', 600);
-    // Same for sse:seq:* keys
-    pruned += await repairMissingTtls(redis, 'sse:seq:*', 300);
-
-    // Trim the global event stream
-    const trimmed = await redis.xtrim('devtrack:events:stream', 'MAXLEN', '~', 50000);
-
-    logger.info('[maintenance] Prune completed', { pruned, streamTrimmed: trimmed });
-  } catch (err) {
-    logger.error('[maintenance] Prune failed', err);
-  }
+  // Redis streams removed; MongoDB TTL indexes handle ephemeral event expiration automatically.
+  logger.debug('[maintenance] Skipping SSE prune (Redis removed; MongoDB TTL active)');
 }
 
 async function runHealthCheck(): Promise<void> {
-  logger.info('[maintenance] Running Redis health check');
-  if (!isRedisConfigured()) {
-    logger.info('[maintenance] Redis not configured; skipping health check');
-    return;
-  }
-
-  try {
-    const redis = getRedisClient();
-    const start = Date.now();
-    await redis.ping();
-    const latencyMs = Date.now() - start;
-
-    const info = await redis.info('memory');
-    const usedMemoryMatch = info.match(/used_memory_human:([^\r\n]+)/);
-
-    logger.info('[maintenance] Health check passed', {
-      redisLatencyMs: latencyMs,
-      redisMemory: usedMemoryMatch?.[1]?.trim() ?? 'unknown',
-    });
-  } catch (err) {
-    logger.error('[maintenance] Health check failed', err);
-  }
+  logger.debug('[maintenance] Skipping Redis health check (Redis removed)');
 }
 
 async function runGenerateDailyMissions(): Promise<void> {
@@ -245,27 +179,18 @@ export async function runCheckContestStartingSoon(): Promise<number> {
   });
 
   let emitted = 0;
-  const redis = getRedisClient();
 
   for (const contest of contests) {
     const contestId = contest._id.toString();
     const eventId = `contest:alert:${contestId}`;
 
-    let lockAcquired = true;
-    if (redis && redis.status === 'ready') {
-      try {
-        const acquired = await redis.set(`devtrack:alert:lock:${eventId}`, '1', 'EX', 86400, 'NX');
-        if (!acquired) {
-          lockAcquired = false;
-        }
-      } catch (err) {
-        logger.warn('[maintenance] Redis lock failed for contest alert, proceeding with DB guard', { err });
-      }
-    }
-
-    if (!lockAcquired) continue;
-
-    await DsaContest.updateOne({ _id: contest._id }, { $set: { alertEmitted: true } });
+    // Atomic conditional claim on MongoDB prevents duplicate alerts across workers/replicas.
+    const claimed = await DsaContest.findOneAndUpdate(
+      { _id: contest._id, alertEmitted: { $ne: true } },
+      { $set: { alertEmitted: true } },
+      { new: true }
+    );
+    if (!claimed) continue;
 
     await handleContestStartingSoon({
       eventId,
@@ -394,8 +319,6 @@ export async function runCheckContestReminders(): Promise<{ morning: number; pre
 export function startMaintenanceWorker(): Worker<SystemMaintenanceJobData> {
   if (_worker) return _worker;
 
-  const redis = getRedisClient();
-
   _worker = createDlqWorker<SystemMaintenanceJobData>(
     QueueNames.SYSTEM_MAINTENANCE,
     async (job: Job<SystemMaintenanceJobData>) => {
@@ -473,12 +396,18 @@ export function startMaintenanceWorker(): Worker<SystemMaintenanceJobData> {
         case 'generate_daily_challenge':
           await seedDailyChallengeWindow();
           break;
-        case 'audit_public_profiles':
-          await AntiGamingWorker.startAuditJob(new Date(job.opts.prevMillis ?? job.timestamp));
+        case 'audit_public_profiles': {
+          const prev = job.opts.prevMillis;
+          const asOf = typeof prev === 'number' || typeof prev === 'string' || prev instanceof Date ? prev : job.timestamp;
+          await AntiGamingWorker.startAuditJob(new Date(asOf));
           break;
-        case 'seal_audit_checkpoint':
-          await runDailyAuditCheckpoint(new Date(job.opts.prevMillis ?? job.timestamp));
+        }
+        case 'seal_audit_checkpoint': {
+          const prev = job.opts.prevMillis;
+          const asOf = typeof prev === 'number' || typeof prev === 'string' || prev instanceof Date ? prev : job.timestamp;
+          await runDailyAuditCheckpoint(new Date(asOf));
           break;
+        }
         case 'reap_stale_focus_sessions':
           await focusEngine.reapStaleSessions();
           break;
@@ -508,7 +437,6 @@ export function startMaintenanceWorker(): Worker<SystemMaintenanceJobData> {
       }
     },
     {
-      connection: redis,
       concurrency: 1, // Maintenance is sequential
     }
   );
@@ -582,12 +510,7 @@ export async function schedulePlatformSyncSweep(queue: PlatformSyncScheduleQueue
  * Call once during boot to set up repeatable BullMQ jobs.
  */
 export async function scheduleMaintenanceTasks(): Promise<void> {
-  const redis = getRedisClient();
-
-  _queue = new Queue<SystemMaintenanceJobData>(QueueNames.SYSTEM_MAINTENANCE, {
-    connection: redis,
-    telemetry: getQueueTelemetry(),
-  });
+  _queue = new Queue<SystemMaintenanceJobData>(QueueNames.SYSTEM_MAINTENANCE);
 
   await scheduleQuestGeneration(_queue);
   await scheduleQuestExpiration(_queue);

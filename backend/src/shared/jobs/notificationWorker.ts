@@ -3,8 +3,7 @@
 // Delivers via the notification service (in-app + SSE).
 
 import { createDlqWorker } from './dlq.service.js';
-import { Worker, Job } from 'bullmq';
-import { getRedisClient } from '../redis/index.js';
+import { Worker, Job } from '../mongo/jobQueue.js';
 import { logger } from '../logger.js';
 import { QueueNames, JobRetryConfig } from './types.js';
 import { notificationService } from '../../modules/notifications/notification.service.js';
@@ -28,8 +27,6 @@ let _worker: Worker<NotificationJobData> | null = null;
 
 export function startNotificationWorker(): Worker<NotificationJobData> {
   if (_worker) return _worker;
-
-  const redis = getRedisClient();
 
   _worker = createDlqWorker<NotificationJobData>(
     QueueNames.NOTIFICATIONS,
@@ -103,7 +100,6 @@ export function startNotificationWorker(): Worker<NotificationJobData> {
       }
     },
     {
-      connection: redis,
       concurrency: 3,
       ...JobRetryConfig.standard,
     }

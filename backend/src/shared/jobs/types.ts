@@ -223,7 +223,6 @@ export const QueueNames = {
   // Render pool (WORKER_TYPE=render)
   OG_RENDER: 'domain-og-render',
   DOSSIER_RENDER: 'dossier-render',
-  RESUME_RENDER: 'resume-render',
 
   // AI pool (WORKER_TYPE=ai): job description parsing, match scoring, interview scoring
   JD_PARSE: 'jd-parse',
@@ -233,9 +232,6 @@ export const QueueNames = {
   INTERVIEW_GUARD: 'interview-guard',
   INTERVIEW_EVALUATE: 'interview-evaluate',
   INTERVIEW_TRANSCRIPTION: 'interview-transcription',
-
-  // DSA Execution & Evaluation
-  DSA_EVAL: 'dsa-eval',
 
   // Domain event consumers (outbox relay delivers here)
   DOMAIN_READINESS: 'domain-readiness',
@@ -247,10 +243,6 @@ export const QueueNames = {
   // Readiness Decoupled Pipelines
   READINESS_DSA: 'readiness-dsa',
   READINESS_PROJECTS: 'readiness-projects',
-  READINESS_SKILLS: 'readiness-skills',
-  READINESS_BENCHMARKS: 'readiness-benchmarks',
-  READINESS_ROADMAP: 'readiness-roadmap',
-  READINESS_AGGREGATION: 'readiness-aggregation',
   EVIDENCE_VERIFICATION: 'evidence-verification',
   
   // Resume Intelligence Pipelines
@@ -259,11 +251,9 @@ export const QueueNames = {
   RESUME_EMBEDDING: 'resume-embedding',
   RESUME_SEMANTIC: 'resume-semantic',
   RESUME_RECOMMENDATION: 'resume-recommendation',
-  RESUME_REPLAY: 'resume-replay',
   
   // Dataset Operationalization Pipelines
   DATASET_INGESTION: 'dataset-ingestion',
-  DATASET_VALIDATION: 'dataset-validation',
 } as const;
 
 // Retry configuration
