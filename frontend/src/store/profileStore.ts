@@ -75,6 +75,7 @@ interface ProfileStore {
   isDirty: boolean;
   isSaving: boolean;
   saveError: string | null;
+  loadError: string | null;
   isLoading: boolean;
 
   // Actions: Profile editing
@@ -258,12 +259,13 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
   isDirty: false,
   isSaving: false,
   saveError: null,
+  loadError: null,
   isLoading: false,
 
   // ─── Fetch profile from API ──────────────────────────────────────────
   fetchProfile: async () => {
     const startedWith = get().profile;
-    set({ isLoading: true });
+    set({ isLoading: true, loadError: null });
     try {
       const response = await getProfileApi();
       const apiProfile = response.data.data as ApiUserProfile;
@@ -275,9 +277,10 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
               profile: mapped,
               isDirty: false,
               saveError: null,
+              loadError: null,
               isLoading: false,
             }
-          : { isLoading: false }
+          : { loadError: null, isLoading: false }
       );
       useUserStore.getState().updateUser({
         avatarUrl: mapped.avatarUrl || null,
@@ -285,7 +288,11 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
       });
     } catch (error) {
       console.error('Failed to fetch profile:', error);
-      set({ isLoading: false });
+      const message =
+        error && typeof error === 'object' && 'message' in error && typeof (error as { message?: unknown }).message === 'string'
+          ? (error as { message: string }).message
+          : 'Failed to load profile';
+      set({ isLoading: false, loadError: message });
     }
   },
 

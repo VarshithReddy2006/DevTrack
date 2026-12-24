@@ -74,6 +74,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
     isDirty,
     isSaving,
     saveError,
+    loadError,
     isLoading: isProfileLoading,
     fetchProfile,
     fetchPlatformStats,
@@ -411,8 +412,17 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ isPublicView = false }) => {
             ? 'Immutable activity metrics & telemetry'
             : 'Manage your engineering identity, connected platforms, and verified achievements'
         }
-        status="success"
-        error={null}
+        status={!isPublicView && loadError && !isProfileLoading ? 'error' : 'success'}
+        error={!isPublicView && loadError && !isProfileLoading ? loadError : null}
+        onRetry={
+          !isPublicView && loadError
+            ? () => {
+                void fetchProfile();
+                void fetchPlatformStats();
+                void fetchAchievements();
+              }
+            : undefined
+        }
       >
         <div
           className={`mx-auto w-full max-w-[1000px] profile-content-wrapper ${

@@ -451,6 +451,15 @@ async function openGlobalStream(
     ticket = data.data.ticket;
   } catch (err) {
     if (generation !== connectGeneration) return;
+    const candidate = err as { statusCode?: unknown; response?: { status?: unknown } } | null;
+    const status = typeof candidate?.statusCode === 'number' ? candidate.statusCode : candidate?.response?.status;
+    if (status === 401 || status === 403) {
+      console.warn(`[SSE] Handshake rejected with HTTP ${status}; stopping retries until auth session changes.`);
+      store.connectionStatus = 'disconnected';
+      emitChange();
+      updateStatus('disconnected');
+      return;
+    }
     const rateLimitBackoffMs = parseRateLimitRetryAfterMs(err);
     if (rateLimitBackoffMs !== null) {
       console.warn('[SSE] Rate limited during handshake; backing off before retry.');
