@@ -1,33 +1,13 @@
 // Streaming path of the LLMGateway, driven by a fake provider adapter.
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { AIResponseAuditLog } from '../../../db/models/aiResponseAuditLog.model.js';
-import { llmGateway, type LLMStreamEvent } from '../../../modules/ai/provider/LLMGateway.js';
+import { LLMGateway, llmGateway, type LLMStreamEvent } from '../../../modules/ai/provider/LLMGateway.js';
 import { AIProviderAdapter, type AIStreamEvent } from '../../../modules/ai/provider/AIProviderAdapter.js';
 import { AIStreamInterruptedError } from '../../../modules/ai/provider/AIStreamInterruptedError.js';
 import { AIQuotaExceededError, QuotaService, quotaService } from '../../../modules/ai/quota.service.js';
 import { semanticCacheService } from '../../../shared/ai/semanticCache.service.js';
-import { quotaEval } from '../../fixtures/quotaRedis.js';
-
-const redisStore = new Map<string, string>();
-const mockRedis = {
-  status: 'ready',
-  get: vi.fn(async (key: string) => redisStore.get(key) ?? null),
-  set: vi.fn(async (key: string, val: string) => { redisStore.set(key, String(val)); return 'OK'; }),
-  incr: vi.fn(async (key: string) => {
-    const next = parseInt(redisStore.get(key) || '0', 10) + 1;
-    redisStore.set(key, String(next));
-    return next;
-  }),
-  expire: vi.fn(async () => 1),
-  eval: vi.fn(quotaEval(redisStore)),
-};
-
-vi.mock('../../../shared/redis/client.js', () => ({
-  getRedisClient: () => mockRedis,
-  isRedisConfigured: () => true,
-  getRedisHealth: () => ({ status: 'connected' }),
-}));
+import { RateLimitBucketModel } from '../../../shared/mongo/kvStore.js';
 
 // The global test setup replaces the adapter with a stub that has no streaming method.
 vi.mock('../../../modules/ai/provider/AIProviderAdapter.js', () => ({
@@ -67,9 +47,14 @@ const call = (extra: Record<string, unknown> = {}) =>
 describe('LLMGateway.streamCompletion', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
-    redisStore.clear();
+    LLMGateway.clearPromptCache();
     semanticCacheService.clearMemoryCache();
     await AIResponseAuditLog.deleteMany({});
+    await RateLimitBucketModel.deleteMany({});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('yields provider deltas in order, then a completion summary with cost and prompt hash', async () => {
@@ -133,7 +118,9 @@ describe('LLMGateway.streamCompletion', () => {
       content: 'rule based reply', provider: 'heuristic', model: 'heuristic-rule-engine', fallbackTriggered: true, cost: 0,
     });
     // Heuristic output must not be served from cache later as if a model wrote it.
-    expect([...redisStore.keys()].some(k => k.includes('prompt_cache'))).toBe(false);
+    providerStream(['real model reply']);
+    const next = await drain(call());
+    expect(next.done).toMatchObject({ content: 'real model reply', provider: 'nvidia', cacheHit: false });
   });
 
   it('emits no delta for an empty heuristic fallback so callers can detect "no AI" from the summary', async () => {
