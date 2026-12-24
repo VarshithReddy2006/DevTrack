@@ -4,26 +4,15 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { connect } from 'node:net';
 import { createIntegrationDatabase } from '../src/__tests__/integration/database.js';
 import { disableLiveAiForTests } from '../src/__tests__/offlineAi.js';
 
 if (process.env.DEVTRACK_E2E_FIXTURE !== '1' || process.env.NODE_ENV === 'production') {
   throw new Error('The resume E2E server requires DEVTRACK_E2E_FIXTURE=1 outside production.');
 }
-if (!process.env.REDIS_URL || !/^redis:\/\/(127\.0\.0\.1|localhost):6379(?:\/\d+)?$/.test(process.env.REDIS_URL)) {
-  throw new Error('The resume E2E server requires an isolated localhost Redis service on port 6379.');
-}
 
 process.env.NODE_ENV = 'test';
 disableLiveAiForTests();
-await new Promise<void>((resolve, reject) => {
-  const socket = connect(6379, '127.0.0.1');
-  socket.setTimeout(2000);
-  socket.once('connect', () => { socket.destroy(); resolve(); });
-  socket.once('timeout', () => { socket.destroy(); reject(new Error('Redis is not reachable on 127.0.0.1:6379')); });
-  socket.once('error', error => reject(new Error(`Redis is not reachable on 127.0.0.1:6379: ${error.message}`)));
-});
 const database = await createIntegrationDatabase(
   mongoose,
   () => MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: '7.0.14' } }),
@@ -31,11 +20,10 @@ const database = await createIntegrationDatabase(
 );
 process.env.MONGODB_URI = database.uri;
 
-const [{ User }, { getRedisClient, disconnectRedis }, { closeAllQueues }, { QueueNames }, { workerDefinitions },
+const [{ User }, { closeAllQueues }, { QueueNames }, { workerDefinitions },
   { AIProviderAdapter }, { EmbeddingProviderAdapter },
   { createResumeUploadRoutes }, { createResumeIntelligenceRoutes }] = await Promise.all([
   import('../src/db/models/index.js'),
-  import('../src/shared/redis/index.js'),
   import('../src/shared/jobs/queueFactory.js'),
   import('../src/shared/jobs/types.js'),
   import('../src/workers/worker-runtime.js'),
@@ -106,7 +94,6 @@ const [{ FeatureFlag }, { activeFlagKeys }] = await Promise.all([
 ]);
 await FeatureFlag.create({ key: 'ats-live-editor', name: 'ATS live editor', enabled: true, rolloutPercent: 0,
   allowedUserIds: [user._id.toString(), editorUser._id.toString()] });
-await getRedisClient().ping();
 
 const resumeStageQueues = new Set<string>([
   QueueNames.RESUME_UPLOAD,
@@ -170,7 +157,6 @@ async function shutdown() {
   await new Promise<void>(resolve => server.close(() => resolve()));
   await Promise.allSettled(stageWorkers.map((worker) => worker.stop()));
   await closeAllQueues();
-  await disconnectRedis();
   await database.close();
   if (process.env.MONGODB_URI === database.uri) delete process.env.MONGODB_URI;
 }

@@ -11,7 +11,7 @@ const queue = vi.hoisted(() => ({
   process: vi.fn(),
 }));
 
-vi.mock('bullmq', () => ({
+vi.mock('../../../shared/mongo/jobQueue.js', () => ({
   Queue: class {
     add = queue.add;
     removeRepeatable = queue.removeRepeatable;

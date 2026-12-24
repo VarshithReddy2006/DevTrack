@@ -80,7 +80,7 @@ vi.mock('../../shared/logger.js', () => ({
   logger: { info: fx.info, warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 vi.mock('../../config/env.js', () => ({ env: { SYNC_INTERVAL_MINUTES: 15, NODE_ENV: 'test' } }));
-vi.mock('../../shared/redis/syncLock.service.js', () => ({
+vi.mock('../../shared/locks/syncLock.service.js', () => ({
   acquireSchedulerLock: vi.fn(async () => true),
   releaseSchedulerLock: fx.release,
 }));

@@ -9,16 +9,6 @@ import {
   MAX_TIMEOUT_MS,
 } from '../../../modules/sync/tokenPoolManager.service.js';
 
-const redisMocks = vi.hoisted(() => ({
-  isRedisConfigured: vi.fn(() => false),
-  getRedisClient: vi.fn(),
-}));
-
-vi.mock('../../../shared/redis/client.js', () => ({
-  isRedisConfigured: redisMocks.isRedisConfigured,
-  getRedisClient: redisMocks.getRedisClient,
-}));
-
 describe('TokenPoolManager', () => {
   let manager: TokenPoolManager;
   let mockQueue: {
@@ -263,123 +253,46 @@ describe('TokenPoolManager', () => {
     });
   });
 
-  describe('Distributed Redis Sync & Post-Sync Quota Restoration', () => {
-    it('batches Redis reads and falls back safely for malformed values', async () => {
-      const hmget = vi.fn();
-      const pipelineExec = vi.fn()
-        .mockResolvedValueOnce([
-          [null, ['not-a-number', '-1', 'NaN', '0']],
-          [null, ['2500', '0', '3', '0']],
-        ])
-        .mockResolvedValueOnce([[null, 0], [null, 3]]);
-      const evalMock = vi.fn()
-        .mockResolvedValueOnce(1)
-        .mockResolvedValueOnce(0);
-      const mockRedis = {
-        pipeline: vi.fn(() => ({ hmget, eval: vi.fn(), exec: pipelineExec })),
-        eval: evalMock,
-        hincrby: vi.fn().mockResolvedValue(1),
-        hset: vi.fn().mockResolvedValue(1),
-      };
+  describe('In-Process Quota Restoration & Timer Safety (Redis Removed)', () => {
+    it('restores expired token quotas locally without external Redis calls', async () => {
+      const now = 1_000_000;
+      vi.setSystemTime(now);
+      manager.registerTokens('github', ['token-expired-local']);
 
-      redisMocks.isRedisConfigured.mockReturnValue(true);
-      redisMocks.getRedisClient.mockReturnValue(mockRedis as any);
-      manager.registerTokens('github', ['token-malformed', 'token-valid']);
-
-      const lease = await manager.leaseToken('github');
-
-      expect(lease).not.toBeNull();
-      expect(mockRedis.pipeline).toHaveBeenCalledTimes(2);
-      expect(hmget).toHaveBeenCalledTimes(2);
-      expect(manager.getTokenStatuses('github')).toEqual(expect.arrayContaining([
-        expect.objectContaining({ token: 'token-malformed', remaining: 5000, resetEpochMs: 0, inFlight: 1 }),
-        expect.objectContaining({ token: 'token-valid', remaining: 2500, resetEpochMs: 0, inFlight: 3 }),
-      ]));
-      await lease?.release();
-      redisMocks.isRedisConfigured.mockReturnValue(false);
-    });
-
-    it('recovers expired lease ownership without resetting a newer lease', async () => {
-      const pipelineExec = vi.fn()
-        .mockResolvedValueOnce([[null, ['5000', '0', '4', '0']]])
-        .mockResolvedValueOnce([[null, 0]]);
-      const evalMock = vi.fn()
-        .mockResolvedValueOnce(1)
-        .mockResolvedValueOnce(2)
-        .mockResolvedValueOnce(1)
-        .mockResolvedValueOnce(0);
-      const mockRedis = {
-        pipeline: vi.fn(() => ({ hmget: vi.fn(), eval: vi.fn(), exec: pipelineExec })),
-        eval: evalMock,
-      };
-
-      redisMocks.isRedisConfigured.mockReturnValue(true);
-      redisMocks.getRedisClient.mockReturnValue(mockRedis as any);
-      manager.registerTokens('github', ['token-stale']);
-
-      const lease = await manager.leaseToken('github');
-
-      expect(lease).not.toBeNull();
-      expect(manager.getTokenStatuses('github')[0].inFlight).toBe(1);
-
-      const newerLease = await manager.leaseToken('github');
-      expect(newerLease).not.toBeNull();
-      await lease?.release();
-      expect(manager.getTokenStatuses('github')[0].inFlight).toBe(1);
-      await newerLease?.release();
-      expect(manager.getTokenStatuses('github')[0].inFlight).toBe(0);
-      redisMocks.isRedisConfigured.mockReturnValue(false);
-    });
-
-    it('restores expired token quotas after Redis hmget sync and persists restored quota to Redis', async () => {
-      const now = Date.now();
-      const expiredReset = now - 5000;
-      const pipelineExec = vi.fn()
-        .mockResolvedValueOnce([[null, ['0', String(expiredReset), '0', '0']]])
-        .mockResolvedValueOnce([[null, 0]]);
-      const mockRedis = {
-        pipeline: vi.fn(() => ({
-          hmget: vi.fn(),
-          eval: vi.fn(),
-          exec: pipelineExec,
-        })),
-        eval: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0),
-        hmset: vi.fn().mockResolvedValue('OK'),
-        hincrby: vi.fn().mockResolvedValue(1),
-        hset: vi.fn().mockResolvedValue(1),
-        expire: vi.fn().mockResolvedValue(1),
-      };
-
-      redisMocks.isRedisConfigured.mockReturnValue(true);
-      redisMocks.getRedisClient.mockReturnValue(mockRedis as any);
-
-      manager.registerTokens('github', ['token-expired-in-redis']);
-
-      const lease = await manager.leaseToken('github');
-      expect(lease).not.toBeNull();
-      expect(lease?.token).toBe('token-expired-in-redis');
-      expect(mockQueue.pause).not.toHaveBeenCalled();
-      expect(mockRedis.hmset).toHaveBeenCalledWith(
-        expect.stringContaining('token_pool:github:'),
-        { remaining: '5000', resetEpochMs: '0' },
+      // Mark token exhausted until now + 10s, then advance past reset window.
+      await manager.recordResponse(
+        'github',
+        'token-expired-local',
+        { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor((now + 10_000) / 1000)) },
+        429
       );
+      vi.setSystemTime(now + 15_000);
 
+      const lease = await manager.leaseToken('github');
+      expect(lease).not.toBeNull();
+      expect(lease?.token).toBe('token-expired-local');
+      expect(manager.getTokenStatuses('github')[0]).toMatchObject({
+        remaining: 5000,
+        resetEpochMs: 0,
+        inFlight: 1,
+      });
       await lease?.release();
-      redisMocks.isRedisConfigured.mockReturnValue(false);
+      expect(manager.getTokenStatuses('github')[0].inFlight).toBe(0);
     });
 
-    it('skips Redis when client status is disconnected or reconnecting (#924)', async () => {
-      const pipeline = vi.fn();
-      redisMocks.isRedisConfigured.mockReturnValue(true);
-      redisMocks.getRedisClient.mockReturnValue({ status: 'reconnecting', pipeline } as any);
+    it('isolates overlapping lease releases so stale releases cannot double-decrement inFlight', async () => {
+      manager.registerTokens('github', ['token-overlap']);
 
-      manager.registerTokens('github', ['token-local-fallback']);
-      const lease = await manager.leaseToken('github');
+      const lease1 = await manager.leaseToken('github');
+      const lease2 = await manager.leaseToken('github');
+      expect(manager.getTokenStatuses('github')[0].inFlight).toBe(2);
 
-      expect(lease?.token).toBe('token-local-fallback');
-      expect(pipeline).not.toHaveBeenCalled();
-      await lease?.release();
-      redisMocks.isRedisConfigured.mockReturnValue(false);
+      await lease1?.release();
+      await lease1?.release(); // idempotent duplicate release
+      expect(manager.getTokenStatuses('github')[0].inFlight).toBe(1);
+
+      await lease2?.release();
+      expect(manager.getTokenStatuses('github')[0].inFlight).toBe(0);
     });
 
     it('clamps backpressure timers exceeding 32-bit max and re-arms until resetEpochMs (#924)', async () => {

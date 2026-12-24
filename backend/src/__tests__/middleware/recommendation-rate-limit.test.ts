@@ -5,24 +5,30 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createSlidingWindowRateLimiter } from '../../middleware/rateLimitAdvanced.js';
 
 const fixture = vi.hoisted(() => ({
-  calls: [] as Array<{ key: string; at: number }>,
+  buckets: new Map<string, number[]>(),
   now: Date.parse('2026-11-16T00:00:00Z'),
   fail: false,
 }));
 
-vi.mock('../../shared/redis/client.js', () => ({
-  getRedisClient: () => ({
-    async eval(_script: string, _keys: number, key: string, timestamp: string, window: string, limit: string) {
-      if (fixture.fail) throw new Error('Redis unavailable');
-      const now = Number(timestamp);
-      const current = fixture.calls.filter(call => call.key === key && call.at > now - Number(window));
-      fixture.calls = current;
-      if (current.length >= Number(limit)) return [0, current[0].at + Number(window) - now];
-      const remaining = Number(limit) - current.length - 1;
-      fixture.calls.push({ key, at: now });
-      return [1, remaining];
-    },
-  }),
+vi.mock('../../shared/mongo/kvStore.js', () => ({
+  RateLimitBucketModel: {
+    findOneAndUpdate: vi.fn(async (filter: Record<string, any>, update: any) => {
+      if (fixture.fail) throw new Error('MongoDB unavailable');
+      const key = String(filter._id);
+      const now = fixture.now;
+      if (Array.isArray(update)) {
+        // Trim expired timestamps using cutoff from Date.now() - windowMs
+        const current = (fixture.buckets.get(key) ?? []).filter((ts) => ts > now - 3_600_000);
+        fixture.buckets.set(key, current);
+        return { _id: key, timestamps: [...current] };
+      }
+      const current = fixture.buckets.get(key) ?? [];
+      if (current.length >= 5) return null;
+      const next = [...current, update.$push.timestamps];
+      fixture.buckets.set(key, next);
+      return { _id: key, timestamps: [...next] };
+    }),
+  },
 }));
 
 let server: Server;
@@ -44,7 +50,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  fixture.calls = [];
+  fixture.buckets.clear();
   fixture.fail = false;
   vi.spyOn(Date, 'now').mockImplementation(() => fixture.now);
 });
@@ -73,7 +79,7 @@ describe('recommendation regeneration limiter', () => {
     expect((await refresh('ada')).status).toBe(200);
   });
 
-  it('rejects missing identity and fails closed when Redis is unavailable', async () => {
+  it('rejects missing identity and fails closed when MongoDB is unavailable', async () => {
     expect((await refresh()).status).toBe(401);
     fixture.fail = true;
     expect((await refresh('ada')).status).toBe(503);

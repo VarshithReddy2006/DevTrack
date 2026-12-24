@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({ add: vi.fn(), schedule: vi.fn(), close: vi.fn(
   find: vi.fn(), getUser: vi.fn(), userFind: vi.fn(), submissionFind: vi.fn(), problemExists: vi.fn(), profile: vi.fn() }));
 vi.mock('../../../shared/jobs/queueFactory.js', () => ({ getOrCreateQueue: () => ({ add: mocks.add, upsertJobScheduler: mocks.schedule }) }));
 vi.mock('../../../shared/jobs/dlq.service.js', () => ({ createDlqWorker: mocks.create }));
-vi.mock('../../../shared/redis/index.js', () => ({ getRedisClient: () => ({ status: 'ready' }) }));
 vi.mock('@clerk/express', () => ({ clerkClient: { users: { getUser: mocks.getUser } } }));
 vi.mock('../../../db/models/user.model.js', () => ({ User: { findById: mocks.userFind } }));
 vi.mock('../../../db/models/resumeEvidenceClaim.model.js', () => ({ ResumeEvidenceClaim: { find: mocks.find } }));
@@ -204,13 +203,13 @@ describe('durable enqueue and worker lifecycle', () => {
     await stopEvidenceVerificationWorker(); await stopEvidenceVerificationWorker();
     expect(mocks.close).toHaveBeenCalledOnce();
   });
-  it('applies GitHub reset backoff to the whole queue using BullMQ rate-limit retry', async () => {
+  it('applies GitHub reset backoff to the whole queue using rate-limit retry', async () => {
     await startEvidenceVerificationWorker();
     const run = mocks.create.mock.calls[0][1];
     mocks.userFind.mockReturnValue({ select: () => ({ lean: async () => { throw new GitHubBackoffError(120000); } }) });
     // Drive the handler using a sweep error, without performing a network request.
     mocks.find.mockImplementationOnce(() => { throw new GitHubBackoffError(120000); });
-    await expect(run({ name: 'sweep', data: {} })).rejects.toThrow('bullmq:rateLimitExceeded');
+    await expect(run({ name: 'sweep', data: {} })).rejects.toThrow(/rateLimitExceeded|Rate limit/i);
     expect(mocks.rateLimit).toHaveBeenCalledWith(120000);
   });
 });

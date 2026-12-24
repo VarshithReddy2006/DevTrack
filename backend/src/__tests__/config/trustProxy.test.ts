@@ -3,20 +3,29 @@ import express from 'express';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-// Tiny in-memory Redis stand-in for rateLimitAdvanced (no sockets, no real service).
-const redis = vi.hoisted(() => ({ counts: new Map<string, number>() }));
-vi.mock('../../shared/redis/client.js', () => ({
-  isRedisConfigured: () => true,
-  getRedisClient: () => ({
-    get: async (k: string) => (redis.counts.has(k) ? String(redis.counts.get(k)) : null),
-    ttl: async () => 30,
-    incr: async (k: string) => {
-      redis.counts.set(k, (redis.counts.get(k) ?? 0) + 1);
-      return redis.counts.get(k)!;
+import mongoose from 'mongoose';
+// In-memory RateLimitBucketModel stand-in for trustProxy IP-keying tests (no sockets).
+const buckets = vi.hoisted(() => new Map<string, { count: number; blockedUntil: Date | null; expiresAt: Date }>());
+vi.mock('../../shared/mongo/kvStore.js', () => ({
+  RateLimitBucketModel: {
+    findById: (key: string) => ({ lean: async () => buckets.get(key) ?? null }),
+    findOneAndUpdate: async (filter: any, update: any) => {
+      const key = String(filter._id);
+      const existing = buckets.get(key);
+      if (filter.expiresAt?.$gt) {
+        if (!existing || existing.expiresAt <= filter.expiresAt.$gt) return null;
+        existing.count += update.$inc.count;
+        return { ...existing };
+      }
+      const next = { count: 1, blockedUntil: null, expiresAt: update.$set.expiresAt };
+      buckets.set(key, next);
+      return { ...next };
     },
-    pexpire: async () => 1,
-    set: async () => 'OK',
-  }),
+    updateOne: async (filter: any, update: any) => {
+      const existing = buckets.get(String(filter._id));
+      if (existing) Object.assign(existing, update.$set);
+    },
+  },
 }));
 // The real logger pulls in the tracing stack, which is irrelevant here.
 vi.mock('../../shared/logger.js', () => ({ logger: { info() {}, warn() {}, error() {}, debug() {} } }));
@@ -46,7 +55,10 @@ describe('trust proxy and IP-keyed rate limiting', () => {
   const clients = ['203.0.113.1', '203.0.113.2', '203.0.113.3'];
   let server: Server | undefined;
 
-  beforeEach(() => redis.counts.clear());
+  beforeEach(() => {
+    buckets.clear();
+    vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(1);
+  });
   afterEach(async () => {
     await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
     server = undefined;
@@ -92,18 +104,18 @@ describe('trust proxy and IP-keyed rate limiting', () => {
     expect(statuses).toEqual([200, 200, 429]);
   });
 
-  it('keys the Redis-backed limiters by client IP when TRUST_PROXY=1', async () => {
+  it('keys the MongoDB-backed limiters by client IP when TRUST_PROXY=1', async () => {
     const base = await listen(1, 100);
     for (const ip of clients) await get(base, '/sse', ip);
-    const keys = [...redis.counts.keys()];
+    const keys = [...buckets.keys()];
     expect(keys).toHaveLength(clients.length);
     for (const ip of clients) expect(keys.some((k) => k.includes(ip))).toBe(true);
   });
 
-  it('keys the Redis-backed limiters by the socket address when TRUST_PROXY is unset', async () => {
+  it('keys the MongoDB-backed limiters by the socket address when TRUST_PROXY is unset', async () => {
     const base = await listen(undefined, 100);
     for (const ip of clients) await get(base, '/sse', ip);
-    const keys = [...redis.counts.keys()];
+    const keys = [...buckets.keys()];
     expect(new Set(keys).size).toBe(1);
     for (const ip of clients) expect(keys.some((k) => k.includes(ip))).toBe(false);
   });

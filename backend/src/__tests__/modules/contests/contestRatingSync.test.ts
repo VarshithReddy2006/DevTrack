@@ -14,11 +14,10 @@ import { enqueueContestRatingSyncs, processContestRatingJob, scheduleContestRati
 const state = vi.hoisted(() => ({ add: vi.fn(), rateLimit: vi.fn(), close: vi.fn(), create: vi.fn() }));
 vi.mock('../../../shared/sse/eventBus.js', () => ({ eventBus: { publishEnvelope: vi.fn() } }));
 vi.mock('../../../shared/jobs/queueFactory.js', () => ({ getOrCreateQueue: () => ({ add: state.add }) }));
-vi.mock('../../../shared/redis/client.js', () => ({ getRedisClient: vi.fn(), isRedisConfigured: () => false }));
 vi.mock('../../../shared/jobs/dlq.service.js', () => ({ createDlqWorker: (...args: unknown[]) => {
   state.create(...args); return { rateLimit: state.rateLimit, close: state.close };
 } }));
-vi.mock('bullmq', () => ({ Worker: class { static RateLimitError() { return new Error('bullmq:rateLimitExceeded'); } } }));
+vi.mock('../../../shared/mongo/jobQueue.js', () => ({ Worker: class { static RateLimitError() { return new Error('mongo-queue:rateLimitExceeded'); } } }));
 
 const result = (delta = 45): sources.ContestResult => ({ rank: 12, score: 2300, problemsSolved: 3,
   ratingBefore: 1500, ratingAfter: 1500 + delta, ratingChange: delta });
@@ -228,7 +227,7 @@ describe('sync pool scheduling and retry handling', () => {
   it('pauses the queue for Retry-After and requeues the rate-limited job', async () => {
     const entry = await contest(); await user(); startContestRatingSyncWorker();
     vi.mocked(sources.fetchCodeforcesResults).mockRejectedValue(new sources.ContestProviderRateLimit(120_000));
-    await expect(processContestRatingJob({ data: { task: 'sync', contestId: entry.id } })).rejects.toThrow('bullmq:rateLimitExceeded');
+    await expect(processContestRatingJob({ data: { task: 'sync', contestId: entry.id } })).rejects.toThrow('mongo-queue:rateLimitExceeded');
     expect(state.rateLimit).toHaveBeenCalledExactlyOnceWith(120_000);
     expect(await DsaContestParticipation.countDocuments()).toBe(0);
   });
@@ -425,7 +424,7 @@ describe('batched throttling, exponential backoff, and circuit breaker resumptio
     expect(secondTrip).toEqual({ changed: 0, failed: 0, paused: true, retryAfterMs: 20_000 });
   });
 
-  it('pauses BullMQ worker when LeetCode circuit breaker trips during processContestRatingJob', async () => {
+  it('pauses MongoWorker when LeetCode circuit breaker trips during processContestRatingJob', async () => {
     const entry = await contest('leetcode');
     await user('Alpha', 'leetcode');
     startContestRatingSyncWorker();
@@ -435,7 +434,7 @@ describe('batched throttling, exponential backoff, and circuit breaker resumptio
 
     await expect(
       processContestRatingJob({ data: { task: 'sync', contestId: entry.id } })
-    ).rejects.toThrow('bullmq:rateLimitExceeded');
+    ).rejects.toThrow('mongo-queue:rateLimitExceeded');
     expect(state.rateLimit).toHaveBeenCalledWith(45_000);
     expect(state.add).not.toHaveBeenCalled();
   });

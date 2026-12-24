@@ -193,15 +193,15 @@ describe('Idempotency-Key Middleware', () => {
       expect(body).toEqual({ success: true, xpEarned: 50 });
       expect(controllerRuns).toBe(1);
 
-      // Verify stored in Redis
-      const cached = await (await import('../../shared/redis/client.js')).getRedisClient().get(
+      // Verify stored in MongoDB IdempotencyRecord store
+      const { IdempotencyRecordModel } = await import('../../shared/mongo/kvStore.js');
+      const doc = await IdempotencyRecordModel.findById(
         'idempotency:anonymous:POST:/api/v1/focus/sessions/complete:key-session-123'
-      );
-      expect(cached).not.toBeNull();
-      const parsed = JSON.parse(cached!);
-      expect(parsed.status).toBe('completed');
-      expect(parsed.statusCode).toBe(200);
-      expect(JSON.parse(parsed.body)).toEqual({ success: true, xpEarned: 50 });
+      ).lean();
+      expect(doc).not.toBeNull();
+      expect(doc?.status).toBe('completed');
+      expect(doc?.statusCode).toBe(200);
+      expect(JSON.parse(doc?.body ?? '{}')).toEqual({ success: true, xpEarned: 50 });
     } finally {
       server.close();
     }
@@ -364,10 +364,10 @@ describe('Idempotency-Key Middleware', () => {
       expect(firstRes.status).toBe(500);
       expect(controllerRuns).toBe(1);
 
-      // Lock should have been released from Redis
-      const redis = (await import('../../shared/redis/client.js')).getRedisClient();
-      const keyInRedis = await redis.get('idempotency:anonymous:POST:/api/v1/flaky:retryable-key-fail');
-      expect(keyInRedis).toBeNull();
+      // Lock should have been released from MongoDB
+      const { IdempotencyRecordModel } = await import('../../shared/mongo/kvStore.js');
+      const doc = await IdempotencyRecordModel.findById('idempotency:anonymous:POST:/api/v1/flaky:retryable-key-fail').lean();
+      expect(doc).toBeNull();
 
       // Subsequent attempt with SAME key can succeed now without getting 409
       throwError = false;
@@ -713,23 +713,23 @@ describe('Idempotency-Key Middleware', () => {
     });
   });
 
-  describe('SET NX lock-bypass race and non-res.send finalization', () => {
-    it('retries SET NX when GET returns null after a failed NX lock and executes locked', async () => {
+  describe('MongoDB atomic lock-retry and non-res.send finalization', () => {
+    it('retries atomic claim when an expiring lock disappears and executes locked', async () => {
       const app = express();
       app.use(express.json());
 
       let controllerRuns = 0;
-      app.post('/api/v1/race-retry', idempotency({ ttlSec: 60 }), (req, res) => {
+      app.post('/api/v1/race-retry', idempotency({ ttlSec: 60 }), (_req, res) => {
         controllerRuns++;
         res.status(200).json({ ok: true, run: controllerRuns });
       });
 
-      const originalSet = mockRedisClient.set.bind(mockRedisClient);
-      const setSpy = vi
-        .spyOn(mockRedisClient, 'set')
-        .mockImplementationOnce(async () => null) // Simulate SET NX losing to an expiring lock
-        .mockImplementation(originalSet);
-      const evalSpy = vi.spyOn(mockRedisClient, 'eval');
+      const { IdempotencyRecordModel } = await import('../../shared/mongo/kvStore.js');
+      const originalFindOneAndUpdate = IdempotencyRecordModel.findOneAndUpdate.bind(IdempotencyRecordModel);
+      const claimSpy = vi
+        .spyOn(IdempotencyRecordModel, 'findOneAndUpdate')
+        .mockRejectedValueOnce(Object.assign(new Error('E11000 dup'), { code: 11000 }))
+        .mockImplementation(originalFindOneAndUpdate as any);
 
       const server = app.listen(0);
       const port = (server.address() as any).port;
@@ -747,35 +747,35 @@ describe('Idempotency-Key Middleware', () => {
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ ok: true, run: 1 });
         expect(controllerRuns).toBe(1);
-        // 1st attempt (mocked null) + 2nd attempt (NX lock acquired)
-        expect(setSpy).toHaveBeenCalledTimes(2);
-        // Owner-verified completion via Lua eval
-        expect(evalSpy).toHaveBeenCalledTimes(1);
+        expect(claimSpy).toHaveBeenCalledTimes(2);
 
-        const cached = await mockRedisClient.get(
+        const doc = await IdempotencyRecordModel.findById(
           'idempotency:anonymous:POST:/api/v1/race-retry:race-retry-key'
-        );
-        expect(cached).not.toBeNull();
-        expect(JSON.parse(cached!).status).toBe('completed');
+        ).lean();
+        expect(doc?.status).toBe('completed');
       } finally {
-        setSpy.mockRestore();
-        evalSpy.mockRestore();
+        claimSpy.mockRestore();
         server.close();
       }
     });
 
-    it('returns 409 IDEMPOTENCY_IN_PROGRESS instead of running unlocked if SET NX + GET null repeats across retries', async () => {
+    it('returns 409 IDEMPOTENCY_IN_PROGRESS instead of running unlocked if contention repeats across retries', async () => {
       const app = express();
       app.use(express.json());
 
       let controllerRuns = 0;
-      app.post('/api/v1/race-exhausted', idempotency(), (req, res) => {
+      app.post('/api/v1/race-exhausted', idempotency(), (_req, res) => {
         controllerRuns++;
         res.status(200).json({ ok: true });
       });
 
-      const setSpy = vi.spyOn(mockRedisClient, 'set').mockResolvedValue(null);
-      const getSpy = vi.spyOn(mockRedisClient, 'get').mockResolvedValue(null);
+      const { IdempotencyRecordModel } = await import('../../shared/mongo/kvStore.js');
+      const claimSpy = vi
+        .spyOn(IdempotencyRecordModel, 'findOneAndUpdate')
+        .mockRejectedValue(Object.assign(new Error('E11000 dup'), { code: 11000 }));
+      const getSpy = vi
+        .spyOn(IdempotencyRecordModel, 'findById')
+        .mockReturnValue({ lean: async () => null } as any);
 
       const server = app.listen(0);
       const port = (server.address() as any).port;
@@ -798,10 +798,10 @@ describe('Idempotency-Key Middleware', () => {
           })
         );
         expect(controllerRuns).toBe(0);
-        expect(setSpy).toHaveBeenCalledTimes(3);
+        expect(claimSpy).toHaveBeenCalledTimes(3);
         expect(getSpy).toHaveBeenCalledTimes(3);
       } finally {
-        setSpy.mockRestore();
+        claimSpy.mockRestore();
         getSpy.mockRestore();
         server.close();
       }
@@ -812,7 +812,7 @@ describe('Idempotency-Key Middleware', () => {
       app.use(express.json());
 
       let controllerRuns = 0;
-      app.delete('/api/v1/items/123', idempotency({ ttlSec: 60 }), (req, res) => {
+      app.delete('/api/v1/items/123', idempotency({ ttlSec: 60 }), (_req, res) => {
         controllerRuns++;
         res.status(204).end();
       });
@@ -832,13 +832,13 @@ describe('Idempotency-Key Middleware', () => {
         expect(firstRes.headers.get('idempotent-replayed')).toBeNull();
         expect(controllerRuns).toBe(1);
 
-        const cached = await mockRedisClient.get(
+        const { IdempotencyRecordModel } = await import('../../shared/mongo/kvStore.js');
+        const doc = await IdempotencyRecordModel.findById(
           'idempotency:anonymous:DELETE:/api/v1/items/123:delete-204-key'
-        );
-        expect(cached).not.toBeNull();
-        const parsed = JSON.parse(cached!);
-        expect(parsed.status).toBe('completed');
-        expect(parsed.statusCode).toBe(204);
+        ).lean();
+        expect(doc).not.toBeNull();
+        expect(doc?.status).toBe('completed');
+        expect(doc?.statusCode).toBe(204);
 
         const secondRes = await fetch(`http://127.0.0.1:${port}/api/v1/items/123`, {
           method: 'DELETE',
@@ -864,8 +864,9 @@ describe('Idempotency-Key Middleware', () => {
         res.sendStatus(204);
       });
 
-      const setSpy = vi.spyOn(mockRedisClient, 'set');
-      const evalSpy = vi.spyOn(mockRedisClient, 'eval');
+      const { IdempotencyRecordModel } = await import('../../shared/mongo/kvStore.js');
+      const claimSpy = vi.spyOn(IdempotencyRecordModel, 'findOneAndUpdate');
+      const finalizeSpy = vi.spyOn(IdempotencyRecordModel, 'updateOne');
       const server = app.listen(0);
       const port = (server.address() as any).port;
 
@@ -879,9 +880,8 @@ describe('Idempotency-Key Middleware', () => {
 
         expect(firstRes.status).toBe(204);
         expect(controllerRuns).toBe(1);
-        // Once for NX lock, once for owner-verified finalize completed
-        expect(setSpy).toHaveBeenCalledTimes(1);
-        expect(evalSpy).toHaveBeenCalledTimes(1);
+        expect(claimSpy).toHaveBeenCalledTimes(1);
+        expect(finalizeSpy).toHaveBeenCalledTimes(1);
 
         const secondRes = await fetch(`http://127.0.0.1:${port}/api/v1/ping-204`, {
           method: 'POST',
@@ -894,8 +894,8 @@ describe('Idempotency-Key Middleware', () => {
         expect(secondRes.headers.get('idempotent-replayed')).toBe('true');
         expect(controllerRuns).toBe(1);
       } finally {
-        setSpy.mockRestore();
-        evalSpy.mockRestore();
+        claimSpy.mockRestore();
+        finalizeSpy.mockRestore();
         server.close();
       }
     });

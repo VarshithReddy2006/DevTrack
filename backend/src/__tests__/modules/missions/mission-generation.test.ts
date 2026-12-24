@@ -5,8 +5,25 @@ import { getMissionPeriod } from '../../../modules/missions/missionPeriod.js';
 import { eventBus } from '../../../shared/sse/index.js';
 import { runScheduledMissionSweep } from '../../../shared/scheduler/missionScheduler.js';
 
-const redis = vi.hoisted(() => ({ status: 'ready', set: vi.fn(), eval: vi.fn() }));
-vi.mock('../../../shared/redis/client.js', () => ({ getRedisClient: () => redis }));
+const lockState = vi.hoisted(() => ({ owner: undefined as string | undefined, acquired: [] as Array<{ key: string; owner: string }>, released: [] as Array<{ key: string; owner: string }> }));
+vi.mock('../../../shared/mongo/distributedLock.js', () => ({
+  acquireMongoLock: vi.fn(async (key: string, owner: string) => {
+    lockState.acquired.push({ key, owner });
+    if (lockState.owner) return { acquired: false, fencingToken: null };
+    lockState.owner = owner;
+    return { acquired: true, fencingToken: 1 };
+  }),
+  renewMongoLock: vi.fn(async (key: string, owner: string) => {
+    void key;
+    return lockState.owner === owner;
+  }),
+  releaseMongoLock: vi.fn(async (key: string, owner: string) => {
+    lockState.released.push({ key, owner });
+    if (lockState.owner !== owner) return false;
+    lockState.owner = undefined;
+    return true;
+  }),
+}));
 vi.mock('../../../shared/cache/cacheManager.js', () => ({
   cacheManager: { invalidateDashboard: vi.fn().mockResolvedValue(undefined) },
 }));
@@ -21,7 +38,7 @@ async function createUser() {
   });
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { lockState.owner = undefined; lockState.acquired = []; lockState.released = []; vi.clearAllMocks(); });
 afterEach(() => vi.restoreAllMocks());
 
 describe('period mission generation', () => {
@@ -101,17 +118,6 @@ describe('period mission generation', () => {
 describe('scheduled mission sweep', () => {
   it('skips a competing replica and short-circuits the period via the durable checkpoint after completion', async () => {
     const now = new Date('2026-11-12T00:05:00Z');
-    let owner: string | undefined;
-    redis.set.mockImplementation(async (_key, token: string) => {
-      if (owner) return null;
-      owner = token;
-      return 'OK';
-    });
-    redis.eval.mockImplementation(async (_script, _count, _key, token: string) => {
-      if (owner !== token) return 0;
-      owner = undefined;
-      return 1;
-    });
     let finish!: () => void;
     const daily = vi.spyOn(generator, 'generateDailyMissions').mockImplementation(
       () => new Promise<void>(resolve => { finish = resolve; }),
@@ -121,27 +127,26 @@ describe('scheduled mission sweep', () => {
     await vi.waitFor(() => expect(daily).toHaveBeenCalledOnce());
     await runScheduledMissionSweep('daily', now);
     expect(daily).toHaveBeenCalledExactlyOnceWith(now);
-    expect(redis.set).toHaveBeenCalledWith('missions:scheduler:daily:2026-11-12', owner, 'PX', 900_000, 'NX');
+    expect(lockState.acquired[0]?.key).toBe('missions:scheduler:daily:2026-11-12');
     finish();
     await first;
-    // On success the lock is released and the period is recorded durably in MongoDB.
-    expect(redis.eval).toHaveBeenCalledWith(expect.any(String), 1, 'missions:scheduler:daily:2026-11-12', expect.any(String));
-    expect(owner).toBeUndefined();
+    // On success the MongoDB lock is released and the period is recorded durably in MongoDB.
+    expect(lockState.released).toContainEqual({ key: 'missions:scheduler:daily:2026-11-12', owner: lockState.acquired[0].owner });
+    expect(lockState.owner).toBeUndefined();
 
-    // A later tick is blocked by the checkpoint, not by a Redis marker.
+    // A later tick is blocked by the durable checkpoint.
     await runScheduledMissionSweep('daily', now);
     expect(daily).toHaveBeenCalledTimes(1);
   });
 
   it('releases the weekly lease when generation fails', async () => {
-    redis.set.mockResolvedValueOnce('OK');
-    redis.eval.mockResolvedValueOnce(1);
     const now = new Date('2026-11-12T00:05:00Z');
     vi.spyOn(generator, 'generateWeeklyMissions').mockRejectedValueOnce(new Error('Failed sweep'));
     await expect(runScheduledMissionSweep('weekly', now)).rejects.toThrow('Failed sweep');
-    const [key, token] = redis.set.mock.calls[0];
-    expect(key).toBe('missions:scheduler:weekly:2026-11-09');
-    expect(redis.eval).toHaveBeenCalledWith(expect.any(String), 1, key, token);
+    const firstLock = lockState.acquired[0];
+    expect(firstLock.key).toBe('missions:scheduler:weekly:2026-11-09');
+    expect(lockState.released).toContainEqual({ key: firstLock.key, owner: firstLock.owner });
+    expect(lockState.owner).toBeUndefined();
   });
 
   it('isolates per-user failures in generateDailyMissions so healthy users still receive missions', async () => {

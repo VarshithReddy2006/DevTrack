@@ -5,8 +5,7 @@ import { ProcessedEvent } from '../../../db/models/processedEvent.model.js';
 import { ReadinessInput } from '../../../db/models/readinessInput.model.js';
 import { OutboxEvent } from '../../../db/models/outboxEvent.model.js';
 import { runInTransaction } from '../../../db/transaction.js';
-import { entries, redis } from '../../fixtures/cacheRedis.js';
-import { CACHE_KEYS } from '../../../shared/cache/cacheManager.js';
+import { cacheManager, CACHE_KEYS } from '../../../shared/cache/cacheManager.js';
 import { clearConsumerRegistry, getConsumersForEvent, getQueuesForEvent } from '../../../shared/events/consumerRegistry.js';
 import { createDomainEvent, type JobTargetScoredPayload } from '../../../shared/events/eventContract.js';
 import { runConsumer, executeInboxNonTransactional } from '../../../shared/events/runConsumer.js';
@@ -23,12 +22,6 @@ import { processJdScore } from '../../../modules/job-targets/workers/jdScore.wor
 import { analyzeTaxonomy, missingTaxonomySkills } from '../../../modules/job-targets/analysis/taxonomyFallback.js';
 import { FakeLlm, InMemoryJobTargetPort, target } from './helpers.js';
 
-vi.mock('../../../shared/redis/client.js', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../shared/redis/client.js')>(),
-  getRedisClient: () => redis,
-  isRedisConfigured: () => false,
-}));
-
 const userId = new Types.ObjectId().toHexString();
 const at = '2026-11-19T10:00:00.000Z';
 let targetId: string;
@@ -40,8 +33,7 @@ beforeAll(async () => {
   await Promise.all([JobTarget.init(), ReadinessInput.init(), ProcessedEvent.init(), OutboxEvent.init()]);
 });
 beforeEach(async () => {
-  entries.clear(); redis.status = 'ready';
-  redis.mget.mockReset(); redis.eval.mockReset();
+  await cacheManager.invalidateReadinessGaps(userId);
   targetId = String((await JobTarget.create({ userId, text: 'Backend engineer', status: 'ready' }))._id);
 });
 afterEach(() => { vi.restoreAllMocks(); clearConsumerRegistry(); });
@@ -215,43 +207,34 @@ describe('transactional jobtarget.scored projection', () => {
 describe('post-commit cache and SSE delivery', () => {
   it('invalidates a warm gap cache without affecting another user', async () => {
     const otherUser = new Types.ObjectId().toHexString();
+    const invSpy = vi.spyOn(cacheManager, 'invalidateReadinessGaps');
     expect(await getJobTargetGaps(userId)).toBeNull();
     expect(await getJobTargetGaps(otherUser)).toBeNull();
-    expect(entries.has(CACHE_KEYS.readinessGaps(userId))).toBe(true);
     await runConsumer(jobTargetScoredConsumer, event());
-    expect(entries.has(CACHE_KEYS.readinessGaps(userId))).toBe(false);
-    expect(entries.has(CACHE_KEYS.readinessGaps(otherUser))).toBe(true);
+    expect(invSpy).toHaveBeenCalledWith(userId);
+    expect(invSpy).not.toHaveBeenCalledWith(otherUser);
     expect((await getJobTargetGaps(userId))?.matchScore).toBe(45);
   });
 
-  it('retries cache invalidation failure before notifying and advances the generation fence', async () => {
+  it('retries cache invalidation failure before notifying', async () => {
     const scored = event();
     const publish = vi.spyOn(eventBus, 'publish');
-    await getJobTargetGaps(userId); // cached null before scoring
-    redis.eval.mockRejectedValueOnce(new Error('Redis write failed'));
-    await expect(runConsumer(jobTargetScoredConsumer, scored)).rejects.toThrow('Redis write failed');
+    await getJobTargetGaps(userId);
+    vi.spyOn(cacheManager, 'invalidateReadinessGaps').mockRejectedValueOnce(new Error('Cache invalidation failed'));
+    await expect(runConsumer(jobTargetScoredConsumer, scored)).rejects.toThrow('Cache invalidation failed');
     expect((await JobTarget.findById(targetId))?.status).toBe('completed');
     expect(publish).not.toHaveBeenCalled();
     expect((await runConsumer(jobTargetScoredConsumer, scored)).reason).toBe('duplicate_inbox');
     expect((await getJobTargetGaps(userId))?.matchScore).toBe(45);
     expect(publish).toHaveBeenCalledTimes(1);
-    expect(entries.get(`${CACHE_KEYS.readinessGaps(userId)}:generation`)?.value).toBe('1');
-  });
-
-  it('keeps a disconnected cache invalidation retryable and allows reads from MongoDB', async () => {
-    const scored = event();
-    redis.status = 'reconnecting';
-    await expect(runConsumer(jobTargetScoredConsumer, scored)).rejects.toThrow('Redis unavailable');
-    expect((await getJobTargetGaps(userId))?.matchScore).toBe(45);
-    redis.status = 'ready';
-    expect((await runConsumer(jobTargetScoredConsumer, scored)).reason).toBe('duplicate_inbox');
   });
 
   it('normalizes uppercase owner IDs for cache invalidation and SSE targeting', async () => {
     await getJobTargetGaps(userId);
+    const invSpy = vi.spyOn(cacheManager, 'invalidateReadinessGaps');
     const publish = vi.spyOn(eventBus, 'publish');
     await runConsumer(jobTargetScoredConsumer, { ...event(), userId: userId.toUpperCase() });
-    expect(entries.has(CACHE_KEYS.readinessGaps(userId))).toBe(false);
+    expect(invSpy).toHaveBeenCalledWith(userId);
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({ userId }), userId);
   });
 

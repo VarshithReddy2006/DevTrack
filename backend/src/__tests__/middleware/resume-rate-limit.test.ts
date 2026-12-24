@@ -3,41 +3,34 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import mongoose from 'mongoose';
 const fixture = vi.hoisted(() => ({
   now: Date.parse('2026-10-22T00:00:00Z'),
-  values: new Map<string, { value: string; expiresAt?: number }>(),
+  buckets: new Map<string, { count: number; blockedUntil: Date | null; expiresAt: Date }>(),
   completed: false,
 }));
 
-// Expiring Redis fixture: no sockets, credentials, or cleanup against a real service.
-vi.mock('../../shared/redis/client.js', () => ({
-  isRedisConfigured: () => true,
-  getRedisClient: () => ({
-    async get(key: string) {
-      const entry = fixture.values.get(key);
-      if (entry?.expiresAt !== undefined && entry.expiresAt <= Date.now()) {
-        fixture.values.delete(key);
-        return null;
+// In-memory RateLimitBucketModel fixture: no sockets or external services.
+vi.mock('../../shared/mongo/kvStore.js', () => ({
+  RateLimitBucketModel: {
+    findById: (key: string) => ({ lean: async () => fixture.buckets.get(key) ?? null }),
+    findOneAndUpdate: async (filter: any, update: any) => {
+      const key = String(filter._id);
+      const existing = fixture.buckets.get(key);
+      if (filter.expiresAt?.$gt) {
+        if (!existing || existing.expiresAt <= filter.expiresAt.$gt) return null;
+        existing.count += update.$inc.count;
+        return { ...existing };
       }
-      return entry?.value ?? null;
+      const next = { count: 1, blockedUntil: null, expiresAt: update.$set.expiresAt };
+      fixture.buckets.set(key, next);
+      return { ...next };
     },
-    async incr(key: string) {
-      const value = Number(await this.get(key)) + 1;
-      fixture.values.set(key, { ...fixture.values.get(key), value: String(value) });
-      return value;
+    updateOne: async (filter: any, update: any) => {
+      const existing = fixture.buckets.get(String(filter._id));
+      if (existing) Object.assign(existing, update.$set);
     },
-    async pexpire(key: string, ms: number) {
-      fixture.values.get(key)!.expiresAt = Date.now() + ms;
-    },
-    async ttl(key: string) {
-      await this.get(key);
-      const entry = fixture.values.get(key);
-      return !entry ? -2 : entry.expiresAt === undefined ? -1 : Math.ceil((entry.expiresAt - Date.now()) / 1000);
-    },
-    async set(key: string, value: string, _mode: string, ms: number) {
-      fixture.values.set(key, { value, expiresAt: Date.now() + ms });
-    },
-  }),
+  },
 }));
 vi.mock('../../shared/logger.js', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 vi.mock('dotenv', () => ({ default: { config: vi.fn() } }));
@@ -115,11 +108,12 @@ beforeAll(async () => {
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 beforeEach(() => {
-  fixture.values.clear();
+  fixture.buckets.clear();
   fixture.completed = false;
   // Date-only clock leaves HTTP and runner timers real.
   fixture.now += 900_001;
   vi.spyOn(Date, 'now').mockImplementation(() => fixture.now);
+  vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(1);
 });
 afterAll(async () => {
   if (server) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

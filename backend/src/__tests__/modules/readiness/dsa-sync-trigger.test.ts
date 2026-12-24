@@ -4,7 +4,7 @@ import { ConnectedPlatform } from '../../../db/models/connectedPlatform.model.js
 
 const mocks = vi.hoisted(() => ({ enqueue: vi.fn(), acquire: vi.fn(), release: vi.fn() }));
 vi.mock('../../../shared/jobs/queueFactory.js', () => ({ getReadinessDsaQueue: () => ({ add: mocks.enqueue }) }));
-vi.mock('../../../shared/redis/syncLock.service.js', () => ({ acquireSyncLockWithRetry: mocks.acquire, releaseSyncLock: mocks.release }));
+vi.mock('../../../shared/locks/syncLock.service.js', () => ({ acquireSyncLockWithRetry: mocks.acquire, releaseSyncLock: mocks.release }));
 vi.mock('../../../modules/activity/activity.service.js', () => ({ createActivity: vi.fn(), incrementDailyActivity: vi.fn() }));
 vi.mock('../../../shared/sse/index.js', () => ({ eventBus: { emitSyncStarted: vi.fn(), emitSyncCompleted: vi.fn(), emitSyncFailed: vi.fn() } }));
 vi.mock('../../../shared/circuit-breaker/circuitBreaker.js', () => ({

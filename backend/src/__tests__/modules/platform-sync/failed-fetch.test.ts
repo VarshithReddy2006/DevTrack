@@ -5,7 +5,7 @@ import { getAdapter } from '../../../modules/platform-sync/adapters/index.js';
 import { circuitBreakers } from '../../../shared/circuit-breaker/circuitBreaker.js';
 
 vi.mock('../../../shared/sse/index.js', () => ({ eventBus: { emitSyncStarted: vi.fn(), emitSyncCompleted: vi.fn(), emitSyncFailed: vi.fn() } }));
-vi.mock('../../../shared/redis/syncLock.service.js', () => ({
+vi.mock('../../../shared/locks/syncLock.service.js', () => ({
   acquireSyncLockWithRetry: vi.fn().mockResolvedValue(true), releaseSyncLock: vi.fn(),
 }));
 vi.mock('../../../shared/jobs/queueFactory.js', () => ({ getReadinessDsaQueue: () => ({ add: vi.fn() }) }));

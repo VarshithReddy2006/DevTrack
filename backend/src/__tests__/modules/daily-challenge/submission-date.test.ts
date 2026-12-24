@@ -12,7 +12,7 @@ vi.mock('../../../shared/sse/index.js', () => ({ eventBus: {
 } }));
 vi.mock('../../../shared/cache/cacheManager.js', () => ({ cacheManager: { invalidateDashboard: vi.fn().mockResolvedValue(undefined), invalidateAllUserCache: vi.fn() } }));
 vi.mock('../../../modules/runtime-state/unifiedRuntimeState.service.js', () => ({ unifiedRuntimeStateService: { updateFromEvent: vi.fn() } }));
-vi.mock('../../../shared/redis/syncLock.service.js', () => ({
+vi.mock('../../../shared/locks/syncLock.service.js', () => ({
   acquireSyncLockWithRetry: vi.fn().mockResolvedValue(true), releaseSyncLock: vi.fn(),
 }));
 vi.mock('../../../shared/jobs/queueFactory.js', () => ({ getReadinessDsaQueue: () => ({ add: vi.fn() }) }));

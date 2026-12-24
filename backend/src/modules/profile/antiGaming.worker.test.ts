@@ -12,9 +12,9 @@ import { PublicProfileService } from './publicProfile.service.js';
 import {
   withDistributedLock,
   type DistributedLockHandle,
-} from '../../shared/redis/distributedLock.js';
+} from '../../shared/locks/distributedLock.js';
 
-vi.mock('../../shared/redis/distributedLock.js', () => ({
+vi.mock('../../shared/locks/distributedLock.js', () => ({
   withDistributedLock: vi.fn(),
 }));
 

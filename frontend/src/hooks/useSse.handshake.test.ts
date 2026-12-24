@@ -116,4 +116,21 @@ describe('global SSE handshake', () => {
     expect(setDegraded).not.toHaveBeenCalledWith(true);
     disconnectGlobalSse(vi.fn());
   });
+
+  it('stops retrying immediately on HTTP 401/403 without tripping degraded mode', async () => {
+    post.mockRejectedValue({ statusCode: 401, message: 'Unauthorized' });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { connectGlobalSse, disconnectGlobalSse } = await loadHook();
+    const setStatus = vi.fn();
+    const setDegraded = vi.fn();
+
+    await connectGlobalSse(setStatus, setDegraded);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(FakeEventSource.instances).toHaveLength(0);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(setStatus).toHaveBeenLastCalledWith('disconnected');
+    expect(setDegraded).not.toHaveBeenCalledWith(true);
+    disconnectGlobalSse(vi.fn());
+  });
 });

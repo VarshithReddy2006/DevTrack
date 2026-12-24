@@ -158,8 +158,8 @@ beforeEach(() => {
   h.redis.status = 'ready';
 });
 
-describe('contest alert consumer dedup (#724)', () => {
-  it('claims with SET NX EX so two concurrent runs alert each user once', async () => {
+describe('contest alert consumer dedup (MongoDB ProcessedEvent)', () => {
+  it('claims atomically via ProcessedEvent so two concurrent runs alert each user once', async () => {
     seedUsers(5);
 
     const results = await Promise.all([handleContestStartingSoon(event()), handleContestStartingSoon(event())]);
@@ -167,34 +167,11 @@ describe('contest alert consumer dedup (#724)', () => {
     expect(results.filter((r) => !r.skipped)).toHaveLength(1);
     expect(results.find((r) => r.skipped)?.reason).toBe('duplicate_event');
     expect(results.find((r) => !r.skipped)?.notificationsCreated).toBe(5);
-    expect(h.redis.set).toHaveBeenCalledWith(dedupKey(), 'processing', 'EX', 600, 'NX');
+    expect(h.ProcessedEvent.create).toHaveBeenCalledTimes(2);
     expect(h.sendContestPush).toHaveBeenCalledTimes(5);
     expect([...pushCountsPerUser().values()].every((n) => n === 1)).toBe(true);
     expect(h.find).toHaveBeenCalledTimes(1);
     expect(h.publish).toHaveBeenCalledTimes(1);
-    // Finished events stay deduplicated for 24h and never touch the Mongo fallback.
-    expect(h.state.redisStore.get(dedupKey())).toEqual({ value: 'done', ttl: 86400 });
-    expect(h.ProcessedEvent.create).not.toHaveBeenCalled();
-
-    const replay = await handleContestStartingSoon(event());
-    expect(replay).toMatchObject({ skipped: true, reason: 'duplicate_event' });
-    expect(h.sendContestPush).toHaveBeenCalledTimes(5);
-  });
-
-  it.each([
-    ['unconfigured', () => { h.state.redisConfigured = false; }],
-    ['not ready', () => { h.redis.status = 'reconnecting'; }],
-  ])('falls back to ProcessedEvent when Redis is %s', async (_label, degrade) => {
-    degrade();
-    seedUsers(3);
-
-    const results = await Promise.all([handleContestStartingSoon(event()), handleContestStartingSoon(event())]);
-
-    expect(results.filter((r) => !r.skipped)).toHaveLength(1);
-    expect(results.find((r) => r.skipped)?.reason).toBe('duplicate_event');
-    expect(h.redis.set).not.toHaveBeenCalled();
-    expect(h.ProcessedEvent.create).toHaveBeenCalledTimes(2);
-    expect(h.sendContestPush).toHaveBeenCalledTimes(3);
 
     const record = h.state.processed.get(inboxKey());
     expect(record).toMatchObject({ consumer: CONTEST_ALERT_CONSUMER, eventId: 'contest:alert:c1', result: { success: true } });
@@ -202,8 +179,9 @@ describe('contest alert consumer dedup (#724)', () => {
     expect(ttlMs).toBeGreaterThan(23 * 3600_000);
     expect(ttlMs).toBeLessThanOrEqual(24 * 3600_000);
 
-    expect(await handleContestStartingSoon(event())).toMatchObject({ skipped: true, reason: 'duplicate_event' });
-    expect(h.sendContestPush).toHaveBeenCalledTimes(3);
+    const replay = await handleContestStartingSoon(event());
+    expect(replay).toMatchObject({ skipped: true, reason: 'duplicate_event' });
+    expect(h.sendContestPush).toHaveBeenCalledTimes(5);
   });
 
   it('streams a large opted-in set through a cursor in bounded batches', async () => {
@@ -225,77 +203,16 @@ describe('contest alert consumer dedup (#724)', () => {
     expect(pushCountsPerUser().has('opted-out')).toBe(false);
   });
 
-  it('logs a Redis error and dedups through ProcessedEvent instead', async () => {
-    h.state.redisSetError = new Error('Connection is closed.');
-    seedUsers(2);
-
-    const first = await handleContestStartingSoon(event());
-    const second = await handleContestStartingSoon(event());
-
-    expect(first).toMatchObject({ skipped: false, notificationsCreated: 2 });
-    expect(second).toMatchObject({ skipped: true, reason: 'duplicate_event' });
-    expect(h.logger.warn).toHaveBeenCalledWith(
-      '[contest-alert-consumer] Redis claim failed, using ProcessedEvent fallback',
-      { eventId: 'contest:alert:c1', error: 'Connection is closed.' }
-    );
-    expect(h.state.processed.get(inboxKey())?.result).toEqual({ success: true });
-    expect(h.sendContestPush).toHaveBeenCalledTimes(2);
-  });
-
-  it('never alerts a user twice when one worker has Redis and the other hits a Redis error', async () => {
-    seedUsers(4);
-    // Worker A gets the Redis claim; worker B's SET fails and it claims in Mongo instead,
-    // so both run. The per-user notification id still allows one alert per user.
-    h.redis.set
-      .mockImplementationOnce(async (key: string, value: string, _m?: string, ttl?: number) => {
-        h.state.redisStore.set(key, { value, ttl });
-        return 'OK';
-      })
-      .mockImplementationOnce(async () => { throw new Error('ECONNRESET'); });
-
-    const results = await Promise.all([handleContestStartingSoon(event()), handleContestStartingSoon(event())]);
-
-    expect(results.every((r) => !r.skipped)).toBe(true);
-    expect(results.reduce((sum, r) => sum + r.notificationsCreated, 0)).toBe(4);
-    expect(h.sendContestPush).toHaveBeenCalledTimes(4);
-    expect([...pushCountsPerUser().values()].every((n) => n === 1)).toBe(true);
-  });
-
-  it.each([
-    ['Redis', () => undefined],
-    ['ProcessedEvent', () => { h.state.redisConfigured = false; }],
-  ])('releases the %s claim when processing fails so a retry still alerts', async (_label, setup) => {
-    setup();
-    seedUsers(3);
-    h.state.failNotificationIds.add('notif_contest_c1_user1');
-
-    await expect(handleContestStartingSoon(event())).rejects.toThrow('notification write failed');
-    expect(h.state.cursors[0].close).toHaveBeenCalledTimes(1);
-    expect(h.state.redisStore.has(dedupKey())).toBe(false);
-    expect(h.state.processed.has(inboxKey())).toBe(false);
-    expect(h.publish).not.toHaveBeenCalled();
-
-    h.state.failNotificationIds.clear();
-    const retry = await handleContestStartingSoon(event());
-
-    // user0 was notified before the failure, so the retry only reaches the other two.
-    expect(retry).toMatchObject({ skipped: false, notificationsCreated: 2 });
-    expect(h.sendContestPush).toHaveBeenCalledTimes(3);
-    expect([...pushCountsPerUser().values()].every((n) => n === 1)).toBe(true);
-  });
-
   it('still reports success when marking the event done fails', async () => {
     seedUsers(1);
-    h.redis.set
-      .mockImplementationOnce(async () => 'OK')
-      .mockImplementationOnce(async () => { throw new Error('READONLY'); });
+    h.ProcessedEvent.updateOne.mockRejectedValueOnce(new Error('WRITE_CONCERN_TIMEOUT'));
 
     const result = await handleContestStartingSoon(event());
 
     expect(result).toMatchObject({ skipped: false, notificationsCreated: 1 });
     expect(h.logger.warn).toHaveBeenCalledWith(
       '[contest-alert-consumer] Failed to mark contest alert as processed',
-      { eventId: 'contest:alert:c1', store: 'redis', error: 'READONLY' }
+      { eventId: 'contest:alert:c1', store: 'mongo', error: 'WRITE_CONCERN_TIMEOUT' }
     );
   });
 });

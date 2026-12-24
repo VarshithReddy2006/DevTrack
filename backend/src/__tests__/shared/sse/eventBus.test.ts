@@ -2,11 +2,13 @@ import { EventEmitter } from 'node:events';
 import type { Response } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../shared/redis/client.js', () => ({
-  getRedisClient: () => ({}),
-  getRedisHealth: () => ({ status: 'disconnected' }),
-  isRedisConfigured: () => false,
-  createRedisConnection: vi.fn(),
+vi.mock('../../../shared/mongo/sseEventStore.js', () => ({
+  SSE_EVENT_TTL_MS: 300_000,
+  SSE_CURSOR_LOOKBACK_MS: 5_000,
+  persistSseEvent: vi.fn(async () => undefined),
+  getLatestSseCursor: vi.fn(async () => null),
+  fetchCrossProcessSseEvents: vi.fn(async () => []),
+  replayMissedSseEvents: vi.fn(async () => []),
 }));
 
 vi.mock('../../../modules/runtime-state/unifiedRuntimeState.service.js', () => ({

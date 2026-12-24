@@ -3,11 +3,11 @@ import { ConnectedPlatform, PlatformStats, DsaProblem, DsaSubmission, DailyActiv
 import { getAdapter } from '../../../modules/platform-sync/adapters/index.js';
 import { syncPlatform, ingestLeetCodeSubmissions } from '../../../modules/platform-sync/sync.service.js';
 import { eventBus } from '../../../shared/sse/index.js';
-import { releaseSyncLock, acquireSyncLockWithRetry } from '../../../shared/redis/syncLock.service.js';
+import { releaseSyncLock, acquireSyncLockWithRetry } from '../../../shared/locks/syncLock.service.js';
 
 const infra = vi.hoisted(() => ({ readiness: vi.fn() }));
 vi.mock('../../../shared/sse/index.js', () => ({ eventBus: { emitSyncStarted: vi.fn(), emitSyncCompleted: vi.fn(), emitSyncFailed: vi.fn() } }));
-vi.mock('../../../shared/redis/syncLock.service.js', () => ({
+vi.mock('../../../shared/locks/syncLock.service.js', () => ({
   acquireSyncLockWithRetry: vi.fn().mockResolvedValue(true), releaseSyncLock: vi.fn(),
 }));
 vi.mock('../../../shared/jobs/queueFactory.js', () => ({ getReadinessDsaQueue: () => ({ add: infra.readiness }) }));

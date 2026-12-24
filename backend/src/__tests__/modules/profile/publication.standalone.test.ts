@@ -10,10 +10,6 @@ import { getPublication, publishProfile as publishController, unpublishProfile a
 import { PublicationService } from '../../../modules/profile/publication.service.js';
 import { portfolioRedis, resetPortfolioRedis } from '../../fixtures/portfolioRedis.js';
 
-vi.mock('../../../shared/redis/client.js', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../shared/redis/client.js')>(),
-  getRedisClient: () => portfolioRedis, isRedisConfigured: () => false,
-}));
 vi.mock('../../../shared/cache/cacheManager.js', () => ({ cacheManager: { invalidateDashboard: vi.fn(async () => {}) } }));
 vi.mock('../../../modules/readiness/services/VerifiedProjectIngestionService.js', () => ({
   VerifiedProjectIngestionService: { ingestAfterChange: vi.fn(async () => {}), queueRefresh: vi.fn(async () => {}) },

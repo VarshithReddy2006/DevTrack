@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import express from 'express';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
-import type { Job, Worker } from 'bullmq';
+import type { Job, Worker } from '../../shared/mongo/jobQueue.js';
 
 const state = vi.hoisted(() => ({
   queues: new Map<string, any>(),
@@ -33,7 +33,7 @@ vi.mock('../../middleware/auth.js', () => ({
   adminMiddleware: (req: any, res: any, next: any) => req.headers.authorization === 'admin' ? next() : res.sendStatus(403),
 }));
 vi.mock('../../infrastructure/queues/DeadLetterHandler.js', () => ({ DeadLetterHandler: { handlePermanentFailure: state.audit } }));
-vi.mock('bullmq', async () => {
+vi.mock('../../shared/mongo/jobQueue.js', async () => {
   const { EventEmitter } = await import('node:events');
   class Queue {
     jobs = new Map<string, any>();
@@ -43,7 +43,7 @@ vi.mock('bullmq', async () => {
     }
     async add(name: string, data: any, opts: any = {}) {
       if (state.replayGate && !this.name.endsWith('-dlq')) await state.replayGate;
-      if (state.failAdd) throw new Error('Redis unavailable');
+      if (state.failAdd) throw new Error('Queue unavailable');
       const id = opts.jobId || String(this.jobs.size + 1);
       if (!this.jobs.has(id)) this.jobs.set(id, {
         id, name, data: JSON.parse(JSON.stringify(data)), opts,
@@ -67,7 +67,7 @@ vi.mock('bullmq', async () => {
     async close() {}
   }
   class UnrecoverableError extends Error {}
-  return { Queue, Worker, UnrecoverableError };
+  return { Queue, Worker, UnrecoverableError, MongoQueue: Queue, MongoWorker: Worker };
 });
 
 import { attachWorkerDlq, createDlqWorker, dlqService, getDlqManager } from '../../shared/jobs/dlq.service.js';
@@ -134,8 +134,8 @@ describe('terminal failure capture and replay', () => {
     const source = job(1); delete source.opts.attempts;
     expect(await capture(source)).toMatchObject({ attemptCount: 1, maxAttempts: 1 });
   });
-  it('captures non-retryable and BullMQ unrecoverable errors on the first failure', async () => {
-    const { UnrecoverableError } = await import('bullmq');
+  it('captures non-retryable and UnrecoverableError on the first failure', async () => {
+    const { UnrecoverableError } = await import('../../shared/mongo/jobQueue.js');
     expect(await capture(job(1, 9), new NonRetryableError('invalid user'))).toMatchObject({ attemptCount: 1 });
     expect(await capture({ ...job(1, 9), id: 'other' } as Job, new UnrecoverableError('invalid payload'))).toBeDefined();
     expect(await dlqService.list(queue)).toHaveLength(2);
@@ -165,23 +165,37 @@ describe('terminal failure capture and replay', () => {
     expect(await dlqService.list(queue)).toEqual([]);
   });
   it('renews the replay lock while a slow replay exceeds its initial lease', async () => {
-    vi.useFakeTimers();
+    const { DistributedLockModel } = await import('../../shared/mongo/distributedLock.js');
+    const renewSpy = vi.spyOn(DistributedLockModel, 'updateOne');
     let releaseReplay!: () => void;
     state.replayGate = new Promise<void>(resolve => { releaseReplay = resolve; });
     const entry = await capture();
+    const lockId = `lock:dlq-replay:${queue}:${entry.id}`;
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     const replay = dlqService.replayFromDlq(queue, entry.id);
-    await vi.advanceTimersByTimeAsync(30000);
-    expect(mockRedis.eval).toHaveBeenCalledWith(
-      expect.stringContaining('pexpire'), 1, `lock:dlq-replay:${queue}:${entry.id}`,
-      expect.any(String), '30000',
-    );
-    releaseReplay();
-    await replay;
-    vi.useRealTimers();
+    try {
+      await vi.waitFor(async () => {
+        expect(await DistributedLockModel.exists({ _id: lockId })).not.toBeNull();
+      }, { timeout: 2000, interval: 10 });
+      const before = await DistributedLockModel.findById(lockId).lean();
+      expect(before).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(25_000);
+      await vi.waitFor(() => {
+        expect(renewSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ _id: lockId }),
+          expect.objectContaining({ $set: expect.objectContaining({ expiresAt: expect.any(Date) }) }),
+        );
+      }, { timeout: 2000, interval: 10 });
+    } finally {
+      releaseReplay();
+      await replay;
+      renewSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
   it('keeps the dead letter when enqueue fails and cleans serialized old dates', async () => {
     const entry = await capture(); state.failAdd = true;
-    await expect(dlqService.replayFromDlq(queue, entry.id)).rejects.toThrow('Redis unavailable');
+    await expect(dlqService.replayFromDlq(queue, entry.id)).rejects.toThrow('Queue unavailable');
     state.failAdd = false;
     const stored = state.queues.get(`${queue}-dlq`).jobs.get(entry.id);
     stored.data.failedAt = new Date(Date.now() - 9 * 86400000).toISOString();
@@ -287,12 +301,16 @@ describe('DLQ resilience: bulkReplay pagination, prior replay cleanup, and token
   });
 
   it('acquireLock and releaseLock verify ownership token and never delete another holder lock', async () => {
-    state.locks.clear();
+    const { DistributedLockModel } = await import('../../shared/mongo/distributedLock.js');
     expect(await dlqService.acquireLock('dlq-op', 5000)).toBe(true);
     // Simulate lock expiration and acquisition by another worker with a different token
-    state.locks.set('lock:dlq-op', 'other-worker-token');
+    await DistributedLockModel.updateOne(
+      { _id: 'lock:dlq-op' },
+      { $set: { ownerToken: 'other-worker-token' } },
+    );
     expect(await dlqService.releaseLock('dlq-op')).toBe(false);
-    expect(state.locks.get('lock:dlq-op')).toBe('other-worker-token');
-    expect(mockRedis.del).not.toHaveBeenCalled();
+    const remaining = await DistributedLockModel.findById('lock:dlq-op').lean();
+    expect(remaining?.ownerToken).toBe('other-worker-token');
+    await DistributedLockModel.deleteOne({ _id: 'lock:dlq-op' });
   });
 });

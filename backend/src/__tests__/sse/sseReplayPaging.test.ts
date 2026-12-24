@@ -1,44 +1,20 @@
-// Last-Event-ID replay: paging through the Redis stream, the gap cap, and the window between
-// reading the stream and registering the client. Redis is an in-memory fake that honours
-// XRANGE's exclusive "(" start and COUNT, and the event bus is a stub, so nothing real is touched.
+// Last-Event-ID replay via MongoDB sseEventStore / eventBus.replayForUser: gap cap,
+// full-state fallback, timeout handling, and holdback between reading and registering.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-type Entry = [string, string[]];
+import type { SseEvent } from '../../shared/sse/eventBus.js';
 
 const fixture = vi.hoisted(() => ({
-  stream: [] as [string, string[]][],
-  xrangeCalls: [] as unknown[][],
+  events: [] as SseEvent[],
+  replayCalls: [] as Array<{ userId: string; lastEventId: string; limit: number }>,
   order: [] as string[],
   clients: [] as { controller: { enqueue(chunk: Uint8Array): void } }[],
   onRead: null as null | (() => void),
   state: null as unknown,
   freshState: null as unknown,
   readError: null as unknown,
-  redisStatus: undefined as string | undefined,
-  xrangeOverride: null as null | ((...args: unknown[]) => Promise<unknown>),
+  replayOverride: null as null | ((userId: string, lastEventId: string, limit: number) => Promise<SseEvent[]>),
 }));
 
-vi.mock('../../shared/redis/client.js', () => ({
-  getRedisClient: () => ({
-    get status() {
-      return fixture.redisStatus;
-    },
-    // Same contract as Redis: entries after the id (exclusive when it starts with "("), at most COUNT.
-    async xrange(...args: unknown[]) {
-      if (fixture.xrangeOverride) {
-        return fixture.xrangeOverride(...args);
-      }
-      const [_key, start, _end, _count, count] = args as [string, string, string, string, number];
-      fixture.order.push('xrange');
-      fixture.xrangeCalls.push([start, count]);
-      const after = start.slice(1);
-      const afterSeq = Number(after.split('-')[1]);
-      const page = fixture.stream.filter(([id]) => Number(id.split('-')[1]) > afterSeq).slice(0, count);
-      fixture.onRead?.();
-      return page;
-    },
-  }),
-}));
 vi.mock('../../shared/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock('../../shared/monitoring.js', () => ({
   trackSseConnectionSuccess: vi.fn(),
@@ -53,6 +29,18 @@ vi.mock('../../shared/sse/eventBus.js', () => ({
       fixture.clients.push(client);
     },
     unregister: vi.fn(),
+    replayForUser: async (userId: string, lastEventId: string, limit = 100): Promise<SseEvent[]> => {
+      fixture.order.push('replay');
+      fixture.replayCalls.push({ userId, lastEventId, limit });
+      if (fixture.replayOverride) {
+        return fixture.replayOverride(userId, lastEventId, limit);
+      }
+      const afterSeq = Number(lastEventId.split('-')[1] ?? NaN);
+      if (!Number.isFinite(afterSeq)) return [];
+      const slice = fixture.events.filter((e) => Number((e.id ?? '').split('-')[1]) > afterSeq).slice(0, limit);
+      fixture.onRead?.();
+      return slice;
+    },
   },
 }));
 vi.mock('../../modules/runtime-state/unifiedRuntimeState.service.js', () => ({
@@ -69,12 +57,15 @@ import { unifiedRuntimeStateService } from '../../modules/runtime-state/unifiedR
 import { createSseStream, MAX_REPLAY_EVENTS, replayMissedEvents } from '../../shared/sse/sseHandler.js';
 
 const id = (n: number) => `1000-${n}`;
-const entry = (n: number): Entry => [
-  id(n),
-  ['type', 'xp_updated', 'sequence', String(n), 'payload', '{"n":' + n + '}', 'timestamp', 't'],
-];
-const seedStream = (count: number) => {
-  fixture.stream = Array.from({ length: count }, (_, i) => entry(i + 1));
+const makeEvent = (n: number): SseEvent => ({
+  id: id(n),
+  type: 'xp_updated',
+  timestamp: 't',
+  userId: 'u1',
+  payload: { n },
+});
+const seedEvents = (count: number) => {
+  fixture.events = Array.from({ length: count }, (_, i) => makeEvent(i + 1));
 };
 
 function controller() {
@@ -93,21 +84,20 @@ const initializedState = (level = 7) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  fixture.stream = [];
-  fixture.xrangeCalls = [];
+  fixture.events = [];
+  fixture.replayCalls = [];
   fixture.order = [];
   fixture.clients = [];
   fixture.onRead = null;
   fixture.state = { ...initializedState(), toObject: () => ({ level: 7 }) };
   fixture.freshState = initializedState();
   fixture.readError = null;
-  fixture.redisStatus = undefined;
-  fixture.xrangeOverride = null;
+  fixture.replayOverride = null;
 });
 
-describe('replayMissedEvents paging', () => {
-  it('replays every event when the client missed more than one page', async () => {
-    seedStream(75);
+describe('replayMissedEvents (MongoDB sse_events)', () => {
+  it('replays every missed event up to MAX_REPLAY_EVENTS in order', async () => {
+    seedEvents(75);
     const { ctl, chunks } = controller();
 
     const replayed = await replayMissedEvents('u1', id(0), ctl);
@@ -115,36 +105,21 @@ describe('replayMissedEvents paging', () => {
     expect(ids(chunks)).toEqual(Array.from({ length: 75 }, (_, i) => id(i + 1)));
     expect(fullStateSent(chunks)).toBe(false);
     expect([...replayed]).toEqual(ids(chunks));
-    // Second page starts after the last entry of the first one, never repeating it.
-    expect(fixture.xrangeCalls).toEqual([
-      ['(1000-0', 50],
-      ['(1000-50', 50],
-    ]);
+    expect(fixture.replayCalls).toEqual([{ userId: 'u1', lastEventId: id(0), limit: MAX_REPLAY_EVENTS + 1 }]);
   });
 
-  it('keeps the single-read behaviour for up to one page', async () => {
-    seedStream(3);
+  it('replays small gaps cleanly', async () => {
+    seedEvents(3);
     const { ctl, chunks } = controller();
 
     await replayMissedEvents('u1', id(0), ctl);
 
     expect(ids(chunks)).toEqual([id(1), id(2), id(3)]);
-    expect(fixture.xrangeCalls).toEqual([['(1000-0', 50]]);
-  });
-
-  it('replays an exact page of 50 and stops on the empty follow-up page', async () => {
-    seedStream(50);
-    const { ctl, chunks } = controller();
-
-    await replayMissedEvents('u1', id(0), ctl);
-
-    expect(chunks).toHaveLength(50);
-    expect(new Set(ids(chunks)).size).toBe(50);
-    expect(fixture.xrangeCalls).toHaveLength(2);
+    expect(fullStateSent(chunks)).toBe(false);
   });
 
   it('replays exactly MAX_REPLAY_EVENTS events without falling back to full state', async () => {
-    seedStream(MAX_REPLAY_EVENTS);
+    seedEvents(MAX_REPLAY_EVENTS);
     const { ctl, chunks } = controller();
 
     await replayMissedEvents('u1', id(0), ctl);
@@ -154,7 +129,7 @@ describe('replayMissedEvents paging', () => {
   });
 
   it('sends full state instead of a partial replay when the gap is bigger than the cap', async () => {
-    seedStream(120);
+    seedEvents(120);
     const { ctl, chunks } = controller();
 
     const replayed = await replayMissedEvents('u1', id(0), ctl);
@@ -163,12 +138,10 @@ describe('replayMissedEvents paging', () => {
     expect(fullStateSent(chunks)).toBe(true);
     expect(chunks[0]).toContain('"state":{"level":7}');
     expect(replayed.size).toBe(0);
-    // Reading stops as soon as the cap is exceeded instead of draining a huge stream.
-    expect(fixture.xrangeCalls).toHaveLength(3);
   });
 
   it('does not replay events at or before Last-Event-ID', async () => {
-    seedStream(80);
+    seedEvents(80);
     const { ctl, chunks } = controller();
 
     await replayMissedEvents('u1', id(60), ctl);
@@ -176,8 +149,8 @@ describe('replayMissedEvents paging', () => {
     expect(ids(chunks)).toEqual(Array.from({ length: 20 }, (_, i) => id(61 + i)));
   });
 
-  it('still sends full state when the stream has nothing after Last-Event-ID', async () => {
-    seedStream(5);
+  it('still sends full state when there are no events after Last-Event-ID', async () => {
+    seedEvents(5);
     const { ctl, chunks } = controller();
 
     await replayMissedEvents('u1', id(5), ctl);
@@ -209,20 +182,19 @@ describe('replayMissedEvents paging', () => {
     expect(chunks[0]).toContain('"state":{"xp":0,"level":8');
   });
 
-  it('still sends full state for a malformed Last-Event-ID without querying Redis', async () => {
-    seedStream(5);
+  it('falls back to full state when Last-Event-ID is blank without querying MongoDB', async () => {
+    seedEvents(5);
     const { ctl, chunks } = controller();
 
-    await replayMissedEvents('u1', 'u1-3-1700000000000', ctl);
+    await replayMissedEvents('u1', '   ', ctl);
 
-    expect(fixture.xrangeCalls).toHaveLength(0);
+    expect(fixture.replayCalls).toHaveLength(0);
     expect(fullStateSent(chunks)).toBe(true);
   });
 });
 
 describe('createSseStream reconnect', () => {
   const text = (chunk: Uint8Array | undefined) => new TextDecoder().decode(chunk);
-  /** What the event bus does for a live event: write straight to the registered client's controller. */
   const publishLive = (liveId: string) => {
     fixture.clients[0].controller.enqueue(new TextEncoder().encode(`id: ${liveId}\ndata: {"live":"${liveId}"}\n\n`));
   };
@@ -234,18 +206,17 @@ describe('createSseStream reconnect', () => {
     return { reader, out };
   }
 
-  it('registers the client before reading the stream', async () => {
-    seedStream(2);
+  it('registers the client before reading the replay store', async () => {
+    seedEvents(2);
     const stream = createSseStream('u1', 'c1', 'r1', id(0));
     const { reader } = await readChunks(stream, 2);
     await reader.cancel();
 
-    expect(fixture.order).toEqual(['register', 'xrange']);
+    expect(fixture.order).toEqual(['register', 'replay']);
   });
 
-  it('delivers an event published during the stream read, after the replay and only once', async () => {
-    seedStream(3);
-    // Published after the XRANGE read, before the old code would have registered the client.
+  it('delivers an event published during replay, after the replay and only once', async () => {
+    seedEvents(3);
     fixture.onRead = () => {
       fixture.onRead = null;
       publishLive('1000-4');
@@ -255,15 +226,13 @@ describe('createSseStream reconnect', () => {
     const { reader, out } = await readChunks(stream, 4);
     expect(out.map((c) => /^id: (.*)$/m.exec(c)![1])).toEqual([id(1), id(2), id(3), id(4)]);
 
-    // Live events after the replay go straight through.
     publishLive('1000-5');
     expect(text((await reader.read()).value)).toContain('id: 1000-5');
     await reader.cancel();
   });
 
   it('drops the live copy of an event the replay already sent', async () => {
-    seedStream(3);
-    // Event 3 was written to the stream before the read, but its live publish lands during it.
+    seedEvents(3);
     fixture.onRead = () => {
       fixture.onRead = null;
       publishLive(id(3));
@@ -287,7 +256,7 @@ describe('createSseStream reconnect', () => {
 
     publishLive('1000-1');
     expect(text((await reader.read()).value)).toContain('id: 1000-1');
-    expect(fixture.xrangeCalls).toHaveLength(0);
+    expect(fixture.replayCalls).toHaveLength(0);
     await reader.cancel();
   });
 
@@ -303,31 +272,19 @@ describe('createSseStream reconnect', () => {
     await reader.cancel();
   });
 
-  it('falls back to full state when Redis is reconnecting, xrange times out, or entry payload is malformed (#958)', async () => {
-    // 1. Disconnected/reconnecting Redis
-    fixture.redisStatus = 'reconnecting';
+  it('falls back to full state when replay times out or throws', async () => {
+    fixture.replayOverride = () => new Promise(() => undefined);
     const c1 = controller();
-    await replayMissedEvents('u1', id(0), c1.ctl);
+    await replayMissedEvents('u1', id(0), c1.ctl, { timeoutMs: 20 });
     expect(fullStateSent(c1.chunks)).toBe(true);
-    expect(fixture.xrangeCalls).toHaveLength(0);
 
-    // 2. Stalled xrange timeout
-    fixture.redisStatus = 'ready';
-    fixture.xrangeOverride = () => new Promise(() => undefined);
+    fixture.replayOverride = async () => {
+      throw new Error('mongo unavailable');
+    };
     const c2 = controller();
-    await replayMissedEvents('u1', id(0), c2.ctl, { timeoutMs: 20 });
-    expect(fullStateSent(c2.chunks)).toBe(true);
-
-    // 3. Malformed JSON in stream entry falls back cleanly with no partial chunks
-    fixture.xrangeOverride = null;
-    fixture.stream = [
-      entry(1),
-      [id(2), ['type', 'xp_updated', 'sequence', '2', 'payload', '{bad-json', 'timestamp', 't']],
-    ];
-    const c3 = controller();
-    const replayed = await replayMissedEvents('u1', id(0), c3.ctl);
+    const replayed = await replayMissedEvents('u1', id(0), c2.ctl);
     expect(replayed.size).toBe(0);
-    expect(c3.chunks).toHaveLength(1);
-    expect(fullStateSent(c3.chunks)).toBe(true);
+    expect(c2.chunks).toHaveLength(1);
+    expect(fullStateSent(c2.chunks)).toBe(true);
   });
 });

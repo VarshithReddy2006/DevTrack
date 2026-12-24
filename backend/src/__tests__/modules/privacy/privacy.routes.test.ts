@@ -91,12 +91,6 @@ vi.mock('@clerk/backend', () => ({
   verifyToken: vi.fn(async (token: string) => ({ sub: token })),
 }));
 
-vi.mock('../../../shared/redis/client.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../shared/redis/client.js')>()),
-  isRedisConfigured: () => redisState.configured,
-  getRedisClient: () => redisState.client as any,
-}));
-
 describe('Privacy Routes: Export Auth, Async Deduplication, and Erasure Invalidation', () => {
   let server: Server;
   let baseUrl: string;
@@ -192,13 +186,9 @@ describe('Privacy Routes: Export Auth, Async Deduplication, and Erasure Invalida
       expect(downloaded).toEqual(archiveBytes);
     });
 
-    it('rejects downloads after account erasure purges Redis and in-memory tokens', async () => {
+    it('rejects downloads after account erasure purges in-memory export tokens', async () => {
       const { token: ownerToken } = await storeExportArchive(ownerUserId, Buffer.from('owner-zip'));
       const { token: otherToken } = await storeExportArchive(otherUserId, Buffer.from('other-zip'));
-
-      expect(redisState.strings.has(`privacy:export:${ownerToken}`)).toBe(true);
-      expect(redisState.strings.has(`privacy:export:user:${ownerToken}`)).toBe(true);
-      expect(redisState.sets.get(`privacy:export:tokens:${ownerUserId}`)?.has(ownerToken)).toBe(true);
 
       await executeAccountErasure(ownerUserId, {
         deleteClerkAccount: false,
@@ -206,13 +196,8 @@ describe('Privacy Routes: Export Auth, Async Deduplication, and Erasure Invalida
         anonymizeAuditLogs: false,
       });
 
-      // Owner's export keys were purged, while other user's export remains intact
-      expect(redisState.strings.has(`privacy:export:${ownerToken}`)).toBe(false);
-      expect(redisState.strings.has(`privacy:export:user:${ownerToken}`)).toBe(false);
-      expect(redisState.sets.has(`privacy:export:tokens:${ownerUserId}`)).toBe(false);
-      expect(redisState.strings.has(`privacy:export:${otherToken}`)).toBe(true);
-
-      // Even if a client still held the erased user's token, other user cannot fetch it and owner cannot fetch it
+      // Owner's export was purged; other user cannot fetch it either
+      expect(await getExportArchiveByToken(ownerToken, ownerUserId)).toBeNull();
       const otherFetch = await fetch(`${baseUrl}/export/download/${ownerToken}`, {
         headers: { Authorization: `Bearer ${otherClerkId}` },
       });
@@ -225,18 +210,10 @@ describe('Privacy Routes: Export Auth, Async Deduplication, and Erasure Invalida
       expect(otherOwnFetch.status).toBe(200);
     });
 
-    it('stores exports only in Redis when Redis is available (without duplicating into inMemoryExportStore) and sweeps unindexed privacy:export:user:* keys on erasure', async () => {
-      const { token } = await storeExportArchive(ownerUserId, Buffer.from('redis-only-zip'));
-
-      // Simulate Redis disabled after storing — proves inMemoryExportStore was NOT populated
-      redisState.configured = false;
-      expect(await getExportArchiveByToken(token, ownerUserId)).toBeNull();
-
-      // Re-enable Redis, also plant an unindexed legacy privacy:export:user:* token, and verify erasure sweeps both
-      redisState.configured = true;
-      const legacyToken = 'legacy-unindexed-token';
-      redisState.strings.set(`privacy:export:${legacyToken}`, Buffer.from('legacy-zip').toString('base64'));
-      redisState.strings.set(`privacy:export:user:${legacyToken}`, ownerUserId);
+    it('isolates export archives by owner and rejects cross-user downloads', async () => {
+      const { token } = await storeExportArchive(ownerUserId, Buffer.from('owner-only-zip'));
+      expect(await getExportArchiveByToken(token, ownerUserId)).toEqual(Buffer.from('owner-only-zip'));
+      expect(await getExportArchiveByToken(token, otherUserId)).toBeNull();
 
       await executeAccountErasure(ownerUserId, {
         deleteClerkAccount: false,
@@ -244,76 +221,7 @@ describe('Privacy Routes: Export Auth, Async Deduplication, and Erasure Invalida
         anonymizeAuditLogs: false,
       });
 
-      expect(redisState.strings.has(`privacy:export:${token}`)).toBe(false);
-      expect(redisState.strings.has(`privacy:export:user:${token}`)).toBe(false);
-      expect(redisState.strings.has(`privacy:export:${legacyToken}`)).toBe(false);
-      expect(redisState.strings.has(`privacy:export:user:${legacyToken}`)).toBe(false);
-    });
-
-    it('cleans up archive key and falls back to in-memory store if Redis multi/owner write fails', async () => {
-      // Case 1: Redis multi transaction aborts -> no orphaned keys, falls back to in-memory
-      redisState.client.multi.mockImplementationOnce(() => {
-        const tx = {
-          set: () => tx,
-          exec: vi.fn(async () => [[null, 'OK'], [new Error('READONLY'), null]] as any),
-        };
-        return tx;
-      });
-
-      const first = await storeExportArchive(ownerUserId, Buffer.from('fallback-1'));
-      expect(redisState.strings.has(`privacy:export:${first.token}`)).toBe(false);
-      expect(redisState.strings.has(`privacy:export:user:${first.token}`)).toBe(false);
-      expect(await getExportArchiveByToken(first.token, ownerUserId)).toEqual(Buffer.from('fallback-1'));
-
-      // Case 2: Non-multi client fails on owner key -> cleans up archive key and falls back to in-memory
-      const origMulti = redisState.client.multi;
-      (redisState.client as any).multi = undefined;
-      redisState.client.set
-        .mockResolvedValueOnce('OK')
-        .mockRejectedValueOnce(new Error('Owner write failed'));
-      try {
-        const second = await storeExportArchive(ownerUserId, Buffer.from('fallback-2'));
-        expect(redisState.strings.has(`privacy:export:${second.token}`)).toBe(false);
-        expect(redisState.strings.has(`privacy:export:user:${second.token}`)).toBe(false);
-        expect(await getExportArchiveByToken(second.token, ownerUserId)).toEqual(Buffer.from('fallback-2'));
-      } finally {
-        redisState.client.multi = origMulti;
-      }
-    });
-
-    it('skips Redis reads/scans on download and erasure when redis.status is reconnecting', async () => {
-      // Seed an active token in Redis, then simulate Redis disconnecting/reconnecting
-      const { token } = await storeExportArchive(ownerUserId, Buffer.from('redis-zip'));
-      // Also seed a fallback in-memory archive to confirm erasure still purges local entries
-      redisState.configured = false;
-      const { token: memToken } = await storeExportArchive(ownerUserId, Buffer.from('mem-zip'));
-
-      redisState.configured = true;
-      redisState.client.status = 'reconnecting';
-      vi.clearAllMocks();
-
-      // Download should immediately return 404 without calling redis.get
-      const downloadRes = await fetch(`${baseUrl}/export/download/${token}`, {
-        headers: { Authorization: `Bearer ${ownerClerkId}` },
-      });
-      expect(downloadRes.status).toBe(404);
-      expect(redisState.client.get).not.toHaveBeenCalled();
-
-      // Account erasure should complete cleanly without calling Redis scan/smembers/del/zrem
-      const erasureResult = await executeAccountErasure(ownerUserId, {
-        deleteClerkAccount: false,
-        clearRedisCache: true,
-        anonymizeAuditLogs: false,
-      });
-      expect(erasureResult.userId).toBe(ownerUserId);
-      expect(redisState.client.smembers).not.toHaveBeenCalled();
-      expect(redisState.client.scan).not.toHaveBeenCalled();
-      expect(redisState.client.del).not.toHaveBeenCalled();
-      expect(redisState.client.zrem).not.toHaveBeenCalled();
-
-      // In-memory archive for the erased user was still purged
-      redisState.configured = false;
-      expect(await getExportArchiveByToken(memToken, ownerUserId)).toBeNull();
+      expect(await getExportArchiveByToken(token, ownerUserId)).toBeNull();
     });
   });
 
@@ -396,62 +304,6 @@ describe('Privacy Routes: Export Auth, Async Deduplication, and Erasure Invalida
       });
       expect(body.downloadUrl).toMatch(/^\/api\/v2\/privacy\/export\/download\/.+/);
       expect(body.expiresAt).toBeDefined();
-      expect(publishSpy).toHaveBeenCalledTimes(1);
-
-      const token = (body.downloadUrl as string).split('/').pop()!;
-      const downloadRes = await fetch(`${baseUrl}/export/download/${token}`, {
-        headers: { Authorization: `Bearer ${ownerClerkId}` },
-      });
-      expect(downloadRes.status).toBe(200);
-    });
-
-    it('falls back to synchronous generation when configured Redis is disconnected', async () => {
-      const publishSpy = vi.spyOn(eventBus, 'publishEnvelope').mockResolvedValue(undefined as any);
-      const queue = getSystemMaintenanceQueue();
-      const addSpy = vi.spyOn(queue, 'add');
-      redisState.client.status = 'reconnecting';
-
-      const res = await fetch(`${baseUrl}/export`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${ownerClerkId}` },
-      });
-
-      expect(res.status).toBe(202);
-      const body = await res.json();
-      expect(body).toMatchObject({
-        success: true,
-        queued: false,
-      });
-      expect(body.downloadUrl).toMatch(/^\/api\/v2\/privacy\/export\/download\/.+/);
-      expect(addSpy).not.toHaveBeenCalled();
-      expect(publishSpy).toHaveBeenCalledTimes(1);
-
-      const token = (body.downloadUrl as string).split('/').pop()!;
-      const downloadRes = await fetch(`${baseUrl}/export/download/${token}`, {
-        headers: { Authorization: `Bearer ${ownerClerkId}` },
-      });
-      expect(downloadRes.status).toBe(200);
-    });
-
-    it('falls back directly to synchronous generation without calling queue.add when Redis is not configured', async () => {
-      const publishSpy = vi.spyOn(eventBus, 'publishEnvelope').mockResolvedValue(undefined as any);
-      const queue = getSystemMaintenanceQueue();
-      const addSpy = vi.spyOn(queue, 'add');
-      redisState.configured = false;
-
-      const res = await fetch(`${baseUrl}/export`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${ownerClerkId}` },
-      });
-
-      expect(res.status).toBe(202);
-      const body = await res.json();
-      expect(body).toMatchObject({
-        success: true,
-        queued: false,
-      });
-      expect(body.downloadUrl).toMatch(/^\/api\/v2\/privacy\/export\/download\/.+/);
-      expect(addSpy).not.toHaveBeenCalled();
       expect(publishSpy).toHaveBeenCalledTimes(1);
 
       const token = (body.downloadUrl as string).split('/').pop()!;

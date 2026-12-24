@@ -15,11 +15,6 @@ import { writeOutboxEvent } from '../../../shared/events/outbox.js';
 import { OutboxRelay } from '../../../shared/events/outboxRelay.js';
 
 vi.mock('@clerk/backend', () => ({ verifyToken: async (token: string) => ({ sub: token }) }));
-vi.mock('../../../shared/redis/client.js', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../shared/redis/client.js')>(),
-  isRedisConfigured: () => true,
-  getRedisClient: () => ({ status: 'ready', get: async () => null, set: async () => 'OK' }),
-}));
 
 const DAY = 86_400_000;
 const admin = { _id: new Types.ObjectId(), clerkId: 'dlq-admin', email: 'dlq-admin@example.test', username: 'dlq-admin', displayName: 'Admin', role: 'admin' };

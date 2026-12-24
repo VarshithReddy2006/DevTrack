@@ -52,6 +52,8 @@ beforeEach(async () => {
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
   vi.stubEnv('NVIDIA_API_KEY', 'unit-test-key');
   vi.stubEnv('GROQ_API_KEY', 'unit-test-key');
+  vi.stubEnv('NVIDIA_CHAT_MODEL', '');
+  vi.stubEnv('GROQ_CHAT_MODEL', '');
   vi.stubGlobal('fetch', (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     if (input === nvidiaUrl) return nvidia(input, init);
     if (input === groqUrl) return groq(input, init);

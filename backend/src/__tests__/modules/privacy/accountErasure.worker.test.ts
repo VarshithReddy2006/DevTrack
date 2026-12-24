@@ -35,7 +35,6 @@ import {
   toAuditChainFields,
   verifyStoredAuditChain,
 } from '../../../modules/audit/auditLedger.service.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 
 describe('GDPR Privacy: Cascading Account Erasure with Crypto-Shredding & Audit Tombstones', () => {
   let testUserId: string;
@@ -243,18 +242,7 @@ describe('GDPR Privacy: Cascading Account Erasure with Crypto-Shredding & Audit 
     expect(logsBefore).toHaveLength(10);
     expect(await verifyStoredAuditChain()).toEqual({ ok: true, checked: 10 });
 
-    const redis = getRedisClient() as any;
-    if (!redis.zadd) redis.zadd = vi.fn().mockResolvedValue(1);
-    if (!redis.zrem) redis.zrem = vi.fn().mockResolvedValue(1);
-    if (!redis.scan)
-      redis.scan = vi
-        .fn()
-        .mockResolvedValue(['0', [`user:${testUserId}:profile`, `portfolio:${testUsername}`]]);
-    await redis.set(`user:${testUserId}:profile`, 'cached-profile');
-    await redis.set(`portfolio:${testUsername}`, 'cached-portfolio');
-    await redis.zadd('leaderboard:all', 1200, testUserId);
-
-    // Execute GDPR account erasure
+    // Execute GDPR account erasure (Redis has been removed)
     const result = await executeAccountErasure(testUserId, {
       deleteClerkAccount: false,
       clearRedisCache: true,

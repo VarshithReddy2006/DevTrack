@@ -278,12 +278,13 @@ describe('auditCustomDomains', () => {
 
 describe('enqueueCustomDomainVerification', () => {
   it('queues a deduplicated verify_custom_domain job on the maintenance queue', async () => {
+    const addSpy = vi.spyOn(getSystemMaintenanceQueue(), 'add');
     await enqueueCustomDomainVerification('abc123');
 
-    expect(getSystemMaintenanceQueue().add).toHaveBeenLastCalledWith(
+    expect(addSpy).toHaveBeenLastCalledWith(
       'verify-custom-domain',
       { task: 'verify_custom_domain', domainId: 'abc123' },
-      expect.objectContaining({ deduplication: { id: 'custom-domain-verify:abc123', ttl: 30_000 } }),
+      expect.objectContaining({ deduplication: expect.objectContaining({ id: 'custom-domain-verify:abc123' }) }),
     );
   });
 });

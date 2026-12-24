@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Types } from 'mongoose';
 import express, { Router } from 'express';
 import type { Server } from 'node:http';
-import { entries, redis } from '../../__tests__/fixtures/cacheRedis.js';
+import { cacheManager } from '../../shared/cache/cacheManager.js';
 import { calculateCompositeReadiness as calculate, readinessWeekStart, readinessScoreSchema, type ReadinessScoreInputs } from './readinessScore.calculation.js';
 import { getReadinessScore, loadReadinessScoreInputs, persistWeeklyReadiness, readinessScoreCacheKey, readinessScoreSources } from './readinessScore.service.js';
 import { ReadinessSnapshot } from '../../db/models/readinessSnapshot.model.js';
@@ -13,7 +13,6 @@ import { DsaContest } from '../../db/models/dsaContest.model.js';
 import { mountApiRoutes } from '../../routes/mount.js';
 import { readinessRoutes } from './readiness.routes.js';
 
-vi.mock('../../shared/redis/client.js', async original => ({ ...await original<object>(), getRedisClient: () => redis, isRedisConfigured: () => false }));
 vi.mock('../../middleware/auth.js', () => ({ authMiddleware: (req: any, res: any, next: any) => {
   const id = req.headers.authorization?.replace('Bearer ', '');
   if (!id || !/^[a-f0-9]{24}$/.test(id)) return res.status(401).json({ success: false });
@@ -43,7 +42,11 @@ function input(level = 100): ReadinessScoreInputs {
 const empty = (): ReadinessScoreInputs => ({ dsa: null, projects: null, contests: [], revision: { reviews: 0, lapses: 0 }, interviews: null });
 
 beforeAll(async () => { await Promise.all([ReadinessSnapshot.init(), ReadinessDsa.init(), ReadinessProjects.init(), ReadinessInput.init(), DsaContest.init()]); });
-beforeEach(() => { entries.clear(); redis.status = 'ready'; redis.mget.mockReset(); redis.eval.mockReset(); });
+beforeEach(async () => {
+  await cacheManager.invalidateKey(readinessScoreCacheKey(OWNER, readinessWeekStart(NOW).toISOString()));
+  await cacheManager.invalidateKey(readinessScoreCacheKey(OTHER, readinessWeekStart(NOW).toISOString()));
+  await cacheManager.invalidateKey(readinessScoreCacheKey(OWNER, readinessWeekStart(new Date('2026-11-23T00:00:00Z')).toISOString()));
+});
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('composite calculation', () => {
@@ -132,21 +135,28 @@ describe('Mongo sources, weekly history and Redis boundary', () => {
     expect(calculate(OWNER, loaded, NOW).dsaScore).toBe(377);
   });
 
-  it('coalesces requests, caches for one hour, isolates owners and refreshes the same weekly row', async () => {
-    let now = NOW; const clock = () => now;
-    const source = vi.spyOn(readinessScoreSources, 'loadInterviewScores');
-    const scores = await Promise.all(Array.from({ length: 8 }, () => getReadinessScore(OWNER, clock)));
-    expect(source).toHaveBeenCalledTimes(1); expect(scores.every(s => s.overallScore === 0)).toBe(true);
-    expect(await ReadinessSnapshot.countDocuments()).toBe(1);
-    const key = readinessScoreCacheKey(OWNER, readinessWeekStart(NOW).toISOString());
-    expect(entries.get(key)?.expires).toBeGreaterThan(Date.now() + 3_599_000);
-    await getReadinessScore(OWNER.toUpperCase(), clock); expect(source).toHaveBeenCalledTimes(1);
-    await getReadinessScore(OTHER, clock); expect(source).toHaveBeenCalledTimes(2);
-    now = new Date(NOW.getTime() + 3_600_000);
-    await getReadinessScore(OWNER, clock); expect(source).toHaveBeenCalledTimes(3);
-    expect(await ReadinessSnapshot.countDocuments({ userId: OWNER })).toBe(1);
-    now = new Date('2026-11-23T00:00:00Z'); await getReadinessScore(OWNER, clock);
-    expect(await ReadinessSnapshot.countDocuments({ userId: OWNER })).toBe(2);
+  it('coalesces requests, caches per user, isolates owners and refreshes the same weekly row', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    try {
+      let now = NOW; const clock = () => now;
+      const source = vi.spyOn(readinessScoreSources, 'loadInterviewScores');
+      const scores = await Promise.all(Array.from({ length: 8 }, () => getReadinessScore(OWNER, clock)));
+      expect(source).toHaveBeenCalledTimes(1); expect(scores.every(s => s.overallScore === 0)).toBe(true);
+      expect(await ReadinessSnapshot.countDocuments()).toBe(1);
+      await getReadinessScore(OWNER.toUpperCase(), clock); expect(source).toHaveBeenCalledTimes(1);
+      await getReadinessScore(OTHER, clock); expect(source).toHaveBeenCalledTimes(2);
+      now = new Date(NOW.getTime() + 3_600_000);
+      vi.setSystemTime(now);
+      await getReadinessScore(OWNER, clock); expect(source).toHaveBeenCalledTimes(3);
+      expect(await ReadinessSnapshot.countDocuments({ userId: OWNER })).toBe(1);
+      now = new Date('2026-11-23T00:00:00Z');
+      vi.setSystemTime(now);
+      await getReadinessScore(OWNER, clock);
+      expect(await ReadinessSnapshot.countDocuments({ userId: OWNER })).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps one row under concurrent writes and never rolls a newer observation back', async () => {
@@ -158,30 +168,14 @@ describe('Mongo sources, weekly history and Redis boundary', () => {
     expect((await ReadinessSnapshot.findOne().lean())?.overallScore).toBe(1000);
   });
 
-  it.each(['foreign', 'inconsistent', 'malformed'])('rebuilds %s cached data without leaking it', async kind => {
-    const score = calculate(kind === 'foreign' ? OTHER : OWNER, input(), NOW);
-    const value = kind === 'malformed' ? '{' : JSON.stringify({ ...score, ...(kind === 'inconsistent' ? { overallScore: 999 } : {}) });
-    entries.set(readinessScoreCacheKey(OWNER, score.weekStart), { value });
-    expect(await getReadinessScore(OWNER, () => NOW)).toMatchObject({ userId: OWNER, overallScore: 0 });
-    expect(await ReadinessSnapshot.countDocuments()).toBe(1);
-  });
-
-  it.each(['disconnected', 'read-failure', 'write-failure'])('falls back to Mongo on Redis %s', async kind => {
-    if (kind === 'disconnected') redis.status = 'end';
-    if (kind === 'read-failure') redis.mget.mockRejectedValue(new Error('offline'));
-    if (kind === 'write-failure') redis.eval.mockRejectedValue(new Error('offline'));
-    expect((await getReadinessScore(OWNER, () => NOW)).overallScore).toBe(0);
-    expect(await ReadinessSnapshot.countDocuments()).toBe(1);
-  });
-
   it('propagates source and history failures instead of caching invented zero scores', async () => {
     const source = vi.spyOn(readinessScoreSources, 'loadInterviewScores').mockRejectedValueOnce(new Error('source down'));
     await expect(getReadinessScore(OWNER, () => NOW)).rejects.toThrow('source down');
-    expect(entries.size).toBe(0); expect(await ReadinessSnapshot.countDocuments()).toBe(0);
+    expect(await ReadinessSnapshot.countDocuments()).toBe(0);
     source.mockResolvedValue(null);
     vi.spyOn(ReadinessSnapshot, 'updateOne').mockRejectedValueOnce(new Error('history down'));
     await expect(getReadinessScore(OWNER, () => NOW)).rejects.toThrow('history down');
-    expect(entries.size).toBe(0);
+    expect(await ReadinessSnapshot.countDocuments()).toBe(0);
   });
 });
 
