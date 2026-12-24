@@ -754,4 +754,23 @@ describe('Streak Service — getStreakHistory', () => {
       vi.useRealTimers();
     }
   });
+
+  it('validates userId, source, activityDate and rejects future-dated activity spoofing (#1013)', async () => {
+    await expect(
+      recordActivity({ userId: 'bad-id', streakType: 'dsa', source: 'src-1' }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      recordActivity({ userId, streakType: 'dsa', source: '   ' }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      recordActivity({ userId, streakType: 'dsa', source: 'src-1', activityDate: new Date('invalid') }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    const futureDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    await recordActivity({ userId, streakType: 'dsa', source: 'future-spoof', activityDate: futureDate });
+    const status = await getStreakStatus(userId, 'dsa');
+    expect(status.currentStreak).toBe(0);
+  });
 });
