@@ -193,4 +193,19 @@ describe('revision analytics HTTP route', () => {
     expect(middlewareCalls).toBe(0);
     expect(response.headers.has('x-api-deprecation-warning')).toBe(false);
   });
+
+  it('validates userId/now, handles non-string tags safely, and invalidates stale intra-day cache (#1012)', async () => {
+    await expect(RevisionAnalyticsService.getAnalytics('not-an-object-id')).rejects.toMatchObject({ statusCode: 400 });
+    await expect(RevisionAnalyticsService.getAnalytics(owner.toHexString(), new Date('invalid'))).rejects.toMatchObject({ statusCode: 400 });
+
+    await card({ tags: [null as any, '  graphs  ', ''] });
+    const first = await RevisionAnalyticsService.getAnalytics(owner.toHexString());
+    expect(first.totalCards).toBe(1);
+    expect(first.patterns.map((p) => p.pattern)).toEqual(['graphs']);
+
+    await card({ tags: ['dp'] });
+    await RevisionAnalyticsService.invalidateAnalyticsCache(owner.toHexString());
+    const refreshed = await RevisionAnalyticsService.getAnalytics(owner.toHexString());
+    expect(refreshed.totalCards).toBe(2);
+  });
 });
