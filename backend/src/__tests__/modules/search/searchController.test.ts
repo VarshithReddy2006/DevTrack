@@ -1,0 +1,62 @@
+import type { Request, Response } from 'express';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const searchMock = vi.fn();
+
+vi.mock('../../../shared/search/searchClient.js', () => ({
+  getSearchClient: () => ({ search: searchMock }),
+}));
+
+vi.mock('../../../shared/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+import { fuseByReciprocalRank, searchHandler } from '../../../modules/search/search.controller.js';
+
+function createRes() {
+  const statusFn = vi.fn().mockReturnThis();
+  const jsonFn = vi.fn().mockReturnThis();
+  return {
+    status: statusFn,
+    json: jsonFn,
+    statusFn,
+    jsonFn,
+  } as unknown as Response & { statusFn: ReturnType<typeof vi.fn>; jsonFn: ReturnType<typeof vi.fn> };
+}
+
+describe('search.controller (#1018)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('deduplicates hits by (type, id) and sums RRF scores across ranked lists', () => {
+    const fused = fuseByReciprocalRank([
+      [
+        { id: '1', type: 'dsa', score: 0.9, document: { title: 'Two Sum' } },
+        { id: '2', type: 'dsa', score: 0.8, document: { title: '3Sum' } },
+      ],
+      [
+        { id: '3', type: 'project', score: 0.95, document: { title: 'Top Project' } },
+        { id: '2', type: 'dsa', score: 0.7, document: { title: '3Sum' } },
+      ],
+    ]);
+
+    expect(fused.map((h) => `${h.type}:${h.id}`)).toEqual(['dsa:2', 'dsa:1', 'project:3']);
+  });
+
+  it('returns 503 SERVICE_UNAVAILABLE when single-index search fails', async () => {
+    searchMock.mockRejectedValueOnce(new Error('search backend down'));
+    const req = { query: { q: 'graphs', type: 'dsa', page: '1', limit: '10' } } as unknown as Request;
+    const res = createRes();
+
+    await searchHandler(req, res);
+
+    expect(res.statusFn).toHaveBeenCalledWith(503);
+    expect(res.jsonFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+      }),
+    );
+  });
+});
