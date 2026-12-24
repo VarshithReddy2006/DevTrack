@@ -37,6 +37,20 @@ export interface DueCardsQueryOptions {
 }
 
 export class RevisionService {
+  private static assertValidObjectId(id: string, label: string): Types.ObjectId {
+    if (typeof id !== 'string' || !Types.ObjectId.isValid(id)) {
+      throw Object.assign(new Error(`Invalid ${label}`), { statusCode: 400 });
+    }
+    return new Types.ObjectId(id);
+  }
+
+  private static assertValidDate(date: unknown, label: string): Date {
+    if (!(date instanceof Date) || !Number.isFinite(date.getTime())) {
+      throw Object.assign(new Error(`Invalid ${label}`), { statusCode: 400 });
+    }
+    return date;
+  }
+
   /**
    * Retrieves due cards for a user:
    * dueAt <= now AND (snoozedUntil == null OR snoozedUntil <= now)
@@ -44,16 +58,18 @@ export class RevisionService {
    */
   static async getDueCards(options: DueCardsQueryOptions): Promise<IRevisionCard[]> {
     const { userId, limit = 10, now = new Date() } = options;
-    const safeLimit = Math.max(1, Math.min(limit, 50));
-    const userObjId = new Types.ObjectId(userId);
+    const userObjId = this.assertValidObjectId(userId, 'userId');
+    const safeNow = this.assertValidDate(now, 'now');
+    const numericLimit = typeof limit === 'number' && Number.isFinite(limit) ? Math.trunc(limit) : 10;
+    const safeLimit = Math.max(1, Math.min(numericLimit, 50));
 
     return RevisionCard.find({
       userId: userObjId,
-      dueAt: { $lte: now },
+      dueAt: { $lte: safeNow },
       $or: [
         { snoozedUntil: null },
         { snoozedUntil: { $exists: false } },
-        { snoozedUntil: { $lte: now } },
+        { snoozedUntil: { $lte: safeNow } },
       ],
     })
       .sort({ dueAt: 1 })
@@ -68,8 +84,12 @@ export class RevisionService {
    */
   static async submitReview(params: SubmitReviewParams): Promise<IRevisionCard> {
     const { userId, cardId, rating, reviewSeq, now = new Date() } = params;
-    const userObjId = new Types.ObjectId(userId);
-    const cardObjId = new Types.ObjectId(cardId);
+    const userObjId = this.assertValidObjectId(userId, 'userId');
+    const cardObjId = this.assertValidObjectId(cardId, 'cardId');
+    const safeNow = this.assertValidDate(now, 'now');
+    if (typeof reviewSeq !== 'number' || !Number.isInteger(reviewSeq) || reviewSeq < 0) {
+      throw Object.assign(new Error('Invalid reviewSeq'), { statusCode: 400 });
+    }
 
     // Support transactional commit when replica set is active
     let updatedCard: IRevisionCard | null = null;
@@ -199,16 +219,17 @@ export class RevisionService {
 
     // Emit SSE domain event
     try {
+      const dueAtDate = updatedCard.dueAt instanceof Date ? updatedCard.dueAt : new Date(updatedCard.dueAt);
       eventBus.publish({
         type: 'revision_reviewed',
         userId,
-        timestamp: now.toISOString(),
+        timestamp: safeNow.toISOString(),
         payload: {
           cardId,
           reviewSeq: nextReviewSeq,
           rating,
           nextIntervalDays: updatedCard.intervalDays,
-          nextDueAt: updatedCard.dueAt.toISOString(),
+          nextDueAt: Number.isFinite(dueAtDate.getTime()) ? dueAtDate.toISOString() : safeNow.toISOString(),
           easeFactor: updatedCard.easeFactor,
         },
       });
