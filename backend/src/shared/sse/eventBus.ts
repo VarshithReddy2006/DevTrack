@@ -1,15 +1,18 @@
-// src/shared/sse/eventBus.ts — In-memory event broadcaster with optional Redis pub/sub for horizontal scaling
-// Local events for same-instance, Redis pub/sub for cross-instance event distribution.
+// src/shared/sse/eventBus.ts — In-memory SSE broadcaster with MongoDB cross-process relay (zero Redis).
+// Delivers locally in 0ms and persists user-scoped events to `sse_events` (5m TTL).
+// Cross-process polling only runs while >= 1 SSE client is connected (zero idle overhead).
 
 import { EventEmitter } from 'events';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { logger } from '../logger.js';
-import { captureTraceContext, runTraceOperation, type TraceCarrier } from '../tracing/propagation.js';
-import { createRedisConnection, getRedisClient, getRedisHealth, isRedisConfigured } from '../redis/client.js';
-import { RedisStreamAdapter } from './redisStreamAdapter.js';
-import { TOTAL_SHARDS } from './shardRouter.js';
-import type { ShardedStreamEvent, ShardedAdapterMetrics } from './redisStreamAdapter.types.js';
+import {
+  fetchCrossProcessSseEvents,
+  getLatestSseCursor,
+  persistSseEvent,
+  replayMissedSseEvents,
+  type SseCursor,
+} from '../mongo/sseEventStore.js';
 
 // ─── Zod validation schemas for SSE event payloads ─────────────────────────
 const syncStartedPayload = z.object({
@@ -423,9 +426,6 @@ class EventBus extends EventEmitter {
   private readonly maxSubscriberQueueEvents: number;
   private readonly maxSubscriberQueueBytes: number;
   private readonly stallTimeoutMs: number;
-  private redisSubscriber: ReturnType<typeof getRedisClient>['duplicate'] | null = null;
-  private redisPublisher: ReturnType<typeof getRedisClient>['duplicate'] | null = null;
-
   // Operational metrics
   private totalConnections = 0;
   private totalDisconnects = 0;
@@ -435,7 +435,6 @@ class EventBus extends EventEmitter {
   private backpressureDrops = 0;
   private stalledDisconnects = 0;
   private readonly startedAt = Date.now();
-  // Tags this instance's Redis messages so it can skip its own echo (already delivered locally).
   private readonly instanceId = randomUUID();
 
   // Event coalescing for runtime_state_patch
@@ -443,11 +442,16 @@ class EventBus extends EventEmitter {
   private pendingPatches = new Map<string, { delta: Record<string, unknown>; timer: NodeJS.Timeout }>();
   private readonly PATCH_COALESCE_MS = 3000; // 3 seconds
 
-  // Sharded Redis Stream Consumer Group Adapter for horizontal scaling
-  readonly streamAdapter: RedisStreamAdapter;
+  // MongoDB cross-process SSE relay (active ONLY while >= 1 client is connected)
+  private crossProcessTimer: NodeJS.Timeout | null = null;
+  private crossProcessPolling = false;
+  private crossProcessCursor: SseCursor | null = null;
+  private crossProcessInitPromise: Promise<void> | null = null;
+  private readonly CROSS_PROCESS_POLL_MS = 1_000;
   private readonly recentlyDeliveredIds = new Set<string>();
+  private readonly MAX_RECENT_IDS = 10_000;
 
-  constructor(customRedisClient?: any, options?: EventBusOptions) {
+  constructor(_customRedisClient?: any, options?: EventBusOptions) {
     super();
     this.setMaxListeners(this.MAX_CLIENTS);
     this.maxSubscriberQueueEvents =
@@ -455,189 +459,10 @@ class EventBus extends EventEmitter {
     this.maxSubscriberQueueBytes =
       options?.maxSubscriberQueueBytes ?? DEFAULT_MAX_SUBSCRIBER_QUEUE_BYTES;
     this.stallTimeoutMs = options?.stallTimeoutMs ?? DEFAULT_STALL_TIMEOUT_MS;
-    this.streamAdapter = new RedisStreamAdapter(
-      this.instanceId,
-      { numShards: TOTAL_SHARDS },
-      customRedisClient
-    );
-    this.setupStreamAdapter();
-    this.initRedisPubSub();
-  }
-
-  private setupStreamAdapter(): void {
-    this.streamAdapter.on('message', (streamEvent: ShardedStreamEvent) => {
-      // INV-08: Skip own echo (already delivered locally)
-      if (streamEvent.origin === this.instanceId) return;
-
-      if (streamEvent.id) {
-        if (this.recentlyDeliveredIds.has(streamEvent.id)) return;
-        this.trackDeliveredId(streamEvent.id);
-      }
-
-      const sseEvent: SseEvent = {
-        id: streamEvent.id,
-        type: streamEvent.type,
-        timestamp: streamEvent.timestamp,
-        userId: streamEvent.userId,
-        payload: streamEvent.payload,
-      };
-
-      // INV-02: User isolation
-      this.publishLocal(sseEvent, streamEvent.userId);
-    });
-  }
-
-  private trackDeliveredId(id: string): void {
-    this.recentlyDeliveredIds.add(id);
-    if (this.recentlyDeliveredIds.size > 2000) {
-      const first = this.recentlyDeliveredIds.values().next().value;
-      if (first) this.recentlyDeliveredIds.delete(first);
-    }
-  }
-
-  // ─── Redis pub/sub for horizontal scaling ─────────────────────────────────
-  private async initRedisPubSub(): Promise<void> {
-    if (!isRedisConfigured()) {
-      logger.info('[sse] Neither REDIS_URL nor REDIS_HOST set — operating in local in-memory SSE mode (Redis Pub/Sub disabled)');
-      return;
-    }
-
-    try {
-      const connectionOptions: any = {
-        lazyConnect: true,
-        family: 0,
-        retryStrategy(times: number) {
-          const delay = Math.min(times * 100, 3000);
-          logger.warn('[sse-redis] Reconnecting to Redis', { attempt: times, delayMs: delay });
-          return delay;
-        }
-      };
-
-      // Persistent subscriber
-      const subscriber = createRedisConnection(connectionOptions) as any;
-      this.redisSubscriber = subscriber;
-      let isSubscribed = false;
-      let subscriptionPromise: Promise<void> | null = null;
-
-      const ensureSubscribed = async (): Promise<void> => {
-        if (isSubscribed) return;
-        if (subscriptionPromise) {
-          return subscriptionPromise;
-        }
-
-        subscriptionPromise = (async () => {
-          try {
-            await (subscriber as any).subscribe(SSE_CHANNEL);
-            isSubscribed = true;
-            logger.info('[sse-redis] Subscribed to SSE channel', { channel: SSE_CHANNEL });
-          } catch (err) {
-            isSubscribed = false;
-            logger.warn('[sse-redis] Failed to subscribe to SSE channel', {
-              channel: SSE_CHANNEL,
-              error: err instanceof Error ? err.message : String(err),
-            });
-            throw err;
-          } finally {
-            subscriptionPromise = null;
-          }
-        })();
-
-        return subscriptionPromise;
-      };
-
-      (subscriber as any).on('message', (_channel: string, message: string) => {
-        try {
-          const parsed = JSON.parse(message) as { origin?: string; event?: SseEvent } & SseEvent & TraceCarrier;
-          const event = parsed.event ?? parsed;
-          if (parsed.origin === this.instanceId) return;
-          // Keep delivery synchronous for messages from peers that do not send trace context.
-          if (!parsed.event || !parsed.traceparent) {
-            this.publishLocal(event, event.userId);
-            return;
-          }
-          void runTraceOperation('sse.receive', async () => {
-            this.publishLocal(event, event.userId);
-          }, parsed).catch(err => logger.warn('[sse] Redis delivery failed', { error: err }));
-        } catch (err) {
-          logger.warn('[sse] Failed to parse Redis message', { error: err });
-        }
-      });
-
-      (subscriber as any).on('error', (err: Error) => {
-        logger.error('[sse-redis] Subscriber error', err);
-      });
-
-      (subscriber as any).on('close', () => {
-        // The channel subscription is lost with the connection; subscribe again on the next 'ready'
-        isSubscribed = false;
-      });
-
-      (subscriber as any).on('ready', () => {
-        logger.info('[sse-redis] Subscriber connection ready');
-        // Handle late connect or reconnect if initial setup subscribe was not established
-        void ensureSubscribed().catch(() => {
-          // Warning logged with context inside ensureSubscribed
-        });
-      });
-
-      await (subscriber as any).connect().catch((err: unknown) => {
-        logger.warn('[sse-redis] Subscriber connect failed', { error: err instanceof Error ? err.message : String(err) });
-      });
-
-      if ((subscriber as any).status === 'ready' && !isSubscribed) {
-        await ensureSubscribed().catch(() => {
-          // Warning logged with context inside ensureSubscribed
-        });
-      }
-      if (this.draining) return;
-
-      // Shared singleton publisher
-      const publisher = createRedisConnection(connectionOptions) as any;
-      this.redisPublisher = publisher;
-      (publisher as any).on('error', (err: Error) => {
-        logger.error('[sse-redis] Publisher error', err);
-      });
-      (publisher as any).on('ready', () => {
-        logger.info('[sse-redis] Publisher connection ready');
-      });
-      await (publisher as any).connect().catch((err: unknown) => {
-        logger.warn('[sse-redis] Publisher connect failed', { error: err instanceof Error ? err.message : String(err) });
-      });
-      if (this.draining) return;
-
-      logger.info('[sse] Redis PubSub & Publisher singletons initialized', { channel: SSE_CHANNEL });
-    } catch (err) {
-      logger.warn('[sse] Redis PubSub initialization failed, using local fallback', { error: err });
-    }
   }
 
   hasRedisPubSub(): boolean {
-    return Boolean(
-      (this.redisSubscriber as any)?.status === 'ready' &&
-      (this.redisPublisher as any)?.status === 'ready'
-    );
-  }
-
-  private async publishToRedis(event: SseEvent): Promise<void> {
-    if (!this.streamAdapter.hasConfiguredRedis()) return;
-    await runTraceOperation('sse.publish', async () => {
-      // 1. Publish to sharded Redis Streams for horizontal scaling
-      await this.streamAdapter.publishEvent({
-        origin: this.instanceId,
-        userId: event.userId || 'system',
-        type: event.type,
-        sequence: 0,
-        timestamp: event.timestamp || new Date().toISOString(),
-        payload: event.payload || {},
-      });
-      const payload = JSON.stringify({ origin: this.instanceId, event, ...captureTraceContext() });
-      if (this.redisPublisher && (this.redisPublisher as any).status === 'ready') {
-        await (this.redisPublisher as any).publish(SSE_CHANNEL, payload);
-      } else if (getRedisHealth().status === 'connected') {
-        // Fall back to the shared client while the dedicated publisher is reconnecting
-        await getRedisClient().publish(SSE_CHANNEL, payload);
-      }
-    }).catch(err => logger.debug('[sse] Redis publish failed', { error: err }));
+    return false;
   }
 
   private isClientBackpressured(client: SseClient): boolean {
@@ -818,16 +643,7 @@ class EventBus extends EventEmitter {
     this.clients.set(client.id, client);
     this.getOrCreateBuffer(client.id);
     this.totalConnections++;
-
-    // Shard routing & activation (only register shard on first connection for user on this pod)
-    if (isFirstClientForUser) {
-      void this.streamAdapter.registerUser(client.userId).catch((err) => {
-        logger.warn('[sse] Stream adapter shard activation error', {
-          userId: client.userId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
-    }
+    this.ensureCrossProcessRelay();
 
     logger.info('[sse] Client connected', {
       event: 'sse_client_connected',
@@ -848,11 +664,8 @@ class EventBus extends EventEmitter {
     this.clients.delete(clientId);
     this.totalDisconnects++;
     client.destroy();
-
-    // If no remaining clients on this pod for this user, release shard
-    const hasMoreForUser = Array.from(this.clients.values()).some((c) => c.userId === userId);
-    if (!hasMoreForUser) {
-      this.streamAdapter.unregisterUser(userId);
+    if (this.clients.size === 0) {
+      this.stopCrossProcessRelay();
     }
 
     logger.info('[sse] Client disconnected', {
@@ -869,19 +682,127 @@ class EventBus extends EventEmitter {
   // Event emission — userId-scoped (user only sees their own events)
   // ---------------------------------------------------------------------------
 
+  private trackDeliveredId(id: string): boolean {
+    if (this.recentlyDeliveredIds.has(id)) return false;
+    this.recentlyDeliveredIds.add(id);
+    if (this.recentlyDeliveredIds.size > this.MAX_RECENT_IDS) {
+      const oldest = this.recentlyDeliveredIds.values().next().value;
+      if (oldest) this.recentlyDeliveredIds.delete(oldest);
+    }
+    return true;
+  }
+
+  private ensureCrossProcessRelay(): void {
+    if (this.crossProcessTimer || this.draining) return;
+    if (!this.crossProcessInitPromise) {
+      this.crossProcessInitPromise = getLatestSseCursor()
+        .then((cursor) => {
+          if (cursor && !this.crossProcessCursor) this.crossProcessCursor = cursor;
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.crossProcessInitPromise = null;
+        });
+    }
+    this.crossProcessTimer = setInterval(() => {
+      void this.pollCrossProcessOnce();
+    }, this.CROSS_PROCESS_POLL_MS);
+    this.crossProcessTimer.unref?.();
+  }
+
+  private stopCrossProcessRelay(): void {
+    if (this.crossProcessTimer) {
+      clearInterval(this.crossProcessTimer);
+      this.crossProcessTimer = null;
+    }
+  }
+
+  async pollCrossProcessOnce(): Promise<number> {
+    if (this.crossProcessPolling || this.clients.size === 0 || this.draining) return 0;
+    this.crossProcessPolling = true;
+    try {
+      const activeUserIds = [...new Set([...this.clients.values()].map((c) => c.userId))];
+      if (activeUserIds.length === 0) return 0;
+      const rows = await fetchCrossProcessSseEvents(this.crossProcessCursor, activeUserIds, this.instanceId, 100);
+      let delivered = 0;
+      for (const row of rows) {
+        if (row.committedAt) {
+          const ts = new Date(row.committedAt);
+          if (!this.crossProcessCursor) {
+            this.crossProcessCursor = { committedAt: ts, initialFloor: new Date(0) };
+          } else if (ts.getTime() > this.crossProcessCursor.committedAt.getTime()) {
+            this.crossProcessCursor = {
+              committedAt: ts,
+              initialFloor: this.crossProcessCursor.initialFloor,
+            };
+          }
+        }
+        if (!this.trackDeliveredId(row.eventId)) continue;
+        this.publishLocal(
+          {
+            id: row.eventId,
+            type: row.type as SseEventType,
+            timestamp: row.timestamp,
+            userId: row.userId,
+            payload: row.payload,
+            stats: row.stats as SseEvent['stats'],
+          },
+          row.userId
+        );
+        delivered++;
+      }
+      return delivered;
+    } catch (err) {
+      logger.debug('[sse] Cross-process poll failed', { error: err instanceof Error ? err.message : String(err) });
+      return 0;
+    } finally {
+      this.crossProcessPolling = false;
+    }
+  }
+
+  async replayForUser(userId: string, lastEventId: string, limit = 100): Promise<SseEvent[]> {
+    const rows = await replayMissedSseEvents(userId, lastEventId, limit);
+    return rows.map((row) => ({
+      id: row.eventId,
+      type: row.type as SseEventType,
+      timestamp: row.timestamp,
+      userId: row.userId,
+      payload: row.payload,
+      stats: row.stats as SseEvent['stats'],
+    }));
+  }
+
   publish(event: SseEvent, targetUserId?: string): void {
     this.eventsPublished++;
+    const resolvedUserId = targetUserId ?? event.userId;
+    const eventId = event.id ?? `${resolvedUserId ?? 'sys'}-${Date.now()}-${randomUUID().slice(0, 8)}`;
+    const enriched: SseEvent = event.id ? event : { ...event, id: eventId };
+    this.trackDeliveredId(eventId);
 
-    // Local delivery (same instance)
-    this.publishLocal(event, targetUserId);
+    // Local delivery (same instance, 0ms latency)
+    this.publishLocal(enriched, targetUserId);
 
-    // Cross-instance delivery via Redis pub/sub
-    void this.publishToRedis(event);
+    // Cross-process persistence for worker -> API and API-A -> API-B delivery (bounded 5m TTL)
+    if (resolvedUserId && event.type !== 'heartbeat') {
+      void persistSseEvent({
+        eventId,
+        origin: this.instanceId,
+        userId: resolvedUserId,
+        type: enriched.type,
+        timestamp: enriched.timestamp || new Date().toISOString(),
+        payload: enriched.payload,
+        stats: enriched.stats as Record<string, unknown> | undefined,
+      }).catch((err) => {
+        logger.debug('[sse] Failed to persist cross-process SSE event', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+    }
 
     logger.debug('[sse] Event published', {
       event: 'sse_event_published',
-      type: event.type,
-      userId: event.userId ?? 'system',
+      type: enriched.type,
+      userId: enriched.userId ?? 'system',
       targetUserId: targetUserId ?? 'broadcast',
       clientCount: this.clients.size,
       totalEvents: this.eventsPublished,
@@ -1287,7 +1208,9 @@ class EventBus extends EventEmitter {
     userId: string,
     payload: { sessionId: string; turnIndex: number; stateVersion: number; delta: string; seq: number },
   ): void {
-    this.publish(
+    // Streaming token deltas are ephemeral: deliver locally with no SSE id and no DB persistence.
+    this.eventsPublished++;
+    this.publishLocal(
       {
         type: 'interview.turn.delta',
         timestamp: new Date().toISOString(),
@@ -1356,104 +1279,21 @@ class EventBus extends EventEmitter {
     userId: string,
     type: SseEventType,
     payload: Record<string, unknown>,
-    correlationId?: string,
-    schemaVersion?: number
+    _correlationId?: string,
+    _schemaVersion?: number
   ): Promise<void> {
     const validatedPayload = validateEventPayload(type, payload);
-    
-    // Fallback directly to in-memory publishing when Redis is disconnected
-    if (getRedisHealth().status !== 'connected') {
-      const fallbackSeq = Math.floor(Date.now() / 1000);
-      const eventId = `${userId}-fallback-${fallbackSeq}-${Date.now()}`;
-      
-      logger.debug('[sse] Redis disconnected — executing fallback direct in-memory publish', {
-        type,
-        userId,
-        eventId,
-      });
-
-      this.publish(
-        {
-          id: eventId,
-          type,
-          timestamp: new Date().toISOString(),
-          userId,
-          stats: validatedPayload as SseEvent['stats'],
-          payload: validatedPayload,
-        },
-        userId
-      );
-      return;
-    }
-    
-    const redis = getRedisClient();
-    
-    // Get next sequence number for this user
-    const sequenceKey = `sse:seq:${userId}`;
-    const sequence = await redis.incr(sequenceKey);
-    // Keep sequence key alive as long as the stream — prevents unbounded key accumulation
-    await redis.expire(sequenceKey, 300);
-    
     const timestamp = new Date().toISOString();
-    const fallbackId = `${userId}-${sequence}-${Date.now()}`;
+    const eventId = `${userId}-${Date.now()}-${randomUUID().slice(0, 8)}`;
 
-    // Log to Redis stream for backfill (5 min retention, max 100 entries)
-    const streamKey = `sse:stream:${userId}`;
-    const streamId = await redis.xadd(
-      streamKey,
-      '*',
-      'type',
-      type,
-      'sequence',
-      sequence.toString(),
-      'payload',
-      JSON.stringify(validatedPayload),
-      'timestamp',
-      timestamp,
-      'correlationId',
-      correlationId || fallbackId,
-      'schemaVersion',
-      (schemaVersion || 1).toString()
-    );
-
-    // Live events carry the Redis Stream ID, the same id a replay emits, so a client's
-    // Last-Event-ID always names a real position in the stream.
-    const eventId = typeof streamId === 'string' && streamId ? streamId : fallbackId;
-
-    const envelope: SseEventEnvelope = {
-      id: eventId,
-      type,
-      sequence,
-      timestamp,
-      userId,
-      payload: validatedPayload,
-      correlationId: correlationId || eventId,
-      schemaVersion: schemaVersion || 1,
-    };
-    await redis.expire(streamKey, 300); // 5 minutes
-    await redis.xtrim(streamKey, 'MAXLEN', '~', 100);
-
-    // Also publish to horizontal sharded streams
-    void this.streamAdapter.publishEvent({
-      origin: this.instanceId,
-      userId,
-      type,
-      sequence,
-      timestamp,
-      payload: validatedPayload,
-      correlationId: correlationId || eventId,
-      schemaVersion: schemaVersion || 1,
-    });
-    
-    // Publish as legacy event for backward compatibility
     this.publish(
       {
         id: eventId,
         type,
-        timestamp: envelope.timestamp,
+        timestamp,
         userId,
         stats: validatedPayload as SseEvent['stats'],
-        payload: validatedPayload, // Include payload for full compatibility
+        payload: validatedPayload,
       },
       userId
     );
@@ -1483,6 +1323,7 @@ class EventBus extends EventEmitter {
 
   async shutdown(): Promise<void> {
     this.stopHeartbeat();
+    this.stopCrossProcessRelay();
     for (const { timer } of this.pendingPatches.values()) {
       clearTimeout(timer);
     }
@@ -1499,24 +1340,6 @@ class EventBus extends EventEmitter {
     this.clients.clear();
     this.clientBuffers.clear();
 
-    await this.streamAdapter.shutdown();
-
-    if (this.redisSubscriber) {
-      try {
-        (this.redisSubscriber as any).disconnect();
-      } catch {
-        // ignore
-      }
-      this.redisSubscriber = null;
-    }
-    if (this.redisPublisher) {
-      try {
-        (this.redisPublisher as any).disconnect();
-      } catch {
-        // ignore
-      }
-      this.redisPublisher = null;
-    }
     logger.info('[sse] EventBus shutdown', { event: 'sse_shutdown' });
   }
 }
