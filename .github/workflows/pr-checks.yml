@@ -139,19 +139,7 @@ jobs:
     name: Integration Tests
     needs: static-checks
     runs-on: ubuntu-latest
-    services:
-      redis:
-        image: redis:7.0-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     env:
-      REDIS_URL: redis://127.0.0.1:6379
       NODE_ENV: test
       JWT_SECRET: test-secret-key-12345
       PORT: 3001
@@ -177,7 +165,7 @@ jobs:
       - name: Verify registered Readiness and Resume consumers
         working-directory: ./backend
         env:
-          WORKER_TEST_REDIS_URL: redis://127.0.0.1:6379
+          WORKER_TEST_MONGO: '1'
         run: node node_modules/vitest/vitest.mjs run -c vitest.worker-queues.config.ts
 
       - name: Run Integration Tests
@@ -202,16 +190,6 @@ jobs:
   resume-e2e:
     name: Resume browser flow
     runs-on: ubuntu-24.04
-    services:
-      redis:
-        image: redis:7.0-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -254,6 +232,10 @@ jobs:
         run: |
           node backend/node_modules/typescript/bin/tsc -p backend/tsconfig.e2e.json
           node frontend/node_modules/typescript/bin/tsc -p frontend/tsconfig.e2e.json
+
+      - name: Run job-fetch and headless Chromium tests
+        working-directory: ./backend
+        run: npm run test:job-fetch
 
       - name: Run resume browser flow
         run: npm run test:e2e:resume --prefix frontend
