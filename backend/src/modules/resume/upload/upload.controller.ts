@@ -4,7 +4,7 @@ import type { AuthenticatedRequest } from '../../../middleware/auth.js';
 import { ResumeSession } from '../../../db/models/resumeSession.model.js';
 import { getResumeUploadQueue } from '../../../shared/jobs/queueFactory.js';
 import type { ResumeCheckpointJobData } from '../../../shared/jobs/types.js';
-import { getRedisHealth } from '../../../shared/redis/index.js';
+import mongoose from 'mongoose';
 import { UploadService } from './upload.service.js';
 import { successResponse, errorResponse } from '../../../shared/response.js';
 import { logger } from '../../../shared/logger.js';
@@ -50,7 +50,7 @@ export async function resumeSession(req: AuthenticatedRequest, res: Response, ne
       errorResponse(res, 'Session has no failed checkpoint to resume', 'SESSION_NOT_RESUMABLE', 409);
       return;
     }
-    if (getRedisHealth().status !== 'connected') {
+    if (mongoose.connection?.readyState !== 1) {
       const { ResumeProcessingOrchestrator } = await import('../orchestration/ResumeProcessingOrchestrator.js');
       const orchestrator = new ResumeProcessingOrchestrator(false);
       void orchestrator.startProcessing(sessionId, true).catch((err) => {

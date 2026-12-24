@@ -9,7 +9,6 @@ import { setupProductionIndexes } from '../../db/migrations/index-setup.js';
 import { startIndexAudit } from '../../db/migrations/indexAuditor.js';
 import { logger } from '../logger.js';
 import { eventBus } from '../sse/index.js';
-import { getRedisClient, disconnectRedis, getRedisHealth } from '../redis/index.js';
 import { getOrCreateQueue, closeAllQueues, QueueNames } from '../jobs/index.js';
 import { startAllWorkers, stopAllWorkers } from '../jobs/workers.js';
 import {
@@ -94,38 +93,14 @@ async function bootMongo(retries = 3, retryDelayMs = 2000): Promise<boolean> {
 }
 
 async function bootRedis(): Promise<boolean> {
-  setRedisStatus('initializing');
-  try {
-    const client = getRedisClient();
-    if (client.status !== 'ready') await new Promise<void>(resolve => {
-      const done = () => {
-        clearTimeout(timer);
-        client.off('ready', done); client.off('error', done);
-        resolve();
-      };
-      const timer = setTimeout(done, 3000);
-      client.once('ready', done); client.once('error', done);
-    });
-    const health = getRedisHealth();
-    if (health.status === 'connected') {
-      setRedisStatus('healthy');
-      logger.info('[startup] Redis connected', { event: 'redis_connected' });
-      return true;
-    }
-    setRedisStatus('degraded', 'Redis not ready');
-    logger.warn('[startup] Redis unavailable — operating in degraded mode', { event: 'redis_degraded', status: health.status });
-    return false;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    setRedisStatus('degraded', err instanceof Error ? err.message : String(err));
-    logger.warn('[startup] Redis bootstrap failed — continuing without queues', { event: 'redis_degraded', error: msg });
-    return false;
-  }
+  // Redis has been removed; queues and workers run directly on MongoDB.
+  setRedisStatus('stopped', 'Removed (MongoDB-backed)');
+  return true;
 }
 
-async function bootQueues(redisOk: boolean): Promise<boolean> {
-  if (!redisOk) {
-    setQueuesStatus('degraded', 'Redis unavailable');
+async function bootQueues(mongoOk: boolean): Promise<boolean> {
+  if (!mongoOk) {
+    setQueuesStatus('degraded', 'MongoDB unavailable');
     return false;
   }
   setQueuesStatus('initializing');
@@ -134,7 +109,7 @@ async function bootQueues(redisOk: boolean): Promise<boolean> {
       getOrCreateQueue(name);
     }
     setQueuesStatus('healthy');
-    logger.info('[startup] Queues initialized', { event: 'queues_initialized' });
+    logger.info('[startup] MongoDB queues initialized', { event: 'queues_initialized' });
     return true;
   } catch (err) {
     setQueuesStatus('failed', err instanceof Error ? err.message : String(err));
@@ -143,11 +118,11 @@ async function bootQueues(redisOk: boolean): Promise<boolean> {
   }
 }
 
-async function bootWorkers(redisOk: boolean): Promise<{ platformSync: boolean; xp: boolean }> {
-  if (process.env.ENABLE_WORKERS === 'false' || !redisOk) {
+async function bootWorkers(mongoOk: boolean): Promise<{ platformSync: boolean; xp: boolean }> {
+  if (process.env.ENABLE_WORKERS === 'false' || !mongoOk) {
     const disabled = process.env.ENABLE_WORKERS === 'false';
-    setPlatformSyncWorkerStatus(disabled ? 'stopped' : 'degraded', disabled ? 'Workers run in standalone processes' : 'Redis unavailable');
-    setXpWorkerStatus(disabled ? 'stopped' : 'degraded', disabled ? 'Workers run in standalone processes' : 'Redis unavailable');
+    setPlatformSyncWorkerStatus(disabled ? 'stopped' : 'degraded', disabled ? 'Workers run in standalone processes' : 'MongoDB unavailable');
+    setXpWorkerStatus(disabled ? 'stopped' : 'degraded', disabled ? 'Workers run in standalone processes' : 'MongoDB unavailable');
     return { platformSync: false, xp: false };
   }
   try {
@@ -208,9 +183,8 @@ export async function startup(app: Express): Promise<StartupResult> {
     return { success: false, phases: { mongodb: false, redis: false, queues: false, platformSyncWorker: false, xpWorker: false, scheduler: false, retention: false }, degraded: true, warnings: ['MongoDB required — cannot start'] };
   }
 
-  const redisOk = await bootRedis();
+  await bootRedis();
   assertStarting();
-  if (!redisOk) warnings.push('Redis unavailable — BullMQ workers disabled');
 
   hydrationController = new AbortController();
   const hydrationSignal = hydrationController.signal;
@@ -229,11 +203,11 @@ export async function startup(app: Express): Promise<StartupResult> {
       });
     });
 
-  const queuesOk = await bootQueues(redisOk);
+  const queuesOk = await bootQueues(mongoOk);
   assertStarting();
-  if (!queuesOk && redisOk) warnings.push('Queue initialization failed');
+  if (!queuesOk) warnings.push('Queue initialization failed');
 
-  const workers = await bootWorkers(redisOk);
+  const workers = await bootWorkers(mongoOk);
   assertStarting();
   if (process.env.ENABLE_WORKERS !== 'false') {
     if (!workers.platformSync) warnings.push('Platform sync worker not started');
@@ -252,7 +226,7 @@ export async function startup(app: Express): Promise<StartupResult> {
 
   return {
     success: true,
-    phases: { mongodb: mongoOk, redis: redisOk, queues: queuesOk, platformSyncWorker: workers.platformSync, xpWorker: workers.xp, scheduler: schedulerOk, retention: false },
+    phases: { mongodb: mongoOk, redis: false, queues: queuesOk, platformSyncWorker: workers.platformSync, xpWorker: workers.xp, scheduler: schedulerOk, retention: false },
     degraded: warnings.length > 0,
     warnings,
   };
@@ -359,12 +333,8 @@ async function performShutdown(server?: Server): Promise<void> {
     if (errors.length) throw new AggregateError(errors, 'Pending writes failed to flush');
   });
 
-  await runPhase('Redis teardown', 1_000, async () => {
-    try {
-      await eventBus.shutdown();
-    } finally {
-      await disconnectRedis();
-    }
+  await runPhase('SSE event bus teardown', 1_000, async () => {
+    await eventBus.shutdown();
     setRedisStatus('stopped');
   });
   await runPhase('MongoDB teardown', 2_000, disconnectDatabase);

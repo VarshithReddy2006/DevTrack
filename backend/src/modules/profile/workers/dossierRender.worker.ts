@@ -1,11 +1,10 @@
 // src/modules/profile/workers/dossierRender.worker.ts — Renders Verified Developer Dossier PDFs.
 // Runs only under WORKER_TYPE=render (or all): Chromium never starts in the API process.
 
-import { Worker, type Job } from 'bullmq';
+import { Worker, type Job } from '../../../shared/mongo/jobQueue.js';
 import { createDlqWorker } from '../../../shared/jobs/dlq.service.js';
 import { getOrCreateQueue } from '../../../shared/jobs/queueFactory.js';
 import { QueueNames, type DossierRenderJobData } from '../../../shared/jobs/types.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { logger } from '../../../shared/logger.js';
 import { markFailed, renderDossierArtifact } from '../dossier/dossier.service.js';
 import { shutdownBrowserPool } from '../../resume/export/browserPool.js';
@@ -32,7 +31,7 @@ export function startDossierRenderWorker(): Worker<DossierRenderJobData> {
     QueueNames.DOSSIER_RENDER,
     async (job: Job<DossierRenderJobData>) => renderDossierArtifact(job.data.userId),
     // One Chromium at a time per worker process; the PDF renderer also caps itself at two.
-    { connection: getRedisClient(), concurrency: 1 },
+    { concurrency: 1 },
   );
 
   _worker.on('failed', (job, err) => {

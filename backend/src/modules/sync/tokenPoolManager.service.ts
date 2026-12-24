@@ -2,10 +2,9 @@
 // Rotates across configured platform tokens, tracks rate-limit quotas, and manages BullMQ backpressure.
 
 import crypto from 'node:crypto';
-import type { Queue } from 'bullmq';
+import type { Queue } from '../../shared/mongo/jobQueue.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../shared/logger.js';
-import { getRedisClient, isRedisConfigured } from '../../shared/redis/client.js';
 import { getPlatformSyncQueue } from '../../shared/jobs/queueFactory.js';
 import { QueueNames } from '../../shared/jobs/types.js';
 
@@ -104,34 +103,6 @@ export function parseRateLimitHeaders(
 const LEASE_TTL_MS = 90_000;
 const LEASE_HEARTBEAT_MS = 30_000;
 export const MAX_TIMEOUT_MS = 2_147_483_647;
-const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
-
-const RECOVER_LEASES_SCRIPT = `
-  redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
-  local legacyCount = tonumber(redis.call('HGET', KEYS[2], 'inFlight')) or 0
-  return legacyCount + redis.call('ZCARD', KEYS[1])
-`;
-
-const ACQUIRE_LEASE_SCRIPT = `
-  redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
-  local legacyCount = tonumber(redis.call('HGET', KEYS[2], 'inFlight')) or 0
-  redis.call('HSET', KEYS[2], 'lastUsedAt', ARGV[3])
-  return legacyCount + redis.call('ZCARD', KEYS[1])
-`;
-
-const RELEASE_LEASE_SCRIPT = `
-  redis.call('ZREM', KEYS[1], ARGV[1])
-  local legacyCount = tonumber(redis.call('HGET', KEYS[2], 'inFlight')) or 0
-  return legacyCount + redis.call('ZCARD', KEYS[1])
-`;
-
-const REFRESH_LEASE_SCRIPT = `
-  local currentExpiry = redis.call('ZSCORE', KEYS[1], ARGV[1])
-  if not currentExpiry or tonumber(currentExpiry) <= tonumber(ARGV[3]) then
-    return 0
-  end
-  return redis.call('ZADD', KEYS[1], 'XX', ARGV[2], ARGV[1])
-`;
 
 export function isLeaseRefreshable(expiresAt: number, now: number): boolean {
   return Number.isFinite(expiresAt) && expiresAt > now;
@@ -220,15 +191,7 @@ export class TokenPoolManager {
   }
 
   private isRedisReady(): boolean {
-    if (!isRedisConfigured()) {
-      return false;
-    }
-    try {
-      const status = getRedisClient()?.status;
-      return !status || !UNAVAILABLE_REDIS_STATUSES.has(status);
-    } catch {
-      return false;
-    }
+    return false;
   }
 
   private getQueue(): Queue | undefined {
@@ -252,76 +215,11 @@ export class TokenPoolManager {
     const now = Date.now();
     const tokenList = Array.from(pool.values());
 
-    // Try distributed Redis sync if configured and ready
-    if (this.isRedisReady()) {
-      try {
-        const redis = getRedisClient();
-        const pipeline = redis.pipeline();
-        for (const token of tokenList) {
-          const redisKey = `token_pool:${platform}:${token.id}`;
-          pipeline.hmget(redisKey, 'remaining', 'resetEpochMs', 'inFlight', 'lastUsedAt');
-        }
-        const results = await pipeline.exec();
-        const recoveryPipeline = redis.pipeline();
-        const recoveryTokens: TokenStatus[] = [];
-        for (let i = 0; i < tokenList.length; i++) {
-          const token = tokenList[i];
-          const result = results?.[i];
-          const values = Array.isArray(result) && result.length === 2 && (result[0] === null || result[0] instanceof Error)
-            ? result[1]
-            : result;
-          if (!Array.isArray(values)) continue;
-
-          const [remStr, resetStr, inFlightStr, lastUsedStr] = values;
-          token.remaining = parseNonNegativeInteger(remStr, token.remaining);
-          token.resetEpochMs = parseNonNegativeInteger(resetStr, token.resetEpochMs);
-          token.inFlight = parseNonNegativeInteger(inFlightStr, token.inFlight);
-          token.lastUsedAt = parseNonNegativeInteger(lastUsedStr, token.lastUsedAt);
-          const redisKey = `token_pool:${platform}:${token.id}`;
-          recoveryPipeline.eval(
-            RECOVER_LEASES_SCRIPT,
-            2,
-            `${redisKey}:leases`,
-            redisKey,
-            String(now),
-          );
-          recoveryTokens.push(token);
-        }
-        const recoveryResults = await recoveryPipeline.exec();
-        for (let i = 0; i < recoveryTokens.length; i++) {
-          const result = recoveryResults?.[i];
-          const count = Array.isArray(result) && result.length === 2 ? result[1] : result;
-          recoveryTokens[i].inFlight = parseNonNegativeInteger(count, recoveryTokens[i].inFlight);
-        }
-      } catch (err) {
-        logger.warn('[token-pool] Redis token sync failed, falling back to local pool', {
-          platform,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-
-    // Auto-restore expired reset locks after Redis sync so stale Redis state does not cause false exhaustion
+    // Auto-restore expired reset locks
     for (const token of tokenList) {
       if (token.resetEpochMs > 0 && now >= token.resetEpochMs) {
         token.remaining = token.limit;
         token.resetEpochMs = 0;
-        if (this.isRedisReady()) {
-          try {
-            const redis = getRedisClient();
-            const redisKey = `token_pool:${platform}:${token.id}`;
-            await redis.hmset(redisKey, {
-              remaining: String(token.limit),
-              resetEpochMs: '0',
-            });
-          } catch (err) {
-            logger.warn('[token-pool] Failed to persist restored token quota to Redis', {
-              platform,
-              tokenId: token.id,
-              error: err instanceof Error ? err.message : String(err),
-            });
-          }
-        }
       }
     }
 
@@ -362,75 +260,14 @@ export class TokenPoolManager {
     this.roundRobinIndex.set(platform, rrIdx + 1);
     const selected = topCandidates[rrIdx];
 
-    const leaseId = crypto.randomUUID();
-    const leaseExpiresAt = now + LEASE_TTL_MS;
     selected.inFlight += 1;
     selected.lastUsedAt = now;
-
-    // Track ownership in Redis so recovery can remove only expired leases.
-    let heartbeat: NodeJS.Timeout | undefined;
-    if (this.isRedisReady()) {
-      try {
-        const redis = getRedisClient();
-        const redisKey = `token_pool:${platform}:${selected.id}`;
-        const leaseSetKey = `${redisKey}:leases`;
-        selected.inFlight = Number(await redis.eval(
-          ACQUIRE_LEASE_SCRIPT,
-          2,
-          leaseSetKey,
-          redisKey,
-          leaseId,
-          String(leaseExpiresAt),
-          String(now),
-        ));
-
-        const timer = setInterval(() => {
-          void redis.eval(
-            REFRESH_LEASE_SCRIPT,
-            1,
-            leaseSetKey,
-            leaseId,
-            String(Date.now() + LEASE_TTL_MS),
-            String(Date.now()),
-          ).catch((err: unknown) => {
-            logger.debug('[token-pool] Redis lease heartbeat error', { error: err });
-          });
-        }, LEASE_HEARTBEAT_MS);
-        timer.unref?.();
-        heartbeat = timer;
-        this.leaseHeartbeatTimers.add(timer);
-      } catch (err) {
-        logger.debug('[token-pool] Redis lease acquisition error', { error: err });
-      }
-    }
 
     let released = false;
     const release = async (): Promise<void> => {
       if (released) return;
       released = true;
-      if (heartbeat) {
-        clearInterval(heartbeat);
-        this.leaseHeartbeatTimers.delete(heartbeat);
-      }
       selected.inFlight = Math.max(0, selected.inFlight - 1);
-
-      if (this.isRedisReady()) {
-        try {
-          const redis = getRedisClient();
-          const redisKey = `token_pool:${platform}:${selected.id}`;
-          const leaseSetKey = `${redisKey}:leases`;
-          const current = Number(await redis.eval(
-            RELEASE_LEASE_SCRIPT,
-            2,
-            leaseSetKey,
-            redisKey,
-            leaseId,
-          ));
-          selected.inFlight = Math.max(0, current);
-        } catch (err) {
-          logger.debug('[token-pool] Redis lease release error', { error: err });
-        }
-      }
     };
 
     return {
@@ -472,28 +309,6 @@ export class TokenPoolManager {
       }
       if (parsed.resetEpochMs !== undefined) {
         entry.resetEpochMs = parsed.resetEpochMs;
-      }
-    }
-
-    // Persist to Redis if available
-    if (this.isRedisReady()) {
-      try {
-        const redis = getRedisClient();
-        const redisKey = `token_pool:${platform}:${id}`;
-        await redis.hmset(redisKey, {
-          remaining: entry.remaining,
-          limit: entry.limit,
-          resetEpochMs: entry.resetEpochMs,
-          lastUsedAt: entry.lastUsedAt,
-        });
-
-        // Set TTL to expiration
-        if (entry.resetEpochMs > now) {
-          const ttlSec = Math.ceil((entry.resetEpochMs - now) / 1000) + 60;
-          await redis.expire(redisKey, ttlSec);
-        }
-      } catch (err) {
-        logger.debug('[token-pool] Redis quota record failed', { error: err });
       }
     }
 
@@ -544,17 +359,6 @@ export class TokenPoolManager {
       }
     } else {
       this.pausedQueues.add(platform);
-    }
-
-    if (this.isRedisReady()) {
-      try {
-        const redis = getRedisClient();
-        const backpressureKey = `token_pool:backpressure:${platform}`;
-        const ttlSec = Math.max(1, Math.ceil((resetEpochMs - now) / 1000));
-        await redis.set(backpressureKey, String(resetEpochMs), 'EX', ttlSec);
-      } catch (err) {
-        logger.debug('[token-pool] Redis backpressure set error', { error: err });
-      }
     }
 
     this.scheduleResumeTimer(platform, resetEpochMs);
@@ -608,16 +412,6 @@ export class TokenPoolManager {
       this.resumeTimers.delete(platform);
     }
 
-    if (this.isRedisReady()) {
-      try {
-        const redis = getRedisClient();
-        const backpressureKey = `token_pool:backpressure:${platform}`;
-        await redis.del(backpressureKey);
-      } catch (err) {
-        logger.debug('[token-pool] Redis backpressure del error', { error: err });
-      }
-    }
-
     if (queue && this.pausedQueues.size === 0) {
       try {
         await queue.resume();
@@ -637,26 +431,9 @@ export class TokenPoolManager {
   }
 
   /**
-   * Reconcile paused queue backpressure state from Redis (e.g. after worker restart).
+   * Reconcile paused queue backpressure state (no-op after Redis removal).
    */
-  public async syncBackpressureFromRedis(): Promise<void> {
-    if (!this.isRedisReady()) return;
-    try {
-      const redis = getRedisClient();
-      for (const platform of this.pools.keys()) {
-        const backpressureKey = `token_pool:backpressure:${platform}`;
-        const val = await redis.get(backpressureKey);
-        if (val) {
-          const resetEpochMs = parseInt(val, 10);
-          if (!Number.isNaN(resetEpochMs) && resetEpochMs > Date.now()) {
-            await this.triggerQueueBackpressure(platform, resetEpochMs);
-          }
-        }
-      }
-    } catch (err) {
-      logger.debug('[token-pool] syncBackpressureFromRedis failed', { error: err });
-    }
-  }
+  public async syncBackpressureFromRedis(): Promise<void> {}
 
   public isQueuePaused(platform?: string): boolean {
     if (platform) {

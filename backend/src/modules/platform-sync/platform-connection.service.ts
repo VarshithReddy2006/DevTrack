@@ -8,7 +8,7 @@ import {
 } from '../../db/models/index.js';
 import { PLATFORMS } from '../../config/constants.js';
 import { cacheManager } from '../../shared/cache/cacheManager.js';
-import { invalidateCacheTag, portfolioTag } from '../../shared/redis/cacheTags.js';
+import { invalidateCacheTag, portfolioTag } from '../../shared/cache/cacheTags.js';
 import { PLATFORM_TOPIC_NAMES } from '../dsa/dsa.constants.js';
 
 export const SYNC_PLATFORMS = ['github', 'codeforces', 'leetcode', 'codechef'] as const;

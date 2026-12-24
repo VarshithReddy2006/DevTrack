@@ -17,9 +17,8 @@ import mongoose from 'mongoose';
 import { calculateStreaks, formatISODate, getStartOfDay, getStartOfYear, subtractDays } from '../../shared/date.js';
 import { getAchievements } from '../dashboard/dashboard.service.js';
 import { ogImagePath, ogImageVersion } from './og/ogCard.js';
-import { invalidateCacheTag, portfolioTag } from '../../shared/redis/cacheTags.js';
-import { isRedisConfigured } from '../../shared/redis/client.js';
-import { withDistributedLock } from '../../shared/redis/distributedLock.js';
+import { invalidateCacheTag, portfolioTag } from '../../shared/cache/cacheTags.js';
+import { withDistributedLock } from '../../shared/locks/distributedLock.js';
 
 const SNAPSHOT_VERSION = 2;
 const snapshotFlights = new Map<string, Promise<void>>();
@@ -57,7 +56,7 @@ export class PublicProfileService {
       const locked = await withDistributedLock(`devtrack:profile:compute:${key}`, async () => {
         // Another replica may have completed the rebuild between our first read and acquiring its lock.
         if (!isCurrentProfileSnapshot((await readPublished()).snapshot)) await this.computeProfile(userId);
-      }, { autoRenew: true, fallbackOnRedisUnavailable: !isRedisConfigured() });
+      }, { autoRenew: true, fallbackOnRedisUnavailable: true });
       if (locked.executed) return;
       // One bounded, indexed poll per process, rather than one rebuild per waiting HTTP request.
       const deadline = Date.now() + 3000;

@@ -1,9 +1,7 @@
-// src/shared/ai/semanticCache.service.ts — Semantic Prompt Caching Service
-// Evaluates embedding-based vector cosine similarity (threshold >= 0.95)
-// Supports Redis Vector Search (FT.SEARCH / JSON or HASH) with in-memory LRU vector cache fallback.
+// src/shared/ai/semanticCache.service.ts — Bounded In-Memory Semantic Prompt Caching Service
+// Evaluates embedding-based vector cosine similarity (threshold >= 0.95) in an LRU cache.
 
 import crypto from 'crypto';
-import { getRedisClient, isRedisConfigured } from '../redis/client.js';
 import { logger } from '../logger.js';
 import env from '../../config/env.js';
 
@@ -104,15 +102,7 @@ export class SemanticCacheService {
   }
 
   private isRedisReady(): boolean {
-    if (!isRedisConfigured()) {
-      return false;
-    }
-    try {
-      const status = getRedisClient()?.status;
-      return !status || !UNAVAILABLE_REDIS_STATUSES.has(status);
-    } catch {
-      return false;
-    }
+    return false;
   }
 
   async generateEmbedding(text: string): Promise<number[]> {
@@ -197,28 +187,7 @@ export class SemanticCacheService {
       // 1. Generate query embedding
       const queryVector = await this.generateEmbedding(prompt);
 
-      // 2. Query Redis Vector Index if available (fall back to memoryCache on timeout/error)
-      if (this.isRedisReady()) {
-        try {
-          const redisResult = await withTimeout(
-            this.searchRedisVector(topicScope, queryVector, prompt),
-            this.redisTimeoutMs,
-            'SemanticCache Redis lookup timed out',
-          );
-          if (redisResult && redisResult.hit) {
-            return {
-              ...redisResult,
-              latencyMs: Math.max(1, Date.now() - startTime),
-            };
-          }
-        } catch (redisErr) {
-          logger.warn('[SemanticCache] Redis lookup failed, falling back to memory cache', {
-            error: redisErr instanceof Error ? redisErr.message : String(redisErr),
-          });
-        }
-      }
-
-      // 3. In-memory LRU Cosine Similarity Search fallback
+      // 2. In-memory LRU Cosine Similarity Search
       const memoryResult = this.searchMemoryCache(topicScope, queryVector);
       return {
         ...memoryResult,
@@ -273,15 +242,6 @@ export class SemanticCacheService {
 
       // Store in memory LRU
       this.addToMemory(record);
-
-      // Store in Redis
-      if (this.isRedisReady() && ttlSeconds > 0) {
-        await withTimeout(
-          this.storeInRedis(record),
-          this.redisTimeoutMs,
-          'SemanticCache Redis store timed out',
-        );
-      }
     } catch (err) {
       logger.warn('[SemanticCache] Failed to store semantic cache entry', {
         error: err instanceof Error ? err.message : String(err),
@@ -365,237 +325,10 @@ export class SemanticCacheService {
   }
 
   /**
-   * Stores entry in Redis: scoped string keys for the linear scan, plus a HASH
-   * document for the vector index when RediSearch is loaded.
-   */
-  private async storeInRedis(entry: SemanticCacheEntry): Promise<void> {
-    try {
-      const redis = getRedisClient();
-      const redisKey = `devtrack:ai:sem_cache_local_v1:${entry.topicScope}:${entry.id}`;
-      const payload = JSON.stringify(entry);
-
-      await redis.set(redisKey, payload, 'EX', entry.ttlSeconds);
-
-      // Also maintain a scoped index list of recent entries for fallback linear search
-      const scopeListKey = `devtrack:ai:sem_scope_local_v1:${entry.topicScope}`;
-      await redis.lpush(scopeListKey, entry.id);
-      await redis.ltrim(scopeListKey, 0, 199); // Keep latest 200 items per scope
-      await redis.expire(scopeListKey, entry.ttlSeconds);
-
-      if (this.isIndexableEmbedding(entry.embedding) && (await this.isVectorSearchAvailable())) {
-        await this.ensureRedisIndex();
-        await this.storeVectorDocument(entry, payload);
-      }
-    } catch (err) {
-      logger.warn('[SemanticCache] Redis store error', { error: err instanceof Error ? err.message : String(err) });
-    }
-  }
-
-  /**
-   * Writes the HASH document that the vector index picks up by key prefix.
-   */
-  private async storeVectorDocument(entry: SemanticCacheEntry, payload: string): Promise<void> {
-    const key = `${VECTOR_INDEX_PREFIX}${entry.id}`;
-    // MULTI so a document is never left behind without a TTL
-    const results = await getRedisClient()
-      .multi()
-      .hset(key, {
-        topicScope: entry.topicScope,
-        vector: Buffer.from(new Float32Array(entry.embedding).buffer),
-        payload,
-      })
-      .expire(key, entry.ttlSeconds)
-      .exec();
-
-    const failure = results?.find(([err]) => err)?.[0];
-    if (failure) throw failure;
-  }
-
-  /**
-   * The index has a fixed dimension, and a zero vector has no cosine distance.
-   */
-  private isIndexableEmbedding(embedding: number[]): boolean {
-    return (
-      embedding.length === VECTOR_DIMENSIONS &&
-      embedding.every((value) => Number.isFinite(value)) &&
-      embedding.some((value) => value !== 0)
-    );
-  }
-
-  /**
-   * Checks once whether the RediSearch module is loaded.
-   */
-  private async isVectorSearchAvailable(): Promise<boolean> {
-    if (this.redisVectorSearchAvailable === null) {
-      try {
-        const modules = await getRedisClient().call('MODULE', 'LIST') as unknown[];
-        this.redisVectorSearchAvailable = Array.isArray(modules) && modules.some((m: unknown) => {
-          if (Array.isArray(m)) {
-            return m.includes('search');
-          }
-          return false;
-        });
-      } catch {
-        this.redisVectorSearchAvailable = false;
-      }
-    }
-    return this.redisVectorSearchAvailable;
-  }
-
-  /**
-   * Searches Redis using Vector Index (FT.SEARCH) if available, or scans scoped entries.
-   */
-  private async searchRedisVector(
-    topicScope: string,
-    queryVector: number[],
-    prompt: string
-  ): Promise<{ hit: boolean; similarity: number; entry?: SemanticCacheEntry } | null> {
-    try {
-      const redis = getRedisClient();
-
-      // If RediSearch is available, execute FT.SEARCH vector query
-      if (await this.isVectorSearchAvailable()) {
-        try {
-          await this.ensureRedisIndex();
-          const floatBuffer = Buffer.from(new Float32Array(queryVector).buffer);
-          const rawResult = await redis.call(
-            'FT.SEARCH',
-            VECTOR_INDEX_NAME,
-            `(@topicScope:{${escapeTagValue(topicScope)}})=>[KNN 5 @vector $BLOB AS score]`,
-            'RETURN',
-            '2',
-            'score',
-            'payload',
-            'PARAMS',
-            '2',
-            'BLOB',
-            floatBuffer,
-            'SORTBY',
-            'score',
-            'DIALECT',
-            '2'
-          ) as unknown[];
-
-          if (Array.isArray(rawResult) && rawResult.length > 1) {
-            // Parse RediSearch results
-            for (let i = 1; i < rawResult.length; i += 2) {
-              const fields = rawResult[i + 1];
-              if (Array.isArray(fields)) {
-                let score = 1;
-                let payloadStr = '';
-                for (let j = 0; j < fields.length; j += 2) {
-                  if (fields[j] === 'score') score = parseFloat(fields[j + 1]);
-                  if (fields[j] === 'payload') payloadStr = fields[j + 1];
-                }
-                const similarity = 1 - score; // Cosine distance to similarity
-                if (similarity >= this.similarityThreshold && payloadStr) {
-                  const entry = JSON.parse(payloadStr) as SemanticCacheEntry;
-                  // TAG matching ignores case and splits on commas, so confirm the exact scope
-                  if (entry.topicScope === topicScope) {
-                    return { hit: true, similarity, entry };
-                  }
-                }
-              }
-            }
-          }
-        } catch (ftErr) {
-          logger.debug('[SemanticCache] FT.SEARCH query skipped or failed, falling back to scoped scan', {
-            error: ftErr instanceof Error ? ftErr.message : String(ftErr),
-          });
-        }
-      }
-
-      // Fallback: Scoped linear scan over recent Redis entries in this topicScope
-      const scopeListKey = `devtrack:ai:sem_scope_local_v1:${topicScope}`;
-      const recentIds = await redis.lrange(scopeListKey, 0, 99);
-      if (!recentIds || recentIds.length === 0) {
-        return null;
-      }
-
-      const keys = recentIds.map((id) => `devtrack:ai:sem_cache_local_v1:${topicScope}:${id}`);
-      const rawEntries = await redis.mget(...keys);
-
-      let bestSimilarity = -1;
-      let bestEntry: SemanticCacheEntry | undefined;
-
-      for (const raw of rawEntries) {
-        if (!raw) continue;
-        try {
-          const entry = JSON.parse(raw) as SemanticCacheEntry;
-          if (entry.topicScope === topicScope && Array.isArray(entry.embedding)) {
-            const sim = calculateCosineSimilarity(queryVector, entry.embedding);
-            if (sim > bestSimilarity) {
-              bestSimilarity = sim;
-              bestEntry = entry;
-            }
-          }
-        } catch {
-          // ignore malformed
-        }
-      }
-
-      if (bestSimilarity >= this.similarityThreshold && bestEntry) {
-        return {
-          hit: true,
-          similarity: bestSimilarity,
-          entry: bestEntry,
-        };
-      }
-
-      return bestEntry ? { hit: false, similarity: bestSimilarity, entry: bestEntry } : null;
-    } catch (err) {
-      logger.warn('[SemanticCache] searchRedisVector encountered error', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return null;
-    }
-  }
-
-  /**
-   * Initializes Redis Search Index for semantic vectors if not already initialized.
-   */
-  private async ensureRedisIndex(): Promise<void> {
-    if (this.indexInitialized) return;
-    try {
-      const redis = getRedisClient();
-      await redis.call(
-        'FT.CREATE',
-        VECTOR_INDEX_NAME,
-        'ON',
-        'HASH',
-        'PREFIX',
-        '1',
-        VECTOR_INDEX_PREFIX,
-        'SCHEMA',
-        'topicScope',
-        'TAG',
-        'vector',
-        'VECTOR',
-        'HNSW',
-        '6',
-        'TYPE',
-        'FLOAT32',
-        'DIM',
-        String(VECTOR_DIMENSIONS),
-        'DISTANCE_METRIC',
-        'COSINE'
-      );
-      this.indexInitialized = true;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('Index already exists') || msg.includes('BUSYKEY')) {
-        this.indexInitialized = true;
-      }
-    }
-  }
-
-  /**
    * Clears the in-memory cache and resets cached state (useful for testing).
    */
   clearMemoryCache(): void {
     this.memoryCache.clear();
-    this.redisVectorSearchAvailable = null;
-    this.indexInitialized = false;
   }
 
   /**

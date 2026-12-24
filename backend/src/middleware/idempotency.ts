@@ -1,40 +1,17 @@
 // src/middleware/idempotency.ts — HTTP Idempotency-Key request replay middleware
-// Implements RFC 9440-compatible request deduplication and replay with Redis atomic locks.
+// Uses atomic MongoDB records (zero Redis dependency) with explicit expiration checks.
 
 import crypto from 'node:crypto';
+import mongoose from 'mongoose';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
-import { getRedisClient, isRedisConfigured } from '../shared/redis/client.js';
+import { IdempotencyRecordModel } from '../shared/mongo/kvStore.js';
 import { logger } from '../shared/logger.js';
 
 export interface IdempotencyOptions {
-  /**
-   * If true, requests without an Idempotency-Key header are rejected with 400 Bad Request.
-   * Default: false (requests without the header pass through).
-   */
   required?: boolean;
-
-  /**
-   * Time-to-live in seconds for completed responses stored in Redis cache.
-   * Default: 86400 (24 hours).
-   */
   ttlSec?: number;
-
-  /**
-   * Lock timeout in seconds for in-progress request execution before automatic expiration.
-   * Default: 30 seconds.
-   */
   lockTimeoutSec?: number;
-
-  /**
-   * Custom key prefix for Redis keys.
-   * Default: 'idempotency'
-   */
   keyPrefix?: string;
-
-  /**
-   * If true, namespaces unauthenticated requests by client IP to prevent cross-user key collision.
-   * Default: false (preserves 'anonymous' for backwards compatibility).
-   */
   isolateAnonymous?: boolean;
 }
 
@@ -47,24 +24,16 @@ export interface StoredIdempotencyPayload {
 }
 
 function canonicalize(val: any): any {
-  if (val === null || typeof val !== 'object') {
-    return val;
-  }
-  if (Array.isArray(val)) {
-    return val.map(canonicalize);
-  }
+  if (val === null || typeof val !== 'object') return val;
+  if (Array.isArray(val)) return val.map(canonicalize);
   const sortedKeys = Object.keys(val).sort();
   const result: Record<string, any> = {};
-  for (const key of sortedKeys) {
-    result[key] = canonicalize(val[key]);
-  }
+  for (const key of sortedKeys) result[key] = canonicalize(val[key]);
   return result;
 }
 
 export function computePayloadHash(body: unknown): string {
-  if (body === undefined || body === null || body === '') {
-    return '';
-  }
+  if (body === undefined || body === null || body === '') return '';
   try {
     const canonical = typeof body === 'object' ? canonicalize(body) : body;
     const serialized = typeof canonical === 'object' ? JSON.stringify(canonical) : String(canonical);
@@ -83,25 +52,9 @@ function getClientIp(req: Request): string {
   return req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
-const RELEASE_LOCK_LUA = `
-local val = redis.call('get', KEYS[1])
-if not val then return 0 end
-local ok, parsed = pcall(cjson.decode, val)
-if ok and parsed and parsed.lockToken == ARGV[1] then
-  return redis.call('del', KEYS[1])
-end
-return 0
-`;
-
-const COMPLETE_LOCK_LUA = `
-local val = redis.call('get', KEYS[1])
-if not val then return 0 end
-local ok, parsed = pcall(cjson.decode, val)
-if ok and parsed and parsed.lockToken == ARGV[1] then
-  return redis.call('set', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
-end
-return 0
-`;
+function isDupKey(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && (err as { code?: number }).code === 11000);
+}
 
 export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): RequestHandler {
   const {
@@ -112,11 +65,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): R
     isolateAnonymous = false,
   } = options;
 
-  return async function idempotencyHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
+  return async function idempotencyHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
     const rawHeader = req.header('idempotency-key') || req.header('Idempotency-Key');
     const idempotencyKey = (rawHeader || '').trim();
 
@@ -133,62 +82,51 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): R
       return next();
     }
 
-    if (!isRedisConfigured()) {
-      logger.warn('[idempotency] Redis is not configured; skipping idempotency enforcement');
+    if (mongoose.connection?.readyState !== 1) {
+      logger.warn('[idempotency] MongoDB is not ready; skipping idempotency enforcement');
       return next();
     }
 
-    const redis = getRedisClient();
     const payloadHash = computePayloadHash(req.body);
     const authUser = (req as any).user?.id || (req as any).user?._id?.toString() || (req as any).user?.clerkId;
     const userId = authUser || (isolateAnonymous ? `anon:${getClientIp(req)}` : 'anonymous');
     const method = req.method.toUpperCase();
     const path = req.baseUrl ? `${req.baseUrl}${req.path}` : (req.originalUrl?.split('?')[0] || req.path);
-    const redisKey = `${keyPrefix}:${userId}:${method}:${path}:${idempotencyKey}`;
+    const recordId = `${keyPrefix}:${userId}:${method}:${path}:${idempotencyKey}`;
 
     try {
-      // 1. Attempt atomic lock acquisition with in-progress marker.
-      // Retry if SET NX fails and GET returns null (lock expired/deleted in between)
-      // so we never fall through and execute the handler unlocked.
       const lockToken = crypto.randomUUID();
-      const lockValue = JSON.stringify({ status: 'processing', payloadHash, lockToken });
-      let lockAcquired: string | null = null;
-      const maxLockAttempts = 3;
+      let lockAcquired = false;
 
-      for (let attempt = 0; attempt < maxLockAttempts; attempt++) {
-        lockAcquired = await redis.set(
-          redisKey,
-          lockValue,
-          'EX',
-          lockTimeoutSec,
-          'NX'
-        );
-
-        if (lockAcquired) {
-          break;
-        }
-
-        // Key exists (or just expired): inspect current state
-        const rawExisting = await redis.get(redisKey);
-        if (!rawExisting) {
-          continue;
-        }
-
-        let existingRecord: any = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const now = new Date();
+        const lockExpiresAt = new Date(now.getTime() + lockTimeoutSec * 1000);
         try {
-          existingRecord = JSON.parse(rawExisting);
-        } catch {
-          if (rawExisting === 'processing') {
-            existingRecord = { status: 'processing' };
-          }
+          await IdempotencyRecordModel.findOneAndUpdate(
+            { _id: recordId, expiresAt: { $lte: now } },
+            {
+              $set: {
+                status: 'processing',
+                lockToken,
+                payloadHash,
+                statusCode: 200,
+                body: '',
+                headers: {},
+                expiresAt: lockExpiresAt,
+              },
+            },
+            { upsert: true }
+          );
+          lockAcquired = true;
+          break;
+        } catch (err) {
+          if (!isDupKey(err)) throw err;
         }
 
-        // RFC 9440: Payload mismatch check
-        if (
-          existingRecord &&
-          existingRecord.payloadHash !== undefined &&
-          existingRecord.payloadHash !== payloadHash
-        ) {
+        const existing = await IdempotencyRecordModel.findById(recordId).lean();
+        if (!existing || existing.expiresAt.getTime() <= Date.now()) continue;
+
+        if (existing.payloadHash !== undefined && existing.payloadHash !== payloadHash) {
           res.status(422).json({
             success: false,
             message: 'Request payload does not match the original request for this Idempotency-Key',
@@ -198,7 +136,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): R
           return;
         }
 
-        if (existingRecord?.status === 'processing') {
+        if (existing.status === 'processing') {
           res.status(409).json({
             success: false,
             message: 'A request with this Idempotency-Key is currently in progress',
@@ -208,37 +146,20 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): R
           return;
         }
 
-        if (existingRecord?.status === 'completed') {
-          // Replay the cached response
+        if (existing.status === 'completed') {
           res.set('Idempotent-Replayed', 'true');
-          if (existingRecord.headers && typeof existingRecord.headers === 'object') {
-            for (const [headerName, headerVal] of Object.entries(existingRecord.headers)) {
+          if (existing.headers && typeof existing.headers === 'object') {
+            for (const [headerName, headerVal] of Object.entries(existing.headers)) {
               if (headerVal && headerName.toLowerCase() !== 'idempotent-replayed') {
                 res.set(headerName, headerVal as string);
               }
             }
           }
-          res.status(existingRecord.statusCode || 200);
-          if (
-            existingRecord.body !== undefined &&
-            existingRecord.body !== null &&
-            existingRecord.body !== ''
-          ) {
-            res.send(existingRecord.body);
-          } else {
-            res.end();
-          }
+          res.status(existing.statusCode || 200);
+          if (existing.body) res.send(existing.body);
+          else res.end();
           return;
         }
-
-        // Unrecognized record state: fail closed with 409 instead of running unlocked
-        res.status(409).json({
-          success: false,
-          message: 'A request with this Idempotency-Key is currently in progress',
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          timestamp: new Date().toISOString(),
-        });
-        return;
       }
 
       if (!lockAcquired) {
@@ -251,7 +172,6 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): R
         return;
       }
 
-      // Lock acquired — intercept response completion
       let finalized = false;
       let endPending = false;
       let finalizePromise: Promise<void> | null = null;
@@ -259,68 +179,38 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): R
       const originalEnd = res.end.bind(res);
 
       const releaseOwnedLock = async () => {
-        if (typeof (redis as any).eval === 'function') {
-          await (redis as any).eval(RELEASE_LOCK_LUA, 1, redisKey, lockToken);
-          return;
-        }
-        const currentRaw = await redis.get(redisKey);
-        if (!currentRaw) return;
-        try {
-          const current = JSON.parse(currentRaw);
-          if (current?.lockToken === lockToken) {
-            await redis.del(redisKey);
-          }
-        } catch {
-          // Do not delete unowned/unparseable record
-        }
+        await IdempotencyRecordModel.deleteOne({ _id: recordId, lockToken });
       };
 
-      const completeOwnedLock = async (payloadJson: string) => {
-        if (typeof (redis as any).eval === 'function') {
-          await (redis as any).eval(
-            COMPLETE_LOCK_LUA,
-            1,
-            redisKey,
-            lockToken,
-            payloadJson,
-            String(ttlSec)
-          );
-          return;
-        }
-        const currentRaw = await redis.get(redisKey);
-        if (!currentRaw) return;
-        try {
-          const current = JSON.parse(currentRaw);
-          if (current?.lockToken === lockToken) {
-            await redis.set(redisKey, payloadJson, 'EX', ttlSec);
+      const completeOwnedLock = async (payload: StoredIdempotencyPayload) => {
+        await IdempotencyRecordModel.updateOne(
+          { _id: recordId, lockToken },
+          {
+            $set: {
+              status: 'completed',
+              statusCode: payload.statusCode,
+              body: payload.body,
+              headers: payload.headers,
+              payloadHash: payload.payloadHash ?? '',
+              expiresAt: new Date(Date.now() + ttlSec * 1000),
+            },
           }
-        } catch {
-          // Do not overwrite unowned/unparseable record
-        }
+        );
       };
 
       const finalize = async (body?: any, encoding?: BufferEncoding) => {
         if (finalized) return;
         finalized = true;
-
         try {
           if (res.statusCode >= 500) {
-            // Release lock on server errors so client can retry
             await releaseOwnedLock();
           } else {
             const headersToSave: Record<string, string | undefined> = {};
             const contentType = res.get('content-type');
-            if (contentType) {
-              headersToSave['content-type'] = contentType;
-            }
-
+            if (contentType) headersToSave['content-type'] = contentType;
             let serializedBody = '';
             if (ArrayBuffer.isView(body)) {
-              serializedBody = Buffer.from(
-                body.buffer,
-                body.byteOffset,
-                body.byteLength
-              ).toString('utf-8');
+              serializedBody = Buffer.from(body.buffer, body.byteOffset, body.byteLength).toString('utf-8');
             } else if (typeof body === 'string') {
               serializedBody = encoding ? Buffer.from(body, encoding).toString('utf-8') : body;
             } else if (typeof body === 'object' && body !== null) {
@@ -328,29 +218,24 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): R
             } else {
               serializedBody = String(body ?? '');
             }
-
-            const payload: StoredIdempotencyPayload = {
+            await completeOwnedLock({
               status: 'completed',
               statusCode: res.statusCode,
               body: serializedBody,
               headers: headersToSave,
               payloadHash,
-            };
-
-            await completeOwnedLock(JSON.stringify(payload));
+            });
           }
         } catch (storageErr) {
-          logger.error('[idempotency] Error updating idempotency record in Redis', {
+          logger.error('[idempotency] Error updating idempotency record in MongoDB', {
             error: (storageErr as Error).message,
-            redisKey,
+            recordId,
           });
         }
       };
 
       res.send = (async function (body?: any): Promise<Response> {
-        if (endPending) {
-          return res;
-        }
+        if (endPending) return res;
         if (!finalized) {
           finalizePromise = finalize(body);
           await finalizePromise;
@@ -362,15 +247,11 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): R
         if (endPending && !res.writableEnded) {
           const lastArg = args[args.length - 1];
           if (typeof lastArg === 'function' && finalizePromise) {
-            finalizePromise.finally(() => {
-              (lastArg as () => void)();
-            });
+            finalizePromise.finally(() => (lastArg as () => void)());
           }
           return res;
         }
-        if (finalized) {
-          return originalEnd(...args);
-        }
+        if (finalized) return originalEnd(...args);
         const chunk = typeof args[0] === 'function' ? undefined : args[0];
         const encoding = typeof args[1] === 'string' ? (args[1] as BufferEncoding) : undefined;
         endPending = true;
@@ -390,7 +271,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): R
 
       return next();
     } catch (err) {
-      logger.error('[idempotency] Redis error during lock/check execution', { error: (err as Error).message });
+      logger.error('[idempotency] MongoDB error during lock/check execution', { error: (err as Error).message });
       return next();
     }
   };

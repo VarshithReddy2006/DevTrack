@@ -51,10 +51,9 @@ import { ReadinessSnapshot } from '../../db/models/readinessSnapshot.model.js';
 import { ReadinessSnapshotRecord } from '../../db/models/readinessSnapshotRecord.model.js';
 import { runInTransaction } from '../../db/transaction.js';
 import { logger } from '../../shared/logger.js';
-import { getRedisClient } from '../../shared/redis/index.js';
 import { appendErasureTombstone, destroyAuditKey } from '../audit/auditLedger.service.js';
 import { eraseAntiGamingDecisions } from '../../db/models/antiGamingDecision.model.js';
-import { invalidateUserExportArchives, isRedisAvailable } from './dataExport.service.js';
+import { invalidateUserExportArchives } from './dataExport.service.js';
 
 export interface AccountErasureOptions {
   deleteClerkAccount?: boolean;
@@ -217,53 +216,13 @@ export async function executeAccountErasure(
     }
   }
 
-  // 3. Purge active GDPR export tokens and clear Redis cache keys and leaderboard scores
+  // 3. Purge active GDPR export tokens (Redis has been removed; in-memory/MongoDB cleared)
   const { redisCleared: clearedExportRedisKeys } = await invalidateUserExportArchives(userId, {
     clearRedis: clearRedisCache,
   });
-  let clearedRedisKeys = clearedExportRedisKeys;
-  if (clearRedisCache && isRedisAvailable()) {
-    try {
-      const redis = getRedisClient();
-      const patterns = [
-        `user:${userId}:*`,
-        `user:${userId}`,
-        `sse:seq:${userId}`,
-        `sse:stream:${userId}*`,
-        `rate_limit:*:${userId}*`,
-        `rl:*:${userId}*`,
-      ];
-
-      if (clerkId) patterns.push(`user:${clerkId}:*`, `user:${clerkId}`);
-      if (username) patterns.push(`portfolio:${username}*`);
-      patterns.push(`portfolio:user:${userId}*`);
-
-      if (typeof (redis as any).scan === 'function') {
-        for (const pattern of patterns) {
-          let cursor = '0';
-          do {
-            const [nextCursor, keys] = await (redis as any).scan(cursor, 'MATCH', pattern, 'COUNT', 100);
-            cursor = nextCursor;
-            if (keys && keys.length > 0) {
-              await redis.del(...keys);
-              clearedRedisKeys += keys.length;
-            }
-          } while (cursor !== '0');
-        }
-      }
-
-      // Remove from leaderboards
-      if (typeof (redis as any).zrem === 'function') {
-        await Promise.allSettled([
-          (redis as any).zrem('leaderboard:all', userId),
-          (redis as any).zrem('leaderboard:weekly', userId),
-          (redis as any).zrem('leaderboard:monthly', userId),
-        ]);
-      }
-    } catch (redisErr) {
-      logger.warn('[privacy-erasure] Redis cache purge encountered non-fatal error', { error: redisErr });
-    }
-  }
+  const clearedRedisKeys = clearedExportRedisKeys;
+  void clerkId;
+  void username;
 
   // 4. Revoke active Clerk sessions and delete Clerk user
   let clerkDeleted = false;

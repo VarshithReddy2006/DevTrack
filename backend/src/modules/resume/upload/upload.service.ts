@@ -123,10 +123,8 @@ export class UploadService {
 
     let queued = false;
     try {
-      const { getRedisHealth } = await import('../../../shared/redis/index.js');
-      const redisHealth = getRedisHealth();
-
-      if (redisHealth.status === 'connected') {
+      const mongoose = (await import('mongoose')).default;
+      if (mongoose.connection?.readyState === 1) {
         const queue = getResumeUploadQueue();
         await queue.add('process', {
           sessionId,
@@ -135,10 +133,10 @@ export class UploadService {
           originalFilename: safeOriginalName,
         });
         queued = true;
-        logger.info(`[UploadService] Upload processed and queued to BullMQ: ${sessionId}`);
+        logger.info(`[UploadService] Upload queued on MongoDB job queue: ${sessionId}`);
       }
     } catch (err: any) {
-      logger.warn('[UploadService] BullMQ queue unavailable, falling back to in-process orchestrator', {
+      logger.warn('[UploadService] MongoDB queue unavailable, falling back to in-process orchestrator', {
         sessionId,
         error: err instanceof Error ? err.message : String(err),
       });

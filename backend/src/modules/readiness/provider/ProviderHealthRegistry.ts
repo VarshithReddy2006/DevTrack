@@ -1,4 +1,3 @@
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { logger } from '../../../shared/logger.js';
 
 export interface ProviderHealth {
@@ -63,35 +62,11 @@ function createDefaultHealth(providerId: string): ProviderHealth {
 
 export const ProviderHealthRegistry = {
   /**
-   * Initialize provider health registry in Redis and cache
+   * Initialize provider health registry in memory
    */
   async initialize(): Promise<void> {
-    try {
-      const redis = getRedisClient();
-      for (const [providerId, config] of PROVIDERS_CONFIG.entries()) {
-        const exists = await redis.hexists(REGISTRY_KEY, providerId);
-        if (!exists) {
-          const defaultHealth = createDefaultHealth(providerId);
-          await redis.hset(REGISTRY_KEY, providerId, JSON.stringify(defaultHealth));
-          healthCache.set(providerId, defaultHealth);
-        } else {
-          const data = await redis.hget(REGISTRY_KEY, providerId);
-          if (data) {
-            const parsed = JSON.parse(data) as ProviderHealth;
-            // Parse Date strings
-            parsed.lastCheck = new Date(parsed.lastCheck);
-            if (parsed.lastSuccess) parsed.lastSuccess = new Date(parsed.lastSuccess);
-            if (parsed.lastFailure) parsed.lastFailure = new Date(parsed.lastFailure);
-            if (parsed.lastSyncAt) parsed.lastSyncAt = new Date(parsed.lastSyncAt);
-            healthCache.set(providerId, parsed);
-          }
-        }
-      }
-      logger.info('[ProviderHealthRegistry] Initialized Redis health registry with providers');
-    } catch (err) {
-      logger.warn('[ProviderHealthRegistry] Redis connection error during init, using memory defaults', { error: String(err) });
-      // Fallback in-memory initialization
-      for (const providerId of PROVIDERS_CONFIG.keys()) {
+    for (const providerId of PROVIDERS_CONFIG.keys()) {
+      if (!healthCache.has(providerId)) {
         healthCache.set(providerId, createDefaultHealth(providerId));
       }
     }
@@ -111,22 +86,6 @@ export const ProviderHealthRegistry = {
 
   // Legacy async support
   async getHealth(providerId: string): Promise<ProviderHealth> {
-    // Keep cache fresh
-    try {
-      const redis = getRedisClient();
-      const data = await redis.hget(REGISTRY_KEY, providerId);
-      if (data) {
-        const parsed = JSON.parse(data) as ProviderHealth;
-        parsed.lastCheck = new Date(parsed.lastCheck);
-        if (parsed.lastSuccess) parsed.lastSuccess = new Date(parsed.lastSuccess);
-        if (parsed.lastFailure) parsed.lastFailure = new Date(parsed.lastFailure);
-        if (parsed.lastSyncAt) parsed.lastSyncAt = new Date(parsed.lastSyncAt);
-        healthCache.set(providerId, parsed);
-        return parsed;
-      }
-    } catch (err) {
-      logger.debug('[ProviderHealthRegistry] Redis read failed in getHealth, using memory cache', { providerId, error: err instanceof Error ? err.message : String(err) });
-    }
     return this.getHealthSync(providerId);
   },
 
@@ -149,20 +108,6 @@ export const ProviderHealthRegistry = {
 
   // Legacy async support
   async getAllProviders(): Promise<ProviderHealth[]> {
-    try {
-      const redis = getRedisClient();
-      const data = await redis.hgetall(REGISTRY_KEY);
-      for (const [id, val] of Object.entries(data)) {
-        const parsed = JSON.parse(val) as ProviderHealth;
-        parsed.lastCheck = new Date(parsed.lastCheck);
-        if (parsed.lastSuccess) parsed.lastSuccess = new Date(parsed.lastSuccess);
-        if (parsed.lastFailure) parsed.lastFailure = new Date(parsed.lastFailure);
-        if (parsed.lastSyncAt) parsed.lastSyncAt = new Date(parsed.lastSyncAt);
-        healthCache.set(id, parsed);
-      }
-    } catch (err) {
-      logger.debug('[ProviderHealthRegistry] Redis read failed in getAllProviders, using memory cache', { error: err instanceof Error ? err.message : String(err) });
-    }
     return this.getAllProvidersSync();
   },
 
@@ -271,13 +216,6 @@ export const ProviderHealthRegistry = {
 
     currentHealth.lastCheck = now;
     healthCache.set(providerId, currentHealth);
-
-    try {
-      const redis = getRedisClient();
-      await redis.hset(REGISTRY_KEY, providerId, JSON.stringify(currentHealth));
-    } catch (err) {
-      logger.debug('[ProviderHealthRegistry] Redis write failed in updateProviderHealth', { providerId, error: err instanceof Error ? err.message : String(err) });
-    }
   },
 
   /**
@@ -325,12 +263,6 @@ export const ProviderHealthRegistry = {
     health.status = 'degraded';
     
     healthCache.set(providerId, health);
-    try {
-      const redis = getRedisClient();
-      await redis.hset(REGISTRY_KEY, providerId, JSON.stringify(health));
-    } catch (err) {
-      logger.warn('[ProviderHealthRegistry] Redis write failed in enableDegradedMode', { providerId, error: err instanceof Error ? err.message : String(err) });
-    }
 
     logger.warn('[ProviderHealthRegistry] Manually enabled degraded mode', { 
       providerId, 
@@ -351,12 +283,6 @@ export const ProviderHealthRegistry = {
     health.confidenceScore = 100;
     
     healthCache.set(providerId, health);
-    try {
-      const redis = getRedisClient();
-      await redis.hset(REGISTRY_KEY, providerId, JSON.stringify(health));
-    } catch (err) {
-      logger.warn('[ProviderHealthRegistry] Redis write failed in disableDegradedMode', { providerId, error: err instanceof Error ? err.message : String(err) });
-    }
 
     logger.info('[ProviderHealthRegistry] Manually disabled degraded mode', { providerId });
   },
@@ -370,13 +296,6 @@ export const ProviderHealthRegistry = {
 
     const defaultHealth = createDefaultHealth(providerId);
     healthCache.set(providerId, defaultHealth);
-
-    try {
-      const redis = getRedisClient();
-      await redis.hset(REGISTRY_KEY, providerId, JSON.stringify(defaultHealth));
-    } catch (err) {
-      logger.warn('[ProviderHealthRegistry] Redis write failed in resetProviderHealth', { providerId, error: err instanceof Error ? err.message : String(err) });
-    }
 
     logger.info('[ProviderHealthRegistry] Reset provider health', { providerId });
   },
@@ -417,10 +336,3 @@ export const ProviderHealthRegistry = {
 
 // Initialize registry on load
 void ProviderHealthRegistry.initialize();
-
-// Start a periodic background sync to pull latest statuses from Redis (every 10s)
-setInterval(() => {
-  void ProviderHealthRegistry.getAllProviders().catch((err) => {
-    logger.debug('[ProviderHealthRegistry] Background sync failed', { error: err instanceof Error ? err.message : String(err) });
-  });
-}, 10000);

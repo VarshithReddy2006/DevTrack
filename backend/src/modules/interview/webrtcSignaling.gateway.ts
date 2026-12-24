@@ -10,10 +10,8 @@
 // audio chunk ingestion (see feat(interview,m7) #509).
 
 import { createHmac, randomBytes } from 'node:crypto';
-import type Redis from 'ioredis';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
-import { getRedisClient, isRedisConfigured } from '../../shared/redis/index.js';
 import { eventBus } from '../../shared/sse/eventBus.js';
 import { logger } from '../../shared/logger.js';
 
@@ -23,7 +21,12 @@ export const SIGNALING_SESSION_TTL_MS = 60 * 60 * 1000;
 export const SIGNALING_KEY_PREFIX = 'webrtc:signaling:';
 const DEV_FALLBACK_TURN_SECRET = 'dev-turn-secret-not-for-production';
 
-export type SignalingRedisClient = Pick<Redis, 'get' | 'set' | 'del'> & { status?: string };
+export type SignalingRedisClient = {
+  get: (key: string) => Promise<string | null>;
+  set: (...args: any[]) => Promise<unknown>;
+  del: (...args: any[]) => Promise<unknown>;
+  status?: string;
+};
 
 export type SignalingState = 'IDLE' | 'OFFER_RECEIVED' | 'ANSWER_SENT' | 'CONNECTED' | 'FAILED' | 'CLOSED';
 
@@ -443,22 +446,6 @@ export class WebRTCSignalingGateway {
   private getRedis(): SignalingRedisClient | null {
     if (this.hasExplicitRedis) {
       return this.explicitRedis ?? null;
-    }
-    if (!isRedisConfigured()) {
-      return null;
-    }
-    try {
-      const client = getRedisClient();
-      if (
-        client &&
-        typeof client.get === 'function' &&
-        typeof client.set === 'function' &&
-        typeof client.del === 'function'
-      ) {
-        return client;
-      }
-    } catch {
-      // Redis unavailable; fall back to process-local memory
     }
     return null;
   }

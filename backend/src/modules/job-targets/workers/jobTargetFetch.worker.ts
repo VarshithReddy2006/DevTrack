@@ -1,7 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
+import mongoose from 'mongoose';
 import { load } from 'cheerio';
 import { z } from 'zod';
-import type { Worker } from 'bullmq';
+import { RateLimitBucketModel } from '../../../shared/mongo/kvStore.js';
+import type { Worker } from '../../../shared/mongo/jobQueue.js';
 import { JobTarget } from '../../../db/models/jobTarget.model.js';
 import { NonRetryableError, RetryableError } from '../../../infrastructure/queues/ErrorClassifier.js';
 import { WorkerFactory } from '../../../infrastructure/queues/WorkerFactory.js';
@@ -10,29 +12,54 @@ import { JobRetryConfig, QueueNames, type JdParseJobData } from '../../../shared
 import { safeFetch, SafeFetchError } from '../safeFetch.js';
 import { hasEnoughJobText, normalizeJobText, scrapeJobText } from './headlessScraper.js';
 
-export const SCRAPE_LIMIT_SCRIPT = `
-local time = redis.call('TIME')
-local now = time[1] * 1000 + math.floor(time[2] / 1000)
-redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - 60000)
-if redis.call('ZCARD', KEYS[1]) >= 3 then return 0 end
-redis.call('ZADD', KEYS[1], now, ARGV[1])
-redis.call('PEXPIRE', KEYS[1], 60000)
-return 1
-`;
+const SCRAPE_WINDOW_MS = 60_000;
+const SCRAPE_MAX_PER_WINDOW = 3;
 
 export async function reserveScrape(userId: string): Promise<void> {
-  const { getRedisClient } = await import('../../../shared/redis/index.js');
-  const redis = getRedisClient();
-  if (redis.status !== 'ready') throw new RetryableError('Scraper rate limit unavailable');
-  const key = 'jd:scrape-limit:' + createHash('sha256').update(userId).digest('hex');
-  let admitted: unknown;
-  try {
-    admitted = await redis.eval(SCRAPE_LIMIT_SCRIPT, 1, key, randomUUID());
-  } catch (error) {
-    throw new RetryableError('Scraper rate limit unavailable', error instanceof Error ? error : undefined);
+  if (mongoose.connection?.readyState !== 1) {
+    throw new RetryableError('Scraper rate limit unavailable');
   }
-  if (Number(admitted) !== 1) {
-    throw new RetryableError('Scraper limit reached: 3 renders per minute per user');
+  const key = 'jd:scrape-limit:' + createHash('sha256').update(userId).digest('hex');
+  const now = Date.now();
+  const cutoff = now - SCRAPE_WINDOW_MS;
+  try {
+    const doc = await RateLimitBucketModel.findOneAndUpdate(
+      { _id: key },
+      [
+        {
+          $set: {
+            timestamps: {
+              $filter: {
+                input: { $ifNull: ['$timestamps', []] },
+                as: 'ts',
+                cond: { $gte: ['$$ts', cutoff] },
+              },
+            },
+          },
+        },
+        {
+          $set: {
+            timestamps: {
+              $cond: [
+                { $lt: [{ $size: '$timestamps' }, SCRAPE_MAX_PER_WINDOW] },
+                { $concatArrays: ['$timestamps', [now]] },
+                '$timestamps',
+              ],
+            },
+            expiresAt: new Date(now + SCRAPE_WINDOW_MS + 10_000),
+          },
+        },
+      ],
+      { upsert: true, new: true }
+    );
+    const count = doc?.timestamps?.length ?? 0;
+    const admitted = count <= SCRAPE_MAX_PER_WINDOW && doc?.timestamps?.[count - 1] === now;
+    if (!admitted) {
+      throw new RetryableError('Scraper limit reached: 3 renders per minute per user');
+    }
+  } catch (error) {
+    if (error instanceof RetryableError) throw error;
+    throw new RetryableError('Scraper rate limit unavailable', error instanceof Error ? error : undefined);
   }
 }
 

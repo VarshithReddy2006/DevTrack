@@ -1,5 +1,5 @@
 // src/modules/profile/profile.service.ts
-import { invalidateCacheTag, portfolioTag } from '../../shared/redis/cacheTags.js';
+import { invalidateCacheTag, portfolioTag } from '../../shared/cache/cacheTags.js';
 import { Types } from 'mongoose';
 import { User, UserProfile, ConnectedPlatform, PlatformStats } from '../../db/models/index.js';
 import { PublicProfile } from '../../db/models/publicProfile.model.js';

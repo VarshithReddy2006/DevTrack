@@ -1,5 +1,6 @@
 // src/modules/privacy/privacy.routes.ts — GDPR Data Portability & Right to be Forgotten HTTP Endpoints
 import { Router, type Response } from 'express';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { authMiddleware, type AuthenticatedRequest } from '../../middleware/auth.js';
 import { commonErrors } from '../../shared/response.js';
@@ -7,7 +8,6 @@ import { logger } from '../../shared/logger.js';
 import {
   generateAndNotifyDataExport,
   getExportArchiveByToken,
-  isRedisAvailable,
 } from './dataExport.service.js';
 import { executeAccountErasure } from './accountErasure.worker.js';
 import { getSystemMaintenanceQueue } from '../../shared/jobs/queueFactory.js';
@@ -35,9 +35,9 @@ privacyRoutes.post('/export', authMiddleware, async (req: AuthenticatedRequest, 
   }
 
   try {
-    // Dispatch asynchronously to worker-maintenance when Redis is available;
+    // Dispatch asynchronously to worker-maintenance when MongoDB is connected;
     // otherwise fall back to synchronous generation.
-    if (isRedisAvailable()) {
+    if (mongoose.connection?.readyState === 1) {
       try {
         const queue = getSystemMaintenanceQueue();
         if (queue) {

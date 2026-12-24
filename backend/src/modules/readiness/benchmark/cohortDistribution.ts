@@ -6,7 +6,6 @@ import { ReadinessCore } from '../../../db/models/readinessCore.model.js';
 import { ReadinessDsa } from '../../../db/models/readinessDsa.model.js';
 import { ReadinessSkills } from '../../../db/models/readinessSkills.model.js';
 import { ReadinessProjects } from '../../../db/models/readinessProjects.model.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 
 export const minCohortSize = 30;
 const maxCohortSize = 2000;
@@ -96,30 +95,23 @@ async function loadDistribution(criteria?: Criteria): Promise<CohortData> {
   };
 }
 
+const MAX_COHORT_CACHE_ENTRIES = 100;
+const cohortCache = new Map<string, { data: Awaited<ReturnType<typeof loadDistribution>>; expiresAt: number }>();
+
 export async function getCohortDistribution(criteria?: Criteria) {
   const cohortId = criteria
     ? createHash('sha256').update(JSON.stringify([criteria.dreamRole, criteria.targetCompanyTier, criteria.experienceLevel])).digest('hex')
     : 'global';
-  const key = `readiness:cohort:v1:${cohortId}`;
-  try {
-    const redis = getRedisClient();
-    if (redis.status === 'ready') {
-      const cached = await redis.get(key);
-      if (cached) {
-        const result = cohortSchema.safeParse(JSON.parse(cached));
-        if (result.success) return { cohortId, data: result.data };
-      }
-    }
-  } catch {
-    // MongoDB remains the source of truth when Redis is unavailable.
+  const cached = cohortCache.get(cohortId);
+  if (cached && Date.now() < cached.expiresAt) {
+    return { cohortId, data: cached.data };
   }
-
+  if (cached) cohortCache.delete(cohortId);
   const data = await loadDistribution(criteria);
-  try {
-    const redis = getRedisClient();
-    if (redis.status === 'ready') await redis.set(key, JSON.stringify(data), 'EX', cacheTtlSeconds);
-  } catch {
-    // A failed cache write does not invalidate the computed distribution.
+  if (cohortCache.size >= MAX_COHORT_CACHE_ENTRIES && !cohortCache.has(cohortId)) {
+    const oldest = cohortCache.keys().next().value;
+    if (oldest !== undefined) cohortCache.delete(oldest);
   }
+  cohortCache.set(cohortId, { data, expiresAt: Date.now() + cacheTtlSeconds * 1000 });
   return { cohortId, data };
 }

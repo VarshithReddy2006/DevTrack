@@ -1,6 +1,6 @@
-import type { Queue } from 'bullmq';
+import type { Queue } from '../../shared/mongo/jobQueue.js';
 import type { SystemMaintenanceJobData } from '../../shared/jobs/types.js';
-import { withDistributedLock } from '../../shared/redis/distributedLock.js';
+import { withDistributedLock } from '../../shared/locks/distributedLock.js';
 import { expireStaleQuests, type QuestExpirationSweepResult } from './questEngine.service.js';
 
 export const QUEST_EXPIRATION_LOCK_KEY = 'quests:expiration:sweep';

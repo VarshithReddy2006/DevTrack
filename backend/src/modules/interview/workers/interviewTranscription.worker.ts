@@ -2,11 +2,10 @@
 // Worker handling streaming audio assembly and speech-to-text transcription for Milestone 7 AI Mock Interview Studio.
 
 import { createHash } from 'node:crypto';
-import type { Worker, Job } from 'bullmq';
+import type { Worker, Job } from '../../../shared/mongo/jobQueue.js';
 import { createDlqWorker } from '../../../shared/jobs/dlq.service.js';
 import { getOrCreateQueue } from '../../../shared/jobs/queueFactory.js';
 import { QueueNames, JobRetryConfig, type InterviewTranscriptionJobData } from '../../../shared/jobs/types.js';
-import { getRedisClient } from '../../../shared/redis/client.js';
 import { eventBus } from '../../../shared/sse/eventBus.js';
 import { logger } from '../../../shared/logger.js';
 
@@ -84,7 +83,7 @@ export async function startInterviewTranscriptionWorker(): Promise<void> {
         async (job: Job<InterviewTranscriptionJobData>) => {
           await processInterviewTranscription(job.data);
         },
-        { connection: getRedisClient(), concurrency: 4, ...JobRetryConfig.standard }
+        { concurrency: 4, ...JobRetryConfig.standard }
       );
 
       worker.on('failed', (job, err) => {

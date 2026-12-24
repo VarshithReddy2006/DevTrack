@@ -6,10 +6,9 @@ import { registerRevisionXpConsumer } from '../../xp/consumers/revisionReviewed.
 // data is the event envelope. Each consumer registered for that queue is run through the inbox
 // so a redelivered job is a no-op.
 
-import { Worker, type Job } from 'bullmq';
+import { Worker, type Job } from '../../../shared/mongo/jobQueue.js';
 import { createDlqWorker } from '../../../shared/jobs/dlq.service.js';
 import { QueueNames, JobRetryConfig } from '../../../shared/jobs/types.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { logger } from '../../../shared/logger.js';
 import { getConsumersForEvent } from '../../../shared/events/consumerRegistry.js';
 import { runConsumer, type RunConsumerResult } from '../../../shared/events/runConsumer.js';
@@ -48,7 +47,7 @@ export function startDomainReadinessWorker(): Worker<DomainEventEnvelope> {
       });
       return results;
     },
-    { connection: getRedisClient(), concurrency: 5, ...JobRetryConfig.xpProcessing },
+    { concurrency: 5, ...JobRetryConfig.xpProcessing },
   );
 
   _worker.on('failed', (job, err) => {

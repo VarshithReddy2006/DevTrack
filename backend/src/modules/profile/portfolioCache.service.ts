@@ -4,7 +4,7 @@ import { PublicProfile, type IPublicProfile } from '../../db/models/publicProfil
 import type { Types } from 'mongoose';
 import { UserSettings, type IUserSettings } from '../../db/models/userSettings.model.js';
 import { SLUG_PATTERN } from '../../db/models/usernameReservation.model.js';
-import { discardTaggedCacheKey, portfolioTag, readTaggedCache, writeTaggedCache } from '../../shared/redis/cacheTags.js';
+import { discardTaggedCacheKey, portfolioTag, readTaggedCache, writeTaggedCache } from '../../shared/cache/cacheTags.js';
 import { logger } from '../../shared/logger.js';
 import { mapToPublicProfileDTO } from './profile.dto.js';
 import { canViewPublicProfile, isCurrentProfileSnapshot, PublicProfileService } from './publicProfile.service.js';

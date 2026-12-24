@@ -1,12 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { Worker } from 'bullmq';
+import type { Worker } from '../../../shared/mongo/jobQueue.js';
 import type { ClientSession } from 'mongoose';
 import { InterviewEvaluationRequest, InterviewReport } from '../../../db/models/interviewReport.model.js';
 import { createDlqWorker } from '../../../shared/jobs/dlq.service.js';
 import { getOrCreateQueue } from '../../../shared/jobs/queueFactory.js';
 import { QueueNames, JobRetryConfig } from '../../../shared/jobs/types.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { eventBus } from '../../../shared/sse/eventBus.js';
 import { logger } from '../../../shared/logger.js';
 import { evaluateInterview, evaluationInputSchema, type EvaluationInput } from '../rubricEvaluator.service.js';
@@ -131,7 +130,7 @@ export async function startInterviewEvaluateWorker(): Promise<void> {
     // Establish uniqueness even when production disables Mongoose autoIndex.
     await Promise.all([InterviewReport.createIndexes(), InterviewEvaluationRequest.createIndexes()]);
     worker = createDlqWorker<InterviewEvaluateJob>(QueueNames.INTERVIEW_EVALUATE,
-      job => processInterviewEvaluation(job.data), { connection: getRedisClient(), concurrency: 2 });
+      job => processInterviewEvaluation(job.data), { concurrency: 2 });
     worker.on('error', error => logger.error('[interview-evaluate] Worker error', error));
     timer = setInterval(() => { void recover(); }, 60_000);
     timer.unref();

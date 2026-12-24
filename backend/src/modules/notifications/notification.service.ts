@@ -4,39 +4,11 @@
 import { NotificationRecord, NotificationPreference } from '../../db/models/notification.model.js';
 import { UserSettings } from '../../db/models/userSettings.model.js';
 import { eventBus } from '../../shared/sse/index.js';
-import { getRedisClient } from '../../shared/redis/client.js';
 import { logger } from '../../shared/logger.js';
 import { getNotificationQueue } from '../../shared/jobs/index.js';
 import { unifiedRuntimeStateService } from '../runtime-state/unifiedRuntimeState.service.js';
 
-const UNAVAILABLE_REDIS_STATUSES = new Set(['wait', 'connecting', 'reconnecting', 'close', 'end']);
 export const DEFAULT_NOTIFICATION_CACHE_TIMEOUT_MS = 1_500;
-const MAX_SCAN_ITERATIONS = 1_000;
-
-function getReadyRedisClient() {
-  try {
-    const redis = getRedisClient();
-    const status = redis?.status;
-    if (!redis || (status && UNAVAILABLE_REDIS_STATUSES.has(status))) {
-      return null;
-    }
-    return redis;
-  } catch {
-    return null;
-  }
-}
-
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
-  });
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-  });
-}
 
 // Notification types
 export type NotificationType =
@@ -138,21 +110,9 @@ export const notificationService = {
     return notification;
   },
 
-  // ─── Durable storage and best-effort cache ───────────────────────────
+  // ─── Durable storage ─────────────────────────────────────────────────
   async storeNotification(userId: string, notification: Notification): Promise<void> {
     await NotificationRecord.create({ ...notification, userId });
-    // Cache delivery is best effort; MongoDB is authoritative.
-    const redis = getReadyRedisClient();
-    if (!redis) return;
-    try {
-      await withTimeout(
-        redis.set(`notification:${userId}:${notification.id}`, JSON.stringify(notification), 'EX', 300),
-        DEFAULT_NOTIFICATION_CACHE_TIMEOUT_MS,
-        'Redis notification cache write timed out',
-      );
-    } catch (error) {
-      logger.warn('[notifications] Cache unavailable', { error });
-    }
   },
 
   // ─── Send real-time via SSE ───────────────────────────────────────────
@@ -230,50 +190,14 @@ export const notificationService = {
   },
 
   async purgeUserNotificationCache(
-    userId: string,
-    timeoutMs: number = DEFAULT_NOTIFICATION_CACHE_TIMEOUT_MS,
+    _userId: string,
+    _timeoutMs: number = DEFAULT_NOTIFICATION_CACHE_TIMEOUT_MS,
   ): Promise<void> {
-    const redis = getReadyRedisClient();
-    if (!redis || typeof redis.scan !== 'function') return;
-    try {
-      const pattern = `notification:${userId}:*`;
-      let cursor = '0';
-      let iterations = 0;
-      do {
-        iterations++;
-        const scanReply = await withTimeout(
-          redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100),
-          timeoutMs,
-          'Redis notification scan timed out',
-        );
-        if (!Array.isArray(scanReply) || scanReply.length < 2) break;
-        const [nextCursor, keys] = scanReply;
-        cursor = typeof nextCursor === 'string' ? nextCursor : String(nextCursor ?? '0');
-        if (Array.isArray(keys) && keys.length > 0) {
-          await withTimeout(
-            redis.del(...keys),
-            timeoutMs,
-            'Redis notification bulk del timed out',
-          );
-        }
-      } while (cursor !== '0' && iterations < MAX_SCAN_ITERATIONS);
-    } catch (error) {
-      logger.warn('[notifications] Bulk cache invalidation failed', { userId, error });
-    }
+    // Redis cache removed; MongoDB NotificationRecord is authoritative.
   },
 
-  async invalidateCachedNotification(userId: string, id: string): Promise<void> {
-    const redis = getReadyRedisClient();
-    if (!redis) return;
-    try {
-      await withTimeout(
-        redis.del(`notification:${userId}:${id}`),
-        DEFAULT_NOTIFICATION_CACHE_TIMEOUT_MS,
-        'Redis notification cache invalidation timed out',
-      );
-    } catch (error) {
-      logger.warn('[notifications] Cache invalidation failed', { error });
-    }
+  async invalidateCachedNotification(_userId: string, _id: string): Promise<void> {
+    // Redis cache removed; MongoDB NotificationRecord is authoritative.
   },
 
   async getUnreadCount(userId: string): Promise<number> {

@@ -1,6 +1,6 @@
 // src/modules/projects/projects.service.ts
 import { cacheManager } from '../../shared/cache/cacheManager.js';
-import { invalidateCacheTag, portfolioTag } from '../../shared/redis/cacheTags.js';
+import { invalidateCacheTag, portfolioTag } from '../../shared/cache/cacheTags.js';
 import { Types } from 'mongoose';
 import { Project, ProjectTask, ActivityEvent } from '../../db/models/index.js';
 import { rankBetween } from '../../db/models/projectTask.model.js';

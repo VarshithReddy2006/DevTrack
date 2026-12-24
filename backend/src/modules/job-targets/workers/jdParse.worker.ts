@@ -3,7 +3,7 @@
 // model fails, the taxonomy result alone is stored (analysisMode 'taxonomy_only').
 // Runs under WORKER_TYPE=ai.
 
-import type { Job, Worker } from 'bullmq';
+import type { Job, Worker } from '../../../shared/mongo/jobQueue.js';
 import { NonRetryableError } from '../../../infrastructure/queues/ErrorClassifier.js';
 import { WorkerFactory } from '../../../infrastructure/queues/WorkerFactory.js';
 import { logger } from '../../../shared/logger.js';

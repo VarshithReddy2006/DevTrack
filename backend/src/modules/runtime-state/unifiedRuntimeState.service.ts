@@ -29,7 +29,7 @@ import {
   fencedFilter,
   fenceStamp,
   isDuplicateKeyError,
-} from '../../shared/redis/fencingToken.js';
+} from '../../shared/locks/fencingToken.js';
 
 export interface RuntimeStateEvent {
   eventId: string;

@@ -1,5 +1,4 @@
 import { logger } from '../../../shared/logger.js';
-import { getRedisClient } from '../../../shared/redis/index.js';
 import { defaultInferenceProvider, inferenceChain, inferenceKey, inferenceModel, inferenceProviders, isInferenceProviderConfigured, type AIProvider } from '../../../config/inferenceProviders.js';
 import { CircuitBreaker, CircuitOpenError } from '../../../shared/circuit-breaker/circuitBreaker.js';
 import { AIResponseAuditLog } from '../audit/AIResponseAuditLog.js';
@@ -600,53 +599,19 @@ class AIProviderAdapterClass {
   }
 
   /**
-   * Cache operations
+   * Cache operations (Redis removed; AICacheManager handles in-process caching)
    */
-  private async getFromCache(key: string): Promise<AIResponse | null> {
-    try {
-      const redis = getRedisClient();
-      if (redis.status !== 'ready') {
-        logger.warn('[AIProviderAdapter] Redis not ready, skipping cache get');
-        return null;
-      }
-      const cached = await redis.get(`ai:cache:v2:${key}`);
-      if (!cached) return null;
-      return JSON.parse(cached) as AIResponse;
-    } catch (err) {
-      logger.warn('[AIProviderAdapter] Redis cache get failed', { err });
-      return null;
-    }
+  private async getFromCache(_key: string): Promise<AIResponse | null> {
+    return null;
   }
 
-  private async setCache(key: string, response: AIResponse): Promise<void> {
-    try {
-      const redis = getRedisClient();
-      if (redis.status !== 'ready') {
-        return;
-      }
-      await redis.set(`ai:cache:v2:${key}`, JSON.stringify(response), 'EX', Math.floor(this.cacheTTL / 1000));
-    } catch (err) {
-      logger.warn('[AIProviderAdapter] Redis cache set failed', { err });
-    }
-  }
+  private async setCache(_key: string, _response: AIResponse): Promise<void> {}
 
   /**
    * Clear cache
    */
   async clearCache(): Promise<void> {
-    try {
-      const redis = getRedisClient();
-      if (redis.status !== 'ready') {
-        return;
-      }
-      const keys = await redis.keys('ai:cache:*');
-      if (keys.length > 0) {
-        await redis.del(...keys);
-      }
-      logger.info('[AIProviderAdapter] Cache cleared');
-    } catch (err) {
-      logger.warn('[AIProviderAdapter] Redis cache clear failed', { err });
-    }
+    logger.info('[AIProviderAdapter] Cache cleared');
   }
 
   /**

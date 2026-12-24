@@ -1,11 +1,22 @@
 // src/modules/interview/audioStreaming.service.ts
 // Real-time audio chunk streaming pipeline and silence detection handler for Milestone 7 AI Mock Interview Studio.
 
-import type { Redis } from 'ioredis';
-import { getRedisClient } from '../../shared/redis/index.js';
 import { logger } from '../../shared/logger.js';
 import { enqueueInterviewTranscriptionJob } from './workers/interviewTranscription.worker.js';
 import type { FinalTranscript, TranscriptionQueue } from './transcriptionQueue.js';
+
+export type AudioStoreClient = {
+  status?: string;
+  hget: (...args: any[]) => Promise<string | null>;
+  hset: (...args: any[]) => Promise<any>;
+  hsetnx?: (...args: any[]) => Promise<any>;
+  hkeys?: (...args: any[]) => Promise<string[]>;
+  expire: (...args: any[]) => Promise<any>;
+  del: (...args: any[]) => Promise<any>;
+  eval: (...args: any[]) => Promise<unknown>;
+  [key: string]: any;
+};
+type Redis = AudioStoreClient;
 
 export interface AudioChunkMetadata {
   chunkIndex: number;
@@ -279,22 +290,6 @@ export class AudioStreamingService {
         return this.redisClient;
       }
       return null;
-    }
-    try {
-      const client = getRedisClient();
-      if (
-        client &&
-        typeof client.hset === 'function' &&
-        typeof client.expire === 'function' &&
-        typeof client.hsetnx === 'function' &&
-        typeof client.eval === 'function' &&
-        typeof client.hget === 'function' &&
-        typeof client.del === 'function'
-      ) {
-        return client;
-      }
-    } catch {
-      // Redis not configured or running in memory-only test mode
     }
     return null;
   }

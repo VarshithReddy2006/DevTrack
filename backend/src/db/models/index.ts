@@ -1,7 +1,6 @@
 // src/db/models/index.ts - Models barrel export
 export { User, type IUser } from './user.model.js';
 export * from './betaUser.model.js';
-export * from './betaCohort.model.js';
 
 // Readiness & Intelligence Models
 export * from './careerIntent.model.js';

@@ -1,5 +1,6 @@
 // src/shared/runtime/healthProbes.ts — liveness (/healthz) and readiness (/readyz) handlers
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { getHeapStatistics } from 'node:v8';
 import type { Request, Response } from 'express';
 
 export const MAX_EVENT_LOOP_LAG_MS = 500;
@@ -45,7 +46,7 @@ export interface ReadinessDeps {
   /** Resolves when every queue answers; omit when Redis is not configured. */
   checkQueues?: () => Promise<unknown>;
   timeoutMs?: number;
-  readRuntime?: () => { eventLoopP99Ms: number; heapUsedBytes: number; heapTotalBytes: number };
+  readRuntime?: () => { eventLoopP99Ms: number; heapUsedBytes: number; heapTotalBytes: number; heapLimitBytes?: number };
 }
 
 async function probe(fn: (() => Promise<unknown>) | undefined, timeoutMs: number): Promise<CheckResult> {
@@ -76,18 +77,31 @@ export async function runReadiness(deps: ReadinessDeps) {
     if (deps.readRuntime) runtime = deps.readRuntime();
     else {
       const memory = process.memoryUsage();
-      runtime = { eventLoopP99Ms: readEventLoopLagMs(), heapUsedBytes: memory.heapUsed, heapTotalBytes: memory.heapTotal };
+      const { heap_size_limit: heapLimitBytes } = getHeapStatistics();
+      runtime = {
+        eventLoopP99Ms: readEventLoopLagMs(),
+        heapUsedBytes: memory.heapUsed,
+        heapTotalBytes: memory.heapTotal,
+        heapLimitBytes,
+      };
     }
   } catch {
     runtime = { eventLoopP99Ms: NaN, heapUsedBytes: NaN, heapTotalBytes: NaN };
   }
   const validLag = Number.isFinite(runtime.eventLoopP99Ms) && runtime.eventLoopP99Ms >= 0;
+  const heapDenominator = runtime.heapLimitBytes ?? runtime.heapTotalBytes;
   const validHeap = Number.isFinite(runtime.heapUsedBytes) && Number.isFinite(runtime.heapTotalBytes)
-    && runtime.heapUsedBytes >= 0 && runtime.heapTotalBytes > 0 && runtime.heapUsedBytes <= runtime.heapTotalBytes;
-  const heapRatio = validHeap ? runtime.heapUsedBytes / runtime.heapTotalBytes : null;
-  const checks: Record<string, CheckResult> = { mongodb, redis, queues,
+    && Number.isFinite(heapDenominator)
+    && runtime.heapUsedBytes >= 0 && runtime.heapTotalBytes > 0 && heapDenominator > 0
+    && runtime.heapUsedBytes <= heapDenominator;
+  const heapRatio = validHeap ? runtime.heapUsedBytes / heapDenominator : null;
+  const checks: Record<string, CheckResult> = {
+    mongodb,
+    ...(deps.pingRedis ? { redis } : {}),
+    queues,
     eventLoop: validLag && runtime.eventLoopP99Ms <= MAX_EVENT_LOOP_LAG_MS ? 'up' : 'down',
-    heap: heapRatio !== null && heapRatio <= MAX_HEAP_RATIO ? 'up' : 'down' };
+    heap: heapRatio !== null && heapRatio <= MAX_HEAP_RATIO ? 'up' : 'down',
+  };
   const diagnostics = {
     eventLoopP99Ms: validLag ? runtime.eventLoopP99Ms : null,
     heapUsedBytes: validHeap ? runtime.heapUsedBytes : null,

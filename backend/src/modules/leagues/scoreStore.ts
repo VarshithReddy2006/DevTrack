@@ -1,9 +1,8 @@
-// src/modules/leagues/scoreStore.ts — Narrow interface over the Redis sorted sets that hold live standings.
-// The leagues code only talks to LeagueScoreStore, so unit tests can use an in-memory fake
-// and never need a Redis server.
+// src/modules/leagues/scoreStore.ts — MongoDB-backed league standings score store (zero Redis dependency).
+// Preserves atomic incrementOnce deduplication and indexed descending ranking.
 
-import type { Redis } from 'ioredis';
-import { getRedisClient } from '../../shared/redis/index.js';
+import mongoose from 'mongoose';
+import { LeagueScoreRowModel, LeagueDedupeModel } from '../../shared/mongo/kvStore.js';
 import { SCORE_DEDUPE_TTL_SECONDS } from './leagues.constants.js';
 
 export interface ScoreEntry {
@@ -12,101 +11,118 @@ export interface ScoreEntry {
 }
 
 export interface LeagueScoreStore {
-  /**
-   * ZINCRBY, applied at most once per dedupe id. Resolves with the new score,
-   * or null when this award was already applied.
-   */
   incrementOnce(
     key: string,
     member: string,
     delta: number,
-    dedupe: { setKey: string; id: string },
+    dedupe: { setKey: string; id: string }
   ): Promise<number | null>;
-  /** ZADD NX with score 0: makes members appear on the board without touching existing scores. */
   seed(key: string, members: string[]): Promise<void>;
-  /** Replaces the whole sorted set (used when rebuilding from the XP ledger). */
   replace(key: string, entries: ScoreEntry[]): Promise<void>;
-  /** ZREM */
   remove(key: string, member: string): Promise<void>;
-  /** Batch ZREM for multiple members (used when purging partially seeded members from pre-existing keys). */
   removeMany(key: string, members: string[]): Promise<void>;
-  /** ZREVRANGE key start stop WITHSCORES, highest score first. */
   ranked(key: string, start: number, stop: number): Promise<ScoreEntry[]>;
   exists(key: string): Promise<boolean>;
   expire(key: string, seconds: number): Promise<void>;
-  /** Deletes a sorted set key (used for saga compensation rollback). */
   del(key: string): Promise<void>;
 }
 
-// Add to the applied-set first; only a first-time award touches the score. Atomic in Redis.
-const INCREMENT_ONCE_LUA = `
-if redis.call('SADD', KEYS[2], ARGV[2]) == 0 then return false end
-redis.call('EXPIRE', KEYS[2], ARGV[3])
-return redis.call('ZINCRBY', KEYS[1], ARGV[1], ARGV[4])
-`;
+function isDupKey(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && (err as { code?: number }).code === 11000);
+}
 
-type RedisLike = Pick<Redis, 'eval' | 'zadd' | 'zrem' | 'zrevrange' | 'exists' | 'expire' | 'del' | 'multi'>;
-
-export function createRedisScoreStore(client: RedisLike): LeagueScoreStore {
+export function createMongoScoreStore(): LeagueScoreStore {
   return {
     async incrementOnce(key, member, delta, dedupe) {
-      const result = await client.eval(
-        INCREMENT_ONCE_LUA, 2, key, dedupe.setKey, String(delta), dedupe.id, String(SCORE_DEDUPE_TTL_SECONDS), member,
+      if (mongoose.connection?.readyState !== 1) return null;
+      const dedupeId = `${dedupe.setKey}:${dedupe.id}`;
+      try {
+        await LeagueDedupeModel.create({
+          _id: dedupeId,
+          expiresAt: new Date(Date.now() + SCORE_DEDUPE_TTL_SECONDS * 1000),
+        });
+      } catch (err) {
+        if (isDupKey(err)) return null;
+        throw err;
+      }
+      const row = await LeagueScoreRowModel.findOneAndUpdate(
+        { boardKey: key, member },
+        { $inc: { score: delta } },
+        { upsert: true, new: true }
       );
-      return result === null || result === false || result === undefined ? null : Number(result);
+      return row?.score ?? delta;
     },
 
     async seed(key, members) {
-      if (members.length === 0) return;
-      const args: (string | number)[] = [];
-      for (const member of members) args.push(0, member);
-      await client.zadd(key, 'NX', ...(args as [number, string]));
+      if (members.length === 0 || mongoose.connection?.readyState !== 1) return;
+      await LeagueScoreRowModel.bulkWrite(
+        members.map((member) => ({
+          updateOne: {
+            filter: { boardKey: key, member },
+            update: { $setOnInsert: { score: 0, expiresAt: null } },
+            upsert: true,
+          },
+        })),
+        { ordered: false }
+      );
     },
 
     async replace(key, entries) {
-      const pipeline = client.multi().del(key);
+      if (mongoose.connection?.readyState !== 1) return;
+      await LeagueScoreRowModel.deleteMany({ boardKey: key });
       if (entries.length > 0) {
-        const args: (string | number)[] = [];
-        for (const { member, score } of entries) args.push(score, member);
-        pipeline.zadd(key, ...(args as [number, string]));
+        await LeagueScoreRowModel.insertMany(
+          entries.map(({ member, score }) => ({ boardKey: key, member, score, expiresAt: null })),
+          { ordered: false }
+        );
       }
-      await pipeline.exec();
     },
 
     async remove(key, member) {
-      await client.zrem(key, member);
+      if (mongoose.connection?.readyState !== 1) return;
+      await LeagueScoreRowModel.deleteOne({ boardKey: key, member });
     },
 
     async removeMany(key, members) {
-      if (members.length === 0) return;
-      await client.zrem(key, ...members);
+      if (members.length === 0 || mongoose.connection?.readyState !== 1) return;
+      await LeagueScoreRowModel.deleteMany({ boardKey: key, member: { $in: members } });
     },
 
     async ranked(key, start, stop) {
-      const flat = await client.zrevrange(key, start, stop, 'WITHSCORES');
-      const entries: ScoreEntry[] = [];
-      for (let i = 0; i < flat.length; i += 2) entries.push({ member: flat[i], score: Number(flat[i + 1]) });
-      return entries;
+      if (mongoose.connection?.readyState !== 1) return [];
+      const limit = Math.max(0, stop - start + 1);
+      const rows = await LeagueScoreRowModel.find({ boardKey: key })
+        .sort({ score: -1, member: 1 })
+        .skip(Math.max(0, start))
+        .limit(limit)
+        .lean();
+      return rows.map((r) => ({ member: r.member, score: r.score }));
     },
 
     async exists(key) {
-      return (await client.exists(key)) === 1;
+      if (mongoose.connection?.readyState !== 1) return false;
+      const doc = await LeagueScoreRowModel.exists({ boardKey: key });
+      return Boolean(doc);
     },
 
     async expire(key, seconds) {
-      await client.expire(key, seconds);
+      if (mongoose.connection?.readyState !== 1) return;
+      await LeagueScoreRowModel.updateMany(
+        { boardKey: key },
+        { $set: { expiresAt: new Date(Date.now() + Math.max(1, seconds) * 1000) } }
+      );
     },
 
     async del(key) {
-      await client.del(key);
+      if (mongoose.connection?.readyState !== 1) return;
+      await LeagueScoreRowModel.deleteMany({ boardKey: key });
     },
   };
 }
 
 let defaultStore: LeagueScoreStore | null = null;
 
-/** Lazily bound so importing this module never opens a Redis connection. */
 export function getLeagueScoreStore(): LeagueScoreStore {
-  defaultStore ??= createRedisScoreStore(getRedisClient());
+  defaultStore ??= createMongoScoreStore();
   return defaultStore;
 }

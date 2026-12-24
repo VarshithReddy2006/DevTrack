@@ -9,6 +9,7 @@ import cors from 'cors';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
 import { env, API_BASE_PATH } from './config/index.js';
+import { checkClerkKeyConfiguration } from './config/env.js';
 import { configureTrustProxy } from './config/trustProxy.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { requestContextMiddleware } from './middleware/requestContext.js';
@@ -21,8 +22,7 @@ import { sanitizeRequest } from './middleware/validation.js';
 import { logger } from './shared/logger.js';
 import { eventBus } from './shared/sse/index.js';
 import { syncState } from './shared/syncState.js';
-import { getRedisHealth, getRedisClient, isRedisConfigured } from './shared/redis/index.js';
-import { metricsMiddleware, metricsRegistry, renderMetrics, parseRedisUsedMemory, hasValidMetricsToken, type MetricsSources } from './shared/observability/metrics.js';
+import { metricsMiddleware, metricsRegistry, renderMetrics, hasValidMetricsToken, type MetricsSources } from './shared/observability/metrics.js';
 import { livenessHandler, readinessHandler } from './shared/runtime/healthProbes.js';
 import { validateStartup } from './shared/startup-validation.js';
 import { getOrCreateQueue, QueueNames } from './shared/jobs/index.js';
@@ -97,7 +97,8 @@ function createBaseApp(): { app: express.Express; mountAllRoutes: () => Promise<
   app.use(sanitizeRequest);
 
   // Phase 2: Health & observability endpoints (before routes)
-  setupHealthEndpoints(app, getRedisHealth, getWorkerStatus, getXpWorkerStatus, getOrCreateQueue, QueueNames, eventBus, syncState, getInfrastructureState);
+  const disabledRedisHealth = () => ({ status: 'disconnected', host: 'disabled', port: 0, lastError: null, reconnectAttempts: 0 });
+  setupHealthEndpoints(app, disabledRedisHealth, getWorkerStatus, getXpWorkerStatus, getOrCreateQueue, QueueNames, eventBus, syncState, getInfrastructureState);
 
   // Phase 3: Deferred route dispatcher so HTTP port binds before heavy route/module imports
   app.use((req, res, next) => {
@@ -172,6 +173,15 @@ async function bootstrap() {
   } else if (aiAction === 'warn') {
     logger.warn('WARNING: No AI API keys set. Intelligence features will operate in degraded mode (deterministic fallbacks).');
     logger.warn('Set NVIDIA_API_KEY, GROQ_API_KEY, or enable local Ollama for model inference.');
+  }
+
+  const clerkConfig = checkClerkKeyConfiguration();
+  for (const warning of clerkConfig.warnings) {
+    logger.warn(`[startup] ${warning}`, {
+      event: 'clerk_config_warning',
+      secretKeyMode: clerkConfig.secretKeyMode,
+      publishableKeyMode: clerkConfig.publishableKeyMode,
+    });
   }
 
   const { app, mountAllRoutes } = createBaseApp();
@@ -418,13 +428,6 @@ export function setupHealthEndpoints(
       return out;
     },
     sseConnections: () => ({ default: eventBus.getMetrics().activeConnections }),
-    redis: async () => {
-      const health = getRedisHealth();
-      const connected = health.status === 'connected';
-      if (!connected) return { connected };
-      const info = await getRedisClient().info('memory');
-      return { connected, usedMemoryBytes: parseRedisUsedMemory(info) };
-    },
   };
   const serveMetrics = async (_req: express.Request, res: express.Response) => {
     res.setHeader('Content-Type', metricsRegistry.contentType);
@@ -444,19 +447,15 @@ export function setupHealthEndpoints(
   );
 
   // Kubernetes-style probes: /healthz is liveness (event loop responsive), /readyz is readiness
-  // (MongoDB, Redis and the queues all answer). /health/live and /health/ready stay as they were.
+  // (MongoDB and queues answer, event loop and heap healthy). Redis has been removed.
   app.get('/healthz', livenessHandler());
-  const redisUp = isRedisConfigured();
   app.get('/readyz', readinessHandler({
     pingMongo: async () => {
       const db = mongoose.connection?.db;
       if (!db) throw new Error('mongo not connected');
       return db.admin().command({ ping: 1 });
     },
-    pingRedis: redisUp ? () => getRedisClient().ping() : undefined,
-    checkQueues: redisUp
-      ? () => Promise.all(Object.values(QueueNames).map((q) => getOrCreateQueue(q).getJobCounts()))
-      : undefined,
+    checkQueues: () => Promise.all(Object.values(QueueNames).map((q) => getOrCreateQueue(q).getJobCounts())),
   }));
 
   app.get('/api/system/realtime-status', authMiddleware, adminMiddleware, (_req: AuthenticatedRequest, res: express.Response) => {
