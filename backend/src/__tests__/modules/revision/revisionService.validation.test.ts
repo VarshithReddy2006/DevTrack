@@ -57,18 +57,18 @@ describe('RevisionService validation (#1011)', () => {
 
   it('rejects malformed IDs, invalid now Date, and negative/non-integer reviewSeq in submitReview', async () => {
     await expect(
-      RevisionService.submitReview({ userId: 'bad', cardId: validCardId, rating: 4, reviewSeq: 0 }),
+      RevisionService.submitReview({ userId: 'bad', cardId: validCardId, rating: 'easy', reviewSeq: 0 }),
     ).rejects.toMatchObject({ statusCode: 400 });
 
     await expect(
-      RevisionService.submitReview({ userId: validUserId, cardId: 'bad', rating: 4, reviewSeq: 0 }),
+      RevisionService.submitReview({ userId: validUserId, cardId: 'bad', rating: 'easy', reviewSeq: 0 }),
     ).rejects.toMatchObject({ statusCode: 400 });
 
     await expect(
       RevisionService.submitReview({
         userId: validUserId,
         cardId: validCardId,
-        rating: 4,
+        rating: 'easy',
         reviewSeq: -1,
       }),
     ).rejects.toMatchObject({ statusCode: 400 });
@@ -77,7 +77,7 @@ describe('RevisionService validation (#1011)', () => {
       RevisionService.submitReview({
         userId: validUserId,
         cardId: validCardId,
-        rating: 4,
+        rating: 'easy',
         reviewSeq: 0,
         now: new Date('invalid'),
       }),
