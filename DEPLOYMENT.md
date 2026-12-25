@@ -11,8 +11,8 @@ Instructions for deploying DevTrack in staging and production environments.
 | Frontend | Vercel | Static SPA + env injection at build time |
 | Backend API | Render | Express + SSE; set `ENABLE_WORKERS=false` |
 | Workers | Render (separate services) | One service per `WORKER_TYPE` |
-| MongoDB | MongoDB Atlas | Required |
-| Redis | Upstash / Redis Cloud | Required for BullMQ and SSE pub/sub |
+| MongoDB | MongoDB Atlas | Required (backs data, durable queues, schedulers, locks, quotas, rate limits, and SSE events) |
+| Redis | Decommissioning pending | No longer required by the application (see [Redis Retirement & Migration Notes](#redis-retirement--migration-notes)) |
 
 GitHub Actions runs a manual staging backend deploy, creates Vercel staging previews for same-repository pull requests, and triggers the production backend deploy on pushes to `main`.
 
@@ -64,12 +64,12 @@ The `readiness` role runs all six Readiness consumers. The `xp` role also runs
 streak recalculation and notifications. The Resume role includes both legacy
 feature queues and session-based upload, ATS, embedding, semantic and recommendation
 queues. Start all eight roles in production with API `ENABLE_WORKERS=false`.
-Recurring work (mission generation, platform sync sweeps, cleanups) runs as BullMQ
-repeatable jobs registered by the maintenance role, not as timers inside the API, so any number of
-API replicas produce each scheduled job exactly once. Keep at least one `maintenance` worker (or an
-`all` process) running, otherwise nothing triggers the schedules.
+Recurring work (mission generation, platform sync sweeps, cleanups) runs as durable
+MongoDB-backed repeatable jobs (`job_schedulers`) registered by the maintenance role, not as timers
+inside the API, so any number of API replicas produce each scheduled job once. Keep at least one
+`maintenance` worker (or an `all` process) running, otherwise nothing triggers the schedules.
 Shutdown allows nine seconds for startup/drain/disconnect, then exits nonzero on a
-deadline failure; unfinished work is recovered through BullMQ stalled-job handling.
+deadline failure; unfinished work is recovered through expiring lease recovery.
 
 The render role (`domain-og-render` and `dossier-render` queues) draws the 1200x630 share cards served at
 `GET /api/v1/profile/public/:username/og.png` with satori and resvg. The API only queues a job and
@@ -97,7 +97,7 @@ of storing anything.
 
 The dataset role runs dataset ingestion independently. Backend `npm run worker:*`
 commands use the same dispatcher; their positional role overrides `WORKER_TYPE`.
-On SIGINT/SIGTERM, registered workers drain before MongoDB/shared Redis disconnect.
+On SIGINT/SIGTERM, registered workers drain before MongoDB disconnects.
 Startup failures clean up already registered workers and exit nonzero.
 
 Use `docker-compose.prod.yml` for a local production simulation:
@@ -114,9 +114,9 @@ docker compose -f docker-compose.prod.yml logs -f
 
 Set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the collector's full HTTP/JSON trace ingest URL, such as `http://otel-collector:4318/v1/traces`. You can also set `OTEL_EXPORTER_OTLP_ENDPOINT` to the base collector URL. Set `OTEL_SERVICE_NAME` per deployment role to distinguish API and worker spans. Without an endpoint, the API and workers propagate trace IDs locally and skip exporting spans. Set `OTEL_SDK_DISABLED=true` to disable the SDK.
 
-For custom process entry points, preload the built SDK with `node --import ./dist/instrumentation.js ...` before loading instrumented libraries. Exported spans keep trace IDs, timings, operation names, and status codes. The exporter drops request URLs, database arguments, Redis payloads, and exception bodies.
+For custom process entry points, preload the built SDK with `node --import ./dist/instrumentation.js ...` before loading instrumented libraries. Exported spans keep trace IDs, timings, operation names, and status codes. The exporter drops request URLs, database arguments, and exception bodies.
 
-The transactional outbox stores the active W3C `traceparent` when writing an event. The relay restores that parent around each enqueue so BullMQ carries the trace into the consumer job. Existing events without a valid parent start their own queue trace.
+The transactional outbox stores the active W3C `traceparent` when writing an event. The relay restores that parent around each enqueue so the MongoDB job queue carries the trace into the consumer job. Existing events without a valid parent start their own queue trace.
 
 ### Dead-lettered outbox events
 
@@ -194,16 +194,13 @@ database and ledger before clearing the `runner` record in
 | `AUDIT_CHECKPOINT_SECRET` | Yes in prod (maintenance worker) | dev-only default | HMAC key that signs the daily `AuditCheckpoint` roots of the `ProfileAuditLog` hash chain. Keep it stable: rotating it makes existing checkpoints fail verification |
 | `PUBLIC_API_URL` | No | `http://localhost:<PORT>` in dev, unset in prod | Public origin of the API, used for the absolute `og:image` link in `/u/:username` previews |
 | `CLERK_SECRET_KEY` | Yes | - | Clerk backend secret |
-| `REDIS_URL` | Recommended | - | Full Redis URL (overrides host/port) |
-| `REDIS_HOST` | No | `localhost` | Redis hostname |
-| `REDIS_PORT` | No | `6379` | Redis port |
-| `REDIS_PASSWORD` | No | `''` | Redis password |
+| `REDIS_URL` | Legacy (unused) | - | Safe to remove only after confirming production Redis decommissioning checklist below |
 | `OPENAI_API_KEY` | One of two | - | OpenAI for embeddings and intelligence |
 | `GEMINI_API_KEY` | One of two | - | Google Gemini fallback |
 | `GITHUB_TOKEN` | No | - | Raises GitHub API rate limits |
 | `ENABLE_WORKERS` | No | - | Set `false` on API-only containers |
 | `WORKER_TYPE` | No | `all` | Worker process selector |
-| `SYNC_ENABLED` | No | `true` | Platform sync sweep (BullMQ repeatable on the maintenance worker; `false` removes it) |
+| `SYNC_ENABLED` | No | `true` | Platform sync sweep (repeatable job on the maintenance worker; `false` removes it) |
 | `SYNC_INTERVAL_MINUTES` | No | `15` (prod) | Sync sweep interval in minutes, applied by the maintenance worker at startup |
 | `CLOSED_BETA` | No | `false` | Restrict access to beta users |
 | `TRUST_PROXY` | No | unset | Number of reverse proxies in front of the API (`1` on Render and behind the compose nginx). See [Behind a reverse proxy](#behind-a-reverse-proxy) |
@@ -250,7 +247,7 @@ docker compose up --build
 ```
 
 
-Services: `mongo` (7), `redis` (7-alpine), `backend`, `frontend` (Nginx).
+Services: `mongo` (7), `backend`, `frontend` (Nginx).
 
 - Frontend: port 80, proxies `/api` to backend
 - Backend: port 3001
@@ -263,7 +260,7 @@ Services: `mongo` (7), `redis` (7-alpine), `backend`, `frontend` (Nginx).
 - `api` - Express only, `ENABLE_WORKERS=false`
 - `frontend` - Nginx serving the built app on host port 80 (`FRONTEND_PORT`); `/api` is proxied to the `api` service
 - `worker-sync` (2 replicas), `worker-xp`, `worker-readiness`, `worker-resume`, `worker-dataset`, `worker-maint`
-- `mongo`, `redis` with health checks
+- `mongo` with health check
 
 Focus completion requires a MongoDB replica set and an active `xp` worker. Set
 `MONGODB_URI` to a replica-set connection for production Compose deployments,
@@ -346,7 +343,6 @@ Create one Render service per worker type. Use the same repository root and buil
 | `NODE_ENV` | `production` |
 | `PORT` | `3001` |
 | `MONGODB_URI` | From MongoDB Atlas |
-| `REDIS_URL` | From Upstash/Redis Cloud |
 | `CORS_ORIGIN` | `https://your-app.vercel.app` |
 | `CLERK_SECRET_KEY` | From Clerk dashboard |
 | `OPENAI_API_KEY` or `GEMINI_API_KEY` | Optional (runs in degraded AI mode if unset; set `REQUIRE_AI_KEYS=true` to require) |
@@ -366,7 +362,7 @@ Health check: `GET /health`
 
 ### Staging backend
 
-Create a separate Git-backed Render service and configure it with staging MongoDB, Redis, Clerk and frontend settings. Add the following settings to the GitHub `staging` environment.
+Create a separate Git-backed Render service and configure it with staging MongoDB, Clerk and frontend settings. Add the following settings to the GitHub `staging` environment.
 
 | Setting | Type | Value |
 |---|---|---|
@@ -383,7 +379,7 @@ The preview workflow deploys same-repository PRs to the staging Vercel project. 
 
 ### DevTrack v2 release checks
 
-1. Wait for PR checks, including **Resume browser flow** with Redis.
+1. Wait for PR checks, including **Resume browser flow**.
 2. Verify the staging API and frontend are serving the same commit. With `ats-live-editor` enabled for a staging account, save work sourced from a completed task and a public merged PR. Reopen the variant and check both source links, the interview prompts, and any selected Job Target. With the flag off for another account, check that the editor remains gated.
 3. Merge only after the staging checks pass. A push to `main` triggers production deployment. Verify API readiness and the same signed-in flow for a production pilot account before expanding the existing flag rollout. Disable the flag to pause the editor rollout if a regression appears.
 
@@ -408,7 +404,6 @@ Workflows in `.github/workflows/`:
 
 - [ ] `CLERK_SECRET_KEY` and `VITE_CLERK_PUBLISHABLE_KEY` configured |
 - [ ] `MONGODB_URI` points to production cluster |
-- [ ] `REDIS_URL` configured (BullMQ will not start without Redis) |
 - [ ] `CORS_ORIGIN` is HTTPS and matches the frontend URL |
 - [ ] AI keys (`OPENAI_API_KEY` or `GEMINI_API_KEY`): Optional. Runs in degraded AI mode with deterministic fallbacks when omitted; set `REQUIRE_AI_KEYS=true` to enforce. |
 - [ ] `ENABLE_WORKERS=false` on API containers |
@@ -481,7 +476,7 @@ worker unready, including the short initial histogram warmup.
 | 401 on API calls | Verify `CLERK_SECRET_KEY` and frontend Clerk key match the same Clerk app |
 | MongoDB connection failed | Check `MONGODB_URI` in Render variables |
 | Blank frontend page | Verify `VITE_API_BASE_URL` in Vercel build env |
-| Workers not processing | Confirm `REDIS_URL` is set and worker services are running |
+| Workers not processing | Confirm `MONGODB_URI` is reachable and worker services are running (or `ENABLE_WORKERS` is not `false`) |
 | AI features unavailable | Set `OPENAI_API_KEY` or `GEMINI_API_KEY` |
 
 ---
@@ -490,7 +485,6 @@ worker unready, including the short initial histogram warmup.
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) - Worker topology and queue names
 - [README.md](./README.md) - Local development setup
-- [PROJECT_STATUS.md](./PROJECT_STATUS.md) - Known production gaps
 
 ## Daily challenge tiers
 
@@ -526,15 +520,29 @@ separate data migration. This command does not perform that rollback.
 ## Public snapshot rebuild coordination
 
 Public profile reads and portfolio-cache fills share one in-flight snapshot rebuild
-per owner in each process. When Redis is configured, rebuilds also use the existing
-renewing `devtrack:profile:compute:<userId>` distributed lock and recheck the stored
-version after acquiring it. A contending process polls for the new MongoDB snapshot
-with a three-second budget, then returns a retryable 503 rather than computing
-unlocked. Individual database reads still use the configured driver timeouts.
-Redis outages do not enable an unlocked fallback when Redis is configured. When
-Redis is disabled, coordination is local to a process. Publication/privacy checks
-and individual view accounting remain per request. This guards obsolete or missing
-snapshots; a DTO cache TTL miss alone does not require an expensive rebuild.
+per owner in each process and coordinate across instances via the MongoDB-backed
+`devtrack:profile:compute:<userId>` distributed lock. A contending process polls
+for the new MongoDB snapshot with a three-second budget, then returns a retryable
+503 rather than computing unlocked. Publication/privacy checks and individual view
+accounting remain per request.
+
+## Redis Retirement & Migration Notes
+
+> **Status: Production Redis decommissioning is NOT yet complete.** Do not flush or delete production Redis until all verification steps below are confirmed.
+
+### Pre-Decommissioning Checklist
+1. Snapshot legacy Redis keys/counts read-only (`waiting`, `active`, `delayed`, `failed`, repeatable entries, `*-dlq`, `devtrack:ai:quota:*`, `league:*`) and back up MongoDB Atlas.
+2. Confirm all production API and worker services are running the MongoDB-only release (`03103418` or newer) and verify zero active Redis traffic.
+3. Verify required MongoDB collections and indexes exist in production (`background_jobs`, `job_schedulers`, `distributed_locks`, `rate_limit_buckets`, `idempotency_records`, `ai_daily_quotas`, `sse_events`, `sse_counters`, `ephemeral_kv`).
+4. If any unprocessed legacy `delayed` / `failed` / `*-dlq` jobs remain in Redis, export them for manual triage before retirement (do not auto-replay without idempotency review).
+5. Observe MongoDB CPU, IOPS, lock contention, queue depth, and lease recovery for 48–72 hours.
+6. Only after zero Redis traffic and a clean soak period, remove obsolete `REDIS_*` env vars from Render and decommission Redis.
+
+### Rollback Plan
+1. Keep the prior `ioredis`/`bullmq` commit/image pinned and existing Redis env vars untouched during the 48–72h soak window.
+2. If critical regressions occur, roll back API and worker deployments to that prior image.
+3. Inspect any in-flight documents in `background_jobs` (`status: { $in: ['pending', 'delayed', 'running'] }`) and replay as needed before resuming.
+4. No destructive MongoDB schema drops are required; the new collections are purely additive.
 
 ## Contest reminder email scheduling
 
