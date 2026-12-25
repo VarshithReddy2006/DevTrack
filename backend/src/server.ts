@@ -27,6 +27,7 @@ import { livenessHandler, readinessHandler } from './shared/runtime/healthProbes
 import { validateStartup } from './shared/startup-validation.js';
 import { getOrCreateQueue, QueueNames } from './shared/jobs/index.js';
 import { getWorkerStatus, getXpWorkerStatus } from './shared/jobs/index.js';
+import { getAllQueueJobCounts, pingBackgroundJobsCollection } from './shared/mongo/jobQueue.js';
 import { orchestrator, registerShutdownSignals } from './shared/runtime/index.js';
 import { getInfrastructureState, setApiStatus, type InfrastructureState } from './shared/runtime/infrastructureRegistry.js';
 import { getRegisteredWorkerStatuses } from './shared/jobs/workers.js';
@@ -259,7 +260,7 @@ export function setupHealthEndpoints(
   getRedisHealth: () => { status: string; host: string; port: number; lastError: string | null; reconnectAttempts: number },
   getWorkerStatus: () => { running: boolean },
   getXpWorkerStatus: () => { running: boolean },
-  getOrCreateQueue: (name: string) => { getJobCounts(): Promise<{ active?: number; waiting?: number; failed?: number; completed?: number; delayed?: number }> },
+  _getOrCreateQueue: (name: string) => { getJobCounts(): Promise<{ active?: number; waiting?: number; failed?: number; completed?: number; delayed?: number }> },
   QueueNames: { PLATFORM_SYNC: string; SYSTEM_MAINTENANCE: string; XP_PROCESSING: string; STREAK_RECALC: string; NOTIFICATIONS: string },
   eventBus: { getMetrics(): { activeConnections: number; totalConnections: number; totalDisconnects: number; totalReconnects: number; heartbeatFailures: number; eventsPublished: number; uptimeSeconds: number } },
   syncState: { getSnapshot(): { status: string; lastSyncStartedAt: string | null; lastSyncCompletedAt: string | null; lastSyncStatus: 'success' | 'partial' | 'failed' | null; lastSyncDurationMs: number | null; totalSyncs: number; failedSyncs: number } },
@@ -420,10 +421,12 @@ export function setupHealthEndpoints(
   // only a signed-in admin can read it.
   const metricsSources: MetricsSources = {
     queues: async () => {
+      const names = Object.values(QueueNames);
+      const countsByQueue = await getAllQueueJobCounts(names);
       const out: Record<string, { waiting?: number; active?: number }> = {};
-      for (const name of Object.values(QueueNames)) {
-        const c = await getOrCreateQueue(name).getJobCounts();
-        out[name] = { waiting: c.waiting, active: c.active };
+      for (const name of names) {
+        const c = countsByQueue[name];
+        out[name] = { waiting: c?.waiting ?? 0, active: c?.active ?? 0 };
       }
       return out;
     },
@@ -455,7 +458,13 @@ export function setupHealthEndpoints(
       if (!db) throw new Error('mongo not connected');
       return db.admin().command({ ping: 1 });
     },
-    checkQueues: () => Promise.all(Object.values(QueueNames).map((q) => getOrCreateQueue(q).getJobCounts())),
+    checkQueues: async () => {
+      const queuesStatus = getInfrastructureState().queues.status;
+      if (queuesStatus !== 'healthy') {
+        throw new Error(`queues not ready (status: ${queuesStatus})`);
+      }
+      await pingBackgroundJobsCollection();
+    },
   }));
 
   app.get('/api/system/realtime-status', authMiddleware, adminMiddleware, (_req: AuthenticatedRequest, res: express.Response) => {
