@@ -13,6 +13,27 @@ export class CoachingService {
     }
   }
 
+  private static toClampedQuality(value: unknown): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+    return Math.min(100, Math.max(0, value));
+  }
+
+  private static toNonNegativeFinite(value: unknown): number {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return 0;
+    return value;
+  }
+
+  private static toValidDate(value: unknown): Date | null {
+    if (value instanceof Date) {
+      return Number.isFinite(value.getTime()) ? value : null;
+    }
+    if (typeof value === 'string' || typeof value === 'number') {
+      const parsed = new Date(value);
+      return Number.isFinite(parsed.getTime()) ? parsed : null;
+    }
+    return null;
+  }
+
   /**
    * Generates heuristic coaching insights based on user focus history.
    */
@@ -30,25 +51,25 @@ export class CoachingService {
     }
 
     // Heuristic 1: Optimal duration
-    const qualityByDuration: Record<number, { score: number, count: number }> = {};
+    const qualityByDuration = new Map<number, { score: number; count: number }>();
     for (const session of sessions) {
       const dur = session.plannedDurationMinutes;
       if (typeof dur !== 'number' || !Number.isFinite(dur) || dur <= 0) {
         continue;
       }
       const bucket = Math.round(dur);
-      if (!qualityByDuration[bucket]) qualityByDuration[bucket] = { score: 0, count: 0 };
-      qualityByDuration[bucket].score += session.focusQualityScore || 0;
-      qualityByDuration[bucket].count += 1;
+      const existing = qualityByDuration.get(bucket) ?? { score: 0, count: 0 };
+      existing.score += this.toClampedQuality(session.focusQualityScore);
+      existing.count += 1;
+      qualityByDuration.set(bucket, existing);
     }
 
     let bestDuration = 0;
     let maxAvgQuality = -1;
-    for (const dur in qualityByDuration) {
-      const parsedDur = Number(dur);
+    for (const [parsedDur, stats] of qualityByDuration.entries()) {
       if (!Number.isFinite(parsedDur) || parsedDur <= 0) continue;
-      const avg = qualityByDuration[dur].score / qualityByDuration[dur].count;
-      if (avg > maxAvgQuality && qualityByDuration[dur].count > 1) {
+      const avg = stats.score / stats.count;
+      if (avg > maxAvgQuality && stats.count > 1) {
         maxAvgQuality = avg;
         bestDuration = parsedDur;
       }
@@ -59,7 +80,9 @@ export class CoachingService {
     }
 
     // Heuristic 2: Distraction analysis
-    const recentDistractions = sessions.slice(0, 5).reduce((acc, s) => acc + (s.distractionEvents || 0), 0);
+    const recentDistractions = sessions
+      .slice(0, 5)
+      .reduce((acc, s) => acc + this.toNonNegativeFinite(s.distractionEvents), 0);
     if (recentDistractions > 15) {
       insights.push("You lose focus fastest after rapid task switching. Try minimizing open tabs.");
     }
@@ -92,7 +115,9 @@ export class CoachingService {
       .lean();
 
     const abandonedCount = recentSessions.filter(s => s.status === 'abandoned').length;
-    const avgQuality = recentSessions.reduce((acc, s) => acc + (s.focusQualityScore || 0), 0) / (recentSessions.length || 1);
+    const avgQuality =
+      recentSessions.reduce((acc, s) => acc + this.toClampedQuality(s.focusQualityScore), 0) /
+      (recentSessions.length || 1);
 
     if (abandonedCount >= 3 || (recentSessions.length > 5 && avgQuality < 40)) {
       return 'burnout_risk';
@@ -101,7 +126,10 @@ export class CoachingService {
     const timezone = await getUserTimezone(userId);
     const now = new Date();
     const localToday = localDateString(now, timezone);
-    const activeToday = recentSessions.some(session => localDateString(session.startedAt, timezone) === localToday);
+    const activeToday = recentSessions.some((session) => {
+      const startedAt = this.toValidDate(session.startedAt);
+      return startedAt !== null && localDateString(startedAt, timezone) === localToday;
+    });
 
     if (!activeToday && createLocalHourReader(timezone)(now) >= 20) {
       return 'streak_risk';
