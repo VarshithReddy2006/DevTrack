@@ -47,11 +47,10 @@ DevTrack is organised as a monorepo.
 
 | Directory | Stack | Responsibility |
 |---|---|---|
-| `backend/` | Express 5, TypeScript, Mongoose, BullMQ, Clerk | API server, domain modules, and background workers |
+| `backend/` | Express 5, TypeScript, Mongoose, Clerk | API server, domain modules, and MongoDB-backed workers |
 | `frontend/` | React 19, Vite, TypeScript, Zustand, Tailwind CSS 4 | Web application and user interface |
-| `dev-orchestrator/` | TypeScript | Local development orchestration |
-| `docs/` | Markdown | Architecture, deployment, and operational documentation |
-| `Codex/` | Project reference documentation | AI-assisted development context and project maps |
+| `packages/` | TypeScript | Shared `@devtrack/ats-core`, `@devtrack/contracts`, and `@devtrack/sm2` packages |
+| `scripts/` | Node.js / PowerShell | Local launcher (`launch-dev.mjs`), environment checks (`doctor.mjs`), and DCO verification |
 
 Follow the existing architecture and module conventions when adding or modifying functionality.
 
@@ -61,7 +60,7 @@ Follow the existing architecture and module conventions when adding or modifying
 
 - Node.js 22.13.0 or newer in the 22 series, or 24.0.0+. The locked frontend dependencies do not support Node 23.
 - npm 9 or later.
-- Docker Desktop for local MongoDB and Redis.
+- Docker Desktop (optional) for local MongoDB (`rs0` replica set). Redis and BullMQ are not required.
 - Git and a GitHub account.
 - Clerk development credentials for authenticated application flows.
 
@@ -107,7 +106,7 @@ the two executables against synthetic scans.
 
    The documented local API base URL is `http://localhost:3001/api`.
 
-6. Start MongoDB and Redis:
+6. Start MongoDB (skip if using an existing local MongoDB instance):
 
    ```bash
    npm run dev:infra
@@ -119,16 +118,10 @@ the two executables against synthetic scans.
    npm run dev
    ```
 
-   To start the full stack with workers, use:
+   To run standalone background workers separately, use:
 
    ```bash
-   npm run dev:all
-   ```
-
-   Windows contributors can also use:
-
-   ```powershell
-   .\start-dev.ps1
+   npm run dev:workers
    ```
 
 Refer to the main README and `docs/` for further setup details. Verify the available scripts in the relevant `package.json` before running commands if the repository has changed.
@@ -159,7 +152,7 @@ Follow these conventions:
 - Prefer `.lean()` for suitable read-only Mongoose queries.
 - Use atomic database updates where appropriate.
 - Consider indexes, pagination, validation, and query performance when modifying data access.
-- Follow existing BullMQ worker, retry, and failure-handling conventions.
+- Follow existing MongoDB-backed worker (`MongoQueue` / `MongoWorker`), retry, and failure-handling conventions.
 
 ### Frontend
 
@@ -205,7 +198,7 @@ teardown stops that instance and removes its temporary files without dropping a
 database on a shared server. The first run may download MongoDB 7.0.14; an existing
 binary can be selected with `MONGOMS_SYSTEM_BINARY`.
 
-Redis is still required for full integration coverage. URI/ownership regression
+Redis is not required for unit or integration tests. URI/ownership regression
 tests run without database infrastructure via `npm run test:safety` and are also
 included in `npm run test:unit`.
 

@@ -8,7 +8,6 @@
 [![React](https://img.shields.io/badge/react-v19.2-61dafb?style=for-the-badge&logo=react)](https://react.dev/)
 [![Express](https://img.shields.io/badge/express-v5.1-000000?style=for-the-badge&logo=express)](https://expressjs.com/)
 [![MongoDB](https://img.shields.io/badge/mongodb-v7-47a248?style=for-the-badge&logo=mongodb)](https://www.mongodb.com/)
-[![Redis](https://img.shields.io/badge/redis-v7-dc382d?style=for-the-badge&logo=redis)](https://redis.io/)
 [![CI Status](https://img.shields.io/badge/ci-passing-brightgreen?style=for-the-badge&logo=githubactions)](https://github.com/VarshithReddy2006/DevTrack/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
@@ -38,7 +37,7 @@ Developers spend hundreds of hours across disconnected tools: solving problems o
 | **Readiness & Core CS** | 5-axis placement radar, target-role roadmaps (Backend, Full Stack, Frontend, DevOps), System Design / OS / DBMS / CN / OOPs concept flows, PDF revision handbooks, and SM-2 spaced repetition. |
 | **Resume Intelligence & ATS** | PDF/DOCX parsing, deterministic ATS scoring (`@devtrack/ats-core`), bullet revision history, job-target JD matching, and evidence verification. |
 | **Projects & Portfolio** | Milestone-tracked project workspace synced with GitHub repositories, plus a shareable public portfolio (`/u/:username`). |
-| **Gamification & Real-Time** | Transactional XP ledger, streaks, daily missions, leagues, and Redis-backed SSE live updates. |
+| **Gamification & Real-Time** | Transactional XP ledger, streaks, daily missions, leagues, and MongoDB-backed SSE live updates. |
 
 ---
 
@@ -47,9 +46,9 @@ Developers spend hundreds of hours across disconnected tools: solving problems o
 | Layer | Technologies |
 |---|---|
 | **Frontend** | React 19, Vite 8, TypeScript 5.9, Tailwind CSS 4, Framer Motion 12, Zustand 5, TanStack Query 5, Clerk React |
-| **Backend** | Express 5.1, Node.js 22.13+ / 24+, TypeScript 5.9, Mongoose 8.14, BullMQ 5.76, ioredis 5.10, Zod 3.24, Helmet, Compression |
+| **Backend** | Express 5.1, Node.js 22.13+ / 24+, TypeScript 5.9, Mongoose 8.14, Zod 3.24, Helmet, Compression |
 | **Shared Packages** | `@devtrack/ats-core`, `@devtrack/contracts` (OpenAPI), `@devtrack/sm2` |
-| **Datastores** | MongoDB 7.0+ (Replica Set) & Redis 7.0+ |
+| **Datastore** | MongoDB 7.0+ (Replica Set recommended; backs data, durable queues, locks, quotas, rate limits, and SSE events) |
 | **Testing & Deploy** | Vitest 4, Playwright, k6, Docker Compose, Render (API/Workers), Vercel (Frontend) |
 
 ---
@@ -58,7 +57,7 @@ Developers spend hundreds of hours across disconnected tools: solving problems o
 
 ### Prerequisites
 - **Node.js:** `22.13.0+` or `24.0.0+` (`npm >= 9.0.0`)
-- **Docker Desktop:** For local MongoDB (`rs0` replica set) and Redis
+- **Docker Desktop:** Optional, for local MongoDB (`rs0` replica set). Redis and BullMQ are not required.
 - **Clerk Account:** For authentication keys ([clerk.com](https://clerk.com))
 
 ### Setup & Run
@@ -71,13 +70,16 @@ npm run install-all
 # 2. Configure environment
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
-# Add MONGODB_URI, REDIS_URL, CLERK_SECRET_KEY in backend/.env
+# Add MONGODB_URI, CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY in backend/.env
 # Add VITE_API_BASE_URL, VITE_CLERK_PUBLISHABLE_KEY in frontend/.env
 
-# 3. Start MongoDB + Redis
+# 3. Verify local setup (optional)
+npm run doctor
+
+# 4. Start MongoDB (skip if using an existing local MongoDB instance)
 npm run dev:infra
 
-# 4. Run frontend + backend
+# 5. Run frontend + backend
 npm run dev
 ```
 

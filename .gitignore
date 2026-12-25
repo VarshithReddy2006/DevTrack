@@ -42,17 +42,15 @@ coverage
 .claude/agents/
 .cursor/
 cursor/
+.gemini/
 
-# Markdown docs (keep only production docs)
-*.md
-!README.md
-!PROJECT_STATUS.md
-!CONTRIBUTING.md
-!ARCHITECTURE.md
-!DEPLOYMENT.md
-!SECURITY.md
-!PHASE2_EXECUTION_PLAN.md
-!RELEASE_MANIFEST.md
+# Temporary generated audit & investigation reports
+/audit/
+/*_AUDIT.md
+/*_REPORT.md
+/*_INVESTIGATION.md
+/playwright-report/
+/test-results/
 
 # Local documentation (not needed for production)
 docs/*

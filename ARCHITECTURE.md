@@ -1,6 +1,6 @@
 # System Architecture
 
-DevTrack is a monorepo with a React SPA frontend, an Express API, and standalone BullMQ worker processes. Background work (platform sync, resume intelligence, XP) is isolated from the HTTP thread to keep API latency predictable.
+DevTrack is a monorepo with a React SPA frontend, an Express API, and MongoDB-backed background worker processes. Background work (platform sync, resume intelligence, XP) is isolated from the HTTP thread to keep API latency predictable.
 
 ---
 
@@ -21,7 +21,7 @@ graph TD
         SSEh["SSE Handler"]
     end
 
-    subgraph Workers["Background Workers (BullMQ)"]
+    subgraph Workers["Background Workers (MongoDB)"]
         SYNC["Platform Sync"]
         XPw["XP Processing"]
         RES["Resume Intelligence"]
@@ -30,17 +30,14 @@ graph TD
 
     subgraph Data["Persistence"]
         MONGO[(MongoDB 7)]
-        REDIS[(Redis 7)]
     end
 
     SPA -->|REST| RT
     SSEc <-->|SSE /events| SSEh
     RT --> AUTH
     AUTH --> MONGO
-    RT --> REDIS
-    Workers --> REDIS
     Workers --> MONGO
-    SSEh <-->|PubSub| REDIS
+    SSEh <-->|sse_events| MONGO
 ```
 
 ---
@@ -51,8 +48,8 @@ graph TD
 |---------|-------|------|
 | `frontend/` | `src/main.tsx` | React SPA, Clerk auth, SSE client |
 | `backend/` | `src/index.ts` | Express HTTP server |
-| `backend/` | `src/worker-entrypoint.ts` | BullMQ worker dispatcher |
-| `dev-orchestrator/` | `src/index.ts` | Local dev boot sequence |
+| `backend/` | `src/worker-entrypoint.ts` | MongoDB worker dispatcher |
+| `packages/` | `ats-core`, `contracts`, `sm2` | Shared domain packages |
 | Root | `docker-compose.yml` | Container orchestration |
 
 ---
@@ -401,10 +398,10 @@ Misses count requests without a cached value; loads count actual database loads.
 
 1. TypeScript compile + ESLint
 2. Backend + frontend unit tests
-3. Integration tests (Mongo 6 + Redis 7 service containers)
+3. Integration tests (`mongodb-memory-server`)
 4. Docker image build verification
 
-Production deploy workflows target **Railway** (backend) and **Vercel** (frontend).
+Production deploy workflows target **Render** (backend) and **Vercel** (frontend).
 
 ---
 
@@ -412,4 +409,3 @@ Production deploy workflows target **Railway** (backend) and **Vercel** (fronten
 
 - [DEPLOYMENT.md](./DEPLOYMENT.md) — Production env vars and scaling
 - [CONTRIBUTING.md](./CONTRIBUTING.md) — Module conventions
-- [PROJECT_STATUS.md](./PROJECT_STATUS.md) — Current gaps and health
