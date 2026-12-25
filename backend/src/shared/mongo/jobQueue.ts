@@ -1106,6 +1106,68 @@ export class MongoWorker<T = any, R = any, _Name extends string = string> extend
   }
 }
 
+export interface JobCounts {
+  waiting: number;
+  active: number;
+  completed: number;
+  failed: number;
+  delayed: number;
+  paused: number;
+}
+
+/**
+ * Lightweight single-document readiness probe for the shared background_jobs collection.
+ * Throws when MongoDB is disconnected so readiness probes fail closed, and bounds the
+ * server-side operation with maxTimeMS so stalled queries do not linger past probe timeout.
+ */
+export async function pingBackgroundJobsCollection(maxTimeMs = 2000): Promise<void> {
+  if (!isMongoReady()) {
+    throw new Error('MongoDB not connected for background jobs');
+  }
+  await BackgroundJobModel.findOne().select('_id').limit(1).maxTimeMS(maxTimeMs).lean().exec();
+}
+
+/**
+ * Computes job counts across all queues (or the specified subset) with a single
+ * MongoDB aggregation instead of N parallel or sequential per-queue aggregations.
+ */
+export async function getAllQueueJobCounts(queueNames?: readonly string[]): Promise<Record<string, JobCounts>> {
+  const emptyCounts = (): JobCounts => ({ waiting: 0, active: 0, completed: 0, failed: 0, delayed: 0, paused: 0 });
+  const result: Record<string, JobCounts> = {};
+  if (queueNames) {
+    for (const name of queueNames) result[name] = emptyCounts();
+  }
+  if (!isMongoReady()) {
+    return result;
+  }
+  const pipeline: mongoose.PipelineStage[] = [];
+  if (queueNames?.length) {
+    pipeline.push({ $match: { queue: { $in: [...queueNames] } } });
+  }
+  pipeline.push({
+    $group: {
+      _id: { queue: '$queue', status: '$status' },
+      count: { $sum: 1 },
+    },
+  });
+  const rows = await BackgroundJobModel.aggregate<{
+    _id: { queue: string; status: JobStatus };
+    count: number;
+  }>(pipeline);
+  for (const row of rows) {
+    const queueName = row._id?.queue;
+    const status = row._id?.status;
+    if (!queueName) continue;
+    const bucket = result[queueName] ?? (result[queueName] = emptyCounts());
+    if (status === 'pending') bucket.waiting += row.count;
+    else if (status === 'running') bucket.active += row.count;
+    else if (status === 'completed') bucket.completed += row.count;
+    else if (status === 'failed' || status === 'dead') bucket.failed += row.count;
+    else if (status === 'delayed') bucket.delayed += row.count;
+  }
+  return result;
+}
+
 // Re-export under BullMQ-compatible names so migrated modules remain concise and familiar.
 export { MongoQueue as Queue, MongoWorker as Worker };
 export type { RepeatOptions as JobRepeatOptions };
