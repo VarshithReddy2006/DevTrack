@@ -51,6 +51,17 @@ export async function recordActivity(
   options?: Pick<StreakRecalcOptions, 'session' | 'deferEffects'> & { trustedCompletion?: boolean }
 ): Promise<void> {
   const { userId, streakType, source, activityDate = new Date(), metadata = {} } = payload;
+  if (typeof userId !== 'string' || !Types.ObjectId.isValid(userId)) {
+    throw Object.assign(new Error('Invalid userId for streak activity'), { statusCode: 400 });
+  }
+  const normalizedSource = typeof source === 'string' ? source.trim() : '';
+  if (!normalizedSource) {
+    throw Object.assign(new Error('Invalid source for streak activity'), { statusCode: 400 });
+  }
+  if (!(activityDate instanceof Date) || !Number.isFinite(activityDate.getTime())) {
+    throw Object.assign(new Error('Invalid activityDate for streak activity'), { statusCode: 400 });
+  }
+
   const session = options?.session;
   const timezone = payload.timezone && payload.timezone !== 'UTC'
     ? payload.timezone
@@ -65,9 +76,10 @@ export async function recordActivity(
   const now = new Date();
   const todayNormalized = normalizeToUserDate(now, timezone);
   const daysDiff = Math.round((todayNormalized.getTime() - normalizedDate.getTime()) / (1000 * 60 * 60 * 24));
-  if (!options?.trustedCompletion && daysDiff > MAX_VALID_AGE_DAYS) {
-    logger.warn('[streak] Activity rejected: too old', {
-      event: 'streak_rejected_old',
+  // Reject untrusted activities older than MAX_VALID_AGE_DAYS or any local calendar day after today
+  if (!options?.trustedCompletion && (daysDiff > MAX_VALID_AGE_DAYS || daysDiff < 0)) {
+    logger.warn('[streak] Activity rejected by anti-cheat window', {
+      event: daysDiff < 0 ? 'streak_rejected_future' : 'streak_rejected_old',
       userId,
       streakType,
       activityDate: normalizedDate.toISOString(),

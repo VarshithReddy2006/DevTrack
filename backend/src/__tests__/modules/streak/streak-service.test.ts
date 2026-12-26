@@ -754,4 +754,57 @@ describe('Streak Service — getStreakHistory', () => {
       vi.useRealTimers();
     }
   });
+
+  it('validates userId, source, activityDate and rejects untrusted future local calendar days (#1013)', async () => {
+    await expect(
+      recordActivity({ userId: 'bad-id', streakType: 'dsa', source: 'src-1' }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      recordActivity({ userId, streakType: 'dsa', source: '   ' }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      recordActivity({ userId, streakType: 'dsa', source: 'src-1', activityDate: new Date('invalid') }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    vi.useFakeTimers();
+    try {
+      // 2026-11-24 18:30Z is 2026-11-25 00:00 in Asia/Kolkata (today = Nov 25 local)
+      vi.setSystemTime(new Date('2026-11-24T19:00:00Z'));
+      await User.findByIdAndUpdate(userId, { timezone: 'Asia/Kolkata' });
+
+      // Day after tomorrow (Nov 27 local) -> rejected
+      await recordActivity({
+        userId,
+        streakType: 'dsa',
+        source: 'day-after-tomorrow',
+        activityDate: new Date('2026-11-26T19:00:00Z'),
+        timezone: 'Asia/Kolkata',
+      });
+      expect((await getStreakStatus(userId, 'dsa')).currentStreak).toBe(0);
+
+      // Tomorrow (Nov 26 local) -> rejected
+      await recordActivity({
+        userId,
+        streakType: 'dsa',
+        source: 'tomorrow',
+        activityDate: new Date('2026-11-25T19:00:00Z'),
+        timezone: 'Asia/Kolkata',
+      });
+      expect((await getStreakStatus(userId, 'dsa')).currentStreak).toBe(0);
+
+      // Today (Nov 25 local) -> accepted
+      await recordActivity({
+        userId,
+        streakType: 'dsa',
+        source: 'today',
+        activityDate: new Date('2026-11-24T19:00:00Z'),
+        timezone: 'Asia/Kolkata',
+      });
+      expect((await getStreakStatus(userId, 'dsa')).currentStreak).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
