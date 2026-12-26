@@ -62,9 +62,10 @@ const STARTER_CARDS = [
 ];
 
 const FOLLOW_UP_CHIPS = [
-  'I tried it — walk through the approach',
-  'Give me another hint without full code',
+  'Trace this on a small example',
   'What edge cases should I watch out for?',
+  'Give me another hint without full code',
+  'I tried it — walk through the approach',
   'What is the time and space complexity?',
 ];
 
@@ -146,6 +147,16 @@ export default function AIGuidancePage() {
       /\b(?:walk\s*through|walkthrough|full\s+(?:approach|solution|code|walkthrough|answer)|step[- ]by[- ]step\s+(?:approach|solution|walkthrough)|show\s+(?:me\s+)?(?:the\s+)?(?:full\s+)?(?:solution|code|approach)|i\s+tried\s+it|reveal\s+(?:the\s+)?solution)\b/i.test(
         prompt
       );
+    const requestsTraceOrEdgeCases =
+      (!/\bstack\s+trace\b/i.test(prompt) &&
+        /\b(?:trac(?:e|ing)|dry[- ]?run(?:ning)?|(?:edge|corner|boundary)\s*cases?|debug(?:ging)?|failing\s+test(?:s|\s+case)?)\b/i.test(
+          prompt
+        )) ||
+      /\b(?:dry[- ]?run(?:ning)?|(?:edge|corner|boundary)\s*cases?)\b/i.test(prompt) ||
+      /\b(?:fix|check|trace)\s+(?:my|this)\s+(?:code|logic|approach|solution)\b/i.test(prompt) ||
+      /\bwhy\s+(?:is|does)\s+(?:my|this)\s+(?:code|logic|approach|solution)\s+(?:fail(?:ing)?|wrong|not\s+work(?:ing)?|give\s+tle|time\s*out)\b/i.test(
+        prompt
+      );
     const isCareerOrNotesPrompt =
       /\b(?:revision notes|study notes|notes on|notes (?:for|about)|revise|resume|ats|cv|bullet\s*points?|portfolio|career|job\s*target|target\s*role|placement ready|am i ready|roadmap|devtrack|my\s+(?:dsa|readiness|skills|projects?|progress|score))\b/i.test(
         prompt
@@ -153,7 +164,9 @@ export default function AIGuidancePage() {
     const effectiveMode: CopilotMode =
       hintOnly && !isCareerOrNotesPrompt && !requestsWalkthrough ? 'dsa' : 'auto';
     const effectivePrompt =
-      effectiveMode === 'dsa' && !/\bhint\b|\bwithout giving away\b|\bno spoiler\b/i.test(prompt)
+      effectiveMode === 'dsa' &&
+      !requestsTraceOrEdgeCases &&
+      !/\bhint\b|\bwithout giving away\b|\bno spoiler\b/i.test(prompt)
         ? `${prompt} (give a hint without giving away full code)`
         : prompt;
 
@@ -260,10 +273,12 @@ export default function AIGuidancePage() {
     /###\s*(?:direct answer|based on your devtrack progress|next steps)\b/i.test(lastMessage.content);
   const isWalkthroughReply =
     lastMessage?.role === 'assistant' &&
-    /###\s*(?:simple intuition|how it works|quick example|walkthrough)\b|\bapproach & complexity\b/i.test(
+    /###\s*(?:simple intuition|how it works|quick example|walkthrough)\b|\b(?:approach & complexity|dry run & complexity)\b/i.test(
       lastMessage.content
     ) &&
-    !/###\s*(?:method to use|guiding hints|hint)\b/i.test(lastMessage.content);
+    !/###\s*(?:method to use|guiding hints|hint|step-by-step trace|key edge cases to test)\b/i.test(
+      lastMessage.content
+    );
   const showStudyFollowUps =
     !pending &&
     lastMessage?.role === 'assistant' &&
@@ -272,7 +287,9 @@ export default function AIGuidancePage() {
     !isCareerReply &&
     (Boolean(lastMessage.sources?.length) ||
       hintOnly ||
-      /method to use|guiding hints|thinking hint|### hint\b|quick check/i.test(lastMessage.content));
+      /method to use|guiding hints|thinking hint|### hint\b|step-by-step trace|key edge cases to test|quick check/i.test(
+        lastMessage.content
+      ));
   const visibleFollowUpChips = isWalkthroughReply
     ? FOLLOW_UP_CHIPS.filter(
         chip => chip !== 'I tried it — walk through the approach' && chip !== 'Give me another hint without full code'

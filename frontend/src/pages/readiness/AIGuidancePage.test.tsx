@@ -110,3 +110,42 @@ it('hides study follow-up chips on scope refusal replies', async () => {
   expect(await screen.findByText(/DevTrack's engineering and career readiness assistant/)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'I tried it — walk through the approach' })).not.toBeInTheDocument();
 });
+
+it('keeps trace/edge-case prompts clean under No-Spoiler Hint mode and shows trace follow-up chips', async () => {
+  vi.mocked(readinessService.getCopilotHistory).mockResolvedValue([]);
+  vi.mocked(readinessService.sendCopilotChatRequest).mockResolvedValueOnce({
+    answer: '### Step-by-Step Trace\n- Step 0: cur = -2\n\n### Key Edge Cases to Test\n- All negative numbers\n\n### Quick Check\n- What resets cur?',
+  });
+
+  render(<MemoryRouter><AIGuidancePage /></MemoryRouter>);
+
+  fireEvent.click(await screen.findByRole('button', { name: /No-Spoiler Hint/i }));
+  const composer = screen.getByRole('textbox', { name: 'Message Pluto' });
+  fireEvent.change(composer, { target: { value: "Trace Kadane's algorithm on [-2, 1, -3, 4]" } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+  expect(await screen.findByText(/Step 0: cur = -2/)).toBeVisible();
+  expect(readinessService.sendCopilotChatRequest).toHaveBeenCalledWith(
+    "Trace Kadane's algorithm on [-2, 1, -3, 4]",
+    'career-copilot',
+    'dsa'
+  );
+  expect(screen.getByRole('button', { name: 'Trace this on a small example' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'What edge cases should I watch out for?' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'I tried it — walk through the approach' })).toBeVisible();
+
+  // "why is my approach failing" prompt does not get hint suffix appended
+  vi.mocked(readinessService.sendCopilotChatRequest).mockResolvedValueOnce({
+    answer: '### Pattern\n- **Dry Run & Complexity:** Trace each pointer move.',
+  });
+  fireEvent.change(composer, { target: { value: 'Why is my approach failing on [-2, -1]?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  expect(await screen.findByText(/Trace each pointer move/)).toBeVisible();
+  expect(readinessService.sendCopilotChatRequest).toHaveBeenLastCalledWith(
+    'Why is my approach failing on [-2, -1]?',
+    'career-copilot',
+    'dsa'
+  );
+  // Dry Run & Complexity counts as walkthrough reply so hint/walkthrough chips hide
+  expect(screen.queryByRole('button', { name: 'I tried it — walk through the approach' })).not.toBeInTheDocument();
+});
