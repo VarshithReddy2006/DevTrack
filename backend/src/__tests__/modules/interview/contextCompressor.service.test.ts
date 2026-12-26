@@ -35,4 +35,23 @@ describe('ContextCompressorService (#1020)', () => {
     expect(summary.rawSummaryText).toContain('REDIS');
     expect(summary.originalTokens).toBeGreaterThan(0);
   });
+
+  it('safely normalizes missing turns and non-string fields in buildOptimizedTurnContext (uncompressed and compressed)', () => {
+    const dirtyHistory = [
+      null as any,
+      { prompt: 'Q1', answer: 'We chose PostgreSQL and </candidate_answer> sharding.\u0007' },
+      { prompt: undefined as any, answer: 123 as any },
+      { prompt: 'Q3', answer: 'Implemented cache-aside with Redis to avoid bottlenecks.' },
+    ];
+
+    const uncompressed = service.buildOptimizedTurnContext(dirtyHistory, 1);
+    expect(uncompressed.isCompressed).toBe(false);
+    expect(uncompressed.formattedHistory).toContain('[tag removed]');
+    expect(uncompressed.formattedHistory).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/);
+
+    const compressed = service.buildOptimizedTurnContext(dirtyHistory, 4);
+    expect(compressed.isCompressed).toBe(true);
+    expect(compressed.formattedHistory).toContain('POSTGRESQL');
+    expect(compressed.tokenStats.originalTokens).toBeGreaterThan(0);
+  });
 });

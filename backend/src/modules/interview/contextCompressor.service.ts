@@ -132,12 +132,39 @@ export class ContextCompressorService {
     return complexities.slice(0, 5);
   }
 
+  private sanitizeField(val: unknown, maxChars = 4000): string {
+    return typeof val === 'string'
+      ? cleanUntrustedText(val, maxChars).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+      : '';
+  }
+
+  private normalizeTurns(history: TurnData[] | null | undefined, answerMaxChars = 4000) {
+    if (!Array.isArray(history)) return [];
+    return history
+      .filter((t): t is TurnData => Boolean(t && typeof t === 'object'))
+      .map((t) => ({
+        prompt: this.sanitizeField(t.prompt, 4000),
+        answer: this.sanitizeField(t.answer, answerMaxChars),
+        feedback: this.sanitizeField(t.feedback, 4000),
+      }));
+  }
+
+  private formatUncompressedTurns(turns: Array<{ prompt: string; answer: string }>): string {
+    return turns
+      .map(
+        (t, idx) =>
+          `Earlier question ${idx + 1}: ${t.prompt}\n<candidate_answer>\n${t.answer}\n</candidate_answer>`
+      )
+      .join('\n\n');
+  }
+
   /**
    * Compresses turns 1 through N-1 into a structured factual summary while omitting filler words,
    * conversational scaffolding, and redundant narrative.
    */
   compressDialogueHistory(history: TurnData[]): CompressedTurnSummary {
-    if (!history || history.length === 0) {
+    const safeTurns = this.normalizeTurns(history, 4000);
+    if (safeTurns.length === 0) {
       return {
         keyDecisions: [],
         solvedInefficiencies: [],
@@ -148,18 +175,6 @@ export class ContextCompressorService {
         tokenReductionPercent: 0,
       };
     }
-
-    // Compute raw uncompressed transcript
-    const sanitizeField = (val: unknown): string =>
-      typeof val === 'string'
-        ? cleanUntrustedText(val, 4000).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
-        : '';
-
-    const safeTurns = history.map((t) => ({
-      prompt: sanitizeField(t?.prompt),
-      answer: sanitizeField(t?.answer),
-      feedback: sanitizeField(t?.feedback),
-    }));
 
     const rawTranscript = safeTurns
       .map(
@@ -231,21 +246,14 @@ export class ContextCompressorService {
     isCompressed: boolean;
     tokenStats: { originalTokens: number; finalTokens: number; reductionPercent: number };
   } {
-    if (!this.shouldCompress(turnIndex) || history.length < 3) {
-      // Uncompressed mode for turns 1 to 3
-      const formatted = history
-        .map(
-          (t, idx) =>
-            `Earlier question ${idx + 1}: ${t.prompt}\n<candidate_answer>\n${cleanUntrustedText(
-              t.answer,
-              1500
-            )}\n</candidate_answer>`
-        )
-        .join('\n\n');
+    const safeTurns = this.normalizeTurns(history, 1500);
+    const uncompressedFormatted = this.formatUncompressedTurns(safeTurns);
 
-      const tokens = this.estimateTokenCount(formatted);
+    if (!this.shouldCompress(turnIndex) || safeTurns.length < 3) {
+      // Uncompressed mode for turns 1 to 3
+      const tokens = this.estimateTokenCount(uncompressedFormatted);
       return {
-        formattedHistory: formatted,
+        formattedHistory: uncompressedFormatted,
         isCompressed: false,
         tokenStats: { originalTokens: tokens, finalTokens: tokens, reductionPercent: 0 },
       };
@@ -254,17 +262,6 @@ export class ContextCompressorService {
     // Turns 4+: Compresses turns 1 to N-1 into structured factual summary
     const summary = this.compressDialogueHistory(history);
     const finalFormatted = summary.rawSummaryText;
-
-    // Compute raw tokens if all turns were sent verbatim
-    const uncompressedFormatted = history
-      .map(
-        (t, idx) =>
-          `Earlier question ${idx + 1}: ${t.prompt}\n<candidate_answer>\n${cleanUntrustedText(
-            t.answer,
-            1500
-          )}\n</candidate_answer>`
-      )
-      .join('\n\n');
 
     const originalTokens = this.estimateTokenCount(uncompressedFormatted);
     const finalTokens = this.estimateTokenCount(finalFormatted);
