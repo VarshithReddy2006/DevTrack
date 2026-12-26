@@ -8,6 +8,7 @@ export const CP31_PARTNER = {
   digestUrl: 'https://www.tle-eliminators.com/cp-digest/r/VARSHITH1807',
   coursesUrl: 'https://www.tle-eliminators.com/courses/r/VARSHITH1807',
   announcementUrl: 'https://codeforces.com/blog/entry/139079',
+  previewBadge: 'Preview · Sample Data',
   affiliationBadge: 'CP-31 by TLE Eliminators',
   affiliationStatement: 'Curated by Priyansh Agarwal and TLE Eliminators.',
   defaultDisclosure: 'Affiliate links: DevTrack may earn a commission on qualifying purchases through these links.',

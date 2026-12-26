@@ -164,7 +164,8 @@ describe('Cp31SheetSection', () => {
 
     renderSheet();
 
-    expect(await screen.findByText('Preview · Sample Data (Pending Official Export)')).toBeVisible();
+    expect(await screen.findByText('Preview · Sample Data')).toBeVisible();
+    expect(screen.getByText(/original selection and order/i)).toBeVisible();
     expect(screen.getByText(/CP-31 by TLE Eliminators/i)).toBeVisible();
     for (const [name, path] of [
       ['Contest Tracker', 'contest-tracker'],

@@ -92,6 +92,7 @@ describe('Studio Daylight Landing, Auth & Public Pages', () => {
       name: 'CP-31 by TLE Eliminators',
     });
     expect(partner.textContent ?? '').toMatch(/CP-31 by TLE Eliminators/i);
+    expect(within(partner).getByText('Preview · Sample Data')).toBeTruthy();
     fireEvent.click(within(partner).getByRole('button', { name: '1600' }));
     expect(within(partner).getByText(/Expert Prep · Rating 1600/i)).toBeTruthy();
 

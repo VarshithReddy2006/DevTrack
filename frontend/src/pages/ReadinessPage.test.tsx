@@ -224,7 +224,7 @@ describe('ReadinessPage interactive overview', () => {
     const partnerRegion = screen.getByRole('region', {
       name: 'CP-31 practice track',
     });
-    expect(partnerRegion).toHaveTextContent(/TLE Eliminators/i);
+    expect(partnerRegion).toHaveTextContent(/Curated by Priyansh Agarwal and TLE Eliminators/i);
     expect(
       screen.getByRole('link', { name: /Open CP-31 Experience/i })
     ).toHaveAttribute('href', '/readiness/dsa?tab=cp31');

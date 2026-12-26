@@ -48,6 +48,11 @@ export function Cp31PartnerCard({ onOpenCp31, variant = 'featured' }: Cp31Partne
               <Award size={12} aria-hidden="true" />
               {CP31_PARTNER.affiliationBadge}
             </span>
+            {sheet?.catalogMode === 'sample' && (
+              <span className="rounded-lg bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                {CP31_PARTNER.previewBadge}
+              </span>
+            )}
             <span className="inline-flex items-center gap-1 rounded-lg border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
               <Sparkles size={11} aria-hidden="true" />
               {progressText}
@@ -59,8 +64,10 @@ export function Cp31PartnerCard({ onOpenCp31, variant = 'featured' }: Cp31Partne
           </h3>
 
           <p className="text-xs leading-relaxed text-[#4B515B] dark:text-[#B4BECB] sm:text-[13px]">
-            {CP31_PARTNER.affiliationStatement} Practice 372 Codeforces problems from 800 to 1900 without topic
-            spoilers, synced automatically every 24 hours with full history backfill.
+            {CP31_PARTNER.affiliationStatement}{' '}
+            {sheet?.catalogMode === 'sample'
+              ? 'Explore 12 rating tiers with 31 sample Codeforces problems each. Open the official sheet for the original selection and order.'
+              : 'Practice Codeforces problems from 800 to 1900 without topic spoilers.'}
           </p>
 
           {variant === 'featured' && (

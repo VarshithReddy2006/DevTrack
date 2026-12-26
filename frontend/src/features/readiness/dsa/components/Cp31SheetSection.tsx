@@ -574,7 +574,7 @@ export function Cp31SheetSection({
               </span>
               {sheet.catalogMode === 'sample' && (
                 <span className="inline-flex items-center rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
-                  Preview · Sample Data (Pending Official Export)
+                  {CP31_PARTNER.previewBadge}
                 </span>
               )}
             </div>
@@ -594,11 +594,7 @@ export function Cp31SheetSection({
               .{' '}
               {sheet.catalogMode === 'approved'
                 ? '12 rating tiers × 31 handpicked problems in official order, kept spoiler-free by default.'
-                : '12 rating tiers × 31 sample Codeforces problems in preview order, kept spoiler-free by default.'}
-            </p>
-            <p className="text-[11px] text-[#5A5E66] dark:text-[#8C98A8]">
-              Recommended pacing: if your Codeforces rating is <strong>X</strong>, start around{' '}
-              <strong>X − 200</strong> to build pattern intuition across fresh contest ideas.
+                : '12 rating tiers × 31 sample Codeforces problems. See the official sheet for the original selection and order.'}
             </p>
           </div>
 

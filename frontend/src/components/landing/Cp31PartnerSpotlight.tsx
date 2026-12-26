@@ -83,15 +83,14 @@ export const Cp31PartnerSpotlight: React.FC = () => {
               <h2 className="text-2xl sm:text-[2.1rem] font-semibold tracking-[-0.025em] leading-tight text-[#111315]">
                 Master Codeforces with{' '}
                 <span className="sd-serif-italic sd-gradient-text font-normal">
-                  CP-31 × TLE Eliminators.
+                  the CP-31 Practice Sheet.
                 </span>
               </h2>
 
               <p className="text-[14px] leading-relaxed text-[#5A5E66]">
-                {CP31_PARTNER.affiliationStatement} Track all 12 rating tiers from{' '}
+                {CP31_PARTNER.affiliationStatement} Explore 12 rating tiers from{' '}
                 <strong className="font-semibold text-[#111315]">800 to 1900</strong> inside
-                DevTrack alongside your Striver DSA V2 roadmap—with 24-hour Codeforces auto-sync,
-                full-history solve backfill, instant row checks, and zero topic spoilers.
+                DevTrack. Link your Codeforces handle to track solves without seeing topic tags.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -124,7 +123,7 @@ export const Cp31PartnerSpotlight: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">
-                    Interactive Tier Preview
+                    {CP31_PARTNER.previewBadge}
                   </p>
                   <p className="text-xs font-semibold text-[#111315]">
                     {activeTier.band} · Rating {activeTier.rating}
