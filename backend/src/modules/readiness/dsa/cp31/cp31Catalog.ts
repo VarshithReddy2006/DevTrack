@@ -7,7 +7,7 @@ import {
   type Cp31CatalogGroup,
   type Cp31CatalogProblem,
 } from './cp31.types.js';
-import { CP31_SAMPLE_CATALOG_RAW } from './cp31SampleCatalog.js';
+import { CP31_OFFICIAL_CATALOG_RAW } from './cp31OfficialCatalog.js';
 
 export function buildCp31ProblemKey(contestId: number, index: string): string {
   const normalizedIndex = index.trim().toLowerCase();
@@ -164,7 +164,7 @@ let activeCatalog: Cp31Catalog | null = null;
 
 export function getCp31Catalog(): Cp31Catalog {
   if (!activeCatalog) {
-    activeCatalog = importCp31Catalog(CP31_SAMPLE_CATALOG_RAW);
+    activeCatalog = importCp31Catalog(CP31_OFFICIAL_CATALOG_RAW);
   }
   return activeCatalog;
 }

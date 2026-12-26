@@ -89,11 +89,13 @@ describe('Studio Daylight Landing, Auth & Public Pages', () => {
 
     // Scene 3C: Official CP-31 × TLE Eliminators affiliate spotlight & interactive tier preview
     const partner = screen.getByRole('region', {
-      name: 'CP-31 and TLE Eliminators affiliate partnership',
+      name: 'CP-31 by TLE Eliminators',
     });
-    expect(partner.textContent ?? '').toMatch(/Official Affiliate Partner · CP-31 by TLE Eliminators/i);
+    expect(partner.textContent ?? '').toMatch(/CP-31 by TLE Eliminators/i);
+    expect(within(partner).getByText('Sample progress')).toBeTruthy();
     fireEvent.click(within(partner).getByRole('button', { name: '1600' }));
     expect(within(partner).getByText(/Expert Prep · Rating 1600/i)).toBeTruthy();
+    expect(within(partner).getByText('Partitioning the Array')).toBeTruthy();
 
     const pageText = container.textContent ?? '';
     expect(pageText).toMatch(/Sync LeetCode, Codeforces & GitHub/i);

@@ -28,9 +28,9 @@ const PREVIEW_TIERS: PreviewTier[] = [
     band: 'Pupil',
     solved: 14,
     rows: [
-      { order: '01', title: 'Rating-based tier slot #1', code: 'CF-1200', solved: true },
-      { order: '02', title: 'Rating-based tier slot #2', code: 'CF-1200', solved: false },
-      { order: '03', title: 'Rating-based tier slot #3', code: 'CF-1200', solved: false },
+      { order: '01', title: 'Three Activities', code: '1914D', solved: true },
+      { order: '02', title: 'Make Almost Equal With Mod', code: '1909B', solved: false },
+      { order: '03', title: 'Plus Minus Permutation', code: '1872D', solved: false },
     ],
   },
   {
@@ -38,9 +38,9 @@ const PREVIEW_TIERS: PreviewTier[] = [
     band: 'Expert Prep',
     solved: 7,
     rows: [
-      { order: '01', title: 'Rating-based tier slot #1', code: 'CF-1600', solved: true },
-      { order: '02', title: 'Rating-based tier slot #2', code: 'CF-1600', solved: false },
-      { order: '03', title: 'Rating-based tier slot #3', code: 'CF-1600', solved: false },
+      { order: '01', title: 'Partitioning the Array', code: '1920C', solved: true },
+      { order: '02', title: 'Good Triples', code: '1907E', solved: false },
+      { order: '03', title: 'Decreasing String', code: '1886C', solved: false },
     ],
   },
   {
@@ -48,9 +48,9 @@ const PREVIEW_TIERS: PreviewTier[] = [
     band: 'Candidate Master Prep',
     solved: 2,
     rows: [
-      { order: '01', title: 'Rating-based tier slot #1', code: 'CF-1900', solved: true },
-      { order: '02', title: 'Rating-based tier slot #2', code: 'CF-1900', solved: false },
-      { order: '03', title: 'Rating-based tier slot #3', code: 'CF-1900', solved: false },
+      { order: '01', title: 'Easy Demon Problem', code: '2044F', solved: true },
+      { order: '02', title: 'Recommendations', code: '2042D', solved: false },
+      { order: '03', title: 'XORificator 3000', code: '2036F', solved: false },
     ],
   },
 ];
@@ -62,7 +62,7 @@ export const Cp31PartnerSpotlight: React.FC = () => {
 
   return (
     <section
-      aria-label="CP-31 and TLE Eliminators affiliate partnership"
+      aria-label="CP-31 by TLE Eliminators"
       className="py-20 sm:py-24 border-t border-[rgba(17,19,21,0.08)] bg-[#F6F5F1]/65"
     >
       <div className="mx-auto max-w-5xl px-6">
@@ -77,21 +77,20 @@ export const Cp31PartnerSpotlight: React.FC = () => {
             <div className="space-y-4">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#0F766E]/25 bg-[#ECFDF5] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#0F766E]">
                 <Award className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Official Affiliate Partner · CP-31 by TLE Eliminators</span>
+                <span>{CP31_PARTNER.affiliationBadge}</span>
               </div>
 
               <h2 className="text-2xl sm:text-[2.1rem] font-semibold tracking-[-0.025em] leading-tight text-[#111315]">
                 Master Codeforces with{' '}
                 <span className="sd-serif-italic sd-gradient-text font-normal">
-                  CP-31 × TLE Eliminators.
+                  the CP-31 Practice Sheet.
                 </span>
               </h2>
 
               <p className="text-[14px] leading-relaxed text-[#5A5E66]">
-                {CP31_PARTNER.affiliationStatement} Track all 12 rating tiers from{' '}
+                {CP31_PARTNER.affiliationStatement} Explore 12 rating tiers from{' '}
                 <strong className="font-semibold text-[#111315]">800 to 1900</strong> inside
-                DevTrack alongside your Striver DSA V2 roadmap—with 24-hour Codeforces auto-sync,
-                full-history solve backfill, instant row checks, and zero topic spoilers.
+                DevTrack. Link your Codeforces handle to track solves without seeing topic tags.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -104,22 +103,18 @@ export const Cp31PartnerSpotlight: React.FC = () => {
                 </Link>
 
                 <a
-                  href={affiliateUrl ?? CP31_PARTNER.officialSheetUrl}
+                  href={affiliateUrl ?? CP31_PARTNER.homeUrl}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="sponsored noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(17,19,21,0.14)] bg-[#FAF9F6] px-4 py-2.5 text-[13px] font-semibold text-[#111315] hover:border-[#0F766E]/40 hover:text-[#0F766E] transition-colors"
                 >
-                  <span>{affiliateUrl ? 'Explore TLE Eliminators' : 'Official CP-31 Sheet'}</span>
+                  <span>Explore TLE Eliminators</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
 
               <p className="text-[11px] leading-relaxed text-[#5A5E66]">
-                Affiliated with <strong>CP-31 (TLE Eliminators)</strong>.{' '}
-                {affiliateUrl
-                  ? 'Partner links may earn DevTrack a commission at no extra cost to you. '
-                  : ''}
-                Direct Codeforces problem links and the official sheet stay free and accessible.
+                Affiliate link: DevTrack may earn a commission on qualifying purchases.
               </p>
             </div>
 
@@ -128,7 +123,7 @@ export const Cp31PartnerSpotlight: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">
-                    Interactive Tier Preview
+                    Sample progress
                   </p>
                   <p className="text-xs font-semibold text-[#111315]">
                     {activeTier.band} · Rating {activeTier.rating}
