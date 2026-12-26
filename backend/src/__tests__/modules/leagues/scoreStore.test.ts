@@ -144,6 +144,27 @@ describe('createMongoScoreStore', () => {
     expect(await store.ranked('k', 0, 5)).toEqual([]);
     expect(await store.exists('k')).toBe(false);
   });
+
+  it('validates deltas/scores/bounds before writes and chunks large seed/removeMany batches (#1014)', async () => {
+    const store = createMongoScoreStore();
+
+    await expect(store.incrementOnce('k', 'u1', Number.NaN, { setKey: 's', id: 'i' })).rejects.toThrow(RangeError);
+    await expect(store.incrementOnce('k', '', 10, { setKey: 's', id: 'i' })).rejects.toThrow();
+    await expect(store.incrementOnce('k', 'u1', 10, { setKey: 's', id: '' })).rejects.toThrow();
+    expect(LeagueDedupeModel.create).not.toHaveBeenCalled();
+
+    await expect(store.replace('k', [{ member: 'a', score: Number.POSITIVE_INFINITY }])).rejects.toThrow(RangeError);
+    expect(LeagueScoreRowModel.deleteMany).not.toHaveBeenCalled();
+
+    const manyMembers = Array.from({ length: 650 }, (_, idx) => `u${idx}`);
+    await store.seed('k', [...manyMembers, 'u0', '']);
+    expect(LeagueScoreRowModel.bulkWrite).toHaveBeenCalledTimes(2);
+
+    await store.removeMany('k', manyMembers);
+    expect(LeagueScoreRowModel.deleteMany).toHaveBeenCalledTimes(2);
+
+    await expect(store.ranked('k', Number.NaN, -1)).rejects.toThrow(RangeError);
+  });
 });
 
 describe('FakeScoreStore (test double used by the league tests)', () => {
