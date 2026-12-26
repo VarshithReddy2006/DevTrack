@@ -181,8 +181,14 @@ export async function searchHandler(req: Request, res: Response): Promise<void> 
         return;
       }
 
-      totalHits = results.reduce((sum, r) => sum + r.totalHits, 0);
-      rawHits = fuseByReciprocalRank(results.map((r) => r.hits)).slice(offset, offset + limit);
+      const fusedHits = fuseByReciprocalRank(results.map((r) => r.hits));
+      const duplicateCount = Math.max(
+        0,
+        results.reduce((sum, r) => sum + r.hits.length, 0) - fusedHits.length
+      );
+      const summedTotalHits = results.reduce((sum, r) => sum + r.totalHits, 0);
+      totalHits = Math.max(fusedHits.length, summedTotalHits - duplicateCount);
+      rawHits = fusedHits.slice(offset, offset + limit);
     }
 
     const hits = rawHits.map(sanitizeSearchHit);
