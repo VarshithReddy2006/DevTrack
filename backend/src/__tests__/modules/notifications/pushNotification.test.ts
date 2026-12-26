@@ -307,4 +307,25 @@ describe('Web Push contest notifications', () => {
     await handleContestStartingSoon(event());
     expect(webPush.sendNotification).not.toHaveBeenCalled();
   });
+
+  it('closes the subscription cursor in finally when cursor iteration fails (#1017)', async () => {
+    await UserSettings.create({ userId: owner, notifications: { contestAlerts: true, pushNotifications: true } });
+    const closeMock = vi.fn().mockResolvedValue(undefined);
+    const failingCursor = {
+      [Symbol.asyncIterator]() {
+        return {
+          async next() {
+            throw new Error('cursor read failed');
+          },
+        };
+      },
+      close: closeMock,
+    };
+    vi.spyOn(PushSubscriptionRecord, 'find').mockReturnValueOnce({
+      cursor: () => failingCursor,
+    } as any);
+
+    await expect(sendContestPush(owner, event())).rejects.toThrow('cursor read failed');
+    expect(closeMock).toHaveBeenCalledTimes(1);
+  });
 });
