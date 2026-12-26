@@ -28,9 +28,9 @@ const PREVIEW_TIERS: PreviewTier[] = [
     band: 'Pupil',
     solved: 14,
     rows: [
-      { order: '01', title: 'Rating-based tier slot #1', code: 'CF-1200', solved: true },
-      { order: '02', title: 'Rating-based tier slot #2', code: 'CF-1200', solved: false },
-      { order: '03', title: 'Rating-based tier slot #3', code: 'CF-1200', solved: false },
+      { order: '01', title: 'Three Activities', code: '1914D', solved: true },
+      { order: '02', title: 'Make Almost Equal With Mod', code: '1909B', solved: false },
+      { order: '03', title: 'Plus Minus Permutation', code: '1872D', solved: false },
     ],
   },
   {
@@ -38,9 +38,9 @@ const PREVIEW_TIERS: PreviewTier[] = [
     band: 'Expert Prep',
     solved: 7,
     rows: [
-      { order: '01', title: 'Rating-based tier slot #1', code: 'CF-1600', solved: true },
-      { order: '02', title: 'Rating-based tier slot #2', code: 'CF-1600', solved: false },
-      { order: '03', title: 'Rating-based tier slot #3', code: 'CF-1600', solved: false },
+      { order: '01', title: 'Partitioning the Array', code: '1920C', solved: true },
+      { order: '02', title: 'Good Triples', code: '1907E', solved: false },
+      { order: '03', title: 'Decreasing String', code: '1886C', solved: false },
     ],
   },
   {
@@ -48,9 +48,9 @@ const PREVIEW_TIERS: PreviewTier[] = [
     band: 'Candidate Master Prep',
     solved: 2,
     rows: [
-      { order: '01', title: 'Rating-based tier slot #1', code: 'CF-1900', solved: true },
-      { order: '02', title: 'Rating-based tier slot #2', code: 'CF-1900', solved: false },
-      { order: '03', title: 'Rating-based tier slot #3', code: 'CF-1900', solved: false },
+      { order: '01', title: 'Easy Demon Problem', code: '2044F', solved: true },
+      { order: '02', title: 'Recommendations', code: '2042D', solved: false },
+      { order: '03', title: 'XORificator 3000', code: '2036F', solved: false },
     ],
   },
 ];
@@ -123,7 +123,7 @@ export const Cp31PartnerSpotlight: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">
-                    {CP31_PARTNER.previewBadge}
+                    Sample progress
                   </p>
                   <p className="text-xs font-semibold text-[#111315]">
                     {activeTier.band} · Rating {activeTier.rating}
