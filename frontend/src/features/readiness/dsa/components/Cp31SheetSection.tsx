@@ -550,7 +550,7 @@ export function Cp31SheetSection({
       ? sheet.groups.find((g) => (g.solvedCount ?? 0) < g.totalCount) ?? null
       : null;
 
-  const resources = [
+  const resources: Array<{ label: string; url: string }> = [
     { label: 'Contest Tracker', url: CP31_PARTNER.contestTrackerUrl },
     { label: 'CP Digest', url: CP31_PARTNER.digestUrl },
     { label: 'TLE Courses', url: CP31_PARTNER.coursesUrl },
