@@ -415,7 +415,10 @@ export async function invalidateUserExportArchives(
   userId: string,
   options: { clearRedis?: boolean } = {}
 ): Promise<{ inMemoryCleared: number; redisCleared: number }> {
-  const targetUserId = String(userId);
+  if (typeof userId !== 'string' || !Types.ObjectId.isValid(userId)) {
+    throw Object.assign(new Error('Invalid userId for export archive invalidation'), { statusCode: 400 });
+  }
+  const targetUserId = userId;
   let inMemoryCleared = 0;
 
   for (const [token, data] of inMemoryExportStore.entries()) {

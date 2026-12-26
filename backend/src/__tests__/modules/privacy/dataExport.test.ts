@@ -308,4 +308,9 @@ describe('GDPR Privacy: Version-2 Collections in Data Portability Export', () =>
     expect(await getExportArchiveByToken(userExport.token, testUserId)).toBeNull();
     expect(await getExportArchiveByToken(otherExport.token, otherUserId)).toEqual(Buffer.from('other-zip'));
   });
+
+  it('rejects malformed userId in invalidateUserExportArchives with 400 (#1016)', async () => {
+    await expect(invalidateUserExportArchives('not-an-object-id')).rejects.toMatchObject({ statusCode: 400 });
+    await expect(invalidateUserExportArchives('')).rejects.toMatchObject({ statusCode: 400 });
+  });
 });
