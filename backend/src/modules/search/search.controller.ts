@@ -87,8 +87,20 @@ export function sanitizeSearchHit(hit: SearchHit<SearchDocument>): SearchApiHit 
 export function fuseByReciprocalRank(
   rankedLists: SearchHit<SearchDocument>[][]
 ): SearchHit<SearchDocument>[] {
-  return rankedLists
-    .flatMap((hits) => hits.map((hit, rank) => ({ hit, fused: 1 / (RRF_K + rank + 1) })))
+  const merged = new Map<string, { hit: SearchHit<SearchDocument>; fused: number }>();
+  for (const hits of rankedLists) {
+    hits.forEach((hit, rank) => {
+      const key = `${hit.type}:${hit.id}`;
+      const contribution = 1 / (RRF_K + rank + 1);
+      const existing = merged.get(key);
+      if (existing) {
+        existing.fused += contribution;
+      } else {
+        merged.set(key, { hit, fused: contribution });
+      }
+    });
+  }
+  return Array.from(merged.values())
     .sort(
       (a, b) =>
         b.fused - a.fused ||
@@ -116,13 +128,22 @@ export async function searchHandler(req: Request, res: Response): Promise<void> 
 
     if (type !== 'all') {
       const index = ENTITY_INDEX_MAP[type];
-      const result = await searchClient.search<SearchDocument>(index, q, {
-        type,
-        limit,
-        offset,
-      });
-      rawHits = result.hits;
-      totalHits = result.totalHits;
+      try {
+        const result = await searchClient.search<SearchDocument>(index, q, {
+          type,
+          limit,
+          offset,
+        });
+        rawHits = result.hits;
+        totalHits = result.totalHits;
+      } catch (searchErr) {
+        logger.error('[search.controller] Single-index search failed', searchErr as Error, {
+          event: 'search_index_unavailable',
+          index,
+        });
+        errorResponse(res, 'Search service temporarily unavailable', 'SERVICE_UNAVAILABLE', 503);
+        return;
+      }
     } else {
       // Cross-index unified search: query all entity indices in parallel
       // Request sufficient candidates (offset + limit) up to the supported horizon
@@ -160,15 +181,21 @@ export async function searchHandler(req: Request, res: Response): Promise<void> 
         return;
       }
 
-      totalHits = results.reduce((sum, r) => sum + r.totalHits, 0);
-      rawHits = fuseByReciprocalRank(results.map((r) => r.hits)).slice(offset, offset + limit);
+      const fusedHits = fuseByReciprocalRank(results.map((r) => r.hits));
+      const duplicateCount = Math.max(
+        0,
+        results.reduce((sum, r) => sum + r.hits.length, 0) - fusedHits.length
+      );
+      const summedTotalHits = results.reduce((sum, r) => sum + r.totalHits, 0);
+      totalHits = Math.max(fusedHits.length, summedTotalHits - duplicateCount);
+      rawHits = fusedHits.slice(offset, offset + limit);
     }
 
     const hits = rawHits.map(sanitizeSearchHit);
     const maxSupportedPages = Math.floor(MAX_SEARCH_RESULT_HORIZON / limit);
     // totalHits counts every match; pagination only promises what fits inside the horizon
-    const totalItems = Math.min(totalHits, maxSupportedPages * limit);
-    const totalPages = Math.ceil(totalItems / limit);
+    const totalItems = maxSupportedPages > 0 ? Math.min(totalHits, maxSupportedPages * limit) : totalHits;
+    const totalPages = totalItems > 0 ? Math.ceil(totalItems / limit) : 0;
     const processingTimeMs = Number((performance.now() - startTime).toFixed(2));
 
     const responseData: SearchApiResponseData = {
