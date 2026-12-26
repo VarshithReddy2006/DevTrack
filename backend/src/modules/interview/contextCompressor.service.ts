@@ -23,7 +23,7 @@ export class ContextCompressorService {
    * Turns 1-3 remain uncompressed for initial rapport and full context building.
    */
   shouldCompress(turnIndex: number): boolean {
-    return turnIndex >= 3;
+    return typeof turnIndex === 'number' && Number.isFinite(turnIndex) && turnIndex >= 3;
   }
 
   /**
@@ -31,7 +31,7 @@ export class ContextCompressorService {
    * Standard LLM tokenizers average ~4 characters per token for English & code transcripts.
    */
   estimateTokenCount(text: string): number {
-    if (!text || text.trim().length === 0) return 0;
+    if (typeof text !== 'string' || text.trim().length === 0) return 0;
     // Normalized token count: 4 chars/token approximation
     return Math.max(1, Math.ceil(text.trim().length / 4));
   }
@@ -40,13 +40,8 @@ export class ContextCompressorService {
    * Extracts architectural decisions, technologies, and system structures.
    */
   private extractKeyDecisions(text: string): string[] {
+    if (typeof text !== 'string' || !text) return [];
     const decisions: string[] = [];
-    const patterns = [
-      /(?:use|using|chose|choose|picked|implemented|deploy|selected|utilize)\s+([A-Za-z0-9_\-\s]+?)(?:for|as|to|because|instead|\.|\,)/gi,
-      /(?:database|storage|queue|broker|cache|load balancer|datastore|table)\s*:\s*([A-Za-z0-9_\-\s]+)/gi,
-      /(?:postgresql|postgres|mysql|mongodb|dynamodb|cassandra|redis|kafka|rabbitmq|sqs|elasticsearch|s3|grpc|rest|graphql)/gi,
-      /(?:event-driven|microservices|monolith|cqrs|sharding|partitioning|replication|master-slave|read replicas|eventual consistency|strong consistency)/gi,
-    ];
 
     const matchedTokens = new Set<string>();
 
@@ -87,11 +82,8 @@ export class ContextCompressorService {
    * Extracts solutions to performance bottlenecks, latency issues, and scaling bottlenecks.
    */
   private extractSolvedInefficiencies(text: string): string[] {
+    if (typeof text !== 'string' || !text) return [];
     const inefficiencies: string[] = [];
-    const patterns = [
-      /(?:avoid|prevent|mitigate|reduce|eliminate|solve|address)\s+([A-Za-z0-9_\-\s]+?)(?:by|using|with|\.|\,)/gi,
-      /(?:caching|cache-aside|write-through|read-through|batching|connection pool|debounce|rate limit|indexing|async processing|backpressure)/gi,
-    ];
 
     const matchedTokens = new Set<string>();
     const optMatches = text.match(/(?:cache-aside|write-through|read-through|batch processing|connection pooling|rate limiting|token bucket|b-tree indexing|asynchronous processing|backpressure|read replica offloading|horizontal auto-scaling)/gi) || [];
@@ -140,12 +132,39 @@ export class ContextCompressorService {
     return complexities.slice(0, 5);
   }
 
+  private sanitizeField(val: unknown, maxChars = 4000): string {
+    return typeof val === 'string'
+      ? cleanUntrustedText(val, maxChars).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+      : '';
+  }
+
+  private normalizeTurns(history: TurnData[] | null | undefined, answerMaxChars = 4000) {
+    if (!Array.isArray(history)) return [];
+    return history
+      .filter((t): t is TurnData => Boolean(t && typeof t === 'object'))
+      .map((t) => ({
+        prompt: this.sanitizeField(t.prompt, 4000),
+        answer: this.sanitizeField(t.answer, answerMaxChars),
+        feedback: this.sanitizeField(t.feedback, 4000),
+      }));
+  }
+
+  private formatUncompressedTurns(turns: Array<{ prompt: string; answer: string }>): string {
+    return turns
+      .map(
+        (t, idx) =>
+          `Earlier question ${idx + 1}: ${t.prompt}\n<candidate_answer>\n${t.answer}\n</candidate_answer>`
+      )
+      .join('\n\n');
+  }
+
   /**
    * Compresses turns 1 through N-1 into a structured factual summary while omitting filler words,
    * conversational scaffolding, and redundant narrative.
    */
   compressDialogueHistory(history: TurnData[]): CompressedTurnSummary {
-    if (!history || history.length === 0) {
+    const safeTurns = this.normalizeTurns(history, 4000);
+    if (safeTurns.length === 0) {
       return {
         keyDecisions: [],
         solvedInefficiencies: [],
@@ -157,19 +176,17 @@ export class ContextCompressorService {
       };
     }
 
-    // Compute raw uncompressed transcript
-    const rawTranscript = history
+    const rawTranscript = safeTurns
       .map(
         (t, idx) =>
-          `Turn ${idx + 1} Question: ${t.prompt}\nCandidate Answer: ${cleanUntrustedText(t.answer)}${t.feedback ? `\nInterviewer Reply: ${t.feedback}` : ''
-          }`
+          `Turn ${idx + 1} Question: ${t.prompt}\nCandidate Answer: ${t.answer}${t.feedback ? `\nInterviewer Reply: ${t.feedback}` : ''}`
       )
       .join('\n\n');
 
     const originalTokens = this.estimateTokenCount(rawTranscript);
 
-    // Aggregate answers and notes for extraction
-    const combinedAnswers = history.map((t) => t.answer).join('\n');
+    // Aggregate sanitized answers for extractive summary generation
+    const combinedAnswers = safeTurns.map((t) => t.answer).join('\n');
 
     const keyDecisions = this.extractKeyDecisions(combinedAnswers);
     const solvedInefficiencies = this.extractSolvedInefficiencies(combinedAnswers);
@@ -229,21 +246,14 @@ export class ContextCompressorService {
     isCompressed: boolean;
     tokenStats: { originalTokens: number; finalTokens: number; reductionPercent: number };
   } {
-    if (!this.shouldCompress(turnIndex) || history.length < 3) {
-      // Uncompressed mode for turns 1 to 3
-      const formatted = history
-        .map(
-          (t, idx) =>
-            `Earlier question ${idx + 1}: ${t.prompt}\n<candidate_answer>\n${cleanUntrustedText(
-              t.answer,
-              1500
-            )}\n</candidate_answer>`
-        )
-        .join('\n\n');
+    const safeTurns = this.normalizeTurns(history, 1500);
+    const uncompressedFormatted = this.formatUncompressedTurns(safeTurns);
 
-      const tokens = this.estimateTokenCount(formatted);
+    if (!this.shouldCompress(turnIndex) || safeTurns.length < 3) {
+      // Uncompressed mode for turns 1 to 3
+      const tokens = this.estimateTokenCount(uncompressedFormatted);
       return {
-        formattedHistory: formatted,
+        formattedHistory: uncompressedFormatted,
         isCompressed: false,
         tokenStats: { originalTokens: tokens, finalTokens: tokens, reductionPercent: 0 },
       };
@@ -252,17 +262,6 @@ export class ContextCompressorService {
     // Turns 4+: Compresses turns 1 to N-1 into structured factual summary
     const summary = this.compressDialogueHistory(history);
     const finalFormatted = summary.rawSummaryText;
-
-    // Compute raw tokens if all turns were sent verbatim
-    const uncompressedFormatted = history
-      .map(
-        (t, idx) =>
-          `Earlier question ${idx + 1}: ${t.prompt}\n<candidate_answer>\n${cleanUntrustedText(
-            t.answer,
-            1500
-          )}\n</candidate_answer>`
-      )
-      .join('\n\n');
 
     const originalTokens = this.estimateTokenCount(uncompressedFormatted);
     const finalTokens = this.estimateTokenCount(finalFormatted);
