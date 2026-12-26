@@ -6,6 +6,7 @@ import { computeNextSm2State, type ReviewRating } from './sm2.js';
 import { processXpEvent } from '../xp/processor.js';
 import { eventBus } from '../../shared/sse/index.js';
 import { logger } from '../../shared/logger.js';
+import { RevisionAnalyticsService } from './revisionAnalytics.service.js';
 
 export class RevisionCardNotFoundError extends Error {
   constructor(message = 'Revision card not found') {
@@ -193,6 +194,14 @@ export class RevisionService {
     if (!updatedCard) {
       throw new RevisionCardNotFoundError();
     }
+
+    await RevisionAnalyticsService.invalidateAnalyticsCache(userId, safeNow).catch((cacheErr) => {
+      logger.warn('RevisionService: failed to invalidate analytics cache', {
+        userId,
+        cardId,
+        error: (cacheErr as Error).message,
+      });
+    });
 
     // Award 5 XP right away. If this fails, the revision.reviewed consumer awards it
     // from the outbox under the same ledger key.

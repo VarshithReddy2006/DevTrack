@@ -5,6 +5,7 @@ import { Types } from 'mongoose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RevisionCard } from '../../../db/models/revisionCard.model.js';
 import { RevisionAnalyticsService } from '../../../modules/revision/revisionAnalytics.service.js';
+import { RevisionService } from '../../../modules/revision/revision.service.js';
 import { revisionRoutes } from '../../../modules/revision/revision.routes.js';
 import { cacheManager } from '../../../shared/cache/cacheManager.js';
 import { mountApiRoutes } from '../../../routes/mount.js';
@@ -194,18 +195,33 @@ describe('revision analytics HTTP route', () => {
     expect(response.headers.has('x-api-deprecation-warning')).toBe(false);
   });
 
-  it('validates userId/now, handles non-string tags safely, and invalidates stale intra-day cache (#1012)', async () => {
+  it('validates userId/now, handles non-string tags safely, and invalidates intra-day cache on real card review (#1012)', async () => {
     await expect(RevisionAnalyticsService.getAnalytics('not-an-object-id')).rejects.toMatchObject({ statusCode: 400 });
     await expect(RevisionAnalyticsService.getAnalytics(owner.toHexString(), new Date('invalid'))).rejects.toMatchObject({ statusCode: 400 });
 
-    await card({ tags: [null as any, '  graphs  ', ''] });
-    const first = await RevisionAnalyticsService.getAnalytics(owner.toHexString());
+    const created = await card({
+      tags: [null as any, '  graphs  ', ''],
+      dueAt: now,
+      repetitions: 0,
+      intervalDays: 1,
+      reviewSeq: 0,
+    });
+    const first = await RevisionAnalyticsService.getAnalytics(owner.toHexString(), now);
     expect(first.totalCards).toBe(1);
+    expect(first.cardsDueToday).toBe(1);
+    expect(first.mastery.learning).toBe(1);
     expect(first.patterns.map((p) => p.pattern)).toEqual(['graphs']);
 
-    await card({ tags: ['dp'] });
-    await RevisionAnalyticsService.invalidateAnalyticsCache(owner.toHexString());
-    const refreshed = await RevisionAnalyticsService.getAnalytics(owner.toHexString());
-    expect(refreshed.totalCards).toBe(2);
+    await RevisionService.submitReview({
+      userId: owner.toHexString(),
+      cardId: created._id.toString(),
+      rating: 'easy',
+      reviewSeq: 0,
+      now,
+    });
+
+    const afterReview = await RevisionAnalyticsService.getAnalytics(owner.toHexString(), now);
+    expect(afterReview.cardsDueToday).toBe(0);
+    expect(afterReview.mastery.reviewing).toBe(1);
   });
 });

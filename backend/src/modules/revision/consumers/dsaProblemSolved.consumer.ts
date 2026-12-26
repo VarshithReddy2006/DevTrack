@@ -2,6 +2,7 @@
 import { Types } from 'mongoose';
 import { RevisionCard, type ProblemDifficulty } from '../../../db/models/revisionCard.model.js';
 import { logger } from '../../../shared/logger.js';
+import { RevisionAnalyticsService } from '../revisionAnalytics.service.js';
 import { DAY_IN_MS, INITIAL_EASE_FACTOR } from '../sm2.js';
 
 export interface DsaProblemSolvedEvent {
@@ -52,6 +53,8 @@ export async function handleDsaProblemSolved(
       problemKey,
       cardId: card._id,
     });
+
+    await RevisionAnalyticsService.invalidateAnalyticsCache(userId).catch(() => undefined);
 
     return {
       cardId: card._id.toString(),
