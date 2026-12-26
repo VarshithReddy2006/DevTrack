@@ -41,11 +41,15 @@ const QUERY_ALIASES: Array<[RegExp, string]> = [
   [/\b0\/1 knapsack\b|\bunbounded knapsack\b/i, 'knapsack dp'],
 ];
 
+export type DsaEvidenceDetail = boolean | 'hint' | 'trace' | 'walkthrough';
+
 /**
  * Finds grounded DSA V2 problems, patterns, and topics matching a user question
  * using weighted relevance scoring so specific patterns/problems outrank generic word overlaps.
  */
-export function findDsaCurriculumEvidence(question: string, hintOnly: boolean): EducationEvidence[] {
+export function findDsaCurriculumEvidence(question: string, detail: DsaEvidenceDetail): EducationEvidence[] {
+  const resolvedDetail: 'hint' | 'trace' | 'walkthrough' =
+    typeof detail === 'boolean' ? (detail ? 'hint' : 'walkthrough') : detail;
   let normQ = normalize(question);
   if (!normQ) return [];
 
@@ -88,13 +92,27 @@ export function findDsaCurriculumEvidence(question: string, hintOnly: boolean): 
     const primaryPattern = PATTERN_BY_ID.get(prob.patternIds[0]);
     const topic = primaryPattern ? TOPIC_BY_ID.get(primaryPattern.topicId) : undefined;
     const passages: Array<{ label: string; text: string }> = [];
-    if (hintOnly) {
+    if (resolvedDetail === 'hint') {
       if (primaryPattern) {
         passages.push({ label: 'Method / Pattern', text: `${primaryPattern.title}: ${primaryPattern.whatItIs}` });
       }
       passages.push({ label: 'Thinking Hint (No Spoiler)', text: prob.englishHint });
       if (primaryPattern?.edgeCases.length) {
         passages.push({ label: 'Edge Cases to Consider', text: primaryPattern.edgeCases.slice(0, 2).join('; ') });
+      }
+    } else if (resolvedDetail === 'trace') {
+      if (primaryPattern) {
+        passages.push({ label: 'Method / Pattern', text: `${primaryPattern.title}: ${primaryPattern.whatItIs}` });
+        if (primaryPattern.visualDryRun) {
+          passages.push({ label: 'Visual Dry Run', text: primaryPattern.visualDryRun });
+        }
+      }
+      passages.push({ label: 'Thinking Hint (No Spoiler)', text: prob.englishHint });
+      if (primaryPattern?.edgeCases.length) {
+        passages.push({ label: 'Edge Cases', text: primaryPattern.edgeCases.join('; ') });
+      }
+      if (primaryPattern?.commonMistakes.length) {
+        passages.push({ label: 'Common Mistakes', text: primaryPattern.commonMistakes.join('; ') });
       }
     } else {
       passages.push({ label: 'Thinking Hint (No Spoiler)', text: prob.englishHint });
@@ -150,17 +168,25 @@ export function findDsaCurriculumEvidence(question: string, hintOnly: boolean): 
     seenIds.add(id);
     const topic = TOPIC_BY_ID.get(pat.topicId);
 
-    const passages: Array<{ label: string; text: string }> = hintOnly
-      ? [
-          { label: 'Pattern Intuition', text: pat.whatItIs },
-          { label: 'When to Use', text: pat.whenToUse.join('; ') },
-        ]
-      : [
-          { label: 'What It Is', text: pat.whatItIs },
-          { label: 'Why It Exists', text: pat.whyItExists },
-          { label: 'Dry Run & Complexity', text: `${pat.visualDryRun} Time: ${pat.timeComplexity}, Space: ${pat.spaceComplexity}.` },
-          { label: 'Common Mistakes', text: pat.commonMistakes.join('; ') || 'Watch boundary conditions.' },
-        ];
+    const passages: Array<{ label: string; text: string }> =
+      resolvedDetail === 'hint'
+        ? [
+            { label: 'Pattern Intuition', text: pat.whatItIs },
+            { label: 'When to Use', text: pat.whenToUse.join('; ') },
+          ]
+        : resolvedDetail === 'trace'
+          ? [
+              { label: 'Method / Pattern', text: `${pat.title}: ${pat.whatItIs}` },
+              ...(pat.visualDryRun ? [{ label: 'Visual Dry Run', text: pat.visualDryRun }] : []),
+              ...(pat.edgeCases.length ? [{ label: 'Edge Cases', text: pat.edgeCases.join('; ') }] : []),
+              ...(pat.commonMistakes.length ? [{ label: 'Common Mistakes', text: pat.commonMistakes.join('; ') }] : []),
+            ]
+          : [
+              { label: 'What It Is', text: pat.whatItIs },
+              { label: 'Why It Exists', text: pat.whyItExists },
+              { label: 'Dry Run & Complexity', text: `${pat.visualDryRun} Time: ${pat.timeComplexity}, Space: ${pat.spaceComplexity}.` },
+              { label: 'Common Mistakes', text: pat.commonMistakes.join('; ') || 'Watch boundary conditions.' },
+            ];
 
     scored.push({
       score,

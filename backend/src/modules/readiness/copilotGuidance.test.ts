@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { AIConversationService, type ConversationMessage } from '../ai/conversation/AIConversationService.js';
 import { answerCopilot, routeCopilotQuestion } from './copilotGuidance.js';
-import { isQuestionInPlutoScope } from './copilotScope.js';
+import { isEducationFollowUp, isExplicitWalkthroughRequest, isGuidedTraceRequest, isQuestionInPlutoScope } from './copilotScope.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -145,7 +145,8 @@ it('defaults DSA solving questions to Method + Hints first and unlocks walkthrou
     mode: 'auto',
     question: 'What edge cases should I watch out for?',
   });
-  expect(edgeCaseFollowUp.answer).toContain('### Guiding Hints');
+  expect(edgeCaseFollowUp.answer).toContain('### Key Edge Cases to Test');
+  expect(edgeCaseFollowUp.answer).toContain('### Step-by-Step Trace');
   expect(edgeCaseFollowUp.answer).not.toContain('Approach & Complexity');
 
   const walkthroughFollowUp = await answerCopilot({
@@ -244,4 +245,123 @@ it('accepts System Design / LLD / CS / Career queries and refuses mixed-topic & 
     expect(res.answer).toContain("DevTrack's engineering and career readiness assistant");
   }
   expect(career).not.toHaveBeenCalled();
+});
+
+it('detects guided trace/dry-run/edge-case requests and follow-ups without unlocking full solution code', async () => {
+  vi.stubEnv('OLLAMA_ENABLED', 'false');
+  vi.stubEnv('NVIDIA_API_KEY', '');
+  vi.stubEnv('GROQ_API_KEY', '');
+
+  for (const followUp of [
+    'Trace it',
+    'Trace it on [1, 3, 5, 7]',
+    'Dry run with nums = [2, 7, 11]',
+    'Trace step by step',
+    'Help me trace my approach',
+    'Check edge cases on this',
+    'Trace this on a small example',
+  ]) {
+    expect(isEducationFollowUp(followUp)).toBe(true);
+    expect(isGuidedTraceRequest(followUp)).toBe(true);
+    expect(isExplicitWalkthroughRequest(followUp)).toBe(false);
+  }
+
+  // Standalone problem trace queries are trace requests, NOT generic follow-ups or walkthrough unlocks
+  expect(isEducationFollowUp("Trace Kadane's algorithm on [-2, 1, -3, 4]")).toBe(false);
+  expect(isGuidedTraceRequest("Trace Kadane's algorithm on [-2, 1, -3, 4]")).toBe(true);
+  expect(isExplicitWalkthroughRequest("Trace Kadane's algorithm on [-2, 1, -3, 4]")).toBe(false);
+  expect(isGuidedTraceRequest('Explain Java stack trace')).toBe(false);
+
+  vi.spyOn(AIConversationService, 'getConversationHistory').mockResolvedValue([]);
+  vi.spyOn(AIConversationService, 'persistConversationTurn').mockResolvedValue();
+
+  // Turn 1 trace on a 'learn'-style algorithm prompt enters trace mode without full solution code
+  const turn1Trace = await answerCopilot({
+    userId: 'trace-user',
+    threadId: 'career-copilot',
+    mode: 'auto',
+    question: "Trace Kadane's algorithm on [-2, 1, -3, 4]",
+  });
+  expect(turn1Trace.answer).toContain('### Step-by-Step Trace');
+  expect(turn1Trace.answer).toContain('### Key Edge Cases to Test');
+  expect(turn1Trace.answer).not.toContain('Approach & Complexity');
+
+  // Follow-up trace carries over previousQuestion and later allows explicit walkthrough unlock
+  const timestamp = new Date();
+  const afterHintHistory: ConversationMessage[] = [
+    { role: 'user', content: 'Give me a hint for Two Sum', timestamp },
+    {
+      role: 'assistant',
+      content: '### Method to Use\nHash Map',
+      timestamp,
+      intent: 'solve',
+      sources: [{ id: 'dsa-problem-two-sum', title: 'Two Sum (Easy)', handbook: 'DSA V2 · Hashing', href: '/readiness/dsa' }],
+    },
+  ];
+  vi.spyOn(AIConversationService, 'getConversationHistory').mockResolvedValue(afterHintHistory);
+
+  const traceFollowUp = await answerCopilot({
+    userId: 'trace-user',
+    threadId: 'career-copilot',
+    mode: 'dsa',
+    question: 'Dry run with nums = [2, 7, 11]',
+  });
+  expect(traceFollowUp.sources[0]?.id).toBe('dsa-problem-two-sum');
+  expect(traceFollowUp.answer).toContain('### Step-by-Step Trace');
+  expect(traceFollowUp.answer).toContain('### Key Edge Cases to Test');
+  expect(traceFollowUp.answer).not.toContain('Approach & Complexity');
+
+  vi.spyOn(AIConversationService, 'getConversationHistory').mockResolvedValue([
+    ...afterHintHistory,
+    { role: 'user', content: 'Dry run with nums = [2, 7, 11]', timestamp },
+    { role: 'assistant', content: traceFollowUp.answer, timestamp, intent: 'solve', sources: traceFollowUp.sources },
+  ]);
+
+  const walkthroughAfterTrace = await answerCopilot({
+    userId: 'trace-user',
+    threadId: 'career-copilot',
+    mode: 'auto',
+    question: 'I tried it — walk through the approach',
+  });
+  expect(walkthroughAfterTrace.sources[0]?.id).toBe('dsa-problem-two-sum');
+  expect(walkthroughAfterTrace.answer).toContain('Approach & Complexity');
+});
+
+it('routes trace follow-ups after a career turn to solve without passing career prompt as topic, and routes stack trace to learn', async () => {
+  vi.stubEnv('OLLAMA_ENABLED', 'false');
+  vi.stubEnv('NVIDIA_API_KEY', '');
+  vi.stubEnv('GROQ_API_KEY', '');
+
+  expect(routeCopilotQuestion('Explain Java stack trace', [])).toBe('learn');
+  expect(isEducationFollowUp('Trace it on negative numbers')).toBe(true);
+  expect(isEducationFollowUp('Trace it on a rotated sorted array')).toBe(true);
+
+  const timestamp = new Date();
+  const careerThenTraceHistory: ConversationMessage[] = [
+    { role: 'user', content: 'Give me a hint for Two Sum', timestamp },
+    {
+      role: 'assistant',
+      content: '### Method to Use\nHash Map',
+      timestamp,
+      intent: 'solve',
+      sources: [{ id: 'dsa-problem-two-sum', title: 'Two Sum (Easy)', handbook: 'DSA V2 · Hashing', href: '/readiness/dsa' }],
+    },
+    { role: 'user', content: 'Am I placement ready?', timestamp },
+    { role: 'assistant', content: 'Practice graphs.', timestamp, intent: 'career' },
+  ];
+  expect(routeCopilotQuestion('Trace it on [1, 2]', careerThenTraceHistory)).toBe('solve');
+
+  vi.spyOn(AIConversationService, 'getConversationHistory').mockResolvedValue(careerThenTraceHistory);
+  vi.spyOn(AIConversationService, 'persistConversationTurn').mockResolvedValue();
+  const career = vi.spyOn(AIConversationService, 'processQuestion');
+
+  const res = await answerCopilot({
+    userId: 'career-to-trace-user',
+    threadId: 'career-copilot',
+    mode: 'auto',
+    question: 'Trace it on [1, 2]',
+  });
+  expect(career).not.toHaveBeenCalled();
+  expect(res.sources[0]?.id).toBe('dsa-problem-two-sum');
+  expect(res.answer).toContain('### Step-by-Step Trace');
 });

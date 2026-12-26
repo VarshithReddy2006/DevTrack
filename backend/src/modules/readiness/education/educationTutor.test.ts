@@ -269,4 +269,166 @@ describe('grounded Education Copilot', () => {
     );
     expect(sanitizedFallback.message.length).toBeGreaterThan(0);
   });
+
+  it('supports trace mode with deterministic dry-run/edge-case sections, skips arithmetic, and preserves non-code trace blocks', async () => {
+    local();
+    // Skips calculateArithmetic in trace mode even if numbers/operators appear
+    const traceNumeric = await answer({
+      mode: 'solve',
+      detail: 'trace',
+      question: 'Trace Maximum Subarray on [-2, 1, -3, 4]',
+    });
+    expect(traceNumeric.status).toBe('evidence');
+    expect(traceNumeric.message).toContain('### Method to Use');
+    expect(traceNumeric.message).toContain('### Step-by-Step Trace');
+    expect(traceNumeric.message).toContain('### Key Edge Cases to Test');
+    expect(traceNumeric.message).toContain('### Quick Check');
+    expect(traceNumeric.message).not.toContain('Approach & Complexity');
+
+    // Also works when mode is 'learn' with detail: 'trace'
+    const learnTrace = await answer({
+      mode: 'learn',
+      detail: 'trace',
+      question: 'Trace binary search on [1, 3, 5, 7]',
+    });
+    expect(learnTrace.status).toBe('evidence');
+    expect(learnTrace.message).toContain('### Step-by-Step Trace');
+    expect(learnTrace.message).toContain('### Key Edge Cases to Test');
+
+    // Preserves non-code trace tables (text / trace / unlabeled) while stripping code implementations
+    const traceWithTableAndCode = sanitizeHintResponse(
+      [
+        '### Step-by-Step Trace',
+        '```trace',
+        'step | i | cur | best',
+        '  0  | 0 | -2  | -2',
+        '  1  | 1 |  1  |  1',
+        '  2  | 2 | -2  |  1',
+        '  3  | 3 |  4  |  4',
+        '```',
+        '```',
+        'l=0, r=3 -> mid=1',
+        'l=2, r=3 -> mid=2',
+        'l=3, r=3 -> mid=3',
+        'done -> found 7',
+        '```',
+        '```python',
+        'def maxSubArray(nums):',
+        '    cur = best = nums[0]',
+        '    for x in nums[1:]:',
+        '        cur = max(x, cur + x)',
+        '        best = max(best, cur)',
+        '    return best',
+        '```',
+      ].join('\n'),
+      [],
+      'trace',
+    );
+    expect(traceWithTableAndCode).toContain('step | i | cur | best');
+    expect(traceWithTableAndCode).toContain('l=2, r=3 -> mid=2');
+    expect(traceWithTableAndCode).not.toContain('def maxSubArray');
+    expect(traceWithTableAndCode).toContain('Code omitted in trace mode');
+
+    // Filters out official-web-* snippets in deterministic trace fallbacks
+    vi.stubEnv('TAVILY_API_KEY', 'fixture');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      results: [{ title: 'LeetCode Solution', url: 'https://leetcode.com/problems/maximum-subarray/', content: 'def maxSubArray(nums): return 0' }],
+    })));
+    const traceWebRes = await answerEducationQuestion(
+      'education-fixture',
+      educationQuestionSchema.parse({ mode: 'solve', detail: 'trace', question: 'Trace Maximum Subarray on [-2, 1, -3, 4]' }),
+      { searchOfficial: true },
+    );
+    expect(traceWebRes.sources.every((s) => !s.id.startsWith('official-web-'))).toBe(true);
+    expect(traceWebRes.message).toContain('### Step-by-Step Trace');
+  });
+
+  it('preserves ASCII trace tables with "-> return 2" while stripping short python loops and iterative text/unfenced implementations', () => {
+    // 1. Genuine ASCII trace table with "-> return 2" preserved in trace mode
+    const asciiTraceWithReturn = sanitizeHintResponse(
+      [
+        '### Step-by-Step Trace',
+        '```text',
+        'Step 0: l=0, r=3, mid=1, nums[1]=3 < 5 -> l=2',
+        'Step 1: l=2, r=3, mid=2, nums[2]=5 == 5 -> return 2',
+        '```',
+        'For example, with negative numbers: the midpoint check still holds.',
+        'While tracing step 1: verify whether l <= r terminates cleanly.',
+      ].join('\n'),
+      [],
+      'trace',
+    );
+    expect(asciiTraceWithReturn).toContain('mid=2, nums[2]=5 == 5 -> return 2');
+    expect(asciiTraceWithReturn).toContain('For example, with negative numbers');
+    expect(asciiTraceWithReturn).toContain('While tracing step 1');
+    expect(asciiTraceWithReturn).not.toContain('Code omitted');
+
+    // 2. 3-line Python loop solution in ```python stripped in hint & trace modes
+    const shortPythonLoop = sanitizeHintResponse(
+      [
+        '### Method to Use',
+        'Use a running prefix sum across the array.',
+        '```python',
+        'ans = 0',
+        'for x in nums:',
+        '    ans += x',
+        '```',
+      ].join('\n'),
+      [],
+      'hint',
+    );
+    expect(shortPythonLoop).not.toContain('for x in nums:');
+    expect(shortPythonLoop).toContain('Code omitted in hint mode');
+
+    // 3. Iterative hash-map loop inside ```text and unlabeled ``` stripped in trace mode
+    const hashMapInText = sanitizeHintResponse(
+      [
+        '### Step-by-Step Trace',
+        'Track seen complements as you scan.',
+        '```text',
+        'seen = {}',
+        'for i, x in enumerate(nums):',
+        '    if target - x in seen:',
+        '        return [seen[target - x], i]',
+        '    seen[x] = i',
+        '```',
+      ].join('\n'),
+      [],
+      'trace',
+    );
+    expect(hashMapInText).not.toContain('enumerate(nums)');
+    expect(hashMapInText).toContain('Code omitted in trace mode');
+
+    const hashMapInUnlabeled = sanitizeHintResponse(
+      [
+        '### Step-by-Step Trace',
+        'Track seen complements as you scan.',
+        '```',
+        'seen = {}',
+        'if target - x in seen:',
+        '    return [seen[target - x], i]',
+        '```',
+      ].join('\n'),
+      [],
+      'trace',
+    );
+    expect(hashMapInUnlabeled).not.toContain('return [seen[target - x], i]');
+    expect(hashMapInUnlabeled).toContain('Code omitted in trace mode');
+
+    // 4. Unfenced top-level loop implementation stripped
+    const unfencedLoop = sanitizeHintResponse(
+      [
+        '### Method to Use',
+        'Use a hash map to track previously seen numbers and their indices.',
+        'for (let i = 0; i < nums.length; i++) {',
+        '    if (seen.has(target - nums[i])) return [seen.get(target - nums[i]), i];',
+        '    seen.set(nums[i], i);',
+        '}',
+      ].join('\n'),
+      [],
+      'hint',
+    );
+    expect(unfencedLoop).not.toContain('for (let i = 0');
+    expect(unfencedLoop).toContain('Code omitted in hint mode');
+  });
 });
