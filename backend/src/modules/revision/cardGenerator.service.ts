@@ -6,6 +6,7 @@ import { RevisionCard } from '../../db/models/revisionCard.model.js';
 import { writeOutboxEvent } from '../../shared/events/outbox.js';
 import { DAY_IN_MS, INITIAL_EASE_FACTOR } from './sm2.js';
 import { dsaProblemIdentity } from '../dsa/dsa-problem-identity.js';
+import { RevisionAnalyticsService } from './revisionAnalytics.service.js';
 
 const objectId = z.string().regex(/^[a-fA-F0-9]{24}$/);
 export const submissionEvaluationSchema = z.object({ submissionId: objectId }).strict();
@@ -37,7 +38,7 @@ export async function generateStruggleCard(userId: string, input: unknown) {
   await RevisionCard.init();
   for (let attempt = 0; ; attempt++) {
     try {
-      return await mongoose.connection.transaction(async session => {
+      const outcome = await mongoose.connection.transaction(async session => {
         const submission = await DsaSubmission.findOne({ _id: submissionId, userId: userObjId }).session(session).lean();
         if (!submission) return { created: false, cardId: null };
         const problem = await DsaProblem.findOne({ _id: submission.problemId, userId: userObjId, platform: submission.platform }).session(session).lean();
@@ -75,6 +76,10 @@ export async function generateStruggleCard(userId: string, input: unknown) {
         });
         return { created: true, cardId: cardId.toString() };
       });
+      if (outcome.cardId) {
+        await RevisionAnalyticsService.invalidateAnalyticsCache(userId, now).catch(() => undefined);
+      }
+      return outcome;
     } catch (error) {
       // A concurrent solve/struggle insert can win the unique card key.
       if ((error as { code?: number }).code !== 11000 || attempt >= 1) throw error;
