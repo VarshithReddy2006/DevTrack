@@ -2,13 +2,15 @@ export const CP31_PARTNER = {
   sheetName: 'CP-31 Practice Sheet',
   organization: 'TLE Eliminators',
   creator: 'Priyansh Agarwal',
-  officialSheetUrl: 'https://www.tle-eliminators.com/cp-sheet',
+  homeUrl: 'https://www.tle-eliminators.com/r/VARSHITH1807',
+  officialSheetUrl: 'https://www.tle-eliminators.com/cp-sheet/r/VARSHITH1807',
+  contestTrackerUrl: 'https://www.tle-eliminators.com/contest-tracker/r/VARSHITH1807',
+  digestUrl: 'https://www.tle-eliminators.com/cp-digest/r/VARSHITH1807',
+  coursesUrl: 'https://www.tle-eliminators.com/courses/r/VARSHITH1807',
   announcementUrl: 'https://codeforces.com/blog/entry/139079',
-  affiliationBadge: 'Official Affiliate · CP-31 by TLE Eliminators',
-  affiliationStatement:
-    'DevTrack is officially affiliated with CP-31 by TLE Eliminators (curated by Priyansh Agarwal).',
-  defaultDisclosure:
-    'Affiliate partner disclosure: DevTrack is affiliated with TLE Eliminators (CP-31) and may earn a commission on partner enrollments. The CP-31 sheet and Codeforces problem links remain direct and free.',
+  affiliationBadge: 'CP-31 by TLE Eliminators',
+  affiliationStatement: 'Curated by Priyansh Agarwal and TLE Eliminators.',
+  defaultDisclosure: 'Affiliate links: DevTrack may earn a commission on qualifying purchases through these links.',
 } as const;
 
 export function getPublicCp31AffiliateUrl(): string | null {

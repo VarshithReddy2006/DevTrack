@@ -22,13 +22,13 @@ export const CP31_ATTRIBUTION = {
   partnerName: 'TLE Eliminators (CP-31)',
   isAffiliated: true,
   affiliationStatement:
-    'DevTrack is officially affiliated with CP-31 by TLE Eliminators (curated by Priyansh Agarwal).',
+    'Curated by Priyansh Agarwal and TLE Eliminators.',
   officialSheetUrl: 'https://www.tle-eliminators.com/cp-sheet',
   announcementUrl: 'https://codeforces.com/blog/entry/139079',
 } as const;
 
 const TLE_PRIME_DISCLOSURE =
-  'Affiliate partner link: DevTrack is affiliated with TLE Eliminators (CP-31) and may earn a commission on enrollments through this link. The CP-31 sheet and Codeforces problem links remain direct and free.';
+  'Affiliate link: DevTrack may earn a commission on qualifying purchases.';
 
 function resolveAffiliateConfig(rawUrl: string | undefined) {
   const trimmed = rawUrl?.trim() ?? '';

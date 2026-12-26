@@ -16,7 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { cp31Api } from '../cp31Api';
-import { CP31_PARTNER, CP31_RANK_BANDS, getPublicCp31AffiliateUrl } from '../cp31Partner';
+import { CP31_PARTNER, CP31_RANK_BANDS } from '../cp31Partner';
 import type {
   Cp31CatalogMode,
   Cp31Group,
@@ -550,13 +550,17 @@ export function Cp31SheetSection({
       ? sheet.groups.find((g) => (g.solvedCount ?? 0) < g.totalCount) ?? null
       : null;
 
-  const affiliateUrl = sheet.tlePrimeAffiliate?.url ?? getPublicCp31AffiliateUrl();
-  const affiliateLabel =
-    sheet.tlePrimeAffiliate?.label ?? 'Explore TLE Eliminators & TLE Prime';
-  const affiliateDisclosure =
-    sheet.tlePrimeAffiliate?.disclosure ?? CP31_PARTNER.defaultDisclosure;
-  const affiliationStatement =
-    sheet.attribution.affiliationStatement ?? CP31_PARTNER.affiliationStatement;
+  const resources = [
+    { label: 'Contest Tracker', url: CP31_PARTNER.contestTrackerUrl },
+    { label: 'CP Digest', url: CP31_PARTNER.digestUrl },
+    { label: 'TLE Courses', url: CP31_PARTNER.coursesUrl },
+  ];
+  if (sheet.tlePrimeAffiliate && !resources.some(item => item.url === sheet.tlePrimeAffiliate?.url)) {
+    resources.push({
+      label: sheet.tlePrimeAffiliate.label ?? 'Explore TLE Eliminators & TLE Prime',
+      url: sheet.tlePrimeAffiliate.url,
+    });
+  }
 
   return (
     <div className="space-y-6 pb-24 md:pb-20">
@@ -579,7 +583,7 @@ export function Cp31SheetSection({
               CP-31 Practice Sheet × {sheet.attribution.organization} (800 – 1900)
             </h2>
             <p className="text-xs leading-relaxed text-[#4B515B] dark:text-[#A6B0BD]">
-              {affiliationStatement} Curated by{' '}
+              Curated by{' '}
               <strong className="font-semibold text-[#111315] dark:text-white">
                 {sheet.attribution.creator}
               </strong>{' '}
@@ -609,9 +613,9 @@ export function Cp31SheetSection({
               </button>
             )}
             <a
-              href={sheet.attribution.officialSheetUrl}
+              href={CP31_PARTNER.officialSheetUrl}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="sponsored noopener noreferrer"
               className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
                 resumeGroup && !activeGroup
                   ? 'border border-[#E5E3DC] bg-white text-[#111315] hover:border-[#0F766E]/40 hover:bg-[#FAF9F6] dark:border-white/15 dark:bg-[#1B222A] dark:text-white'
@@ -695,21 +699,22 @@ export function Cp31SheetSection({
             )}
           </div>
 
-          {affiliateUrl && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#0F766E]/25 bg-white px-3 py-2 dark:border-emerald-500/30 dark:bg-[#1B222A]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+            {resources.map(({ label, url }) => (
               <a
-                href={affiliateUrl}
+                key={url}
+                href={url}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="sponsored noopener noreferrer"
                 className="inline-flex items-center gap-1 font-semibold text-[#0F766E] hover:underline dark:text-emerald-400"
               >
-                {affiliateLabel} <ExternalLink size={12} />
+                {label} <ExternalLink size={12} />
               </a>
-              <span className="text-[11px] text-[#5A5E66] dark:text-[#A6B0BD]">
-                ({affiliateDisclosure})
-              </span>
-            </div>
-          )}
+            ))}
+            <span className="text-[#5A5E66] dark:text-[#A6B0BD]">
+              {CP31_PARTNER.defaultDisclosure}
+            </span>
+          </div>
         </div>
       </section>
 

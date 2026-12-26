@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Award, CheckCircle2, ExternalLink, Sparkles } from 'lucide-react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { cp31Api } from '../cp31Api';
-import { CP31_PARTNER, CP31_RANK_BANDS, getPublicCp31AffiliateUrl } from '../cp31Partner';
+import { CP31_PARTNER, CP31_RANK_BANDS } from '../cp31Partner';
 
 export interface Cp31PartnerCardProps {
   onOpenCp31?: () => void;
@@ -25,14 +25,6 @@ export function Cp31PartnerCard({ onOpenCp31, variant = 'featured' }: Cp31Partne
       ? cp31Query.data
       : null;
 
-  const affiliateUrl = sheet?.tlePrimeAffiliate?.url ?? getPublicCp31AffiliateUrl();
-  const affiliateLabel =
-    sheet?.tlePrimeAffiliate?.label ?? 'Explore TLE Eliminators & TLE Prime';
-  const affiliateDisclosure =
-    sheet?.tlePrimeAffiliate?.disclosure ?? CP31_PARTNER.defaultDisclosure;
-  const affiliationStatement =
-    sheet?.attribution.affiliationStatement ?? CP31_PARTNER.affiliationStatement;
-
   const progressText = sheet
     ? sheet.syncState.progressAvailable && sheet.totalSolved !== null
       ? `${sheet.totalSolved} / ${sheet.totalProblems} solved`
@@ -46,7 +38,7 @@ export function Cp31PartnerCard({ onOpenCp31, variant = 'featured' }: Cp31Partne
 
   return (
     <section
-      aria-label="CP-31 Affiliate Partner Experience"
+      aria-label="CP-31 practice track"
       className="relative overflow-hidden rounded-3xl border border-[#0F766E]/25 bg-gradient-to-br from-[#ECFDF5]/90 via-white to-[#FAF9F6] p-5 shadow-[0_14px_36px_-24px_rgba(15,118,110,0.35)] dark:border-emerald-500/25 dark:from-[#0D2926]/80 dark:via-[#14191F] dark:to-[#11161C] sm:p-6"
     >
       <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
@@ -67,7 +59,7 @@ export function Cp31PartnerCard({ onOpenCp31, variant = 'featured' }: Cp31Partne
           </h3>
 
           <p className="text-xs leading-relaxed text-[#4B515B] dark:text-[#B4BECB] sm:text-[13px]">
-            {affiliationStatement} Practice 372 Codeforces problems from 800 to 1900 without topic
+            {CP31_PARTNER.affiliationStatement} Practice 372 Codeforces problems from 800 to 1900 without topic
             spoilers, synced automatically every 24 hours with full history backfill.
           </p>
 
@@ -130,21 +122,19 @@ export function Cp31PartnerCard({ onOpenCp31, variant = 'featured' }: Cp31Partne
             )}
 
             <a
-              href={affiliateUrl ?? CP31_PARTNER.officialSheetUrl}
+              href={CP31_PARTNER.officialSheetUrl}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="sponsored noopener noreferrer"
               className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[#0F766E]/25 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F766E] transition-colors hover:bg-[#ECFDF5] dark:border-emerald-500/30 dark:bg-[#1B222A] dark:text-emerald-300 dark:hover:bg-teal-950/40"
             >
-              {affiliateUrl ? affiliateLabel : 'Official CP-31 Sheet'}
+              Official CP-31 Sheet
               <ExternalLink size={12} />
             </a>
           </div>
 
-          {affiliateUrl && (
-            <p className="max-w-sm text-[11px] text-[#5A5E66] lg:text-right dark:text-[#A6B0BD]">
-              {affiliateDisclosure}
-            </p>
-          )}
+          <p className="max-w-sm text-xs text-[#5A5E66] lg:text-right dark:text-[#A6B0BD]">
+            Affiliate link: DevTrack may earn a commission on qualifying purchases.
+          </p>
         </div>
       </div>
     </section>

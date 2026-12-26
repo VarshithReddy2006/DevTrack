@@ -165,15 +165,23 @@ describe('Cp31SheetSection', () => {
     renderSheet();
 
     expect(await screen.findByText('Preview · Sample Data (Pending Official Export)')).toBeVisible();
-    expect(screen.getByText(/Official Affiliate · CP-31 by TLE Eliminators/i)).toBeVisible();
-    expect(screen.getByText(/DevTrack is officially affiliated with CP-31 by TLE Eliminators/i)).toBeVisible();
+    expect(screen.getByText(/CP-31 by TLE Eliminators/i)).toBeVisible();
+    for (const [name, path] of [
+      ['Contest Tracker', 'contest-tracker'],
+      ['CP Digest', 'cp-digest'],
+      ['TLE Courses', 'courses'],
+    ] as const) {
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('href', `https://www.tle-eliminators.com/${path}/r/VARSHITH1807`);
+      expect(link.getAttribute('rel')).toContain('sponsored');
+    }
     expect(screen.getByText('Newbie')).toBeVisible();
     expect(screen.getByText('Expert')).toBeVisible();
     expect(screen.getByText('Priyansh Agarwal')).toBeVisible();
     expect(screen.getByText('TLE Eliminators')).toBeVisible();
     expect(screen.getByRole('link', { name: /Official CP-31 Sheet/i })).toHaveAttribute(
       'href',
-      'https://www.tle-eliminators.com/cp-sheet'
+      'https://www.tle-eliminators.com/cp-sheet/r/VARSHITH1807'
     );
     expect(screen.getByRole('link', { name: /Explore TLE Eliminators & TLE Prime/i })).toHaveAttribute(
       'href',

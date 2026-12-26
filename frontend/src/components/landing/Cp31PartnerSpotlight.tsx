@@ -62,7 +62,7 @@ export const Cp31PartnerSpotlight: React.FC = () => {
 
   return (
     <section
-      aria-label="CP-31 and TLE Eliminators affiliate partnership"
+      aria-label="CP-31 by TLE Eliminators"
       className="py-20 sm:py-24 border-t border-[rgba(17,19,21,0.08)] bg-[#F6F5F1]/65"
     >
       <div className="mx-auto max-w-5xl px-6">
@@ -77,7 +77,7 @@ export const Cp31PartnerSpotlight: React.FC = () => {
             <div className="space-y-4">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#0F766E]/25 bg-[#ECFDF5] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#0F766E]">
                 <Award className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Official Affiliate Partner · CP-31 by TLE Eliminators</span>
+                <span>{CP31_PARTNER.affiliationBadge}</span>
               </div>
 
               <h2 className="text-2xl sm:text-[2.1rem] font-semibold tracking-[-0.025em] leading-tight text-[#111315]">
@@ -104,22 +104,18 @@ export const Cp31PartnerSpotlight: React.FC = () => {
                 </Link>
 
                 <a
-                  href={affiliateUrl ?? CP31_PARTNER.officialSheetUrl}
+                  href={affiliateUrl ?? CP31_PARTNER.homeUrl}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="sponsored noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(17,19,21,0.14)] bg-[#FAF9F6] px-4 py-2.5 text-[13px] font-semibold text-[#111315] hover:border-[#0F766E]/40 hover:text-[#0F766E] transition-colors"
                 >
-                  <span>{affiliateUrl ? 'Explore TLE Eliminators' : 'Official CP-31 Sheet'}</span>
+                  <span>Explore TLE Eliminators</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
 
               <p className="text-[11px] leading-relaxed text-[#5A5E66]">
-                Affiliated with <strong>CP-31 (TLE Eliminators)</strong>.{' '}
-                {affiliateUrl
-                  ? 'Partner links may earn DevTrack a commission at no extra cost to you. '
-                  : ''}
-                Direct Codeforces problem links and the official sheet stay free and accessible.
+                Affiliate link: DevTrack may earn a commission on qualifying purchases.
               </p>
             </div>
 
