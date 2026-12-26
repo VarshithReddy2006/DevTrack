@@ -76,9 +76,10 @@ export async function recordActivity(
   const now = new Date();
   const todayNormalized = normalizeToUserDate(now, timezone);
   const daysDiff = Math.round((todayNormalized.getTime() - normalizedDate.getTime()) / (1000 * 60 * 60 * 24));
-  if (!options?.trustedCompletion && (daysDiff > MAX_VALID_AGE_DAYS || daysDiff < -1)) {
+  // Reject untrusted activities older than MAX_VALID_AGE_DAYS or any local calendar day after today
+  if (!options?.trustedCompletion && (daysDiff > MAX_VALID_AGE_DAYS || daysDiff < 0)) {
     logger.warn('[streak] Activity rejected by anti-cheat window', {
-      event: daysDiff < -1 ? 'streak_rejected_future' : 'streak_rejected_old',
+      event: daysDiff < 0 ? 'streak_rejected_future' : 'streak_rejected_old',
       userId,
       streakType,
       activityDate: normalizedDate.toISOString(),
