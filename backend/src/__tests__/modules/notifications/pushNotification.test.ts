@@ -294,4 +294,38 @@ describe('Web Push contest notifications', () => {
     expect(showNotification).toHaveBeenCalledWith(payload.title, expect.objectContaining({ icon: payload.icon, actions: payload.actions, data: { url: payload.url, contestId: payload.contestId } }));
     expect(buildContestPushPayload({ ...event(), url: 'javascript:alert(1)' }).url).toBe('/contests');
   });
+
+  it('guards NaN minutesRemaining on invalid startTime and skips subscriptions with incomplete keys (#1017)', async () => {
+    const invalidPayload = buildContestPushPayload({ ...event(), startTime: 'not-a-date' });
+    expect(invalidPayload.minutesRemaining).toBe(0);
+    expect(invalidPayload.body).not.toContain('NaN');
+    expect(invalidPayload.body).toContain('starts soon!');
+
+    await subscribePush(owner, input);
+    await PushSubscriptionRecord.updateOne({ userId: owner }, { $set: { 'keys.auth': '' } });
+    await UserSettings.create({ userId: owner, notifications: { contestAlerts: true, pushNotifications: true } });
+    await handleContestStartingSoon(event());
+    expect(webPush.sendNotification).not.toHaveBeenCalled();
+  });
+
+  it('closes the subscription cursor in finally when cursor iteration fails (#1017)', async () => {
+    await UserSettings.create({ userId: owner, notifications: { contestAlerts: true, pushNotifications: true } });
+    const closeMock = vi.fn().mockResolvedValue(undefined);
+    const failingCursor = {
+      [Symbol.asyncIterator]() {
+        return {
+          async next() {
+            throw new Error('cursor read failed');
+          },
+        };
+      },
+      close: closeMock,
+    };
+    vi.spyOn(PushSubscriptionRecord, 'find').mockReturnValueOnce({
+      cursor: () => failingCursor,
+    } as any);
+
+    await expect(sendContestPush(owner, event())).rejects.toThrow('cursor read failed');
+    expect(closeMock).toHaveBeenCalledTimes(1);
+  });
 });

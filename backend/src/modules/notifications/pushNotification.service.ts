@@ -39,6 +39,9 @@ export function getPushPublicKey(): string | null {
 }
 
 export async function subscribePush(userId: string, input: PushSubscriptionInput): Promise<'saved' | 'unavailable' | 'conflict'> {
+  if (typeof userId !== 'string' || !userId.trim()) {
+    throw Object.assign(new Error('Invalid userId for push subscription'), { statusCode: 400 });
+  }
   const subscription = pushSubscriptionSchema.parse(input);
   const config = getConfiguration();
   if (!config) return 'unavailable';
@@ -59,11 +62,16 @@ export async function subscribePush(userId: string, input: PushSubscriptionInput
 }
 
 export async function unsubscribePush(userId: string, endpoint: string): Promise<void> {
+  if (typeof userId !== 'string' || !userId.trim()) {
+    throw Object.assign(new Error('Invalid userId for push unsubscription'), { statusCode: 400 });
+  }
   await PushSubscriptionRecord.deleteOne({ userId, endpoint });
 }
 
 export function buildContestPushPayload(event: ContestStartingSoonEvent) {
-  const minutesRemaining = Math.max(0, Math.ceil((Date.parse(event.startTime) - Date.now()) / 60_000));
+  const parsedStartMs = Date.parse(event.startTime);
+  const hasValidStart = Number.isFinite(parsedStartMs);
+  const minutesRemaining = hasValidStart ? Math.max(0, Math.ceil((parsedStartMs - Date.now()) / 60_000)) : 0;
   let url = '/contests';
   try {
     const target = new URL(event.url);
@@ -71,7 +79,9 @@ export function buildContestPushPayload(event: ContestStartingSoonEvent) {
   } catch { /* Keep the local contest page fallback. */ }
   return {
     title: `Upcoming Contest: ${event.contestName.slice(0, 160)}`,
-    body: `${event.contestName.slice(0, 160)} on ${event.platform.toUpperCase()} starts in ${minutesRemaining} minutes!`,
+    body: hasValidStart
+      ? `${event.contestName.slice(0, 160)} on ${event.platform.toUpperCase()} starts in ${minutesRemaining} minutes!`
+      : `${event.contestName.slice(0, 160)} on ${event.platform.toUpperCase()} starts soon!`,
     contestId: event.contestId,
     contestName: event.contestName.slice(0, 160),
     platform: event.platform,
@@ -93,6 +103,7 @@ export function buildContestPushPayload(event: ContestStartingSoonEvent) {
 // Called only for users already selected by the contest opt-in/platform filter.
 // Delivery is best effort, so one provider failure cannot stop in-app alerts.
 export async function sendContestPush(userId: string, event: ContestStartingSoonEvent): Promise<void> {
+  if (typeof userId !== 'string' || !userId.trim()) return;
   const config = getConfiguration();
   if (!config) return;
   const preference = await NotificationPreference.findOne({ userId }).lean();
@@ -102,30 +113,45 @@ export async function sendContestPush(userId: string, event: ContestStartingSoon
   if (!Number.isFinite(ttl) || ttl <= 0) return;
 
   const subscriptions = PushSubscriptionRecord.find({ userId }).cursor();
-  for await (const subscription of subscriptions) {
-    const pair = [config.active, config.previous].find((key) => key?.publicKey === subscription.vapidPublicKey);
-    if (!pair || !subscription.keys || !isPushEndpoint(subscription.endpoint)) continue;
-    try {
-      await webPush.sendNotification({
-        endpoint: subscription.endpoint,
-        keys: { p256dh: subscription.keys.p256dh!, auth: subscription.keys.auth! },
-      }, payload, {
-        vapidDetails: { subject: config.subject, ...pair },
-        contentEncoding: 'aes128gcm', TTL: ttl, timeout: 10_000, urgency: 'high',
-      });
-    } catch (error) {
-      const statusCode = (error as { statusCode?: number }).statusCode;
-      if (statusCode === 404 || statusCode === 410) {
-        // Do not delete credentials refreshed while this request was in flight.
-        await PushSubscriptionRecord.deleteOne({
-          _id: subscription._id, userId,
-          'keys.p256dh': subscription.keys.p256dh, 'keys.auth': subscription.keys.auth,
-          vapidPublicKey: subscription.vapidPublicKey,
+  try {
+    for await (const subscription of subscriptions) {
+      const pair = [config.active, config.previous].find((key) => key?.publicKey === subscription.vapidPublicKey);
+      const p256dh = subscription.keys?.p256dh;
+      const auth = subscription.keys?.auth;
+      if (
+        !pair ||
+        typeof p256dh !== 'string' ||
+        !p256dh ||
+        typeof auth !== 'string' ||
+        !auth ||
+        !isPushEndpoint(subscription.endpoint)
+      ) {
+        continue;
+      }
+      try {
+        await webPush.sendNotification({
+          endpoint: subscription.endpoint,
+          keys: { p256dh, auth },
+        }, payload, {
+          vapidDetails: { subject: config.subject, ...pair },
+          contentEncoding: 'aes128gcm', TTL: ttl, timeout: 10_000, urgency: 'high',
         });
-      } else {
-        // Provider errors can contain endpoint/auth credentials; log only status.
-        logger.warn('[web-push] Contest delivery failed', { userId, statusCode });
+      } catch (error) {
+        const statusCode = (error as { statusCode?: number }).statusCode;
+        if (statusCode === 404 || statusCode === 410) {
+          // Do not delete credentials refreshed while this request was in flight.
+          await PushSubscriptionRecord.deleteOne({
+            _id: subscription._id, userId,
+            'keys.p256dh': p256dh, 'keys.auth': auth,
+            vapidPublicKey: subscription.vapidPublicKey,
+          });
+        } else {
+          // Provider errors can contain endpoint/auth credentials; log only status.
+          logger.warn('[web-push] Contest delivery failed', { userId, statusCode });
+        }
       }
     }
+  } finally {
+    await subscriptions.close?.().catch(() => undefined);
   }
 }
