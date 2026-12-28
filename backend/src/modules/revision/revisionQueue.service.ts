@@ -31,6 +31,12 @@ export interface RevisionQueueCard {
 export class RevisionQueueService {
   static async getQueue(options: z.input<typeof RevisionQueueQuerySchema> & { userId: string; now?: Date }): Promise<RevisionQueueCard[]> {
     const { userId, now = new Date(), ...query } = options;
+    if (typeof userId !== 'string' || !Types.ObjectId.isValid(userId)) {
+      throw Object.assign(new Error('Invalid userId for revision queue'), { statusCode: 400 });
+    }
+    if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+      throw Object.assign(new Error('Invalid now timestamp for revision queue'), { statusCode: 400 });
+    }
     const { limit, pattern, difficulty } = RevisionQueueQuerySchema.parse(query);
     const today = new Date(now);
     today.setUTCHours(0, 0, 0, 0);
@@ -45,7 +51,7 @@ export class RevisionQueueService {
       } },
       { $set: {
         priorityScore: { $multiply: [
-          { $divide: [{ $subtract: [now, '$dueAt'] }, DAY_IN_MS] },
+          { $divide: [{ $subtract: [now, { $ifNull: ['$dueAt', now] }] }, DAY_IN_MS] },
           { $divide: [2.5, { $max: [1.3, { $ifNull: ['$easeFactor', 2.5] }] }] },
           { $ifNull: ['$tagWeight', 1] },
         ] },
@@ -60,12 +66,12 @@ export class RevisionQueueService {
         tags: { $ifNull: ['$tags', []] },
         pattern: pattern ? { $literal: pattern } : { $ifNull: [{ $arrayElemAt: ['$tags', 0] }, null] },
         dueAt: 1, reviewSeq: 1, priorityScore: 1,
-        daysOverdue: { $divide: [{ $subtract: [now, '$dueAt'] }, DAY_IN_MS] },
+        daysOverdue: { $divide: [{ $subtract: [now, { $ifNull: ['$dueAt', now] }] }, DAY_IN_MS] },
         tagWeight: { $ifNull: ['$tagWeight', 1] },
         priorityTier: { $cond: ['$deferredEasy', 'overdue-easy', 'standard'] },
         retentionPercentage: { $multiply: [100, { $exp: { $divide: [
           { $multiply: [-1, { $max: [0, { $divide: [
-            { $subtract: [now, { $ifNull: ['$lastReviewedAt', '$createdAt'] }] }, DAY_IN_MS,
+            { $subtract: [now, { $ifNull: ['$lastReviewedAt', { $ifNull: ['$createdAt', now] }] }] }, DAY_IN_MS,
           ] }] }] }, { $max: [1, '$intervalDays'] },
         ] } }] },
         estimatedReviewMinutes: { $switch: { branches: [
