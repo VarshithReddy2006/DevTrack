@@ -1,9 +1,9 @@
-import mongoose, { Types } from 'mongoose';
+import mongoose, { Types, type ClientSession } from 'mongoose';
 import { z } from 'zod';
 import { DsaSubmission } from '../../db/models/dsaSubmission.model.js';
 import { DsaProblem } from '../../db/models/dsaProblem.model.js';
 import { RevisionCard } from '../../db/models/revisionCard.model.js';
-import { writeOutboxEvent } from '../../shared/events/outbox.js';
+import { writeOutboxEvent, writeStandaloneOutboxEvent } from '../../shared/events/outbox.js';
 import { DAY_IN_MS, INITIAL_EASE_FACTOR } from './sm2.js';
 import { dsaProblemIdentity } from '../dsa/dsa-problem-identity.js';
 import { RevisionAnalyticsService } from './revisionAnalytics.service.js';
@@ -15,17 +15,55 @@ export const revisionCardCreatedSchema = z.object({
   reasons: z.array(z.enum(['failed_attempts', 'low_runtime_percentile', 'time_limit_exceeded'])).min(1),
 });
 
+function assertObjectId(value: unknown, label: string): Types.ObjectId {
+  if (typeof value !== 'string' || !objectId.safeParse(value).success) {
+    throw Object.assign(new Error(`Invalid ${label}`), { statusCode: 400 });
+  }
+  return new Types.ObjectId(value);
+}
+
+async function runTransactionWithStandaloneFallback<T>(
+  work: (session?: ClientSession) => Promise<T>,
+): Promise<T> {
+  if (mongoose.connection?.readyState === 1 && typeof mongoose.connection.transaction === 'function') {
+    try {
+      return await mongoose.connection.transaction(async (session) => work(session));
+    } catch (txError: any) {
+      if (
+        txError?.message?.includes('Transactions are not supported') ||
+        txError?.message?.includes('replica set')
+      ) {
+        return work(undefined);
+      }
+      throw txError;
+    }
+  }
+  return work(undefined);
+}
+
 /** Replayed syncs repair an interrupted submission -> outbox handoff. */
 export async function enqueueSubmissionEvaluation(userId: string, submissionId: string): Promise<void> {
-  await mongoose.connection.transaction(async session => {
-    const submission = await DsaSubmission.findOneAndUpdate({
-      _id: submissionId, userId, revisionEvaluationQueued: { $ne: true },
-    }, { $set: { revisionEvaluationQueued: true } }, { session, new: true });
+  const userObjId = assertObjectId(userId, 'userId');
+  const submissionObjId = assertObjectId(submissionId, 'submissionId');
+  await runTransactionWithStandaloneFallback(async (session) => {
+    const submission = await DsaSubmission.findOneAndUpdate(
+      { _id: submissionObjId, userId: userObjId, revisionEvaluationQueued: { $ne: true } },
+      { $set: { revisionEvaluationQueued: true } },
+      { ...(session ? { session } : {}), new: true },
+    );
     if (!submission) return;
-    await writeOutboxEvent(session, {
-      type: 'dsa.submission.evaluated', aggregateType: 'DsaSubmission',
-      aggregateId: submissionId, userId, payload: { submissionId },
-    });
+    const event = {
+      type: 'dsa.submission.evaluated',
+      aggregateType: 'DsaSubmission',
+      aggregateId: submissionId,
+      userId,
+      payload: { submissionId },
+    };
+    if (session) {
+      await writeOutboxEvent(session, event);
+    } else {
+      await writeStandaloneOutboxEvent(`dsa-submission-evaluated_${submissionId}`, event);
+    }
   });
 }
 
@@ -38,18 +76,18 @@ export async function generateStruggleCard(userId: string, input: unknown) {
   await RevisionCard.init();
   for (let attempt = 0; ; attempt++) {
     try {
-      const outcome = await mongoose.connection.transaction(async session => {
-        const submission = await DsaSubmission.findOne({ _id: submissionId, userId: userObjId }).session(session).lean();
+      const outcome = await runTransactionWithStandaloneFallback(async (session) => {
+        const submission = await DsaSubmission.findOne({ _id: submissionId, userId: userObjId }).session(session ?? null).lean();
         if (!submission) return { created: false, cardId: null };
-        const problem = await DsaProblem.findOne({ _id: submission.problemId, userId: userObjId, platform: submission.platform }).session(session).lean();
+        const problem = await DsaProblem.findOne({ _id: submission.problemId, userId: userObjId, platform: submission.platform }).session(session ?? null).lean();
         if (!problem) return { created: false, cardId: null };
         const previousAcceptance = await DsaSubmission.findOne({
           userId: userObjId, problemId: problem._id, platform: submission.platform, status: 'accepted', submittedAt: { $lt: submission.submittedAt },
-        }).sort({ submittedAt: -1 }).session(session).lean();
+        }).sort({ submittedAt: -1 }).session(session ?? null).lean();
         const failures = await DsaSubmission.countDocuments({
           userId: userObjId, problemId: problem._id, platform: submission.platform, status: { $ne: 'accepted' },
           submittedAt: { $lte: submission.submittedAt, ...(previousAcceptance ? { $gt: previousAcceptance.submittedAt } : {}) },
-        }).session(session);
+        }).session(session ?? null);
         const reasons: z.infer<typeof revisionCardCreatedSchema>['reasons'] = [];
         if (failures >= 3) reasons.push('failed_attempts');
         if (submission.status === 'accepted' && typeof submission.runtimePercentile === 'number' &&
@@ -59,7 +97,7 @@ export async function generateStruggleCard(userId: string, input: unknown) {
 
         const canonical = problem.problemKey || dsaProblemIdentity(problem).key || `${problem.platform}:${problem.externalId.trim() || problem._id}`;
         const aliases = [...new Set([canonical, `${problem.platform}:${problem.externalId.trim()}`, `${problem.platform}:${problem._id}`])];
-        const existing = await RevisionCard.findOne({ userId: userObjId, problemKey: { $in: aliases } }).session(session).lean();
+        const existing = await RevisionCard.findOne({ userId: userObjId, problemKey: { $in: aliases } }).session(session ?? null).lean();
         const problemKey = existing?.problemKey ?? canonical;
         const cardId = new Types.ObjectId();
         const tags = [...new Set([...(problem.tags ?? []), ...(submission.topicTags ?? []), 'struggle_topic'])];
@@ -68,12 +106,17 @@ export async function generateStruggleCard(userId: string, input: unknown) {
             reviewSeq: 0, repetitions: 0, easeFactor: INITIAL_EASE_FACTOR, intervalDays: 1,
             dueAt: new Date(now.getTime() + DAY_IN_MS), snoozedUntil: null, lastReviewedAt: null, notes: '' },
           $addToSet: { tags: { $each: tags } }, $max: { tagWeight: 2 },
-        }, { session, upsert: true, returnDocument: 'before', setDefaultsOnInsert: false });
+        }, { ...(session ? { session } : {}), upsert: true, returnDocument: 'before', setDefaultsOnInsert: false });
         if (before) return { created: false, cardId: before._id.toString() };
-        await writeOutboxEvent(session, {
+        const createdEvent = {
           type: 'revision.card_created', aggregateType: 'RevisionCard', aggregateId: cardId.toString(), userId,
           payload: { cardId: cardId.toString(), problemKey, title: problem.title, reasons },
-        });
+        };
+        if (session) {
+          await writeOutboxEvent(session, createdEvent);
+        } else {
+          await writeStandaloneOutboxEvent(`revision-card-created_${cardId.toString()}`, createdEvent);
+        }
         return { created: true, cardId: cardId.toString() };
       });
       if (outcome.cardId) {

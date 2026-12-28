@@ -314,4 +314,20 @@ describe('BSON ObjectId userId storage and revision queue visibility', () => {
       'leetcode:two-sum',
     ]);
   });
+
+  it('validates userId/submissionId in enqueueSubmissionEvaluation and falls back when transactions are unsupported (#1034)', async () => {
+    await expect(enqueueSubmissionEvaluation('bad-user', new Types.ObjectId().toString())).rejects.toMatchObject({ statusCode: 400 });
+    await expect(enqueueSubmissionEvaluation(owner, 'bad-sub')).rejects.toMatchObject({ statusCode: 400 });
+
+    const row = await submission('time_limit_exceeded');
+    const txSpy = vi
+      .spyOn(mongoose.connection, 'transaction')
+      .mockRejectedValueOnce(new Error('Transaction numbers are only allowed on a replica set member or mongos (Transactions are not supported)'));
+
+    await enqueueSubmissionEvaluation(owner, row.id);
+    txSpy.mockRestore();
+
+    expect((await DsaSubmission.findById(row._id).lean())?.revisionEvaluationQueued).toBe(true);
+    expect(await OutboxEvent.countDocuments({ type: 'dsa.submission.evaluated' })).toBe(1);
+  });
 });
