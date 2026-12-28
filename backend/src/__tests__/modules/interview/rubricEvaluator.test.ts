@@ -104,4 +104,17 @@ describe('post-interview rubric evaluation', () => {
     expect(prompt.prompt.match(/<\/transcript>/g)).toHaveLength(1);
     expect(injected.turns[0].answer).toContain('</transcript>');
   });
+
+  it('rejects empty/non-string raw, extracts prose-wrapped JSON, and guards out-of-range turnIndex (#1040)', () => {
+    expect(() => parseEvaluation('   ', input)).toThrow('non-empty string');
+    expect(() => parseEvaluation(null as any, input)).toThrow('non-empty string');
+
+    const validPayload = modelOutput();
+    const parsed = parseEvaluation(`Here is the evaluation:\n${JSON.stringify(validPayload)}\nHope that helps!`, input);
+    expect(parsed.dimensions.problemSolving.score).toBe(80);
+
+    const outOfRange = structuredClone(validPayload);
+    outOfRange.dimensions.problemSolving.citations[0].turnIndex = 3;
+    expect(() => parseEvaluation(JSON.stringify(outOfRange), input)).toThrow('out of bounds');
+  });
 });

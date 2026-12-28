@@ -75,18 +75,37 @@ export function validStoredReport(value: unknown): value is RubricReport {
     modelAnswer: data.modelAnswer, optimalApproach: data.optimalApproach,
   });
   if (!parsed.success) return false;
-  const mean = Math.round(REPORT_DIMENSIONS.reduce((sum, key) => sum + data.dimensions[key].score, 0) / 4);
+  const mean = Math.round(REPORT_DIMENSIONS.reduce((sum, key) => sum + data.dimensions[key].score, 0) / REPORT_DIMENSIONS.length);
   if (data.overallScore !== mean) return false;
   return data.mode === 'ai'
     ? !data.fallbackReason && REPORT_DIMENSIONS.every(key => data.dimensions[key].citations.length > 0)
     : !!data.fallbackReason && REPORT_DIMENSIONS.every(key => data.dimensions[key].score === 0 && data.dimensions[key].citations.length === 0);
 }
 
+function extractJsonPayload(raw: string): string {
+  const unfenced = raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '').trim();
+  if (unfenced.startsWith('{') && unfenced.endsWith('}')) {
+    return unfenced;
+  }
+  const firstBrace = unfenced.indexOf('{');
+  const lastBrace = unfenced.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return unfenced.slice(firstBrace, lastBrace + 1);
+  }
+  return unfenced;
+}
+
 export function parseEvaluation(raw: string, input: EvaluationInput): ModelReport {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new Error('Evaluation response must be a non-empty string');
+  }
   if (raw.length > 64000) throw new Error('Report response exceeds limit');
-  const report = modelReportSchema.parse(JSON.parse(raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')));
+  const report = modelReportSchema.parse(JSON.parse(extractJsonPayload(raw)));
   for (const dimension of REPORT_DIMENSIONS) {
     for (const citation of report.dimensions[dimension].citations) {
+      if (citation.turnIndex < 0 || citation.turnIndex >= input.turns.length) {
+        throw new Error(`Citation turnIndex ${citation.turnIndex} is out of bounds`);
+      }
       const source = input.turns[citation.turnIndex]?.[citation.source];
       if (!source?.includes(citation.quote)) throw new Error('Citation is not verbatim candidate evidence');
     }
