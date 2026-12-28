@@ -1,10 +1,23 @@
+import { Types } from 'mongoose';
 import { FocusSession } from '../../db/models/focusSession.model.js';
 import { UserDailyChallenge } from '../../db/models/userDailyChallenge.model.js';
 import { localDateString, localDayBounds } from '../../shared/date.js';
 import { getUserTimezone } from '../../shared/userTimezone.js';
 
+function toNonNegativeFinite(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function toClampedQuality(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, value));
+}
+
 export class ReflectionService {
   static async generateWeeklyReflection(userId: string) {
+    if (typeof userId !== 'string' || !Types.ObjectId.isValid(userId)) {
+      throw Object.assign(new Error('Invalid userId for weekly reflection'), { statusCode: 400 });
+    }
     const timezone = await getUserTimezone(userId);
     const today = localDateString(new Date(), timezone);
     // Shift the calendar date in UTC, then resolve that date's midnight in the user's zone.
@@ -29,14 +42,14 @@ export class ReflectionService {
       summaries.push(`This week you completed ${challenges.length} daily challenges.`);
     }
 
-    const totalFocusMinutes = sessions.reduce((acc, s) => acc + (s.actualDurationMinutes || 0), 0);
+    const totalFocusMinutes = sessions.reduce((acc, s) => acc + toNonNegativeFinite(s.actualDurationMinutes), 0);
     if (totalFocusMinutes > 0) {
       const hours = (totalFocusMinutes / 60).toFixed(1);
       summaries.push(`You spent ${hours} hours in deep focus.`);
     }
 
-    const avgQuality = sessions.length > 0 
-      ? sessions.reduce((acc, s) => acc + (s.focusQualityScore || 0), 0) / sessions.length 
+    const avgQuality = sessions.length > 0
+      ? sessions.reduce((acc, s) => acc + toClampedQuality(s.focusQualityScore), 0) / sessions.length
       : 0;
 
     if (avgQuality > 80) {
