@@ -242,4 +242,30 @@ describe('XP Rules — calculateStreakMultiplier', () => {
     // 10 days = 1 full week => 1.0 + 0.1 = 1.1
     expect(calculateStreakMultiplier(10)).toBe(1.1);
   });
+
+  it('guards NaN, negative, and Infinity inputs across XP and streak helpers (#1036)', () => {
+    expect(calculateLevel(Number.NaN)).toBe(1);
+    expect(calculateLevel(-50)).toBe(1);
+    expect(calculateLevel(Number.POSITIVE_INFINITY)).toBe(MAX_LEVEL);
+
+    expect(getXpLevelInfo(Number.NaN)).toEqual({
+      level: 1,
+      xpToNextLevel: 100,
+      xpInCurrentLevel: 0,
+      progressPercent: 0,
+      isMaxLevel: false,
+    });
+    expect(getXpLevelInfo(-50).progressPercent).toBe(0);
+    expect(getXpLevelInfo(Number.POSITIVE_INFINITY)).toMatchObject({
+      level: MAX_LEVEL,
+      progressPercent: 100,
+      isMaxLevel: true,
+    });
+
+    expect(xpProgressPercent(Number.NaN, 1)).toBe(0);
+    expect(xpProgressPercent(-20, 1)).toBe(0);
+    expect(calculateStreakBonus(Number.NaN)).toBe(0);
+    expect(calculateStreakMultiplier(-5)).toBe(1.0);
+    expect(calculateMilestoneXp(Number.NaN)).toBe(0);
+  });
 });

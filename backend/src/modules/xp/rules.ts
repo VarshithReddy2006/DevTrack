@@ -71,10 +71,16 @@ export interface XpLevelInfo {
   isMaxLevel: boolean;
 }
 
+function sanitizeNonNegativeXp(value: number): number {
+  if (typeof value !== 'number' || Number.isNaN(value) || value < 0) return 0;
+  return value;
+}
+
 export function calculateLevel(totalXp: number): number {
+  const safeXp = sanitizeNonNegativeXp(totalXp);
   let level = 1;
   for (const [lvl, threshold] of Object.entries(XP_LEVEL_THRESHOLDS)) {
-    if (totalXp >= threshold) {
+    if (safeXp >= threshold) {
       level = parseInt(lvl, 10);
     } else {
       break;
@@ -84,24 +90,31 @@ export function calculateLevel(totalXp: number): number {
 }
 
 export function getXpLevelInfo(totalXp: number): XpLevelInfo {
-  const currentLevel = calculateLevel(totalXp);
+  const safeXp = sanitizeNonNegativeXp(totalXp);
+  const currentLevel = calculateLevel(safeXp);
   const isMaxLevel = currentLevel >= MAX_LEVEL;
-  
+
   const thresholds = Object.entries(XP_LEVEL_THRESHOLDS).sort((a, b) => Number(a[0]) - Number(b[0]));
   const prevLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel - 1);
   const currentThreshold = prevLevelEntry ? Number(prevLevelEntry[1]) : 0;
   const nextLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel + 1);
-  
-  const xpInCurrentLevel = Math.max(0, totalXp - currentThreshold);
-  const xpToNextLevel = isMaxLevel ? 0 : (nextLevelEntry ? Math.max(0, Number(nextLevelEntry[1]) - totalXp) : 0);
-  
-  const progressPercent = isMaxLevel ? 100 : (() => {
-    if (!nextLevelEntry) return 100;
-    const nextThreshold = Number(nextLevelEntry[1]);
-    const range = nextThreshold - currentThreshold;
-    if (range <= 0) return 100;
-    return Math.min(100, Math.round(((totalXp - currentThreshold) / range) * 100));
-  })();
+
+  const xpInCurrentLevel = Number.isFinite(safeXp) ? Math.max(0, safeXp - currentThreshold) : 0;
+  const xpToNextLevel = isMaxLevel
+    ? 0
+    : nextLevelEntry && Number.isFinite(safeXp)
+      ? Math.max(0, Number(nextLevelEntry[1]) - safeXp)
+      : 0;
+
+  const progressPercent = isMaxLevel
+    ? 100
+    : (() => {
+        if (!nextLevelEntry) return 100;
+        const nextThreshold = Number(nextLevelEntry[1]);
+        const range = nextThreshold - currentThreshold;
+        if (range <= 0) return 100;
+        return Math.max(0, Math.min(100, Math.round(((safeXp - currentThreshold) / range) * 100)));
+      })();
 
   return {
     level: currentLevel,
@@ -113,24 +126,28 @@ export function getXpLevelInfo(totalXp: number): XpLevelInfo {
 }
 
 export function xpToNextLevel(currentXp: number, currentLevel: number): number {
+  const safeXp = sanitizeNonNegativeXp(currentXp);
   const isMaxLevel = currentLevel >= MAX_LEVEL;
   if (isMaxLevel) return 0;
-  
+
   const thresholds = Object.entries(XP_LEVEL_THRESHOLDS).sort((a, b) => Number(a[0]) - Number(b[0]));
   const nextLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel + 1);
   if (!nextLevelEntry) return 0; // max level
   const nextThreshold = Number(nextLevelEntry[1]);
-  return Math.max(0, nextThreshold - currentXp);
+  return Number.isFinite(safeXp) ? Math.max(0, nextThreshold - safeXp) : 0;
 }
 
 export function xpInCurrentLevel(totalXp: number, currentLevel: number): number {
+  const safeXp = sanitizeNonNegativeXp(totalXp);
   const thresholds = Object.entries(XP_LEVEL_THRESHOLDS).sort((a, b) => Number(a[0]) - Number(b[0]));
   const prevLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel - 1);
   const currentThreshold = prevLevelEntry ? Number(prevLevelEntry[1]) : 0;
-  return Math.max(0, totalXp - currentThreshold);
+  return Number.isFinite(safeXp) ? Math.max(0, safeXp - currentThreshold) : 0;
 }
 
 export function xpProgressPercent(totalXp: number, currentLevel: number): number {
+  const safeXp = sanitizeNonNegativeXp(totalXp);
+  if (currentLevel >= MAX_LEVEL || safeXp === Number.POSITIVE_INFINITY) return 100;
   const thresholds = Object.entries(XP_LEVEL_THRESHOLDS).sort((a, b) => Number(a[0]) - Number(b[0]));
   const prevLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel - 1);
   const currentThreshold = prevLevelEntry ? Number(prevLevelEntry[1]) : 0;
@@ -139,16 +156,17 @@ export function xpProgressPercent(totalXp: number, currentLevel: number): number
   const nextThreshold = Number(nextLevelEntry[1]);
   const range = nextThreshold - currentThreshold;
   if (range <= 0) return 100;
-  return Math.min(100, Math.round(((totalXp - currentThreshold) / range) * 100));
+  return Math.max(0, Math.min(100, Math.round(((safeXp - currentThreshold) / range) * 100)));
 }
 
 export function calculateMilestoneXp(totalSolved: number): number {
+  const safeSolved = typeof totalSolved === 'number' && Number.isFinite(totalSolved) && totalSolved > 0 ? totalSolved : 0;
   let milestoneXp = 0;
   const milestones = Object.keys(XP_REWARDS.milestone)
     .map(Number)
     .sort((a, b) => b - a);
   for (const milestone of milestones) {
-    if (totalSolved >= milestone) {
+    if (safeSolved >= milestone) {
       milestoneXp = XP_REWARDS.milestone[milestone as keyof typeof XP_REWARDS.milestone];
       break;
     }
@@ -166,16 +184,18 @@ export function xpForDifficulty(difficulty: DifficultyLevel | null | undefined):
 // ─── Streak bonus calculator ────────────────────────────────────────────────
 
 export function calculateStreakBonus(currentStreak: number): number {
-  if (currentStreak < 7) return 0; // No bonus for streaks under 7 days
+  const safeStreak = typeof currentStreak === 'number' && Number.isFinite(currentStreak) && currentStreak > 0 ? currentStreak : 0;
+  if (safeStreak < 7) return 0; // No bonus for streaks under 7 days
 
   // Weekly milestone bonuses
-  const weeklyBonus = Math.floor(currentStreak / 7) * XP_REWARDS.weeklyStreak;
+  const weeklyBonus = Math.floor(safeStreak / 7) * XP_REWARDS.weeklyStreak;
   return weeklyBonus;
 }
 
 export function calculateStreakMultiplier(currentStreak: number): number {
+  const safeStreak = typeof currentStreak === 'number' && Number.isFinite(currentStreak) && currentStreak > 0 ? currentStreak : 0;
   // Base multiplier + bonus per week of streak
   const baseMultiplier = 1.0;
-  const weeklyBonus = Math.floor(currentStreak / 7) * 0.1; // 10% per week
+  const weeklyBonus = Math.floor(safeStreak / 7) * 0.1; // 10% per week
   return Math.min(baseMultiplier + weeklyBonus, 2.0); // Cap at 2x
 }
