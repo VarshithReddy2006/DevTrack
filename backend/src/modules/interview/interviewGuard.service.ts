@@ -9,6 +9,19 @@ import {
 } from './interviewGuard.schema.js';
 
 const DEFAULT_DELIVERY_LEASE_MS = 60_000;
+const OBJECT_ID_HEX_RE = /^[a-f\d]{24}$/i;
+
+function toValidTimestampMs(value: unknown): number | null {
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    const ms = new Date(value).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
 
 export class InterviewGuardError extends Error {
   constructor(public code: string, public statusCode: number) { super(code); }
@@ -44,7 +57,13 @@ export class InterviewGuardService {
 
   /** Atomic lifecycle transitions invalidate in-flight scoring through stateVersion. Inactivity wins on late sweeps. */
   async reconcile(sessionId: string, userId?: string): Promise<void> {
+    if (typeof sessionId !== 'string' || !OBJECT_ID_HEX_RE.test(sessionId)) {
+      throw new InterviewGuardError('invalid_session_id', 400);
+    }
     const now = this.now();
+    if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+      throw new InterviewGuardError('invalid_clock', 500);
+    }
     const owner = { _id: sessionId, ...(userId ? { userId } : {}), status: 'in_progress' };
     const inactivityCutoff = new Date(now.getTime() - INTERVIEW_INACTIVE_MS);
     await this.sessions.updateOne({ ...owner, lastActivityAt: { $lt: inactivityCutoff } }, {
@@ -87,7 +106,10 @@ export class InterviewGuardService {
           const current = await this.sessions.findOne({ _id: request.sessionId, userId: request.userId }).session(transaction).lean();
           if (!current) throw new InterviewGuardError('session_not_found', 404);
           if (current.status !== 'in_progress') throw new InterviewGuardError(`session_${current.status}`, 400);
-          if (current.startedAt.getTime() <= now.getTime() - INTERVIEW_TIMEOUT_MS) throw new InterviewGuardError('session_timeout', 400);
+          const startedAtMs = toValidTimestampMs(current.startedAt);
+          if (startedAtMs !== null && startedAtMs <= now.getTime() - INTERVIEW_TIMEOUT_MS) {
+            throw new InterviewGuardError('session_timeout', 400);
+          }
           if (current.turnsCount >= Math.min(current.maxTurns, MAX_INTERVIEW_TURNS)) throw new InterviewGuardError('turn_limit_reached', 400);
           if (current.stateVersion !== request.stateVersion) throw new InterviewGuardError('state_version_conflict', 409);
           throw new InterviewGuardError('turn_not_allowed', 409);
