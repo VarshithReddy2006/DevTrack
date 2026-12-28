@@ -279,4 +279,38 @@ describe('Streak Event Consumers (dsa.problem.solved & revision.card_reviewed)',
       vi.useRealTimers();
     }
   });
+
+  it('falls back when candidate is empty string, guards invalid activityDate/source, and isolates flushStreakEffects (#1039)', async () => {
+    const {
+      resolveEventDate,
+      recordStreakDomainEvent,
+      flushStreakEffects,
+    } = await import('../../../modules/streak/consumers/streakConsumerUtils.js');
+
+    const fallback = '2026-01-05T10:00:00.000Z';
+    expect(resolveEventDate('', fallback)?.toISOString()).toBe(fallback);
+    expect(resolveEventDate('   ', fallback)?.toISOString()).toBe(fallback);
+    expect(resolveEventDate(true, fallback)).toBeNull();
+
+    const okBadDate = await recordStreakDomainEvent({
+      consumerName: 'test',
+      event: { id: 'e1', type: 'dsa.solved', userId, occurredAt: fallback, payload: {} } as any,
+      streakType: 'dsa',
+      source: 's1',
+      activityDate: new Date('invalid'),
+    });
+    expect(okBadDate).toBe(false);
+
+    const okBlankSource = await recordStreakDomainEvent({
+      consumerName: 'test',
+      event: { id: 'e2', type: 'dsa.solved', userId, occurredAt: fallback, payload: {} } as any,
+      streakType: 'dsa',
+      source: '   ',
+      activityDate: new Date(fallback),
+    });
+    expect(okBlankSource).toBe(false);
+
+    // Flush effects runs even if an empty/no-op event has no pending effects
+    await expect(flushStreakEffects({ id: 'e3', type: 'dsa.solved', userId, occurredAt: fallback, payload: {} } as any)).resolves.toBeUndefined();
+  });
 });
