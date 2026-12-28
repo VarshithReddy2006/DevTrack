@@ -380,4 +380,15 @@ describe('GDPR Privacy: Cascading Account Erasure with Crypto-Shredding & Audit 
     expect(await ProfileAuditLog.countDocuments({ eventType: ACCOUNT_ERASURE_TOMBSTONE })).toBe(0);
     expect(await AuditEncryptionKey.countDocuments({ userId: new Types.ObjectId(testUserId) })).toBe(1);
   });
+
+  it('rejects malformed userId with 400 and propagates transient User.findById errors (#1038)', async () => {
+    await expect(executeAccountErasure('')).rejects.toMatchObject({ statusCode: 400 });
+    await expect(executeAccountErasure('not-an-object-id')).rejects.toMatchObject({ statusCode: 400 });
+
+    const spy = vi.spyOn(User, 'findById').mockReturnValueOnce({
+      lean: () => Promise.reject(new Error('db connection lost')),
+    } as any);
+    await expect(executeAccountErasure(testUserId)).rejects.toThrow('db connection lost');
+    spy.mockRestore();
+  });
 });

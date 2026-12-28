@@ -82,14 +82,17 @@ export async function executeAccountErasure(
   userId: string,
   options: AccountErasureOptions = {}
 ): Promise<ErasureResult> {
+  if (typeof userId !== 'string' || !Types.ObjectId.isValid(userId)) {
+    throw Object.assign(new Error('Invalid userId for account erasure'), { statusCode: 400 });
+  }
   const { deleteClerkAccount = true, clearRedisCache = true, anonymizeAuditLogs = true } = options;
-  const userObjectId = Types.ObjectId.isValid(userId) ? new Types.ObjectId(userId) : null;
-  const userFilter = userObjectId ? { $or: [{ userId: userObjectId }, { userId: String(userId) }] } : { userId };
+  const userObjectId = new Types.ObjectId(userId);
+  const userFilter = { $or: [{ userId: userObjectId }, { userId }] };
 
   logger.info('[privacy-erasure] Initiating cascading account deletion', { userId });
 
-  // 1. Fetch user identity to resolve Clerk ID and username for Redis cache invalidation
-  const userDoc = await User.findById(userId).lean().catch(() => null);
+  // 1. Fetch user identity to resolve Clerk ID and username for cache invalidation
+  const userDoc = await User.findById(userObjectId).lean();
   const clerkId = userDoc?.clerkId ?? null;
   const username = userDoc?.username ?? null;
 
