@@ -131,3 +131,15 @@ it('falls back to Upcoming Contest when contestName is null (#954)', async () =>
   const body = JSON.parse(String(send.mock.calls[0][1]?.body));
   expect(body.subject).toContain('Upcoming Contest');
 });
+
+it('rejects invalid now Date and falls back to bounded concurrency when NaN is passed (#1037)', async () => {
+  await expect(runContestEmailReminders(new Date('invalid'))).rejects.toMatchObject({ statusCode: 400 });
+
+  const contest = await fixture(30);
+  await subscribe(contest.externalId!);
+  expect(await runContestEmailReminders(new Date(), { concurrency: Number.NaN })).toBe(1);
+  expect(send).toHaveBeenCalledWith(
+    'https://api.resend.com/emails',
+    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  );
+});
