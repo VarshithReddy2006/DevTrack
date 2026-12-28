@@ -80,21 +80,66 @@ export function normalizedEntropy(values: number[]): number {
   return Math.max(0, Math.min(1, h / Math.log2(clean.length)));
 }
 
+function toValidEventMs(value: unknown): number | null {
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    const ms = new Date(value).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+function clampUnit(value: unknown, fallback: number, max = 1): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(0, value));
+}
+
+function normalizeConfig(raw?: Partial<SolveEntropyConfig>): SolveEntropyConfig {
+  const d = DEFAULT_SOLVE_ENTROPY_CONFIG;
+  const burstWindowMs =
+    typeof raw?.burstWindowMs === 'number' && Number.isFinite(raw.burstWindowMs)
+      ? Math.min(7 * DAY_MS, Math.max(0, raw.burstWindowMs))
+      : d.burstWindowMs;
+  const consistencyBonus =
+    typeof raw?.consistencyBonus === 'number' && Number.isFinite(raw.consistencyBonus) && raw.consistencyBonus >= 1
+      ? raw.consistencyBonus
+      : d.consistencyBonus;
+  const consistencyMinDays =
+    typeof raw?.consistencyMinDays === 'number' && Number.isFinite(raw.consistencyMinDays)
+      ? Math.min(7, Math.max(1, Math.trunc(raw.consistencyMinDays)))
+      : d.consistencyMinDays;
+
+  return {
+    burstWindowMs,
+    burstShareThreshold: clampUnit(raw?.burstShareThreshold, d.burstShareThreshold),
+    entropyThreshold: clampUnit(raw?.entropyThreshold, d.entropyThreshold),
+    burstCapShare: clampUnit(raw?.burstCapShare, d.burstCapShare, 0.999999),
+    consistencyBonus,
+    consistencyMinDays,
+    consistencyMinEntropy: clampUnit(raw?.consistencyMinEntropy, d.consistencyMinEntropy),
+  };
+}
+
 export function analyzeSolveEntropy(
   events: XpEvent[],
   weekKey: string,
   config: SolveEntropyConfig = DEFAULT_SOLVE_ENTROPY_CONFIG,
 ): SolveEntropyResult {
+  const cfg = normalizeConfig(config);
   const { start, end } = weekRange(weekKey);
-  const burstFrom = end.getTime() - config.burstWindowMs;
+  const burstFrom = end.getTime() - cfg.burstWindowMs;
   const dailyXp = Array<number>(7).fill(0);
   let burstXp = 0;
   let rawXp = 0;
 
-  for (const e of events) {
-    const t = e.at.getTime();
-    // Ignore junk and anything outside the week this analysis is about.
-    if (!Number.isFinite(e.xp) || e.xp <= 0 || !(t >= start.getTime() && t < end.getTime())) continue;
+  for (const e of Array.isArray(events) ? events : []) {
+    if (!e || typeof e !== 'object') continue;
+    const t = toValidEventMs((e as { at?: unknown }).at);
+    // Ignore junk, invalid timestamps, and anything outside the week this analysis is about.
+    if (t === null || !Number.isFinite(e.xp) || e.xp <= 0 || !(t >= start.getTime() && t < end.getTime())) continue;
     dailyXp[Math.min(6, Math.floor((t - start.getTime()) / DAY_MS))] += e.xp;
     rawXp += e.xp;
     if (t >= burstFrom) burstXp += e.xp;
@@ -106,10 +151,10 @@ export function analyzeSolveEntropy(
 
   const base = { rawXp, dailyXp, entropy, activeDays, burstXp, burstShare };
 
-  if (rawXp > 0 && burstShare > config.burstShareThreshold && entropy < config.entropyThreshold) {
+  if (rawXp > 0 && burstShare > cfg.burstShareThreshold && entropy < cfg.entropyThreshold) {
     // Cap the burst so it is at most burstCapShare of the damped total: b <= share/(1-share) * rest.
     const rest = rawXp - burstXp;
-    const allowedBurst = Math.min(burstXp, (config.burstCapShare / (1 - config.burstCapShare)) * rest);
+    const allowedBurst = Math.min(burstXp, (cfg.burstCapShare / (1 - cfg.burstCapShare)) * rest);
     const adjustedXp = rest + allowedBurst;
     return {
       ...base,
@@ -122,8 +167,8 @@ export function analyzeSolveEntropy(
     };
   }
 
-  if (activeDays >= config.consistencyMinDays && entropy >= config.consistencyMinEntropy) {
-    return { ...base, adjustedXp: rawXp * config.consistencyBonus, verdict: 'consistent' };
+  if (activeDays >= cfg.consistencyMinDays && entropy >= cfg.consistencyMinEntropy) {
+    return { ...base, adjustedXp: rawXp * cfg.consistencyBonus, verdict: 'consistent' };
   }
 
   return { ...base, adjustedXp: rawXp, verdict: 'normal' };
