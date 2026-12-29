@@ -95,8 +95,8 @@ export function getXpLevelInfo(totalXp: number): XpLevelInfo {
   const isMaxLevel = currentLevel >= MAX_LEVEL;
 
   const thresholds = Object.entries(XP_LEVEL_THRESHOLDS).sort((a, b) => Number(a[0]) - Number(b[0]));
-  const prevLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel - 1);
-  const currentThreshold = prevLevelEntry ? Number(prevLevelEntry[1]) : 0;
+  const currentLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel);
+  const currentThreshold = currentLevelEntry ? Number(currentLevelEntry[1]) : 0;
   const nextLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel + 1);
 
   const xpInCurrentLevel = Number.isFinite(safeXp) ? Math.max(0, safeXp - currentThreshold) : 0;
@@ -140,8 +140,8 @@ export function xpToNextLevel(currentXp: number, currentLevel: number): number {
 export function xpInCurrentLevel(totalXp: number, currentLevel: number): number {
   const safeXp = sanitizeNonNegativeXp(totalXp);
   const thresholds = Object.entries(XP_LEVEL_THRESHOLDS).sort((a, b) => Number(a[0]) - Number(b[0]));
-  const prevLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel - 1);
-  const currentThreshold = prevLevelEntry ? Number(prevLevelEntry[1]) : 0;
+  const currentLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel);
+  const currentThreshold = currentLevelEntry ? Number(currentLevelEntry[1]) : 0;
   return Number.isFinite(safeXp) ? Math.max(0, safeXp - currentThreshold) : 0;
 }
 
@@ -149,8 +149,8 @@ export function xpProgressPercent(totalXp: number, currentLevel: number): number
   const safeXp = sanitizeNonNegativeXp(totalXp);
   if (currentLevel >= MAX_LEVEL || safeXp === Number.POSITIVE_INFINITY) return 100;
   const thresholds = Object.entries(XP_LEVEL_THRESHOLDS).sort((a, b) => Number(a[0]) - Number(b[0]));
-  const prevLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel - 1);
-  const currentThreshold = prevLevelEntry ? Number(prevLevelEntry[1]) : 0;
+  const currentLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel);
+  const currentThreshold = currentLevelEntry ? Number(currentLevelEntry[1]) : 0;
   const nextLevelEntry = thresholds.find(([lvl]) => Number(lvl) === currentLevel + 1);
   if (!nextLevelEntry) return 100;
   const nextThreshold = Number(nextLevelEntry[1]);
