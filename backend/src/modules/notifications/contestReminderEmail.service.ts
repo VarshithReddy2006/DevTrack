@@ -39,9 +39,17 @@ export async function runContestEmailReminders(
   now = new Date(),
   options: { concurrency?: number } = {},
 ): Promise<number> {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw Object.assign(new Error('Invalid now timestamp for contest email reminders'), { statusCode: 400 });
+  }
   const config = emailConfig();
   if (!config) return 0;
-  const concurrency = Math.max(1, Math.min(25, Math.floor(options.concurrency ?? CONTEST_REMINDER_CONCURRENCY)));
+  const rawConcurrency = options.concurrency ?? CONTEST_REMINDER_CONCURRENCY;
+  const numericConcurrency =
+    typeof rawConcurrency === 'number' && Number.isFinite(rawConcurrency)
+      ? Math.floor(rawConcurrency)
+      : CONTEST_REMINDER_CONCURRENCY;
+  const concurrency = Math.max(1, Math.min(25, numericConcurrency));
   const contests = await DsaContest.find({
     kind: 'scheduled',
     externalId: { $type: 'string', $ne: '' },
@@ -50,9 +58,14 @@ export async function runContestEmailReminders(
 
   let sent = 0;
   for (const contest of contests) {
-    const startTime = contest.startTime;
+    const startTime =
+      contest.startTime instanceof Date
+        ? contest.startTime
+        : contest.startTime
+          ? new Date(contest.startTime)
+          : null;
     const url = contestReminderUrl(contest.url);
-    if (!startTime || !url) continue;
+    if (!startTime || !Number.isFinite(startTime.getTime()) || !url) continue;
 
     const rawName = typeof contest.contestName === 'string' ? contest.contestName : '';
     const name = rawName.replace(/[\r\n]+/g, ' ').trim() || 'Upcoming Contest';
