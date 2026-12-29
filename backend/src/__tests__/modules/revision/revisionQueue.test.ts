@@ -206,4 +206,11 @@ describe('revision queue HTTP API', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ success: true, count: 0, data: [] });
   });
+
+  it('rejects malformed userId and invalid now Date with 400 in RevisionQueueService.getQueue (#1035)', async () => {
+    await expect(RevisionQueueService.getQueue({ userId: 'bad-id', now })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      RevisionQueueService.getQueue({ userId: owner.toHexString(), now: new Date('invalid') }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
 });
