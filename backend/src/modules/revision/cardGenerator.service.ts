@@ -51,7 +51,11 @@ export async function enqueueSubmissionEvaluation(userId: string, submissionId: 
       { $set: { revisionEvaluationQueued: true } },
       { ...(session ? { session } : {}), new: true },
     );
-    if (!submission) return;
+    if (!submission) {
+      if (session) return;
+      const existing = await DsaSubmission.findOne({ _id: submissionObjId, userId: userObjId }).lean();
+      if (!existing) return;
+    }
     const event = {
       type: 'dsa.submission.evaluated',
       aggregateType: 'DsaSubmission',
@@ -104,20 +108,25 @@ export async function generateStruggleCard(userId: string, input: unknown) {
         const before = await RevisionCard.findOneAndUpdate({ userId: userObjId, problemKey }, {
           $setOnInsert: { _id: cardId, userId: userObjId, problemKey, title: problem.title, difficulty: problem.difficulty,
             reviewSeq: 0, repetitions: 0, easeFactor: INITIAL_EASE_FACTOR, intervalDays: 1,
-            dueAt: new Date(now.getTime() + DAY_IN_MS), snoozedUntil: null, lastReviewedAt: null, notes: '' },
+            dueAt: new Date(now.getTime() + DAY_IN_MS), snoozedUntil: null, lastReviewedAt: null, notes: '',
+            createdEventPublished: Boolean(session) },
           $addToSet: { tags: { $each: tags } }, $max: { tagWeight: 2 },
         }, { ...(session ? { session } : {}), upsert: true, returnDocument: 'before', setDefaultsOnInsert: false });
-        if (before) return { created: false, cardId: before._id.toString() };
+        if (before && (session || before.createdEventPublished !== false)) {
+          return { created: false, cardId: before._id.toString() };
+        }
+        const targetCardId = (before ? before._id : cardId).toString();
         const createdEvent = {
-          type: 'revision.card_created', aggregateType: 'RevisionCard', aggregateId: cardId.toString(), userId,
-          payload: { cardId: cardId.toString(), problemKey, title: problem.title, reasons },
+          type: 'revision.card_created', aggregateType: 'RevisionCard', aggregateId: targetCardId, userId,
+          payload: { cardId: targetCardId, problemKey, title: problem.title, reasons },
         };
         if (session) {
           await writeOutboxEvent(session, createdEvent);
         } else {
-          await writeStandaloneOutboxEvent(`revision-card-created_${cardId.toString()}`, createdEvent);
+          await writeStandaloneOutboxEvent(`revision-card-created_${targetCardId}`, createdEvent);
+          await RevisionCard.updateOne({ _id: targetCardId }, { $set: { createdEventPublished: true } });
         }
-        return { created: true, cardId: cardId.toString() };
+        return { created: true, cardId: targetCardId };
       });
       if (outcome.cardId) {
         await RevisionAnalyticsService.invalidateAnalyticsCache(userId, now).catch(() => undefined);

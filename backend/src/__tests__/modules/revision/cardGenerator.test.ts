@@ -330,4 +330,50 @@ describe('BSON ObjectId userId storage and revision queue visibility', () => {
     expect((await DsaSubmission.findById(row._id).lean())?.revisionEvaluationQueued).toBe(true);
     expect(await OutboxEvent.countDocuments({ type: 'dsa.submission.evaluated' })).toBe(1);
   });
+
+  it('repairs dsa.submission.evaluated outbox event on retry after standalone outbox write failure (#1034)', async () => {
+    const row = await submission('time_limit_exceeded');
+    const txSpy = vi
+      .spyOn(mongoose.connection, 'transaction')
+      .mockRejectedValue(new Error('Transaction numbers are only allowed on a replica set member or mongos (Transactions are not supported)'));
+    const outboxSpy = vi
+      .spyOn(OutboxEvent, 'updateOne')
+      .mockRejectedValueOnce(new Error('Simulated outbox write failure after submission update'));
+
+    await expect(enqueueSubmissionEvaluation(owner, row.id)).rejects.toThrow('Simulated outbox write failure');
+    expect((await DsaSubmission.findById(row._id).lean())?.revisionEvaluationQueued).toBe(true);
+    expect(await OutboxEvent.countDocuments({ type: 'dsa.submission.evaluated' })).toBe(0);
+
+    outboxSpy.mockRestore();
+    await enqueueSubmissionEvaluation(owner, row.id);
+    await enqueueSubmissionEvaluation(owner, row.id);
+    txSpy.mockRestore();
+
+    expect(await OutboxEvent.countDocuments({ type: 'dsa.submission.evaluated', aggregateId: row.id })).toBe(1);
+  });
+
+  it('repairs revision.card_created outbox event on retry after standalone outbox write failure (#1034)', async () => {
+    const row = await submission('time_limit_exceeded');
+    const txSpy = vi
+      .spyOn(mongoose.connection, 'transaction')
+      .mockRejectedValue(new Error('Transaction numbers are only allowed on a replica set member or mongos (Transactions are not supported)'));
+    const outboxSpy = vi
+      .spyOn(OutboxEvent, 'updateOne')
+      .mockRejectedValueOnce(new Error('Simulated outbox write failure after card insert'));
+
+    await expect(generateStruggleCard(owner, { submissionId: row.id })).rejects.toThrow('Simulated outbox write failure');
+    const storedCard = await RevisionCard.findOne({ userId: new Types.ObjectId(owner) }).lean();
+    expect(storedCard).toBeTruthy();
+    expect(storedCard?.createdEventPublished).toBe(false);
+    expect(await OutboxEvent.countDocuments({ type: 'revision.card_created' })).toBe(0);
+
+    outboxSpy.mockRestore();
+    const repaired = await generateStruggleCard(owner, { submissionId: row.id });
+    const repeated = await generateStruggleCard(owner, { submissionId: row.id });
+    txSpy.mockRestore();
+
+    expect(repaired).toEqual({ created: true, cardId: storedCard!._id.toString() });
+    expect(repeated).toEqual({ created: false, cardId: storedCard!._id.toString() });
+    expect(await OutboxEvent.countDocuments({ type: 'revision.card_created', aggregateId: storedCard!._id.toString() })).toBe(1);
+  });
 });
