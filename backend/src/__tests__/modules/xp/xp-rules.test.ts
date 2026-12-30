@@ -66,19 +66,29 @@ describe('XP Rules — getXpLevelInfo', () => {
   });
 
   it('should calculate mid-level progress correctly', () => {
-    // Level 2: prevLevelEntry is level 1 (threshold=0), nextLevelEntry is level 3 (threshold=250)
-    // At 175 XP: progress = (175 - 0) / (250 - 0) * 100 = 70%
+    // Level 2 starts at 100, Level 3 starts at 250 (range = 150)
+    // At 175 XP: xpInCurrentLevel = 75, progress = 75 / 150 * 100 = 50%
     const info = getXpLevelInfo(175);
     expect(info.level).toBe(2);
     expect(info.isMaxLevel).toBe(false);
-    expect(info.progressPercent).toBe(70);
+    expect(info.xpInCurrentLevel).toBe(75);
+    expect(info.progressPercent).toBe(50);
   });
 
-  it('should return correct xpInCurrentLevel', () => {
-    // At 150 XP: level 2 (starts at 100), so xpInCurrentLevel should be based on prev level threshold
+  it('should return correct xpInCurrentLevel and progressPercent at 150 XP and exact boundaries', () => {
+    // At 150 XP: level 2 (starts at 100, next 250), so 50 XP in level 2 (33%)
     const info = getXpLevelInfo(150);
     expect(info.level).toBe(2);
-    expect(info.xpInCurrentLevel).toBeGreaterThan(0);
+    expect(info.xpInCurrentLevel).toBe(50);
+    expect(info.xpToNextLevel).toBe(100);
+    expect(info.progressPercent).toBe(33);
+
+    // Exact level 2 boundary (100 XP)
+    const boundary = getXpLevelInfo(100);
+    expect(boundary.level).toBe(2);
+    expect(boundary.xpInCurrentLevel).toBe(0);
+    expect(boundary.xpToNextLevel).toBe(150);
+    expect(boundary.progressPercent).toBe(0);
   });
 });
 
@@ -103,23 +113,23 @@ describe('XP Rules — xpInCurrentLevel', () => {
     expect(xpInCurrentLevel(0, 1)).toBe(0);
   });
 
-  it('should return XP above previous level threshold', () => {
-    // Level 2, 150 XP: prev level 1 threshold = 0, so xpInCurrentLevel = 150
-    expect(xpInCurrentLevel(150, 2)).toBe(150);
+  it('should return XP above current level threshold', () => {
+    // Level 2 starts at 100, so at 150 XP: xpInCurrentLevel = 50
+    expect(xpInCurrentLevel(150, 2)).toBe(50);
+    expect(xpInCurrentLevel(100, 2)).toBe(0);
   });
 
-  it('should return XP above prev threshold at level 5', () => {
-    // Level 5 starts at 850, prev level (4) threshold = 500
-    // At 900 XP: xpInCurrentLevel = 900 - 500 = 400
-    expect(xpInCurrentLevel(900, 5)).toBe(400);
+  it('should return XP above current threshold at level 5', () => {
+    // Level 5 starts at 850, so at 900 XP: xpInCurrentLevel = 900 - 850 = 50
+    expect(xpInCurrentLevel(900, 5)).toBe(50);
   });
 });
 
 describe('XP Rules — xpProgressPercent', () => {
-  it('should return 0% at start of a level', () => {
-    // Level 2 starts at 100, prev threshold (level 1) = 0
-    // At exactly 0 XP and level 1: progress = 0/100 * 100 = 0%
+  it('should return 0% at start of a level and 33% at 150 XP in level 2', () => {
     expect(xpProgressPercent(0, 1)).toBe(0);
+    expect(xpProgressPercent(100, 2)).toBe(0);
+    expect(xpProgressPercent(150, 2)).toBe(33);
   });
 
   it('should return 100% for max level', () => {
@@ -241,5 +251,31 @@ describe('XP Rules — calculateStreakMultiplier', () => {
   it('should handle partial weeks (rounds down)', () => {
     // 10 days = 1 full week => 1.0 + 0.1 = 1.1
     expect(calculateStreakMultiplier(10)).toBe(1.1);
+  });
+
+  it('guards NaN, negative, and Infinity inputs across XP and streak helpers (#1036)', () => {
+    expect(calculateLevel(Number.NaN)).toBe(1);
+    expect(calculateLevel(-50)).toBe(1);
+    expect(calculateLevel(Number.POSITIVE_INFINITY)).toBe(MAX_LEVEL);
+
+    expect(getXpLevelInfo(Number.NaN)).toEqual({
+      level: 1,
+      xpToNextLevel: 100,
+      xpInCurrentLevel: 0,
+      progressPercent: 0,
+      isMaxLevel: false,
+    });
+    expect(getXpLevelInfo(-50).progressPercent).toBe(0);
+    expect(getXpLevelInfo(Number.POSITIVE_INFINITY)).toMatchObject({
+      level: MAX_LEVEL,
+      progressPercent: 100,
+      isMaxLevel: true,
+    });
+
+    expect(xpProgressPercent(Number.NaN, 1)).toBe(0);
+    expect(xpProgressPercent(-20, 1)).toBe(0);
+    expect(calculateStreakBonus(Number.NaN)).toBe(0);
+    expect(calculateStreakMultiplier(-5)).toBe(1.0);
+    expect(calculateMilestoneXp(Number.NaN)).toBe(0);
   });
 });
