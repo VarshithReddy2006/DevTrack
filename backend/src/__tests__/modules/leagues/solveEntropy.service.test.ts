@@ -63,4 +63,28 @@ describe('analyzeSolveEntropy with no usable XP', () => {
     );
     expect(r).toMatchObject({ rawXp: 0, adjustedXp: 0, entropy: 0, burstShare: 0, verdict: 'normal' });
   });
+
+  it('safely coerces ISO string timestamps, skips null/invalid dates, and normalizes invalid config bounds (#1033)', () => {
+    const r = analyzeSolveEntropy(
+      [
+        null as any,
+        { at: new Date('invalid'), xp: 50 },
+        { at: '2026-11-15T12:00:00Z' as any, xp: 40 },
+      ],
+      '2026-11-15',
+      {
+        burstWindowMs: Number.NaN,
+        burstShareThreshold: 2,
+        entropyThreshold: -1,
+        burstCapShare: 1,
+        consistencyBonus: Number.NaN,
+        consistencyMinDays: 0,
+        consistencyMinEntropy: 0.5,
+      },
+    );
+
+    expect(r.rawXp).toBe(40);
+    expect(Number.isFinite(r.adjustedXp)).toBe(true);
+    expect(r.verdict).toBe('normal');
+  });
 });
