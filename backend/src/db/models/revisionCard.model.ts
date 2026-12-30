@@ -18,6 +18,7 @@ export interface IRevisionCard extends Document {
   lastReviewedAt?: Date | null;
   snoozedUntil?: Date | null;
   notes?: string;
+  createdEventPublished?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -90,6 +91,10 @@ const revisionCardSchema = new Schema<IRevisionCard>(
     notes: {
       type: String,
       default: '',
+    },
+    createdEventPublished: {
+      type: Boolean,
+      default: true,
     },
   },
   {
